@@ -1,0 +1,92 @@
+[
+  {
+    "id": "blinded",
+    "name_en": "Blinded",
+    "name_zh": "目盲",
+    "description_zh": null
+  },
+  {
+    "id": "charmed",
+    "name_en": "Charmed",
+    "name_zh": "魅惑",
+    "description_zh": null
+  },
+  {
+    "id": "deafened",
+    "name_en": "Deafened",
+    "name_zh": "耳聋",
+    "description_zh": null
+  },
+  {
+    "id": "frightened",
+    "name_en": "Frightened",
+    "name_zh": "恐慌",
+    "description_zh": null
+  },
+  {
+    "id": "grappled",
+    "name_en": "Grappled",
+    "name_zh": "擒抱",
+    "description_zh": null
+  },
+  {
+    "id": "incapacitated",
+    "name_en": "Incapacitated",
+    "name_zh": "失能",
+    "description_zh": null
+  },
+  {
+    "id": "invisible",
+    "name_en": "Invisible",
+    "name_zh": "隐形",
+    "description_zh": null
+  },
+  {
+    "id": "paralyzed",
+    "name_en": "Paralyzed",
+    "name_zh": "麻痹",
+    "description_zh": null
+  },
+  {
+    "id": "petrified",
+    "name_en": "Petrified",
+    "name_zh": "石化",
+    "description_zh": null
+  },
+  {
+    "id": "poisoned",
+    "name_en": "Poisoned",
+    "name_zh": "中毒",
+    "description_zh": null
+  },
+  {
+    "id": "prone",
+    "name_en": "Prone",
+    "name_zh": "倒地",
+    "description_zh": null
+  },
+  {
+    "id": "restrained",
+    "name_en": "Restrained",
+    "name_zh": "束缚",
+    "description_zh": null
+  },
+  {
+    "id": "stunned",
+    "name_en": "Stunned",
+    "name_zh": "震慑",
+    "description_zh": null
+  },
+  {
+    "id": "unconscious",
+    "name_en": "Unconscious",
+    "name_zh": "昏迷",
+    "description_zh": null
+  },
+  {
+    "id": "exhaustion",
+    "name_en": "Exhaustion",
+    "name_zh": "力竭",
+    "description_zh": null
+  }
+]

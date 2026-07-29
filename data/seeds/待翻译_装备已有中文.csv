@@ -1,0 +1,46 @@
+﻿英文ID,英文名,中文名,分类,价格(CP)
+breastplate,Breastplate,胸甲,armor,40000
+chain-mail,Chain Mail,锁子甲,armor,7500
+chain-shirt,Chain Shirt,链甲衫,armor,5000
+half-plate-armor,Half Plate Armor,半身板甲,armor,75000
+hide-armor,Hide Armor,生皮甲,armor,1000
+leather-armor,Leather Armor,皮甲,armor,1000
+padded-armor,Padded Armor,棉甲,armor,500
+plate-armor,Plate Armor,全身板甲,armor,150000
+ring-mail,Ring Mail,环甲,armor,3000
+scale-mail,Scale Mail,鳞甲,armor,5000
+shield,Shield,盾牌,armor,1000
+splint-armor,Splint Armor,板条甲,armor,20000
+studded-leather-armor,Studded Leather Armor,镶嵌皮甲,armor,4500
+battleaxe,Battleaxe,战斧,weapon,1000
+blowgun,Blowgun,吹箭,weapon,1000
+club,Club,短棒,weapon,10
+dagger,Dagger,匕首,weapon,200
+dart,Dart,飞镖,weapon,5
+flail,Flail,链枷,weapon,1000
+glaive,Glaive,巨镰,weapon,2000
+greataxe,Greataxe,巨斧,weapon,3000
+greatclub,Greatclub,巨棒,weapon,20
+greatsword,Greatsword,巨剑,weapon,5000
+halberd,Halberd,长戟,weapon,2000
+handaxe,Handaxe,手斧,weapon,500
+javelin,Javelin,标枪,weapon,50
+lance,Lance,骑枪,weapon,1000
+longbow,Longbow,长弓,weapon,5000
+longsword,Longsword,长剑,weapon,1500
+mace,Mace,硬头锤,weapon,500
+maul,Maul,巨锤,weapon,1000
+morningstar,Morningstar,流星锤,weapon,1500
+net,Net,捕网,weapon,100
+pike,Pike,长枪,weapon,500
+quarterstaff,Quarterstaff,长棍,weapon,20
+rapier,Rapier,细剑,weapon,2500
+scimitar,Scimitar,弯刀,weapon,2500
+shortbow,Shortbow,短弓,weapon,2500
+shortsword,Shortsword,短剑,weapon,1000
+sickle,Sickle,镰刀,weapon,100
+sling,Sling,投石索,weapon,10
+spear,Spear,矛,weapon,100
+trident,Trident,三叉戟,weapon,500
+warhammer,Warhammer,战锤,weapon,1500
+whip,Whip,长鞭,weapon,200

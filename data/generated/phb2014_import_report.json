@@ -1,0 +1,57 @@
+{
+  "status": "ok",
+  "errors": [],
+  "warnings": [],
+  "counts": {
+    "subclasses": 40,
+    "spells": 361,
+    "feats": 42,
+    "phb_subraces": 10,
+    "class_features": 632,
+    "feature_choices": 87,
+    "choice_options": 205,
+    "feature_grants": 732,
+    "rule_effects": 172,
+    "race_trait_links": 98,
+    "spell_lists": 1023,
+    "provenance": 1797
+  },
+  "samples": {
+    "battle_master": {
+      "exists": true,
+      "maneuvers": 16
+    },
+    "elf": {
+      "subraces": [
+        "drow",
+        "high-elf",
+        "wood-elf"
+      ]
+    },
+    "fireball": {
+      "higher_level_zh": true,
+      "subclass_lists": [
+        "fiend",
+        "light"
+      ]
+    },
+    "alert": {
+      "english": true,
+      "effects": 1
+    },
+    "translations": {
+      "class_features_zh": 632,
+      "subraces_zh": 10,
+      "race_traits_missing_zh": 0
+    },
+    "choices": {
+      "martial_adept_options": 16,
+      "elemental_adept_options": 5
+    }
+  },
+  "sources": {
+    "aurora_commit": "4fc7b24e762599f45d2836f3fc7814658d407315",
+    "fightclub_commit": "4b52afa535370f14759e420687c8cb46dc7fc6a0"
+  },
+  "backup": "E:\\Claudework\\DND-Sheets\\dnd5e-data\\data\\generated\\dnd5e.db.backup-phb2014-20260729-222038"
+}

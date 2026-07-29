@@ -1,0 +1,639 @@
+// ============================================================
+// End-to-end test for the 3 fixes
+// - Race default bonuses (verify fetchDefaultRacialBonuses output)
+// - Multi-class save (verify totalLevel persists)
+// - Category equipment save (verify the JSON shape is parseable)
+// ============================================================
+import assert from 'node:assert/strict';
+
+const BASE = process.env.API_BASE ?? 'http://localhost:3001/api';
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`POST ${path}: ${res.status} - ${text}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+interface RaceSummary {
+  id: string;
+  name_zh: string | null;
+  ability_bonuses_json: string | null;
+  subraces: { id: string; ability_bonuses_json: string | null }[];
+}
+
+interface ClassSummary {
+  id: string;
+  name_zh: string | null;
+  spellcasting_type: string | null;
+  spellcasting_ability_id: string | null;
+  skill_count: number;
+  skill_options_json: string | null;
+  starting_equipment_json: string | null;
+}
+
+interface CharacterRecord {
+  id: number;
+  name: string;
+  class_id: string | null;
+  subclass_id: string | null;
+  level: number;
+  ability_scores_json: string;
+  gold: number;
+  silver: number;
+  copper: number;
+  classes: { class_id: string; level: number; subclass_id: string | null }[];
+  features: { feature_id: string | null; name: string; source_type: string | null }[];
+  spells: { spell_id: string }[];
+  inventory: { equipment_id: string; quantity: number }[];
+}
+
+let passed = 0;
+let failed = 0;
+function test(name: string, fn: () => Promise<void> | void) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => {
+      passed++;
+      console.log(`  PASS ${name}`);
+    })
+    .catch((err) => {
+      failed++;
+      console.error(`  FAIL ${name}: ${err.message}`);
+    });
+}
+
+// ============================================================
+// 1) Racial bonus defaults
+// ============================================================
+console.log('\n=== Racial Bonus Defaults ===');
+
+const races = await getJson<RaceSummary[]>('/races');
+
+function parseBonuses(raw: string | null): { ability: string; bonus: number }[] {
+  if (!raw) return [];
+  try { return JSON.parse(raw); } catch { return []; }
+}
+
+function mergeBonuses(raceId: string, subraceId?: string) {
+  const race = races.find((r) => r.id === raceId);
+  if (!race) return [];
+  const rb = parseBonuses(race.ability_bonuses_json);
+  const sub = subraceId ? race.subraces.find((s) => s.id === subraceId) : null;
+  const sb = sub ? parseBonuses(sub.ability_bonuses_json) : [];
+  const merged: Record<string, number> = {};
+  for (const { ability, bonus } of [...rb, ...sb]) {
+    merged[ability] = (merged[ability] ?? 0) + bonus;
+  }
+  return merged;
+}
+
+await test('Elf base: +2 DEX', () => {
+  const b = mergeBonuses('elf');
+  assert.deepEqual(b, { dex: 2 });
+});
+
+await test('High Elf: +2 DEX, +1 INT', () => {
+  const b = mergeBonuses('elf', 'high-elf');
+  assert.deepEqual(b, { dex: 2, int: 1 });
+});
+
+await test('Human: +1 to all 6 abilities', () => {
+  const b = mergeBonuses('human');
+  assert.deepEqual(b, { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 });
+});
+
+await test('Tiefling: +1 INT, +2 CHA', () => {
+  const b = mergeBonuses('tiefling');
+  assert.deepEqual(b, { int: 1, cha: 2 });
+});
+
+await test('Half-Orc: +2 STR, +1 CON', () => {
+  const b = mergeBonuses('half-orc');
+  assert.deepEqual(b, { str: 2, con: 1 });
+});
+
+await test('Hill Dwarf: +2 CON, +1 WIS (subrace stacks)', () => {
+  const b = mergeBonuses('dwarf', 'hill-dwarf');
+  assert.deepEqual(b, { con: 2, wis: 1 });
+});
+
+// ============================================================
+// 2) Class starting equipment — find category options
+// ============================================================
+console.log('\n=== Starting Equipment — Category Options ===');
+
+const classes = await getJson<ClassSummary[]>('/classes');
+
+function containsCategory(value: unknown, expected?: string): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => containsCategory(item, expected));
+  }
+  if (typeof value !== 'object' || value === null) return false;
+
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.category === 'string'
+    && (expected === undefined || record.category === expected)
+  ) {
+    return true;
+  }
+  return Object.values(record).some((item) => containsCategory(item, expected));
+}
+
+function findClassesWithCategoryOpts() {
+  const out: { classId: string; className: string; options: unknown[] }[] = [];
+  for (const cls of classes) {
+    if (!cls.starting_equipment_json) continue;
+    try {
+      const data = JSON.parse(cls.starting_equipment_json);
+      const opts = data.options ?? [];
+      const catOpts = opts.filter((option: unknown) => containsCategory(option));
+      if (catOpts.length > 0) {
+        out.push({ classId: cls.id, className: cls.name_zh ?? cls.id, options: catOpts });
+      }
+    } catch { /* skip */ }
+  }
+  return out;
+}
+
+const classesWithCat = findClassesWithCategoryOpts();
+console.log(`  ${classesWithCat.length} classes have at least one category-based option:`);
+for (const c of classesWithCat) {
+  console.log(`    - ${c.className} (${c.classId})`);
+}
+
+await test('Cleric has category-based starting equipment option (holy symbol)', () => {
+  const cleric = classesWithCat.find((c) => c.classId === 'cleric');
+  assert.ok(cleric, 'cleric should have at least one category option');
+});
+
+await test('Druid has category-based starting equipment option (druidic focus)', () => {
+  const druid = classesWithCat.find((c) => c.classId === 'druid');
+  assert.ok(druid, 'druid should have at least one category option');
+});
+
+await test('Paladin has category-based starting equipment option (holy symbol)', () => {
+  const paladin = classesWithCat.find((c) => c.classId === 'paladin');
+  assert.ok(paladin, 'paladin should have at least one category option');
+});
+
+await test('Warlock has category-based starting equipment option (any simple weapon)', () => {
+  const warlock = classesWithCat.find((c) => c.classId === 'warlock');
+  assert.ok(warlock, 'warlock should have at least one category option');
+});
+
+await test('Fighter preserves martial-weapon category alternatives', () => {
+  const fighter = classesWithCat.find((c) => c.classId === 'fighter');
+  assert.ok(fighter, 'fighter should have a martial weapon category option');
+  assert.ok(containsCategory(fighter.options, 'martial-weapons'));
+});
+
+await test('Wizard preserves arcane-focus category alternative', () => {
+  const wizard = classesWithCat.find((c) => c.classId === 'wizard');
+  assert.ok(wizard, 'wizard should have an arcane focus category option');
+  assert.ok(containsCategory(wizard.options, 'arcane-foci'));
+});
+
+// ============================================================
+// 3) Simulated full wizard save — multi-class Fighter 3 / Wizard 2
+// ============================================================
+console.log('\n=== Multi-class Save Flow ===');
+
+const spellSlotsPayload = {
+  name: 'TestMageKnight',
+  player_name: 'Tester',
+  race_id: 'elf',
+  subrace_id: 'high-elf',
+  background_id: 'sage',
+  class_id: 'fighter',
+  subclass_id: 'champion',
+  level: 5,
+  ability_scores_json: JSON.stringify({ str: 10, dex: 15, con: 13, int: 14, wis: 12, cha: 8 }),
+  skill_prof_json: JSON.stringify(['acrobatics', 'perception', 'arcana', 'history']),
+  gold: 50,
+  silver: 0,
+  copper: 0,
+  _classes: [
+    { class_id: 'fighter', subclass_id: 'champion', level: 3 },
+    { class_id: 'wizard', subclass_id: null, level: 2 },
+  ],
+  _spells: [
+    { spell_id: 'mage-hand', is_prepared: 0 },
+    { spell_id: 'magic-missile', is_prepared: 0 },
+    { spell_id: 'shield', is_prepared: 0 },
+  ],
+  _inventory: [
+    { equipment_id: 'longsword', quantity: 1, is_equipped: 1 },
+    { equipment_id: 'chain-mail', quantity: 1, is_equipped: 0 },
+  ],
+  _features: [
+    { feature_id: 'fighting-style-defense', name: '防御', source_type: 'choice' },
+    { feature_id: 'spellcasting-wizard', name: '施法', source_type: 'choice' },
+  ],
+};
+
+const created = await postJson<{ id: number }>('/characters', spellSlotsPayload);
+console.log(`  Created character id=${created.id}`);
+
+const fetched = await getJson<CharacterRecord>(`/characters/${created.id}`);
+
+await test('Saved level = total level across all classes (3 + 2 = 5)', () => {
+  assert.equal(fetched.level, 5, `expected level 5, got ${fetched.level}`);
+});
+
+await test('Both classes persisted to character_classes', () => {
+  assert.equal(fetched.classes.length, 2);
+  const f = fetched.classes.find((c) => c.class_id === 'fighter');
+  const w = fetched.classes.find((c) => c.class_id === 'wizard');
+  assert.ok(f && f.level === 3);
+  assert.ok(w && w.level === 2);
+});
+
+await test('Ability scores JSON round-trips correctly', () => {
+  const scores = JSON.parse(fetched.ability_scores_json);
+  assert.deepEqual(scores, { str: 10, dex: 15, con: 13, int: 14, wis: 12, cha: 8 });
+});
+
+await test('Feature names are real (not storeKey like "fighter/Fighting Style/1")', () => {
+  const feats = fetched.features;
+  assert.equal(feats.length, 2);
+  for (const f of feats) {
+    assert.ok(!f.name.includes('/'), `feature name "${f.name}" still contains "/"`);
+  }
+  assert.equal(feats[0].name, '防御');
+  assert.equal(feats[1].name, '施法');
+});
+
+await test('Spells saved', () => {
+  assert.equal(fetched.spells.length, 3);
+});
+
+await test('Inventory saved', () => {
+  assert.equal(fetched.inventory.length, 2);
+});
+
+// Cleanup test character
+await fetch(`${BASE}/characters/${created.id}`, { method: 'DELETE' });
+console.log(`  Cleaned up test character id=${created.id}`);
+
+// ============================================================
+// 4) Wizard-equipment save with category-selected items
+// ============================================================
+console.log('\n=== Category Equipment Save ===');
+
+const equipment = await getJson<{ id: string; name_zh: string | null; name_en: string; category: string }[]>('/equipment');
+const adventuringGear = equipment.filter((e) => e.category === 'adventuring-gear');
+console.log(`  Adventuring gear count: ${adventuringGear.length}`);
+
+// ============================================================
+// 4b) SRD category → equipment table mapping (for sub-picker)
+// ============================================================
+console.log('\n=== SRD Category → Equipment Mapping ===');
+
+const weapons = equipment.filter((e) => e.category === 'weapon');
+const simpleWeapons = weapons.filter(
+  (w) => (w.subcategory ?? '').startsWith('Simple'),
+);
+const martialWeapons = weapons.filter(
+  (w) => (w.subcategory ?? '').startsWith('Martial'),
+);
+console.log(`  Simple weapons: ${simpleWeapons.length}`);
+console.log(`  Martial weapons: ${martialWeapons.length}`);
+console.log('  Sample simple:', simpleWeapons.slice(0, 3).map((w) => w.name_en).join(', '));
+console.log('  Sample martial:', martialWeapons.slice(0, 3).map((w) => w.name_en).join(', '));
+
+await test('Simple weapons filter finds >= 5 items', () => {
+  assert.ok(simpleWeapons.length >= 5, `only ${simpleWeapons.length} simple weapons`);
+});
+
+await test('Martial weapons filter finds >= 5 items', () => {
+  assert.ok(martialWeapons.length >= 5, `only ${martialWeapons.length} martial weapons`);
+});
+
+await test('Simple and martial sets do not overlap', () => {
+  const simpleIds = new Set(simpleWeapons.map((w) => w.id));
+  const overlap = martialWeapons.filter((w) => simpleIds.has(w.id));
+  assert.equal(overlap.length, 0, `unexpected overlap: ${overlap.map((w) => w.id).join(',')}`);
+});
+
+const categorySave = await postJson<{ id: number }>('/characters', {
+  name: 'CategoryPickerTest',
+  player_name: 'Tester',
+  race_id: 'human',
+  class_id: 'cleric',
+  subclass_id: 'life',
+  level: 1,
+  ability_scores_json: JSON.stringify({ str: 10, dex: 10, con: 13, int: 10, wis: 15, cha: 12 }),
+  skill_prof_json: JSON.stringify(['history', 'insight']),
+  gold: 100,
+  silver: 0,
+  copper: 0,
+  _classes: [{ class_id: 'cleric', subclass_id: 'life', level: 1 }],
+  _inventory: [
+    { equipment_id: adventuringGear[0].id, quantity: 1, is_equipped: 0 },
+    { equipment_id: adventuringGear[1].id, quantity: 1, is_equipped: 0 },
+    { equipment_id: adventuringGear[2].id, quantity: 1, is_equipped: 0 },
+    { equipment_id: adventuringGear[3].id, quantity: 1, is_equipped: 0 },
+    { equipment_id: adventuringGear[4].id, quantity: 1, is_equipped: 0 },
+  ],
+  _features: [],
+  _spells: [],
+});
+
+const fetchedCat = await getJson<CharacterRecord>(`/characters/${categorySave.id}`);
+await test('Category-picked items all saved to inventory', () => {
+  assert.equal(fetchedCat.inventory.length, 5);
+});
+
+await fetch(`${BASE}/characters/${categorySave.id}`, { method: 'DELETE' });
+
+// ============================================================
+// 5) Spell slot pools — regular and pact must stay separate
+// ============================================================
+console.log('\n=== Spell Slot Pools (Pact vs Regular) ===');
+
+// Re-implement the wizard's split logic by hitting the engine functions.
+// We import them via dynamic import so this test stays self-contained.
+const engine = await import('../src/engine/spell-slots.ts');
+
+const { calculateMulticlassSpellSlots, calculatePactSlots, splitSpellSlotPools } = engine;
+
+await test('splitSpellSlotPools returns the two pools as separate fields', () => {
+  const regular = [4, 3, 2, 0, 0, 0, 0, 0, 0];
+  const pact = { slots: 2, slotLevel: 3 };
+  const pools = splitSpellSlotPools(regular, pact);
+  assert.deepEqual(pools.regular, [4, 3, 2, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(pools.pact, pact);
+});
+
+await test('splitSpellSlotPools handles null pact (no warlock)', () => {
+  const regular = [4, 3, 2, 0, 0, 0, 0, 0, 0];
+  const pools = splitSpellSlotPools(regular, null);
+  assert.deepEqual(pools.regular, [4, 3, 2, 0, 0, 0, 0, 0, 0]);
+  assert.equal(pools.pact, null);
+});
+
+await test('splitSpellSlotPools does NOT merge pact into regular', () => {
+  // This is the regression test for the original bug.
+  // Without the helper, the previous SpellStep code did:
+  //   combined[2] += 2   → [4, 3, 4, 0, 0, 0, 0, 0, 0]   (wrong!)
+  // The helper must keep them on separate keys.
+  const regular = [4, 3, 2, 0, 0, 0, 0, 0, 0];
+  const pact = { slots: 2, slotLevel: 3 };
+  const pools = splitSpellSlotPools(regular, pact);
+  assert.equal(pools.regular[2], 2, 'regular[3rd] must NOT include pact slots');
+  assert.equal(pools.pact?.slots, 2);
+});
+
+await test('Cleric5/Warlock5 multiclass: regular & pact pools stay separate', () => {
+  // PHB p.164: warlock pact magic is NEVER added to multiclass spell slots
+  // Cleric5 (full caster, effective level 5) → [4,3,2,0,0,0,0,0,0]
+  // Warlock5 (pact only) → 2 slots at 3rd level
+  const regular = calculateMulticlassSpellSlots(5);
+  const pact = calculatePactSlots(5);
+  const pools = splitSpellSlotPools(regular, pact);
+
+  assert.deepEqual(pools.regular, [4, 3, 2, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(pools.pact, { slots: 2, slotLevel: 3 });
+  // Critical: regular pool unchanged (no pact contamination)
+  assert.equal(pools.regular[2], 2);
+  assert.equal(pools.regular[3], 0);
+});
+
+await test('Warlock-only Lv5: regular empty, pact = {2 slots @ 3rd}', () => {
+  // When character is warlock only, regular pool should be empty (no multiclass)
+  // and pact is the only source of slots
+  const regular: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const pact = calculatePactSlots(5);
+  const pools = splitSpellSlotPools(regular, pact);
+
+  assert.ok(pools.regular.every((s) => s === 0));
+  assert.deepEqual(pools.pact, { slots: 2, slotLevel: 3 });
+});
+
+await test('Warlock Lv11: pact upgrades to {3 slots @ 5th}', () => {
+  const pact = calculatePactSlots(11);
+  assert.deepEqual(pact, { slots: 3, slotLevel: 5 });
+});
+
+await test('Wizard20: regular pool full [4,3,3,3,3,2,2,1,1], pact null', () => {
+  const regular = calculateMulticlassSpellSlots(20);
+  const pools = splitSpellSlotPools(regular, null);
+  assert.deepEqual(pools.regular, [4, 3, 3, 3, 3, 2, 2, 1, 1]);
+  assert.equal(pools.pact, null);
+});
+
+// ============================================================
+// 6) SpellStep & ClassStep engine tests (Wave 2 Task 16)
+// ============================================================
+console.log('\n=== SpellStep & ClassStep Engine Tests ===');
+
+await test('Eldritch Knight Lv7 cantrip count = 2', async () => {
+  const { getCantripCount } = await import('../src/engine/spell-slots.ts');
+  assert.equal(getCantripCount('fighter', 7, 'eldritch-knight'), 2);
+  assert.equal(getCantripCount('fighter', 7, 'champion'), 0);
+});
+
+await test('Eldritch Knight Lv7 gets correct spell slots via getSingleClassSlots', async () => {
+  const { getSingleClassSlots } = await import('../src/engine/spell-slots.ts');
+  const ekClassData = {
+    id: 'fighter',
+    name_en: 'Fighter',
+    name_zh: null,
+    hit_die: 10,
+    spellcasting_ability_id: 'int',
+    spellcasting_type: 'tertiary',
+    saving_throws_json: null,
+    armor_prof_json: null,
+    weapon_prof_json: null,
+    tool_prof_desc_zh: null,
+    skill_count: 2,
+    skill_options_json: null,
+    multiclass_prereq_json: null,
+  };
+  // EK Lv7 class table: four 1st-level and two 2nd-level slots.
+  const slots = getSingleClassSlots(ekClassData, 7);
+  assert.deepEqual(slots, [4, 2, 0, 0, 0, 0, 0, 0, 0]);
+});
+
+await test('SPELLCASTING_ABILITY_MAP paladin = cha', async () => {
+  const { SPELLCASTING_ABILITY_MAP } = await import('../src/engine/spell-slots.ts');
+  assert.equal(SPELLCASTING_ABILITY_MAP.paladin, 'cha');
+});
+
+await test('getSpellsPerLevelLimit does not cap prepared spells by slot count', async () => {
+  const { getSpellsPerLevelLimit } = await import('../src/engine/spell-slots.ts');
+  // Cleric Lv12 full caster slots = [4,3,3,3,2,1,0,0,0]
+  const slots = [4, 3, 3, 3, 2, 1, 0, 0, 0];
+  const limits = getSpellsPerLevelLimit(slots);
+  assert.equal(limits[5], Infinity);
+  assert.equal(limits[0], Infinity);
+});
+
+await test('Ranger Lv1 cantrip count = 0 (no casting yet)', async () => {
+  const { getCantripCount } = await import('../src/engine/spell-slots.ts');
+  assert.equal(getCantripCount('ranger', 1), 0);
+});
+
+// ============================================================
+// 7) AbilityStep / BackgroundStep / Skills — Wave 3 Task 22
+// ============================================================
+console.log('\n=== AbilityStep / BackgroundStep / Skills ===');
+
+await test('validatePointBuy rejects 0/27 points', async () => {
+  const { validatePointBuy } = await import('../src/engine/ability-scores.ts');
+  const result = validatePointBuy({ str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 });
+  assert.equal(result.valid, false);
+  assert.equal(result.totalCost, 0);
+});
+
+await test('validatePointBuy accepts 27-point standard array', async () => {
+  const { validatePointBuy } = await import('../src/engine/ability-scores.ts');
+  const result = validatePointBuy({ str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 });
+  assert.equal(result.valid, true);
+  assert.equal(result.totalCost, 27);
+});
+
+await test('/api/skills returns 18 skills', async () => {
+  const skills = await getJson<{ id: string; name_en: string; name_zh: string | null; ability_id: string }[]>('/skills');
+  assert.equal(skills.length, 18, `expected 18 skills, got ${skills.length}`);
+});
+
+await test('BackgroundStep SKILL_NAME_MAP has all 18 entries with Chinese names', async () => {
+  const skills = await getJson<{ id: string; name_en: string; name_zh: string | null }[]>('/skills');
+  const requiredIds = [
+    'acrobatics', 'animal-handling', 'arcana', 'athletics', 'deception',
+    'history', 'insight', 'intimidation', 'investigation', 'medicine',
+    'nature', 'perception', 'performance', 'persuasion', 'religion',
+    'sleight-of-hand', 'stealth', 'survival',
+  ];
+  // Every SRD skill must exist and have a Chinese name
+  for (const id of requiredIds) {
+    const skill = skills.find((s) => s.id === id);
+    assert.ok(skill, `missing skill: ${id}`);
+    assert.ok(skill.name_zh, `skill "${id}" has no Chinese name`);
+  }
+});
+
+// ============================================================
+// 8) Engine Integration — Saved Characters Have Computed Values
+// ============================================================
+console.log('\n=== Engine Integration — Saved Computed Values ===');
+
+// 8a) max_hp computed by engine and persisted
+await test('Cleric Lv1 CON 13: saved max_hp = 9 (hit_die 8 + CON mod 1)', async () => {
+  const { calculateMaxHp } = await import('../src/engine/hit-points.ts');
+  const expectedHp = calculateMaxHp(
+    [{ classId: 'cleric', level: 1, subclassId: null, hitDieRolls: [] }],
+    new Map([['cleric', 8]]),
+    { str: 10, dex: 10, con: 13, int: 10, wis: 15, cha: 12 }
+  );
+  assert.equal(expectedHp, 9, 'engine should compute 9 HP');
+  const saved = await postJson<{ id: number }>('/characters', {
+    name: 'HpTestCleric',
+    race_id: 'human',
+    class_id: 'cleric',
+    level: 1,
+    ability_scores_json: JSON.stringify({ str: 10, dex: 10, con: 13, int: 10, wis: 15, cha: 12 }),
+    max_hp: expectedHp,
+    _classes: [{ class_id: 'cleric', subclass_id: null, level: 1 }],
+    _spells: [],
+    _inventory: [],
+    _features: [],
+  });
+  const fetched = await getJson<Record<string, unknown>>(`/characters/${saved.id}`);
+  assert.equal(fetched.max_hp, 9);
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+// 8b) spell_slots_total_json persisted for a full caster
+await test('Wizard Lv3: saved spell_slots_total_json = [4,2,0,0,0,0,0,0,0]', async () => {
+  const { calculateMulticlassSpellSlots } = await import('../src/engine/spell-slots.ts');
+  const slots = calculateMulticlassSpellSlots(3);
+  assert.deepEqual(slots, [4, 2, 0, 0, 0, 0, 0, 0, 0]);
+  const saved = await postJson<{ id: number }>('/characters', {
+    name: 'SlotTestWizard',
+    race_id: 'elf',
+    subrace_id: 'high-elf',
+    class_id: 'wizard',
+    level: 3,
+    ability_scores_json: JSON.stringify({ str: 8, dex: 14, con: 12, int: 16, wis: 10, cha: 8 }),
+    spell_slots_total_json: JSON.stringify(slots),
+    spellcasting_ability_id: 'int',
+    _classes: [{ class_id: 'wizard', subclass_id: null, level: 3 }],
+    _spells: [
+      { spell_id: 'mage-hand', is_prepared: 0 },
+      { spell_id: 'magic-missile', is_prepared: 1 },
+      { spell_id: 'shield', is_prepared: 1 },
+    ],
+    _inventory: [],
+    _features: [],
+  });
+  const fetched = await getJson<Record<string, unknown>>(`/characters/${saved.id}`);
+  const savedSlots = JSON.parse(fetched.spell_slots_total_json as string);
+  assert.deepEqual(savedSlots, slots);
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+// 8c) proficiency_bonus computed by engine and persisted
+await test('Fighter Lv5: saved proficiency_bonus = +3', async () => {
+  const { calculateProficiencyBonus } = await import('../src/engine/proficiency.ts');
+  const pb = calculateProficiencyBonus(5);
+  assert.equal(pb, 3, 'level 5 should yield +3 proficiency');
+  const saved = await postJson<{ id: number }>('/characters', {
+    name: 'ProfTestFighter',
+    race_id: 'half-orc',
+    class_id: 'fighter',
+    level: 5,
+    ability_scores_json: JSON.stringify({ str: 16, dex: 14, con: 14, int: 8, wis: 12, cha: 10 }),
+    proficiency_bonus: pb,
+    _classes: [{ class_id: 'fighter', subclass_id: 'champion', level: 5 }],
+    _spells: [],
+    _inventory: [],
+    _features: [],
+  });
+  const fetched = await getJson<Record<string, unknown>>(`/characters/${saved.id}`);
+  assert.equal(fetched.proficiency_bonus, 3);
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+// 8d) spellcasting_ability_id for paladin matches SPELLCASTING_ABILITY_MAP
+await test('Paladin Lv2: saved spellcasting_ability_id = "cha"', async () => {
+  const { SPELLCASTING_ABILITY_MAP } = await import('../src/engine/spell-slots.ts');
+  assert.equal(SPELLCASTING_ABILITY_MAP.paladin, 'cha');
+  const saved = await postJson<{ id: number }>('/characters', {
+    name: 'SpellAbiPaladin',
+    race_id: 'human',
+    class_id: 'paladin',
+    level: 2,
+    ability_scores_json: JSON.stringify({ str: 15, dex: 10, con: 14, int: 8, wis: 10, cha: 15 }),
+    spellcasting_ability_id: 'cha',
+    _classes: [{ class_id: 'paladin', subclass_id: null, level: 2 }],
+    _spells: [],
+    _inventory: [],
+    _features: [],
+  });
+  const fetched = await getJson<Record<string, unknown>>(`/characters/${saved.id}`);
+  assert.equal(fetched.spellcasting_ability_id, 'cha');
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+// ============================================================
+console.log('\n========================================');
+console.log(`  Results: ${passed} passed, ${failed} failed`);
+console.log('========================================\n');
+
+if (failed > 0) process.exit(1);

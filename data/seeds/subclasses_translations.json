@@ -1,0 +1,74 @@
+[
+  {
+    "id": "berserker",
+    "name_en": "Berserker",
+    "name_zh": "蛮族之路",
+    "class_name": "Barbarian"
+  },
+  {
+    "id": "lore",
+    "name_en": "Lore",
+    "name_zh": "逸闻学院",
+    "class_name": "Bard"
+  },
+  {
+    "id": "life",
+    "name_en": "Life",
+    "name_zh": "生命领域",
+    "class_name": "Cleric"
+  },
+  {
+    "id": "land",
+    "name_en": "Land",
+    "name_zh": "大地结社",
+    "class_name": "Druid"
+  },
+  {
+    "id": "champion",
+    "name_en": "Champion",
+    "name_zh": "冠军勇士",
+    "class_name": "Fighter"
+  },
+  {
+    "id": "open-hand",
+    "name_en": "Open Hand",
+    "name_zh": "散打宗",
+    "class_name": "Monk"
+  },
+  {
+    "id": "devotion",
+    "name_en": "Devotion",
+    "name_zh": "奉献誓言",
+    "class_name": "Paladin"
+  },
+  {
+    "id": "hunter",
+    "name_en": "Hunter",
+    "name_zh": "猎人",
+    "class_name": "Ranger"
+  },
+  {
+    "id": "thief",
+    "name_en": "Thief",
+    "name_zh": "盗贼",
+    "class_name": "Rogue"
+  },
+  {
+    "id": "draconic",
+    "name_en": "Draconic",
+    "name_zh": "龙族血统",
+    "class_name": "Sorcerer"
+  },
+  {
+    "id": "fiend",
+    "name_en": "Fiend",
+    "name_zh": "邪魔",
+    "class_name": "Warlock"
+  },
+  {
+    "id": "evocation",
+    "name_en": "Evocation",
+    "name_zh": "塑能学派",
+    "class_name": "Wizard"
+  }
+]

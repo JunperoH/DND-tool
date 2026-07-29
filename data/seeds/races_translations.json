@@ -1,0 +1,47 @@
+[
+  {
+    "id": "dwarf",
+    "name_en": "Dwarf",
+    "name_zh": "矮人"
+  },
+  {
+    "id": "elf",
+    "name_en": "Elf",
+    "name_zh": "精灵"
+  },
+  {
+    "id": "halfling",
+    "name_en": "Halfling",
+    "name_zh": "半身人"
+  },
+  {
+    "id": "human",
+    "name_en": "Human",
+    "name_zh": "人类"
+  },
+  {
+    "id": "dragonborn",
+    "name_en": "Dragonborn",
+    "name_zh": "龙裔"
+  },
+  {
+    "id": "gnome",
+    "name_en": "Gnome",
+    "name_zh": "侏儒"
+  },
+  {
+    "id": "half-elf",
+    "name_en": "Half-Elf",
+    "name_zh": "半精灵"
+  },
+  {
+    "id": "half-orc",
+    "name_en": "Half-Orc",
+    "name_zh": "半兽人"
+  },
+  {
+    "id": "tiefling",
+    "name_en": "Tiefling",
+    "name_zh": "提夫林"
+  }
+]

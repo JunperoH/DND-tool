@@ -1,0 +1,62 @@
+[
+  {
+    "id": "barbarian",
+    "name_en": "Barbarian",
+    "name_zh": "野蛮人"
+  },
+  {
+    "id": "bard",
+    "name_en": "Bard",
+    "name_zh": "吟游诗人"
+  },
+  {
+    "id": "cleric",
+    "name_en": "Cleric",
+    "name_zh": "牧师"
+  },
+  {
+    "id": "druid",
+    "name_en": "Druid",
+    "name_zh": "德鲁伊"
+  },
+  {
+    "id": "fighter",
+    "name_en": "Fighter",
+    "name_zh": "战士"
+  },
+  {
+    "id": "monk",
+    "name_en": "Monk",
+    "name_zh": "武僧"
+  },
+  {
+    "id": "paladin",
+    "name_en": "Paladin",
+    "name_zh": "圣武士"
+  },
+  {
+    "id": "ranger",
+    "name_en": "Ranger",
+    "name_zh": "游侠"
+  },
+  {
+    "id": "rogue",
+    "name_en": "Rogue",
+    "name_zh": "游荡者"
+  },
+  {
+    "id": "sorcerer",
+    "name_en": "Sorcerer",
+    "name_zh": "术士"
+  },
+  {
+    "id": "warlock",
+    "name_en": "Warlock",
+    "name_zh": "邪术师"
+  },
+  {
+    "id": "wizard",
+    "name_en": "Wizard",
+    "name_zh": "法师"
+  }
+]

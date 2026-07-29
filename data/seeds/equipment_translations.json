@@ -1,0 +1,1187 @@
+[
+  {
+    "id": "club",
+    "name_en": "Club",
+    "name_zh": "短棒"
+  },
+  {
+    "id": "dagger",
+    "name_en": "Dagger",
+    "name_zh": "匕首"
+  },
+  {
+    "id": "greatclub",
+    "name_en": "Greatclub",
+    "name_zh": "巨棒"
+  },
+  {
+    "id": "handaxe",
+    "name_en": "Handaxe",
+    "name_zh": "手斧"
+  },
+  {
+    "id": "javelin",
+    "name_en": "Javelin",
+    "name_zh": "标枪"
+  },
+  {
+    "id": "light-hammer",
+    "name_en": "Light hammer",
+    "name_zh": "轻锤"
+  },
+  {
+    "id": "mace",
+    "name_en": "Mace",
+    "name_zh": "硬头锤"
+  },
+  {
+    "id": "quarterstaff",
+    "name_en": "Quarterstaff",
+    "name_zh": "长棍"
+  },
+  {
+    "id": "sickle",
+    "name_en": "Sickle",
+    "name_zh": "镰刀"
+  },
+  {
+    "id": "spear",
+    "name_en": "Spear",
+    "name_zh": "矛"
+  },
+  {
+    "id": "crossbow-light",
+    "name_en": "Crossbow, light",
+    "name_zh": "轻弩"
+  },
+  {
+    "id": "dart",
+    "name_en": "Dart",
+    "name_zh": "飞镖"
+  },
+  {
+    "id": "shortbow",
+    "name_en": "Shortbow",
+    "name_zh": "短弓"
+  },
+  {
+    "id": "sling",
+    "name_en": "Sling",
+    "name_zh": "投石索"
+  },
+  {
+    "id": "battleaxe",
+    "name_en": "Battleaxe",
+    "name_zh": "战斧"
+  },
+  {
+    "id": "flail",
+    "name_en": "Flail",
+    "name_zh": "链枷"
+  },
+  {
+    "id": "glaive",
+    "name_en": "Glaive",
+    "name_zh": "巨镰"
+  },
+  {
+    "id": "greataxe",
+    "name_en": "Greataxe",
+    "name_zh": "巨斧"
+  },
+  {
+    "id": "greatsword",
+    "name_en": "Greatsword",
+    "name_zh": "巨剑"
+  },
+  {
+    "id": "halberd",
+    "name_en": "Halberd",
+    "name_zh": "长戟"
+  },
+  {
+    "id": "lance",
+    "name_en": "Lance",
+    "name_zh": "骑枪"
+  },
+  {
+    "id": "longsword",
+    "name_en": "Longsword",
+    "name_zh": "长剑"
+  },
+  {
+    "id": "maul",
+    "name_en": "Maul",
+    "name_zh": "巨锤"
+  },
+  {
+    "id": "morningstar",
+    "name_en": "Morningstar",
+    "name_zh": "流星锤"
+  },
+  {
+    "id": "pike",
+    "name_en": "Pike",
+    "name_zh": "长枪"
+  },
+  {
+    "id": "rapier",
+    "name_en": "Rapier",
+    "name_zh": "细剑"
+  },
+  {
+    "id": "scimitar",
+    "name_en": "Scimitar",
+    "name_zh": "弯刀"
+  },
+  {
+    "id": "shortsword",
+    "name_en": "Shortsword",
+    "name_zh": "短剑"
+  },
+  {
+    "id": "trident",
+    "name_en": "Trident",
+    "name_zh": "三叉戟"
+  },
+  {
+    "id": "war-pick",
+    "name_en": "War pick",
+    "name_zh": "战镐"
+  },
+  {
+    "id": "warhammer",
+    "name_en": "Warhammer",
+    "name_zh": "战锤"
+  },
+  {
+    "id": "whip",
+    "name_en": "Whip",
+    "name_zh": "长鞭"
+  },
+  {
+    "id": "blowgun",
+    "name_en": "Blowgun",
+    "name_zh": "吹箭"
+  },
+  {
+    "id": "crossbow-hand",
+    "name_en": "Crossbow, hand",
+    "name_zh": "手弩"
+  },
+  {
+    "id": "crossbow-heavy",
+    "name_en": "Crossbow, heavy",
+    "name_zh": "重弩"
+  },
+  {
+    "id": "longbow",
+    "name_en": "Longbow",
+    "name_zh": "长弓"
+  },
+  {
+    "id": "net",
+    "name_en": "Net",
+    "name_zh": "捕网"
+  },
+  {
+    "id": "padded-armor",
+    "name_en": "Padded Armor",
+    "name_zh": "棉甲"
+  },
+  {
+    "id": "leather-armor",
+    "name_en": "Leather Armor",
+    "name_zh": "皮甲"
+  },
+  {
+    "id": "studded-leather-armor",
+    "name_en": "Studded Leather Armor",
+    "name_zh": "镶嵌皮甲"
+  },
+  {
+    "id": "hide-armor",
+    "name_en": "Hide Armor",
+    "name_zh": "生皮甲"
+  },
+  {
+    "id": "chain-shirt",
+    "name_en": "Chain Shirt",
+    "name_zh": "链甲衫"
+  },
+  {
+    "id": "scale-mail",
+    "name_en": "Scale Mail",
+    "name_zh": "鳞甲"
+  },
+  {
+    "id": "breastplate",
+    "name_en": "Breastplate",
+    "name_zh": "胸甲"
+  },
+  {
+    "id": "half-plate-armor",
+    "name_en": "Half Plate Armor",
+    "name_zh": "半身板甲"
+  },
+  {
+    "id": "ring-mail",
+    "name_en": "Ring Mail",
+    "name_zh": "环甲"
+  },
+  {
+    "id": "chain-mail",
+    "name_en": "Chain Mail",
+    "name_zh": "锁子甲"
+  },
+  {
+    "id": "splint-armor",
+    "name_en": "Splint Armor",
+    "name_zh": "板条甲"
+  },
+  {
+    "id": "plate-armor",
+    "name_en": "Plate Armor",
+    "name_zh": "全身板甲"
+  },
+  {
+    "id": "shield",
+    "name_en": "Shield",
+    "name_zh": "盾牌"
+  },
+  {
+    "id": "abacus",
+    "name_en": "Abacus",
+    "name_zh": "算盘"
+  },
+  {
+    "id": "acid-vial",
+    "name_en": "Acid (vial)",
+    "name_zh": "酸液瓶"
+  },
+  {
+    "id": "alchemists-fire-flask",
+    "name_en": "Alchemist's fire (flask)",
+    "name_zh": "炼金火瓶"
+  },
+  {
+    "id": "alms-box",
+    "name_en": "Alms box",
+    "name_zh": "施舍箱"
+  },
+  {
+    "id": "arrow",
+    "name_en": "Arrow",
+    "name_zh": "箭矢"
+  },
+  {
+    "id": "block-of-incense",
+    "name_en": "Block of incense",
+    "name_zh": "香块"
+  },
+  {
+    "id": "blowgun-needle",
+    "name_en": "Blowgun needle",
+    "name_zh": "吹箭针"
+  },
+  {
+    "id": "censer",
+    "name_en": "Censer",
+    "name_zh": "香炉"
+  },
+  {
+    "id": "crossbow-bolt",
+    "name_en": "Crossbow bolt",
+    "name_zh": "弩矢"
+  },
+  {
+    "id": "sling-bullet",
+    "name_en": "Sling bullet",
+    "name_zh": "投石弹"
+  },
+  {
+    "id": "amulet",
+    "name_en": "Amulet",
+    "name_zh": "护符"
+  },
+  {
+    "id": "antitoxin-vial",
+    "name_en": "Antitoxin (vial)",
+    "name_zh": "解毒剂瓶"
+  },
+  {
+    "id": "crystal",
+    "name_en": "Crystal",
+    "name_zh": "水晶"
+  },
+  {
+    "id": "orb",
+    "name_en": "Orb",
+    "name_zh": "法球"
+  },
+  {
+    "id": "rod",
+    "name_en": "Rod",
+    "name_zh": "法杖"
+  },
+  {
+    "id": "staff",
+    "name_en": "Staff",
+    "name_zh": "长杖"
+  },
+  {
+    "id": "wand",
+    "name_en": "Wand",
+    "name_zh": "魔杖"
+  },
+  {
+    "id": "backpack",
+    "name_en": "Backpack",
+    "name_zh": "背包"
+  },
+  {
+    "id": "ball-bearings-bag-of-1000",
+    "name_en": "Ball bearings (bag of 1,000)",
+    "name_zh": "滚珠（1000个装）"
+  },
+  {
+    "id": "barrel",
+    "name_en": "Barrel",
+    "name_zh": "木桶"
+  },
+  {
+    "id": "basket",
+    "name_en": "Basket",
+    "name_zh": "篮子"
+  },
+  {
+    "id": "bedroll",
+    "name_en": "Bedroll",
+    "name_zh": "铺盖卷"
+  },
+  {
+    "id": "bell",
+    "name_en": "Bell",
+    "name_zh": "铃铛"
+  },
+  {
+    "id": "blanket",
+    "name_en": "Blanket",
+    "name_zh": "毛毯"
+  },
+  {
+    "id": "block-and-tackle",
+    "name_en": "Block and tackle",
+    "name_zh": "滑轮组"
+  },
+  {
+    "id": "book",
+    "name_en": "Book",
+    "name_zh": "书籍"
+  },
+  {
+    "id": "bottle-glass",
+    "name_en": "Bottle, glass",
+    "name_zh": "玻璃瓶"
+  },
+  {
+    "id": "bucket",
+    "name_en": "Bucket",
+    "name_zh": "提桶"
+  },
+  {
+    "id": "caltrops",
+    "name_en": "Caltrops",
+    "name_zh": "蒺藜"
+  },
+  {
+    "id": "candle",
+    "name_en": "Candle",
+    "name_zh": "蜡烛"
+  },
+  {
+    "id": "case-crossbow-bolt",
+    "name_en": "Case, crossbow bolt",
+    "name_zh": "弩矢匣"
+  },
+  {
+    "id": "case-map-or-scroll",
+    "name_en": "Case, map or scroll",
+    "name_zh": "地图筒"
+  },
+  {
+    "id": "chain-10-feet",
+    "name_en": "Chain (10 feet)",
+    "name_zh": "锁链（10尺）"
+  },
+  {
+    "id": "chalk-1-piece",
+    "name_en": "Chalk (1 piece)",
+    "name_zh": "粉笔（1支）"
+  },
+  {
+    "id": "chest",
+    "name_en": "Chest",
+    "name_zh": "箱子"
+  },
+  {
+    "id": "clothes-common",
+    "name_en": "Clothes, common",
+    "name_zh": "普通衣物"
+  },
+  {
+    "id": "clothes-costume",
+    "name_en": "Clothes, costume",
+    "name_zh": "戏服"
+  },
+  {
+    "id": "clothes-fine",
+    "name_en": "Clothes, fine",
+    "name_zh": "精美服饰"
+  },
+  {
+    "id": "clothes-travelers",
+    "name_en": "Clothes, traveler's",
+    "name_zh": "旅行者服饰"
+  },
+  {
+    "id": "component-pouch",
+    "name_en": "Component pouch",
+    "name_zh": "材料包"
+  },
+  {
+    "id": "crowbar",
+    "name_en": "Crowbar",
+    "name_zh": "撬棍"
+  },
+  {
+    "id": "sprig-of-mistletoe",
+    "name_en": "Sprig of mistletoe",
+    "name_zh": "槲寄生嫩枝"
+  },
+  {
+    "id": "totem",
+    "name_en": "Totem",
+    "name_zh": "图腾"
+  },
+  {
+    "id": "wooden-staff",
+    "name_en": "Wooden staff",
+    "name_zh": "木制长杖"
+  },
+  {
+    "id": "yew-wand",
+    "name_en": "Yew wand",
+    "name_zh": "紫杉魔杖"
+  },
+  {
+    "id": "emblem",
+    "name_en": "Emblem",
+    "name_zh": "圣徽"
+  },
+  {
+    "id": "fishing-tackle",
+    "name_en": "Fishing tackle",
+    "name_zh": "钓鱼用具"
+  },
+  {
+    "id": "flask-or-tankard",
+    "name_en": "Flask or tankard",
+    "name_zh": "水壶或大酒杯"
+  },
+  {
+    "id": "grappling-hook",
+    "name_en": "Grappling hook",
+    "name_zh": "抓钩"
+  },
+  {
+    "id": "hammer",
+    "name_en": "Hammer",
+    "name_zh": "铁锤"
+  },
+  {
+    "id": "hammer-sledge",
+    "name_en": "Hammer, sledge",
+    "name_zh": "大锤"
+  },
+  {
+    "id": "holy-water-flask",
+    "name_en": "Holy water (flask)",
+    "name_zh": "圣水瓶"
+  },
+  {
+    "id": "hourglass",
+    "name_en": "Hourglass",
+    "name_zh": "沙漏"
+  },
+  {
+    "id": "hunting-trap",
+    "name_en": "Hunting trap",
+    "name_zh": "捕猎陷阱"
+  },
+  {
+    "id": "ink-1-ounce-bottle",
+    "name_en": "Ink (1 ounce bottle)",
+    "name_zh": "墨水（1盎司瓶）"
+  },
+  {
+    "id": "ink-pen",
+    "name_en": "Ink pen",
+    "name_zh": "蘸水笔"
+  },
+  {
+    "id": "jug-or-pitcher",
+    "name_en": "Jug or pitcher",
+    "name_zh": "水罐"
+  },
+  {
+    "id": "climbers-kit",
+    "name_en": "Climber's Kit",
+    "name_zh": "攀登套组"
+  },
+  {
+    "id": "disguise-kit",
+    "name_en": "Disguise Kit",
+    "name_zh": "易容套组"
+  },
+  {
+    "id": "forgery-kit",
+    "name_en": "Forgery Kit",
+    "name_zh": "伪造套组"
+  },
+  {
+    "id": "herbalism-kit",
+    "name_en": "Herbalism Kit",
+    "name_zh": "草药学套组"
+  },
+  {
+    "id": "healers-kit",
+    "name_en": "Healer's Kit",
+    "name_zh": "医疗套组"
+  },
+  {
+    "id": "mess-kit",
+    "name_en": "Mess Kit",
+    "name_zh": "餐具套组"
+  },
+  {
+    "id": "poisoners-kit",
+    "name_en": "Poisoner's Kit",
+    "name_zh": "制毒套组"
+  },
+  {
+    "id": "ladder-10-foot",
+    "name_en": "Ladder (10-foot)",
+    "name_zh": "梯子（10尺）"
+  },
+  {
+    "id": "lamp",
+    "name_en": "Lamp",
+    "name_zh": "油灯"
+  },
+  {
+    "id": "lantern-bullseye",
+    "name_en": "Lantern, bullseye",
+    "name_zh": "聚光灯"
+  },
+  {
+    "id": "lantern-hooded",
+    "name_en": "Lantern, hooded",
+    "name_zh": "带罩提灯"
+  },
+  {
+    "id": "little-bag-of-sand",
+    "name_en": "Little bag of sand",
+    "name_zh": "小沙袋"
+  },
+  {
+    "id": "lock",
+    "name_en": "Lock",
+    "name_zh": "锁"
+  },
+  {
+    "id": "magnifying-glass",
+    "name_en": "Magnifying glass",
+    "name_zh": "放大镜"
+  },
+  {
+    "id": "manacles",
+    "name_en": "Manacles",
+    "name_zh": "镣铐"
+  },
+  {
+    "id": "mirror-steel",
+    "name_en": "Mirror, steel",
+    "name_zh": "钢镜"
+  },
+  {
+    "id": "oil-flask",
+    "name_en": "Oil (flask)",
+    "name_zh": "灯油瓶"
+  },
+  {
+    "id": "paper-one-sheet",
+    "name_en": "Paper (one sheet)",
+    "name_zh": "纸（1张）"
+  },
+  {
+    "id": "parchment-one-sheet",
+    "name_en": "Parchment (one sheet)",
+    "name_zh": "羊皮纸（1张）"
+  },
+  {
+    "id": "perfume-vial",
+    "name_en": "Perfume (vial)",
+    "name_zh": "香水瓶"
+  },
+  {
+    "id": "pick-miners",
+    "name_en": "Pick, miner's",
+    "name_zh": "矿工镐"
+  },
+  {
+    "id": "piton",
+    "name_en": "Piton",
+    "name_zh": "岩钉"
+  },
+  {
+    "id": "poison-basic-vial",
+    "name_en": "Poison, basic (vial)",
+    "name_zh": "基础毒药瓶"
+  },
+  {
+    "id": "pole-10-foot",
+    "name_en": "Pole (10-foot)",
+    "name_zh": "长杆（10尺）"
+  },
+  {
+    "id": "pot-iron",
+    "name_en": "Pot, iron",
+    "name_zh": "铁锅"
+  },
+  {
+    "id": "pouch",
+    "name_en": "Pouch",
+    "name_zh": "腰包"
+  },
+  {
+    "id": "quiver",
+    "name_en": "Quiver",
+    "name_zh": "箭袋"
+  },
+  {
+    "id": "ram-portable",
+    "name_en": "Ram, portable",
+    "name_zh": "便携攻城锤"
+  },
+  {
+    "id": "rations-1-day",
+    "name_en": "Rations (1 day)",
+    "name_zh": "口粮（1日份）"
+  },
+  {
+    "id": "reliquary",
+    "name_en": "Reliquary",
+    "name_zh": "圣物匣"
+  },
+  {
+    "id": "robes",
+    "name_en": "Robes",
+    "name_zh": "长袍"
+  },
+  {
+    "id": "rope-hempen-50-feet",
+    "name_en": "Rope, hempen (50 feet)",
+    "name_zh": "麻绳（50尺）"
+  },
+  {
+    "id": "rope-silk-50-feet",
+    "name_en": "Rope, silk (50 feet)",
+    "name_zh": "丝绳（50尺）"
+  },
+  {
+    "id": "sack",
+    "name_en": "Sack",
+    "name_zh": "麻袋"
+  },
+  {
+    "id": "scale-merchants",
+    "name_en": "Scale, merchant's",
+    "name_zh": "商用天平"
+  },
+  {
+    "id": "sealing-wax",
+    "name_en": "Sealing wax",
+    "name_zh": "封蜡"
+  },
+  {
+    "id": "shovel",
+    "name_en": "Shovel",
+    "name_zh": "铁锹"
+  },
+  {
+    "id": "signal-whistle",
+    "name_en": "Signal whistle",
+    "name_zh": "信号哨"
+  },
+  {
+    "id": "signet-ring",
+    "name_en": "Signet ring",
+    "name_zh": "印章戒指"
+  },
+  {
+    "id": "small-knife",
+    "name_en": "Small knife",
+    "name_zh": "小刀"
+  },
+  {
+    "id": "soap",
+    "name_en": "Soap",
+    "name_zh": "肥皂"
+  },
+  {
+    "id": "spellbook",
+    "name_en": "Spellbook",
+    "name_zh": "法术书"
+  },
+  {
+    "id": "spike-iron",
+    "name_en": "Spike, iron",
+    "name_zh": "铁钉"
+  },
+  {
+    "id": "spyglass",
+    "name_en": "Spyglass",
+    "name_zh": "望远镜"
+  },
+  {
+    "id": "string-10-feet",
+    "name_en": "String (10 feet)",
+    "name_zh": "细绳（10尺）"
+  },
+  {
+    "id": "tent-two-person",
+    "name_en": "Tent, two-person",
+    "name_zh": "双人帐篷"
+  },
+  {
+    "id": "tinderbox",
+    "name_en": "Tinderbox",
+    "name_zh": "火绒盒"
+  },
+  {
+    "id": "torch",
+    "name_en": "Torch",
+    "name_zh": "火把"
+  },
+  {
+    "id": "vestments",
+    "name_en": "Vestments",
+    "name_zh": "祭服"
+  },
+  {
+    "id": "vial",
+    "name_en": "Vial",
+    "name_zh": "药剂瓶"
+  },
+  {
+    "id": "waterskin",
+    "name_en": "Waterskin",
+    "name_zh": "水囊"
+  },
+  {
+    "id": "whetstone",
+    "name_en": "Whetstone",
+    "name_zh": "磨刀石"
+  },
+  {
+    "id": "burglars-pack",
+    "name_en": "Burglar's Pack",
+    "name_zh": "窃贼套组"
+  },
+  {
+    "id": "diplomats-pack",
+    "name_en": "Diplomat's Pack",
+    "name_zh": "外交官套组"
+  },
+  {
+    "id": "dungeoneers-pack",
+    "name_en": "Dungeoneer's Pack",
+    "name_zh": "地下城探索者套组"
+  },
+  {
+    "id": "entertainers-pack",
+    "name_en": "Entertainer's Pack",
+    "name_zh": "艺人套组"
+  },
+  {
+    "id": "explorers-pack",
+    "name_en": "Explorer's Pack",
+    "name_zh": "探索者套组"
+  },
+  {
+    "id": "priests-pack",
+    "name_en": "Priest's Pack",
+    "name_zh": "祭司套组"
+  },
+  {
+    "id": "scholars-pack",
+    "name_en": "Scholar's Pack",
+    "name_zh": "学者套组"
+  },
+  {
+    "id": "alchemists-supplies",
+    "name_en": "Alchemist's Supplies",
+    "name_zh": "炼金工具"
+  },
+  {
+    "id": "brewers-supplies",
+    "name_en": "Brewer's Supplies",
+    "name_zh": "酿酒工具"
+  },
+  {
+    "id": "calligraphers-supplies",
+    "name_en": "Calligrapher's Supplies",
+    "name_zh": "书法工具"
+  },
+  {
+    "id": "carpenters-tools",
+    "name_en": "Carpenter's Tools",
+    "name_zh": "木匠工具"
+  },
+  {
+    "id": "cartographers-tools",
+    "name_en": "Cartographer's Tools",
+    "name_zh": "制图工具"
+  },
+  {
+    "id": "cobblers-tools",
+    "name_en": "Cobbler's Tools",
+    "name_zh": "制鞋工具"
+  },
+  {
+    "id": "cooks-utensils",
+    "name_en": "Cook's utensils",
+    "name_zh": "烹饪工具"
+  },
+  {
+    "id": "glassblowers-tools",
+    "name_en": "Glassblower's Tools",
+    "name_zh": "玻璃匠工具"
+  },
+  {
+    "id": "jewelers-tools",
+    "name_en": "Jeweler's Tools",
+    "name_zh": "珠宝匠工具"
+  },
+  {
+    "id": "leatherworkers-tools",
+    "name_en": "Leatherworker's Tools",
+    "name_zh": "皮匠工具"
+  },
+  {
+    "id": "masons-tools",
+    "name_en": "Mason's Tools",
+    "name_zh": "石匠工具"
+  },
+  {
+    "id": "painters-supplies",
+    "name_en": "Painter's Supplies",
+    "name_zh": "绘画工具"
+  },
+  {
+    "id": "potters-tools",
+    "name_en": "Potter's Tools",
+    "name_zh": "陶匠工具"
+  },
+  {
+    "id": "smiths-tools",
+    "name_en": "Smith's Tools",
+    "name_zh": "铁匠工具"
+  },
+  {
+    "id": "tinkers-tools",
+    "name_en": "Tinker's Tools",
+    "name_zh": "修补匠工具"
+  },
+  {
+    "id": "weavers-tools",
+    "name_en": "Weaver's Tools",
+    "name_zh": "纺织工具"
+  },
+  {
+    "id": "woodcarvers-tools",
+    "name_en": "Woodcarver's Tools",
+    "name_zh": "木雕工具"
+  },
+  {
+    "id": "dice-set",
+    "name_en": "Dice Set",
+    "name_zh": "骰子套组"
+  },
+  {
+    "id": "playing-card-set",
+    "name_en": "Playing Card Set",
+    "name_zh": "扑克牌套组"
+  },
+  {
+    "id": "bagpipes",
+    "name_en": "Bagpipes",
+    "name_zh": "风笛"
+  },
+  {
+    "id": "drum",
+    "name_en": "Drum",
+    "name_zh": "鼓"
+  },
+  {
+    "id": "dulcimer",
+    "name_en": "Dulcimer",
+    "name_zh": "扬琴"
+  },
+  {
+    "id": "flute",
+    "name_en": "Flute",
+    "name_zh": "长笛"
+  },
+  {
+    "id": "lute",
+    "name_en": "Lute",
+    "name_zh": "鲁特琴"
+  },
+  {
+    "id": "lyre",
+    "name_en": "Lyre",
+    "name_zh": "里拉琴"
+  },
+  {
+    "id": "horn",
+    "name_en": "Horn",
+    "name_zh": "号角"
+  },
+  {
+    "id": "pan-flute",
+    "name_en": "Pan flute",
+    "name_zh": "排箫"
+  },
+  {
+    "id": "shawm",
+    "name_en": "Shawm",
+    "name_zh": "萧姆管"
+  },
+  {
+    "id": "viol",
+    "name_en": "Viol",
+    "name_zh": "维奥尔琴"
+  },
+  {
+    "id": "navigators-tools",
+    "name_en": "Navigator's Tools",
+    "name_zh": "导航工具"
+  },
+  {
+    "id": "thieves-tools",
+    "name_en": "Thieves' Tools",
+    "name_zh": "盗贼工具"
+  },
+  {
+    "id": "camel",
+    "name_en": "Camel",
+    "name_zh": "骆驼"
+  },
+  {
+    "id": "donkey",
+    "name_en": "Donkey",
+    "name_zh": "驴"
+  },
+  {
+    "id": "mule",
+    "name_en": "Mule",
+    "name_zh": "骡"
+  },
+  {
+    "id": "elephant",
+    "name_en": "Elephant",
+    "name_zh": "大象"
+  },
+  {
+    "id": "horse-draft",
+    "name_en": "Horse, draft",
+    "name_zh": "挽马"
+  },
+  {
+    "id": "horse-riding",
+    "name_en": "Horse, riding",
+    "name_zh": "骑乘马"
+  },
+  {
+    "id": "mastiff",
+    "name_en": "Mastiff",
+    "name_zh": "獒犬"
+  },
+  {
+    "id": "pony",
+    "name_en": "Pony",
+    "name_zh": "矮种马"
+  },
+  {
+    "id": "warhorse",
+    "name_en": "Warhorse",
+    "name_zh": "战马"
+  },
+  {
+    "id": "barding-padded",
+    "name_en": "Barding: Padded",
+    "name_zh": "坐骑护甲：棉垫甲"
+  },
+  {
+    "id": "barding-leather",
+    "name_en": "Barding: Leather",
+    "name_zh": "坐骑护甲：皮甲"
+  },
+  {
+    "id": "barding-studded-leather",
+    "name_en": "Barding: Studded Leather",
+    "name_zh": "坐骑护甲：镶钉皮甲"
+  },
+  {
+    "id": "barding-hide",
+    "name_en": "Barding: Hide",
+    "name_zh": "坐骑护甲：兽皮甲"
+  },
+  {
+    "id": "barding-chain-shirt",
+    "name_en": "Barding: Chain shirt",
+    "name_zh": "坐骑护甲：链甲衫"
+  },
+  {
+    "id": "barding-scale-mail",
+    "name_en": "Barding: Scale mail",
+    "name_zh": "坐骑护甲：鳞甲"
+  },
+  {
+    "id": "barding-breastplate",
+    "name_en": "Barding: Breastplate",
+    "name_zh": "坐骑护甲：胸甲"
+  },
+  {
+    "id": "barding-half-plate",
+    "name_en": "Barding: Half plate",
+    "name_zh": "坐骑护甲：半身甲"
+  },
+  {
+    "id": "barding-ring-mail",
+    "name_en": "Barding: Ring mail",
+    "name_zh": "坐骑护甲：环甲"
+  },
+  {
+    "id": "barding-chain-mail",
+    "name_en": "Barding: Chain mail",
+    "name_zh": "坐骑护甲：锁甲"
+  },
+  {
+    "id": "barding-splint",
+    "name_en": "Barding: Splint",
+    "name_zh": "坐骑护甲：夹板甲"
+  },
+  {
+    "id": "barding-plate",
+    "name_en": "Barding: Plate",
+    "name_zh": "坐骑护甲：全身板甲"
+  },
+  {
+    "id": "bit-and-bridle",
+    "name_en": "Bit and bridle",
+    "name_zh": "嚼子和缰绳"
+  },
+  {
+    "id": "carriage",
+    "name_en": "Carriage",
+    "name_zh": "马车"
+  },
+  {
+    "id": "cart",
+    "name_en": "Cart",
+    "name_zh": "板车"
+  },
+  {
+    "id": "chariot",
+    "name_en": "Chariot",
+    "name_zh": "战车"
+  },
+  {
+    "id": "animal-feed-1-day",
+    "name_en": "Animal Feed (1 day)",
+    "name_zh": "饲料（1日份）"
+  },
+  {
+    "id": "saddle-exotic",
+    "name_en": "Saddle, Exotic",
+    "name_zh": "异种鞍"
+  },
+  {
+    "id": "saddle-military",
+    "name_en": "Saddle, Military",
+    "name_zh": "军用鞍"
+  },
+  {
+    "id": "saddle-pack",
+    "name_en": "Saddle, Pack",
+    "name_zh": "驮鞍"
+  },
+  {
+    "id": "saddle-riding",
+    "name_en": "Saddle, Riding",
+    "name_zh": "骑乘鞍"
+  },
+  {
+    "id": "saddlebags",
+    "name_en": "Saddlebags",
+    "name_zh": "鞍袋"
+  },
+  {
+    "id": "sled",
+    "name_en": "Sled",
+    "name_zh": "雪橇"
+  },
+  {
+    "id": "stabling-1-day",
+    "name_en": "Stabling (1 day)",
+    "name_zh": "马厩费（1日）"
+  },
+  {
+    "id": "wagon",
+    "name_en": "Wagon",
+    "name_zh": "四轮马车"
+  },
+  {
+    "id": "galley",
+    "name_en": "Galley",
+    "name_zh": "桨帆船"
+  },
+  {
+    "id": "keelboat",
+    "name_en": "Keelboat",
+    "name_zh": "龙骨船"
+  },
+  {
+    "id": "longship",
+    "name_en": "Longship",
+    "name_zh": "长船"
+  },
+  {
+    "id": "rowboat",
+    "name_en": "Rowboat",
+    "name_zh": "划艇"
+  },
+  {
+    "id": "sailing-ship",
+    "name_en": "Sailing ship",
+    "name_zh": "帆船"
+  },
+  {
+    "id": "warship",
+    "name_en": "Warship",
+    "name_zh": "战舰"
+  }
+]

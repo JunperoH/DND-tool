@@ -1,0 +1,292 @@
+// ============================================================
+// Character Creation Wizard — Zustand Store
+// ============================================================
+import { create } from 'zustand';
+import type { AbilityKey, AbilityScores, AbilityBonus } from '@/engine/types';
+
+export type AbilityMode = 'pointbuy' | 'dice' | 'manual';
+export type RacialBonusMode = 'default' | 'tasha';
+
+export interface WizardClass {
+  classId: string;
+  level: number;
+  subclassId?: string;
+}
+
+export interface FeatureChoice {
+  id: string;
+  name_zh: string | null;
+  name_en: string;
+}
+
+interface WizardState {
+  // Navigation
+  currentStep: number;
+  totalSteps: number;
+
+  // Step 0: Race
+  raceId: string;
+  subraceId: string;
+
+  // Step 1: Class
+  classes: WizardClass[];
+
+  // Step 2: Background
+  backgroundId: string;
+
+  // Step 3: Ability Scores
+  abilityMode: AbilityMode;
+  baseAbilityScores: AbilityScores;
+
+  // Racial ability bonuses
+  racialBonusMode: RacialBonusMode;
+  customRacialBonuses: AbilityBonus[];
+
+  // Step 4: Skills
+  skillProficiencies: string[];
+
+  // Step 5: Spells
+  selectedSpells: string[];
+
+  // Step 6: Equipment
+  inventory: { equipmentId: string; quantity: number; isEquipped: boolean }[];
+  gold: number;
+  silver: number;
+  copper: number;
+
+  // Step 7: Confirm
+
+  // Feature choices: { "groupKey": [{id, name_zh, name_en}, ...] }
+  featureChoices: Record<string, FeatureChoice[]>;
+  characterName: string;
+  playerName: string;
+
+  // Actions
+  setStep: (step: number) => void;
+  nextStep: () => void;
+  prevStep: () => void;
+
+  setRace: (raceId: string, subraceId?: string) => void;
+  addClass: (classId: string) => void;
+  removeClass: (index: number) => void;
+  setClassLevel: (index: number, level: number) => void;
+  setSubclass: (index: number, subclassId: string) => void;
+  setBackground: (id: string) => void;
+
+  setAbilityMode: (mode: AbilityMode) => void;
+  setAbilityScore: (key: AbilityKey, value: number) => void;
+  setAbilityScores: (scores: AbilityScores) => void;
+  setRacialBonusMode: (mode: RacialBonusMode) => void;
+  setCustomRacialBonus: (ability: AbilityKey, bonus: number) => void;
+  resetCustomRacialBonuses: () => void;
+
+  toggleSkill: (skill: string) => void;
+  setSkillProficiencies: (skills: string[]) => void;
+
+  toggleSpell: (spellId: string) => void;
+  setSpells: (spells: string[]) => void;
+
+  toggleFeatureChoice: (
+    group: string,
+    featureId: string,
+    nameZh: string | null,
+    nameEn: string,
+  ) => void;
+  clearFeatureGroup: (group: string) => void;
+
+  addInventoryItem: (equipmentId: string) => void;
+  removeInventoryItem: (equipmentId: string) => void;
+  setCurrency: (gold: number, silver: number, copper: number) => void;
+
+  setName: (name: string, playerName?: string) => void;
+
+  getTotalLevel: () => number;
+  reset: () => void;
+}
+
+const DEFAULT_SCORES: AbilityScores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+
+/** Compare current state against reset/default values. */
+export function isWizardStateDirty(state: WizardState): boolean {
+  return (
+    state.raceId !== ''
+    || state.subraceId !== ''
+    || state.classes.length > 0
+    || state.backgroundId !== ''
+    || state.abilityMode !== 'pointbuy'
+    || JSON.stringify(state.baseAbilityScores) !== JSON.stringify(DEFAULT_SCORES)
+    || state.racialBonusMode !== 'default'
+    || state.customRacialBonuses.length > 0
+    || state.skillProficiencies.length > 0
+    || state.selectedSpells.length > 0
+    || Object.keys(state.featureChoices).length > 0
+    || state.inventory.length > 0
+    || state.gold > 0
+    || state.silver > 0
+    || state.copper > 0
+    || state.characterName !== ''
+    || state.playerName !== ''
+  );
+}
+
+export const useWizardStore = create<WizardState>((set, get) => ({
+  // Navigation
+  currentStep: 0,
+  totalSteps: 9,
+
+  // Defaults
+  raceId: '',
+  subraceId: '',
+  classes: [],
+  backgroundId: '',
+  abilityMode: 'pointbuy',
+  baseAbilityScores: { ...DEFAULT_SCORES },
+  racialBonusMode: 'default',
+  customRacialBonuses: [],
+  skillProficiencies: [],
+  selectedSpells: [],
+  featureChoices: {},
+  inventory: [],
+  gold: 0,
+  silver: 0,
+  copper: 0,
+  characterName: '',
+  playerName: '',
+
+  // Navigation
+  setStep: (step) => set({ currentStep: Math.max(0, Math.min(step, get().totalSteps - 1)) }),
+  nextStep: () => set((s) => ({ currentStep: Math.min(s.currentStep + 1, s.totalSteps - 1) })),
+  prevStep: () => set((s) => ({ currentStep: Math.max(s.currentStep - 1, 0) })),
+
+  // Race
+  setRace: (raceId, subraceId) => set({ raceId, subraceId: subraceId || '' }),
+
+  // Class
+  addClass: (classId) => set((s) => ({
+    classes: [...s.classes, { classId, level: 1 }],
+  })),
+  removeClass: (index) => set((s) => ({
+    classes: s.classes.filter((_, i) => i !== index),
+  })),
+  setClassLevel: (index, level) => set((s) => ({
+    classes: s.classes.map((c, i) => i === index ? { ...c, level } : c),
+  })),
+  setSubclass: (index, subclassId) => set((s) => ({
+    classes: s.classes.map((c, i) => i === index ? { ...c, subclassId } : c),
+  })),
+
+  // Background
+  setBackground: (id) => set({ backgroundId: id }),
+
+  // Abilities
+  setAbilityMode: (mode) => set({ abilityMode: mode }),
+  setAbilityScore: (key, value) => set((s) => ({
+    baseAbilityScores: { ...s.baseAbilityScores, [key]: value },
+  })),
+  setAbilityScores: (scores) => set({ baseAbilityScores: scores }),
+  setRacialBonusMode: (mode) => set(() => ({
+    racialBonusMode: mode,
+    customRacialBonuses: mode === 'default' ? [] : [],
+  })),
+  setCustomRacialBonus: (ability, bonus) => set((s) => {
+    const existing = s.customRacialBonuses.filter((b) => b.ability !== ability);
+    const updated = bonus > 0
+      ? [...existing, { ability, bonus }]
+      : existing;
+    return { customRacialBonuses: updated };
+  }),
+  resetCustomRacialBonuses: () => set({ customRacialBonuses: [] }),
+
+  // Skills
+  toggleSkill: (skill) => set((s) => {
+    const has = s.skillProficiencies.includes(skill);
+    return {
+      skillProficiencies: has
+        ? s.skillProficiencies.filter(x => x !== skill)
+        : [...s.skillProficiencies, skill],
+    };
+  }),
+  setSkillProficiencies: (skills) => set({ skillProficiencies: skills }),
+
+  // Spells
+  toggleSpell: (spellId) => set((s) => {
+    const has = s.selectedSpells.includes(spellId);
+    return {
+      selectedSpells: has
+        ? s.selectedSpells.filter(x => x !== spellId)
+        : [...s.selectedSpells, spellId],
+    };
+  }),
+  setSpells: (spells) => set({ selectedSpells: spells }),
+
+  // Feature choices
+  toggleFeatureChoice: (group, featureId, nameZh, nameEn) => set((s) => {
+    const current = s.featureChoices[group] || [];
+    const has = current.some((c) => c.id === featureId);
+    return {
+      featureChoices: {
+        ...s.featureChoices,
+        [group]: has
+          ? current.filter((c) => c.id !== featureId)
+          : [...current, { id: featureId, name_zh: nameZh, name_en: nameEn }],
+      },
+    };
+  }),
+  clearFeatureGroup: (group) => set((s) => {
+    const next = { ...s.featureChoices };
+    delete next[group];
+    return { featureChoices: next };
+  }),
+
+  // Inventory
+  addInventoryItem: (equipmentId) => set((s) => {
+    const existing = s.inventory.find(i => i.equipmentId === equipmentId);
+    if (existing) {
+      return {
+        inventory: s.inventory.map(i =>
+          i.equipmentId === equipmentId
+            ? { ...i, quantity: i.quantity + 1 }
+            : i
+        ),
+      };
+    }
+    return {
+      inventory: [...s.inventory, { equipmentId, quantity: 1, isEquipped: false }],
+    };
+  }),
+  removeInventoryItem: (equipmentId) => set((s) => ({
+    inventory: s.inventory.filter(i => i.equipmentId !== equipmentId),
+  })),
+  setCurrency: (gold, silver, copper) => set({ gold, silver, copper }),
+
+  // Name
+  setName: (name, playerName) => set({ characterName: name, playerName: playerName || '' }),
+
+  // Computed
+  getTotalLevel: () => {
+    const { classes } = get();
+    return classes.reduce((sum, c) => sum + c.level, 0);
+  },
+
+  // Reset
+  reset: () => set({
+    currentStep: 0,
+    raceId: '',
+    subraceId: '',
+    classes: [],
+    backgroundId: '',
+    abilityMode: 'pointbuy',
+    baseAbilityScores: { ...DEFAULT_SCORES },
+    racialBonusMode: 'default',
+    customRacialBonuses: [],
+    skillProficiencies: [],
+    selectedSpells: [],
+    featureChoices: {},
+    inventory: [],
+    gold: 0,
+    silver: 0,
+    copper: 0,
+    characterName: '',
+    playerName: '',
+  }),
+}));

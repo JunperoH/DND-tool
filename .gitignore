@@ -1,0 +1,36 @@
+# Local tooling and editor state
+.omo/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.bak*
+
+# Node dependencies and build output
+app/node_modules/
+app/dist/
+
+# Local runtime data
+app/data/*.db
+*.log
+
+# Reproducible caches and intermediate extraction output
+data/cache/
+spell_descs_extract.json
+data/generated/missing_*.csv
+
+# Generated database backups (keep the current databases and import report)
+data/generated/*.backup-*
+
+# Downloaded package cache; reproducible source files remain tracked separately
+data/external/*.tgz
+data/external/dnd-data/

@@ -1,0 +1,213 @@
+// ============================================================
+// API Client — thin wrapper over fetch for rule data
+// ============================================================
+
+const BASE = '/api';
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`);
+  if (!res.ok) throw new Error(`API ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`API POST ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+async function del<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(`API DELETE ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+// ---- Rule data (read-only) ----
+
+export interface RaceSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  speed: number;
+  size: string;
+  ability_bonuses_json: string | null;
+  languages_json: string | null;
+  traits_json: string | null;
+  subraces_json: string | null;
+  subraces: SubraceSummary[];
+}
+
+export interface SubraceSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  ability_bonuses_json: string | null;
+  traits_json: string | null;
+}
+
+export interface RaceTraitSummary {
+  id: string;
+  name_en: string;
+  name_zh: string | null;
+  description_en: string | null;
+  description_zh: string | null;
+}
+
+export interface ClassSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  hit_die: number;
+  spellcasting_ability_id: string | null;
+  spellcasting_type: string | null;
+  saving_throws_json: string | null;
+  armor_prof_json: string | null;
+  weapon_prof_json: string | null;
+  tool_prof_desc_zh: string | null;
+  skill_count: number;
+  skill_options_json: string | null;
+  multiclass_prereq_json: string | null;
+  starting_equipment_json: string | null;
+}
+
+export interface SpellSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  level: number;
+  school_id: string | null;
+  casting_time: string;
+  range: string;
+  components: string | null;
+  duration: string;
+  concentration: number;
+  ritual: number;
+  school_name_zh: string | null;
+}
+
+export interface FeatureSummary {
+  id: string;
+  index_key: string;
+  class_id: string;
+  subclass_id: string | null;
+  name_en: string;
+  name_zh: string | null;
+  level: number;
+  description_en: string | null;
+  description_zh: string | null;
+  choices_json: string | null;
+  feature_type: string;
+}
+
+export interface BackgroundSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  skill_prof_json: string | null;
+  tool_prof_desc_en: string | null;
+  tool_prof_desc_zh: string | null;
+  language_count: number;
+  equipment_json: string | null;
+  feature_name_en: string | null;
+  feature_name_zh: string | null;
+  feature_desc_en: string | null;
+  feature_desc_zh: string | null;
+}
+
+export interface SkillSummary {
+  id: string;
+  name_en: string;
+  name_zh: string | null;
+  ability_id: string;
+}
+
+export interface FeatSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  prerequisite_zh: string | null;
+  ability_increase_json: string | null;
+}
+
+export interface EquipmentSummary {
+  id: string;
+  index_key: string;
+  name_en: string;
+  name_zh: string | null;
+  category: string;
+  subcategory: string | null;
+  cost_cp: number;
+  weight: number;
+  damage_dice: string | null;
+  damage_type_id: string | null;
+  properties_json: string | null;
+  armor_class: number | null;
+  dex_bonus_max: number | null;
+  stealth_disadvantage: number;
+  str_minimum: number;
+}
+
+// ---- API functions ----
+
+export const api = {
+  // Races
+  getRaces: () => get<RaceSummary[]>('/races'),
+  getRace: (id: string) => get<RaceSummary & { traits: RaceTraitSummary[] }>(`/races/${id}`),
+  getRaceTrait: (id: string) => get<RaceTraitSummary>(`/races/traits/${id}`),
+
+  // Classes
+  getClasses: () => get<ClassSummary[]>('/classes'),
+  getClass: (id: string) => get<ClassSummary & { subclasses: unknown[]; features: FeatureSummary[] }>(`/classes/${id}`),
+  getFeatures: (classId: string, level?: number) => {
+    const q = level != null ? `?level=${level}` : '';
+    return get<FeatureSummary[]>(`/classes/${classId}/features${q}`);
+  },
+
+  // Spells
+  getSpells: (params?: { level?: number; class?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.level !== undefined) qs.set('level', String(params.level));
+    if (params?.class) qs.set('class', params.class);
+    const q = qs.toString();
+    return get<SpellSummary[]>(`/spells${q ? '?' + q : ''}`);
+  },
+
+  // Backgrounds
+  getBackgrounds: () => get<BackgroundSummary[]>('/backgrounds'),
+
+  // Feats
+  getFeats: () => get<FeatSummary[]>('/feats'),
+
+  // Equipment
+  getEquipment: (category?: string) => {
+    const q = category ? `?category=${category}` : '';
+    return get<EquipmentSummary[]>(`/equipment${q}`);
+  },
+
+  // Skills
+  getSkills: () => get<SkillSummary[]>('/skills'),
+
+  // Characters
+  getCharacters: () => get<unknown[]>('/characters'),
+  getCharacter: (id: number) => get<unknown>(`/characters/${id}`),
+  createCharacter: (data: unknown) => post<unknown>('/characters', data),
+  updateCharacter: (id: number, data: unknown) => {
+    const res = fetch(`${BASE}/characters/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.then(r => r.json());
+  },
+  deleteCharacter: (id: number) => del<unknown>(`/characters/${id}`),
+};

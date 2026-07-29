@@ -1,0 +1,193 @@
+﻿表名,英文ID,英文名,中文名（填写）,分类,价格(CP),重量
+装备,abacus,Abacus,adventuring-gear,200,2.0
+装备,acid-vial,Acid (vial),adventuring-gear,2500,1.0
+装备,alchemists-fire-flask,Alchemist's fire (flask),adventuring-gear,5000,1.0
+装备,alms-box,Alms box,adventuring-gear,,0.0
+装备,amulet,Amulet,adventuring-gear,500,1.0
+装备,antitoxin-vial,Antitoxin (vial),adventuring-gear,5000,0.0
+装备,arrow,Arrow,adventuring-gear,100,1.0
+装备,backpack,Backpack,adventuring-gear,200,5.0
+装备,ball-bearings-bag-of-1000,"Ball bearings (bag of 1,000)",adventuring-gear,100,2.0
+装备,barrel,Barrel,adventuring-gear,200,70.0
+装备,basket,Basket,adventuring-gear,40,2.0
+装备,bedroll,Bedroll,adventuring-gear,100,7.0
+装备,bell,Bell,adventuring-gear,100,0.0
+装备,blanket,Blanket,adventuring-gear,50,3.0
+装备,block-and-tackle,Block and tackle,adventuring-gear,100,5.0
+装备,block-of-incense,Block of incense,adventuring-gear,,0.0
+装备,blowgun-needle,Blowgun needle,adventuring-gear,100,1.0
+装备,book,Book,adventuring-gear,2500,5.0
+装备,bottle-glass,"Bottle, glass",adventuring-gear,200,2.0
+装备,bucket,Bucket,adventuring-gear,5,2.0
+装备,burglars-pack,Burglar's Pack,adventuring-gear,1600,
+装备,caltrops,Caltrops,adventuring-gear,5,2.0
+装备,candle,Candle,adventuring-gear,1,0.0
+装备,case-crossbow-bolt,"Case, crossbow bolt",adventuring-gear,100,1.0
+装备,case-map-or-scroll,"Case, map or scroll",adventuring-gear,100,1.0
+装备,censer,Censer,adventuring-gear,,0.0
+装备,chain-10-feet,Chain (10 feet),adventuring-gear,500,10.0
+装备,chalk-1-piece,Chalk (1 piece),adventuring-gear,1,0.0
+装备,chest,Chest,adventuring-gear,500,25.0
+装备,climbers-kit,Climber's Kit,adventuring-gear,2500,12.0
+装备,clothes-common,"Clothes, common",adventuring-gear,50,3.0
+装备,clothes-costume,"Clothes, costume",adventuring-gear,500,4.0
+装备,clothes-fine,"Clothes, fine",adventuring-gear,1500,6.0
+装备,clothes-travelers,"Clothes, traveler's",adventuring-gear,200,4.0
+装备,component-pouch,Component pouch,adventuring-gear,2500,2.0
+装备,crossbow-bolt,Crossbow bolt,adventuring-gear,100,1.5
+装备,crowbar,Crowbar,adventuring-gear,200,5.0
+装备,crystal,Crystal,adventuring-gear,1000,1.0
+装备,diplomats-pack,Diplomat's Pack,adventuring-gear,3900,
+装备,disguise-kit,Disguise Kit,adventuring-gear,2500,3.0
+装备,dungeoneers-pack,Dungeoneer's Pack,adventuring-gear,1200,
+装备,emblem,Emblem,adventuring-gear,500,0.0
+装备,entertainers-pack,Entertainer's Pack,adventuring-gear,4000,
+装备,explorers-pack,Explorer's Pack,adventuring-gear,1000,
+装备,fishing-tackle,Fishing tackle,adventuring-gear,100,4.0
+装备,flask-or-tankard,Flask or tankard,adventuring-gear,2,1.0
+装备,forgery-kit,Forgery Kit,adventuring-gear,1500,5.0
+装备,grappling-hook,Grappling hook,adventuring-gear,200,4.0
+装备,hammer,Hammer,adventuring-gear,100,3.0
+装备,hammer-sledge,"Hammer, sledge",adventuring-gear,200,10.0
+装备,healers-kit,Healer's Kit,adventuring-gear,500,3.0
+装备,herbalism-kit,Herbalism Kit,adventuring-gear,500,3.0
+装备,holy-water-flask,Holy water (flask),adventuring-gear,2500,1.0
+装备,hourglass,Hourglass,adventuring-gear,2500,1.0
+装备,hunting-trap,Hunting trap,adventuring-gear,500,25.0
+装备,ink-1-ounce-bottle,Ink (1 ounce bottle),adventuring-gear,1000,0.0
+装备,ink-pen,Ink pen,adventuring-gear,2,0.0
+装备,jug-or-pitcher,Jug or pitcher,adventuring-gear,2,4.0
+装备,ladder-10-foot,Ladder (10-foot),adventuring-gear,10,25.0
+装备,lamp,Lamp,adventuring-gear,50,1.0
+装备,lantern-bullseye,"Lantern, bullseye",adventuring-gear,1000,2.0
+装备,lantern-hooded,"Lantern, hooded",adventuring-gear,500,2.0
+装备,little-bag-of-sand,Little bag of sand,adventuring-gear,,0.0
+装备,lock,Lock,adventuring-gear,1000,1.0
+装备,magnifying-glass,Magnifying glass,adventuring-gear,10000,0.0
+装备,manacles,Manacles,adventuring-gear,200,6.0
+装备,mess-kit,Mess Kit,adventuring-gear,20,1.0
+装备,mirror-steel,"Mirror, steel",adventuring-gear,500,0.5
+装备,oil-flask,Oil (flask),adventuring-gear,10,1.0
+装备,orb,Orb,adventuring-gear,2000,3.0
+装备,paper-one-sheet,Paper (one sheet),adventuring-gear,20,0.0
+装备,parchment-one-sheet,Parchment (one sheet),adventuring-gear,10,0.0
+装备,perfume-vial,Perfume (vial),adventuring-gear,500,0.0
+装备,pick-miners,"Pick, miner's",adventuring-gear,200,10.0
+装备,piton,Piton,adventuring-gear,5,0.25
+装备,poison-basic-vial,"Poison, basic (vial)",adventuring-gear,10000,0.0
+装备,poisoners-kit,Poisoner's Kit,adventuring-gear,5000,2.0
+装备,pole-10-foot,Pole (10-foot),adventuring-gear,5,7.0
+装备,pot-iron,"Pot, iron",adventuring-gear,200,10.0
+装备,pouch,Pouch,adventuring-gear,50,1.0
+装备,priests-pack,Priest's Pack,adventuring-gear,1900,
+装备,quiver,Quiver,adventuring-gear,100,1.0
+装备,ram-portable,"Ram, portable",adventuring-gear,400,35.0
+装备,rations-1-day,Rations (1 day),adventuring-gear,50,2.0
+装备,reliquary,Reliquary,adventuring-gear,500,2.0
+装备,robes,Robes,adventuring-gear,100,4.0
+装备,rod,Rod,adventuring-gear,1000,2.0
+装备,rope-hempen-50-feet,"Rope, hempen (50 feet)",adventuring-gear,100,10.0
+装备,rope-silk-50-feet,"Rope, silk (50 feet)",adventuring-gear,1000,5.0
+装备,sack,Sack,adventuring-gear,1,0.5
+装备,scale-merchants,"Scale, merchant's",adventuring-gear,500,3.0
+装备,scholars-pack,Scholar's Pack,adventuring-gear,4000,
+装备,sealing-wax,Sealing wax,adventuring-gear,50,0.0
+装备,shovel,Shovel,adventuring-gear,200,5.0
+装备,signal-whistle,Signal whistle,adventuring-gear,5,0.0
+装备,signet-ring,Signet ring,adventuring-gear,500,0.0
+装备,sling-bullet,Sling bullet,adventuring-gear,4,1.5
+装备,small-knife,Small knife,adventuring-gear,,0.0
+装备,soap,Soap,adventuring-gear,2,0.0
+装备,spellbook,Spellbook,adventuring-gear,5000,3.0
+装备,spike-iron,"Spike, iron",adventuring-gear,10,5.0
+装备,sprig-of-mistletoe,Sprig of mistletoe,adventuring-gear,100,0.0
+装备,spyglass,Spyglass,adventuring-gear,100000,1.0
+装备,staff,Staff,adventuring-gear,500,4.0
+装备,string-10-feet,String (10 feet),adventuring-gear,,0.0
+装备,tent-two-person,"Tent, two-person",adventuring-gear,200,20.0
+装备,tinderbox,Tinderbox,adventuring-gear,50,1.0
+装备,torch,Torch,adventuring-gear,1,1.0
+装备,totem,Totem,adventuring-gear,100,0.0
+装备,vestments,Vestments,adventuring-gear,,0.0
+装备,vial,Vial,adventuring-gear,100,0.0
+装备,wand,Wand,adventuring-gear,1000,1.0
+装备,waterskin,Waterskin,adventuring-gear,20,5.0
+装备,whetstone,Whetstone,adventuring-gear,1,1.0
+装备,wooden-staff,Wooden staff,adventuring-gear,500,4.0
+装备,yew-wand,Yew wand,adventuring-gear,1000,1.0
+装备,animal-feed-1-day,Animal Feed (1 day),mounts-and-vehicles,5,10.0
+装备,barding-breastplate,Barding: Breastplate,mounts-and-vehicles,160000,40.0
+装备,barding-chain-mail,Barding: Chain mail,mounts-and-vehicles,30000,110.0
+装备,barding-chain-shirt,Barding: Chain shirt,mounts-and-vehicles,20000,40.0
+装备,barding-half-plate,Barding: Half plate,mounts-and-vehicles,300000,80.0
+装备,barding-hide,Barding: Hide,mounts-and-vehicles,4000,24.0
+装备,barding-leather,Barding: Leather,mounts-and-vehicles,4000,20.0
+装备,barding-padded,Barding: Padded,mounts-and-vehicles,2000,16.0
+装备,barding-plate,Barding: Plate,mounts-and-vehicles,600000,130.0
+装备,barding-ring-mail,Barding: Ring mail,mounts-and-vehicles,1200,80.0
+装备,barding-scale-mail,Barding: Scale mail,mounts-and-vehicles,20000,90.0
+装备,barding-splint,Barding: Splint,mounts-and-vehicles,80000,120.0
+装备,barding-studded-leather,Barding: Studded Leather,mounts-and-vehicles,18000,26.0
+装备,bit-and-bridle,Bit and bridle,mounts-and-vehicles,200,1.0
+装备,camel,Camel,mounts-and-vehicles,5000,
+装备,carriage,Carriage,mounts-and-vehicles,10000,600.0
+装备,cart,Cart,mounts-and-vehicles,1500,200.0
+装备,chariot,Chariot,mounts-and-vehicles,25000,100.0
+装备,donkey,Donkey,mounts-and-vehicles,800,
+装备,elephant,Elephant,mounts-and-vehicles,20000,
+装备,galley,Galley,mounts-and-vehicles,3000000,
+装备,horse-draft,"Horse, draft",mounts-and-vehicles,5000,
+装备,horse-riding,"Horse, riding",mounts-and-vehicles,7500,
+装备,keelboat,Keelboat,mounts-and-vehicles,300000,
+装备,longship,Longship,mounts-and-vehicles,1000000,
+装备,mastiff,Mastiff,mounts-and-vehicles,2500,
+装备,mule,Mule,mounts-and-vehicles,800,
+装备,pony,Pony,mounts-and-vehicles,3000,
+装备,rowboat,Rowboat,mounts-and-vehicles,5000,
+装备,saddle-exotic,"Saddle, Exotic",mounts-and-vehicles,6000,50.0
+装备,saddle-military,"Saddle, Military",mounts-and-vehicles,2000,30.0
+装备,saddle-pack,"Saddle, Pack",mounts-and-vehicles,500,15.0
+装备,saddle-riding,"Saddle, Riding",mounts-and-vehicles,1000,25.0
+装备,saddlebags,Saddlebags,mounts-and-vehicles,400,8.0
+装备,sailing-ship,Sailing ship,mounts-and-vehicles,1000000,
+装备,sled,Sled,mounts-and-vehicles,2000,300.0
+装备,stabling-1-day,Stabling (1 day),mounts-and-vehicles,50,0.0
+装备,wagon,Wagon,mounts-and-vehicles,3500,400.0
+装备,warhorse,Warhorse,mounts-and-vehicles,40000,
+装备,warship,Warship,mounts-and-vehicles,2500000,
+装备,alchemists-supplies,Alchemist's Supplies,tools,5000,8.0
+装备,bagpipes,Bagpipes,tools,3000,6.0
+装备,brewers-supplies,Brewer's Supplies,tools,2000,9.0
+装备,calligraphers-supplies,Calligrapher's Supplies,tools,1000,5.0
+装备,carpenters-tools,Carpenter's Tools,tools,800,6.0
+装备,cartographers-tools,Cartographer's Tools,tools,1500,6.0
+装备,cobblers-tools,Cobbler's Tools,tools,500,5.0
+装备,cooks-utensils,Cook's utensils,tools,100,8.0
+装备,dice-set,Dice Set,tools,10,0.0
+装备,drum,Drum,tools,600,3.0
+装备,dulcimer,Dulcimer,tools,2500,10.0
+装备,flute,Flute,tools,200,1.0
+装备,glassblowers-tools,Glassblower's Tools,tools,3000,5.0
+装备,horn,Horn,tools,300,2.0
+装备,jewelers-tools,Jeweler's Tools,tools,2500,2.0
+装备,leatherworkers-tools,Leatherworker's Tools,tools,500,5.0
+装备,lute,Lute,tools,3500,2.0
+装备,lyre,Lyre,tools,3000,2.0
+装备,masons-tools,Mason's Tools,tools,1000,8.0
+装备,navigators-tools,Navigator's Tools,tools,2500,2.0
+装备,painters-supplies,Painter's Supplies,tools,1000,5.0
+装备,pan-flute,Pan flute,tools,1200,2.0
+装备,playing-card-set,Playing Card Set,tools,50,0.0
+装备,potters-tools,Potter's Tools,tools,1000,3.0
+装备,shawm,Shawm,tools,200,1.0
+装备,smiths-tools,Smith's Tools,tools,2000,8.0
+装备,thieves-tools,Thieves' Tools,tools,2500,1.0
+装备,tinkers-tools,Tinker's Tools,tools,5000,10.0
+装备,viol,Viol,tools,3000,1.0
+装备,weavers-tools,Weaver's Tools,tools,100,5.0
+装备,woodcarvers-tools,Woodcarver's Tools,tools,100,5.0
+装备,crossbow-hand,"Crossbow, hand",weapon,7500,3.0
+装备,crossbow-heavy,"Crossbow, heavy",weapon,5000,18.0
+装备,crossbow-light,"Crossbow, light",weapon,2500,5.0
+装备,light-hammer,Light hammer,weapon,200,2.0
+装备,war-pick,War pick,weapon,500,2.0

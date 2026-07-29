@@ -1,0 +1,137 @@
+// ============================================================
+// Equipment & Encumbrance
+// ============================================================
+import type { EquipmentData, InventoryEntry } from './types.js';
+
+/**
+ * Calculate carrying capacity (PHB p.176).
+ * Carrying Capacity = STR × 15
+ */
+export function carryingCapacity(str: number): number {
+  return str * 15;
+}
+
+/**
+ * Push, drag, or lift limits (PHB p.176).
+ * Push/Drag/Lift = STR × 30
+ */
+export function pushDragLift(str: number): number {
+  return str * 30;
+}
+
+/**
+ * Calculate total weight of inventory.
+ */
+export function calculateTotalWeight(
+  inventory: InventoryEntry[],
+  equipmentMap: Map<string, EquipmentData>
+): number {
+  let total = 0;
+  for (const entry of inventory) {
+    if (entry.equipmentId) {
+      const equip = equipmentMap.get(entry.equipmentId);
+      if (equip) {
+        total += (equip.weight || 0) * entry.quantity;
+      }
+    }
+  }
+  return total;
+}
+
+/**
+ * Calculate armor class based on equipped armor, shield, and DEX.
+ */
+export function calculateArmorClass(
+  equippedArmor: EquipmentData | null,
+  hasShield: boolean,
+  dexMod: number,
+  conMod: number,
+  wisMod: number,
+  isBarbarianUnarmored: boolean,
+  isMonkUnarmored: boolean,
+): number {
+  if (equippedArmor) {
+    const baseAc = equippedArmor.armor_class ?? 10;
+    const armorCategory = equippedArmor.subcategory?.toLowerCase();
+    let armorDex = dexMod;
+    if (armorCategory === 'heavy') {
+      armorDex = 0;
+    } else if (armorCategory === 'medium') {
+      armorDex = Math.min(dexMod, equippedArmor.dex_bonus_max ?? 2);
+    } else if (equippedArmor.dex_bonus_max != null) {
+      armorDex = equippedArmor.dex_bonus_max === 0
+        ? 0
+        : Math.min(dexMod, equippedArmor.dex_bonus_max);
+    }
+    return baseAc + armorDex + (hasShield ? 2 : 0);
+  }
+
+  const candidates = [10 + dexMod];
+  if (isBarbarianUnarmored) {
+    candidates.push(10 + dexMod + conMod);
+  }
+  // Monk Unarmored Defense is unavailable while using a shield.
+  if (isMonkUnarmored && !hasShield) {
+    candidates.push(10 + dexMod + wisMod);
+  }
+  return Math.max(...candidates) + (hasShield ? 2 : 0);
+}
+
+/**
+ * Calculate speed with heavy armor penalty.
+ * STR < str_minimum → speed reduced by 10 feet
+ */
+export function calculateSpeed(
+  baseSpeed: number,
+  equippedArmor: EquipmentData | null,
+  str: number,
+  ignoresArmorStrengthPenalty = false,
+): number {
+  let speed = baseSpeed;
+
+  if (equippedArmor && !ignoresArmorStrengthPenalty) {
+    const strMin = equippedArmor.str_minimum;
+    if (strMin > 0 && str < strMin) {
+      speed -= 10;
+    }
+  }
+
+  return Math.max(speed, 0);
+}
+
+/**
+ * Calculate total currency value in copper pieces.
+ */
+export function currencyToCopper(gold: number, silver: number, copper: number): number {
+  return gold * 100 + silver * 10 + copper;
+}
+
+/**
+ * Convert copper total back to gold/silver/copper.
+ */
+export function copperToCurrency(totalCopper: number): {
+  gold: number; silver: number; copper: number;
+} {
+  const gold = Math.floor(totalCopper / 100);
+  let remaining = totalCopper % 100;
+  const silver = Math.floor(remaining / 10);
+  remaining = remaining % 10;
+  return { gold, silver, copper: remaining };
+}
+
+/**
+ * Subtract starting equipment cost from starting gold.
+ * Returns remaining currency in gold/silver/copper.
+ */
+export function subtractEquipmentCost(
+  gold: number,
+  silver: number,
+  copper: number,
+  totalCostCp: number
+): { gold: number; silver: number; copper: number } {
+  const totalCp = currencyToCopper(gold, silver, copper) - totalCostCp;
+  if (totalCp < 0) {
+    return copperToCurrency(0);
+  }
+  return copperToCurrency(totalCp);
+}

@@ -1,0 +1,123 @@
+// ============================================================
+// Feature Collection — gather features from all sources
+// ============================================================
+import type {
+  CharacterClass, ResolvedFeatureData, RuleDataProvider,
+} from './types.js';
+import { parseJson } from './types.js';
+
+/**
+ * Collect all features from race, subrace, classes, subclasses, and background.
+ */
+export async function collectFeatures(
+  classes: CharacterClass[],
+  raceId: string,
+  subraceId: string | undefined,
+  backgroundId: string,
+  provider: RuleDataProvider
+): Promise<ResolvedFeatureData[]> {
+  const features: ResolvedFeatureData[] = [];
+
+  const addRaceTrait = async (traitId: string, source: 'race' | 'subrace') => {
+    try {
+      const trait = await provider.getRaceTrait(traitId);
+      features.push({
+        id: trait.id,
+        name: trait.name_zh || trait.name_en,
+        nameEn: trait.name_en,
+        description: trait.description_zh || trait.description_en || '',
+        descriptionEn: trait.description_en || '',
+        source,
+        level: 0,
+      });
+    } catch {
+      features.push({
+        id: traitId,
+        name: traitId,
+        nameEn: traitId,
+        description: '',
+        descriptionEn: '',
+        source,
+        level: 0,
+      });
+    }
+  };
+
+  // 1. Race traits
+  const race = await provider.getRace(raceId);
+  const raceTraits = parseJson<string[]>(race.traits_json, []);
+  for (const traitId of raceTraits) {
+    await addRaceTrait(traitId, 'race');
+  }
+
+  // 2. Subrace traits
+  if (subraceId) {
+    const subrace = await provider.getSubrace(subraceId);
+    const subTraits = parseJson<string[]>(subrace.traits_json, []);
+    for (const traitId of subTraits) {
+      await addRaceTrait(traitId, 'subrace');
+    }
+  }
+
+  // 3. Class features (per class entry)
+  for (const cls of classes) {
+    // Main class features
+    const classFeatures = await provider.getClassFeatures(cls.classId, cls.level);
+    for (const f of classFeatures) {
+      // Only include base class features (not subclass features)
+      if (f.subclass_id) continue;
+      features.push({
+        id: f.id,
+        name: f.name_zh || f.name_en,
+        nameEn: f.name_en,
+        description: f.description_zh || f.description_en || '',
+        descriptionEn: f.description_en || '',
+        source: `class:${cls.classId}`,
+        level: f.level,
+      });
+    }
+
+    // Subclass features
+    if (cls.subclassId) {
+      const subFeatures = await provider.getSubclassFeatures(cls.subclassId, cls.level);
+      for (const f of subFeatures) {
+        features.push({
+          id: f.id,
+          name: f.name_zh || f.name_en,
+          nameEn: f.name_en,
+          description: f.description_zh || f.description_en || '',
+          descriptionEn: f.description_en || '',
+          source: `subclass:${cls.subclassId}`,
+          level: f.level,
+        });
+      }
+    }
+  }
+
+  // 4. Background feature
+  try {
+    const bg = await provider.getBackground(backgroundId);
+    if (bg.feature_name_zh || bg.feature_name_en) {
+      features.push({
+        id: `bg-feature:${backgroundId}`,
+        name: bg.feature_name_zh || bg.feature_name_en || '',
+        nameEn: bg.feature_name_en || '',
+        description: bg.feature_desc_zh || bg.feature_desc_en || '',
+        descriptionEn: bg.feature_desc_en || '',
+        source: 'background',
+        level: 0,
+      });
+    }
+  } catch {
+    // background might not exist
+  }
+
+  const nonStacking = new Set(['Extra Attack', 'Unarmored Defense']);
+  const seen = new Set<string>();
+  return features.filter((feature) => {
+    if (!nonStacking.has(feature.nameEn)) return true;
+    if (seen.has(feature.nameEn)) return false;
+    seen.add(feature.nameEn);
+    return true;
+  });
+}

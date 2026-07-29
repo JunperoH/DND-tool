@@ -1,0 +1,609 @@
+{
+  "ability_scores": [
+    {
+      "id": "str",
+      "name_en": "STR",
+      "name_zh": "力量",
+      "description_en": "Strength measures bodily power, athletic training, and the extent to which you can exert raw physical force.\n\nA Strength check can model any attempt to lift, push, pull, or break something, to force your body through a space, or to otherwise apply brute force to a situation. The Athletics skill reflects aptitude in certain kinds of Strength checks.",
+      "description_zh": "力量量化了你的肌肉和身体强壮程度。"
+    },
+    {
+      "id": "dex",
+      "name_en": "DEX",
+      "name_zh": "敏捷",
+      "description_en": "Dexterity measures agility, reflexes, and balance.\n\nA Dexterity check can model any attempt to move nimbly, quickly, or quietly, or to keep from falling on tricky footing. The Acrobatics, Sleight of Hand, and Stealth skills reflect aptitude in certain kinds of Dexterity checks.",
+      "description_zh": "敏捷量化了手眼协调性、灵活度、反射以及平衡性。"
+    },
+    {
+      "id": "con",
+      "name_en": "CON",
+      "name_zh": "体质",
+      "description_en": "Constitution measures health, stamina, and vital force.\n\nConstitution checks are uncommon, and no skills apply to Constitution checks, because the endurance this ability represents is largely passive rather than involving a specific effort on the part of a character or monster.",
+      "description_zh": "体质代表你的健康和耐力。"
+    },
+    {
+      "id": "int",
+      "name_en": "INT",
+      "name_zh": "智力",
+      "description_en": "Intelligence measures mental acuity, accuracy of recall, and the ability to reason.\n\nAn Intelligence check comes into play when you need to draw on logic, education, memory, or deductive reasoning. The Arcana, History, Investigation, Nature, and Religion skills reflect aptitude in certain kinds of Intelligence checks.",
+      "description_zh": "智力决定了你学习和推理的能力。"
+    },
+    {
+      "id": "wis",
+      "name_en": "WIS",
+      "name_zh": "感知",
+      "description_en": "Wisdom reflects how attuned you are to the world around you and represents perceptiveness and intuition.\n\nA Wisdom check might reflect an effort to read body language, understand someone's feelings, notice things about the environment, or care for an injured person. The Animal Handling, Insight, Medicine, Perception, and Survival skills reflect aptitude in certain kinds of Wisdom checks.",
+      "description_zh": "感知代表你能否注意到周围环境的变化，以及你的直觉和洞察力。"
+    },
+    {
+      "id": "cha",
+      "name_en": "CHA",
+      "name_zh": "魅力",
+      "description_en": "Charisma measures your ability to interact effectively with others. It includes such factors as confidence and eloquence, and it can represent a charming or commanding personality.\n\nA Charisma check might arise when you try to influence or entertain others, when you try to make an impression or tell a convincing lie, or when you are navigating a tricky social situation. The Deception, Intimidation, Performance, and Persuasion skills reflect aptitude in certain kinds of Charisma checks.",
+      "description_zh": "魅力决定了你的个性魄力、说服力和领导力。"
+    }
+  ],
+  "skills": [
+    {
+      "id": "acrobatics",
+      "index_key": "acrobatics",
+      "name_en": "Acrobatics",
+      "name_zh": "杂技",
+      "ability_id": "dex",
+      "description_en": "Your Dexterity (Acrobatics) check covers your attempt to stay on your feet in a tricky situation, such as when you're trying to run across a sheet of ice, balance on a tightrope, or stay upright on a rocking ship's deck. The GM might also call for a Dexterity (Acrobatics) check to see if you can perform acrobatic stunts, including dives, rolls, somersaults, and flips.",
+      "description_zh": "你的敏捷（杂技）检定涵盖了你在危险地形中保持平衡的尝试，例如在冰面上奔跑、在钢丝上行走、或在摇晃的甲板上站稳。GM也可能要求进行敏捷（杂技）检定来判断你能否完成杂技动作，包括跳水、翻滚、空翻和侧手翻。"
+    },
+    {
+      "id": "animal-handling",
+      "index_key": "animal-handling",
+      "name_en": "Animal Handling",
+      "name_zh": "驯兽",
+      "ability_id": "wis",
+      "description_en": "When there is any question whether you can calm down a domesticated animal, keep a mount from getting spooked, or intuit an animal's intentions, the GM might call for a Wisdom (Animal Handling) check. You also make a Wisdom (Animal Handling) check to control your mount when you attempt a risky maneuver.",
+      "description_zh": "当你不确定能否安抚家畜、防止坐骑受惊、或判断动物意图时，GM可能要求进行感知（驯兽）检定。当你试图在骑乘中进行危险动作时，也需要进行感知（驯兽）检定来控制坐骑。"
+    },
+    {
+      "id": "arcana",
+      "index_key": "arcana",
+      "name_en": "Arcana",
+      "name_zh": "奥秘",
+      "ability_id": "int",
+      "description_en": "Your Intelligence (Arcana) check measures your ability to recall lore about spells, magic items, eldritch symbols, magical traditions, the planes of existence, and the inhabitants of those planes.",
+      "description_zh": "你的智力（奥秘）检定衡量你回忆关于法术、魔法物品、神秘符文、魔法传统、存在位面及其居民的学识的能力。"
+    },
+    {
+      "id": "athletics",
+      "index_key": "athletics",
+      "name_en": "Athletics",
+      "name_zh": "运动",
+      "ability_id": "str",
+      "description_en": "Your Strength (Athletics) check covers difficult situations you encounter while climbing, jumping, or swimming.",
+      "description_zh": "你的力量（运动）检定涵盖了攀爬、跳跃或游泳时遇到的困难情况。"
+    },
+    {
+      "id": "deception",
+      "index_key": "deception",
+      "name_en": "Deception",
+      "name_zh": "欺瞒",
+      "ability_id": "cha",
+      "description_en": "Your Charisma (Deception) check determines whether you can convincingly hide the truth, either verbally or through your actions. This deception can encompass everything from misleading others through ambiguity to telling outright lies. Typical situations include trying to fast- talk a guard, con a merchant, earn money through gambling, pass yourself off in a disguise, dull someone's suspicions with false assurances, or maintain a straight face while telling a blatant lie.",
+      "description_zh": "你的魅力（欺瞒）检定决定了你能否令人信服地隐瞒真相，无论是口头还是通过行动。这种欺骗可以包括从误导他人到说半真半假的话，再到 outright 撒谎。"
+    },
+    {
+      "id": "history",
+      "index_key": "history",
+      "name_en": "History",
+      "name_zh": "历史",
+      "ability_id": "int",
+      "description_en": "Your Intelligence (History) check measures your ability to recall lore about historical events, legendary people, ancient kingdoms, past disputes, recent wars, and lost civilizations.",
+      "description_zh": "你的智力（历史）检定衡量你回忆关于历史事件、传奇人物、古代王国、过去的争端、近代战争和失落文明等学识的能力。"
+    },
+    {
+      "id": "insight",
+      "index_key": "insight",
+      "name_en": "Insight",
+      "name_zh": "洞悉",
+      "ability_id": "wis",
+      "description_en": "Your Wisdom (Insight) check decides whether you can determine the true intentions of a creature, such as when searching out a lie or predicting someone's next move. Doing so involves gleaning clues from body language, speech habits, and changes in mannerisms.",
+      "description_zh": "你的感知（洞悉）检定决定了你是否能辨别另一个人的真实意图，例如在判断对方是否说谎或预测其下一步行动时。"
+    },
+    {
+      "id": "intimidation",
+      "index_key": "intimidation",
+      "name_en": "Intimidation",
+      "name_zh": "威吓",
+      "ability_id": "cha",
+      "description_en": "When you attempt to influence someone through overt threats, hostile actions, and physical violence, the GM might ask you to make a Charisma (Intimidation) check. Examples include trying to pry information out of a prisoner, convincing street thugs to back down from a confrontation, or using the edge of a broken bottle to convince a sneering vizier to reconsider a decision.",
+      "description_zh": "当你试图通过威胁、敌意或暴力来影响某人时，GM可能要求进行魅力（威吓）检定。"
+    },
+    {
+      "id": "investigation",
+      "index_key": "investigation",
+      "name_en": "Investigation",
+      "name_zh": "调查",
+      "ability_id": "int",
+      "description_en": "When you look around for clues and make deductions based on those clues, you make an Intelligence (Investigation) check. You might deduce the location of a hidden object, discern from the appearance of a wound what kind of weapon dealt it, or determine the weakest point in a tunnel that could cause it to collapse. Poring through ancient scrolls in search of a hidden fragment of knowledge might also call for an Intelligence (Investigation) check.",
+      "description_zh": "当你四处寻找线索并根据已有线索进行推断时，需要进行智力（调查）检定。你可能需要推断出隐藏物品的位置、从伤口外观判断是什么武器造成的、或确定隧道中最薄弱的支撑点。"
+    },
+    {
+      "id": "medicine",
+      "index_key": "medicine",
+      "name_en": "Medicine",
+      "name_zh": "医药",
+      "ability_id": "wis",
+      "description_en": "A Wisdom (Medicine) check lets you try to stabilize a dying companion or diagnose an illness.",
+      "description_zh": "感知（医药）检定让你可以尝试稳定濒死同伴的伤势或诊断疾病。"
+    },
+    {
+      "id": "nature",
+      "index_key": "nature",
+      "name_en": "Nature",
+      "name_zh": "自然",
+      "ability_id": "int",
+      "description_en": "Your Intelligence (Nature) check measures your ability to recall lore about terrain, plants and animals, the weather, and natural cycles.",
+      "description_zh": "你的智力（自然）检定衡量你回忆关于地形、动植物、天气和自然循环等学识的能力。"
+    },
+    {
+      "id": "perception",
+      "index_key": "perception",
+      "name_en": "Perception",
+      "name_zh": "察觉",
+      "ability_id": "wis",
+      "description_en": "Your Wisdom (Perception) check lets you spot, hear, or otherwise detect the presence of something. It measures your general awareness of your surroundings and the keenness of your senses. For example, you might try to hear a conversation through a closed door, eavesdrop under an open window, or hear monsters moving stealthily in the forest. Or you might try to spot things that are obscured or easy to miss, whether they are orcs lying in ambush on a road, thugs hiding in the shadows of an alley, or candlelight under a closed secret door.",
+      "description_zh": "你的感知（察觉）检定让你能够看到、听到或以其他方式感知到某物的存在。它衡量的是你对周围环境的警觉程度和你感官的敏锐度。"
+    },
+    {
+      "id": "performance",
+      "index_key": "performance",
+      "name_en": "Performance",
+      "name_zh": "表演",
+      "ability_id": "cha",
+      "description_en": "Your Charisma (Performance) check determines how well you can delight an audience with music, dance, acting, storytelling, or some other form of entertainment.",
+      "description_zh": "你的魅力（表演）检定衡量你在讲故事、演奏音乐、跳舞或扮演角色时取悦观众的能力。"
+    },
+    {
+      "id": "persuasion",
+      "index_key": "persuasion",
+      "name_en": "Persuasion",
+      "name_zh": "说服",
+      "ability_id": "cha",
+      "description_en": "When you attempt to influence someone or a group of people with tact, social graces, or good nature, the GM might ask you to make a Charisma (Persuasion) check. Typically, you use persuasion when acting in good faith, to foster friendships, make cordial requests, or exhibit proper etiquette. Examples of persuading others include convincing a chamberlain to let your party see the king, negotiating peace between warring tribes, or inspiring a crowd of townsfolk.",
+      "description_zh": "当你试图以机智、优雅或善意来影响某人或某些人时，GM可能要求进行魅力（说服）检定。"
+    },
+    {
+      "id": "religion",
+      "index_key": "religion",
+      "name_en": "Religion",
+      "name_zh": "宗教",
+      "ability_id": "int",
+      "description_en": "Your Intelligence (Religion) check measures your ability to recall lore about deities, rites and prayers, religious hierarchies, holy symbols, and the practices of secret cults.",
+      "description_zh": "你的智力（宗教）检定衡量你回忆关于神灵、仪式和祈祷文、宗教等级制度、神圣符号和秘密组织等学识的能力。"
+    },
+    {
+      "id": "sleight-of-hand",
+      "index_key": "sleight-of-hand",
+      "name_en": "Sleight of Hand",
+      "name_zh": "巧手",
+      "ability_id": "dex",
+      "description_en": "Whenever you attempt an act of legerdemain or manual trickery, such as planting something on someone else or concealing an object on your person, make a Dexterity (Sleight of Hand) check. The GM might also call for a Dexterity (Sleight of Hand) check to determine whether you can lift a coin purse off another person or slip something out of another person's pocket.",
+      "description_zh": "当你试图进行偷窃或暗中操作时，需要进行敏捷（巧手）检定，例如把东西藏在身上或在他人不注意时完成一项手法。"
+    },
+    {
+      "id": "stealth",
+      "index_key": "stealth",
+      "name_en": "Stealth",
+      "name_zh": "隐匿",
+      "ability_id": "dex",
+      "description_en": "Make a Dexterity (Stealth) check when you attempt to conceal yourself from enemies, slink past guards, slip away without being noticed, or sneak up on someone without being seen or heard.",
+      "description_zh": "当你试图躲过敌人、悄悄溜过守卫、悄然离开或暗中接近某人时，需要进行敏捷（隐匿）检定。"
+    },
+    {
+      "id": "survival",
+      "index_key": "survival",
+      "name_en": "Survival",
+      "name_zh": "求生",
+      "ability_id": "wis",
+      "description_en": "The GM might ask you to make a Wisdom (Survival) check to follow tracks, hunt wild game, guide your group through frozen wastelands, identify signs that owlbears live nearby, predict the weather, or avoid quicksand and other natural hazards.",
+      "description_zh": "当你需要追踪猎物、在野外狩猎、引导队伍穿越荒原、识别附近野兽的踪迹、预测天气或在恶劣环境中求生时，GM可能要求进行感知（生存）检定。"
+    }
+  ],
+  "damage_types": [
+    {
+      "id": "acid",
+      "index_key": "acid",
+      "name_en": "Acid",
+      "name_zh": "强酸",
+      "description_en": "The corrosive spray of a black dragon's breath and the dissolving enzymes secreted by a black pudding deal acid damage.",
+      "description_zh": "酸蚀"
+    },
+    {
+      "id": "bludgeoning",
+      "index_key": "bludgeoning",
+      "name_en": "Bludgeoning",
+      "name_zh": "钝击",
+      "description_en": "Blunt force attacks, falling, constriction, and the like deal bludgeoning damage.",
+      "description_zh": "钝击"
+    },
+    {
+      "id": "cold",
+      "index_key": "cold",
+      "name_en": "Cold",
+      "name_zh": "冷冻",
+      "description_en": "The infernal chill radiating from an ice devil's spear and the frigid blast of a white dragon's breath deal cold damage.",
+      "description_zh": "冷冻"
+    },
+    {
+      "id": "fire",
+      "index_key": "fire",
+      "name_en": "Fire",
+      "name_zh": "火焰",
+      "description_en": "Red dragons breathe fire, and many spells conjure flames to deal fire damage.",
+      "description_zh": "火焰"
+    },
+    {
+      "id": "force",
+      "index_key": "force",
+      "name_en": "Force",
+      "name_zh": "力场",
+      "description_en": "Force is pure magical energy focused into a damaging form. Most effects that deal force damage are spells, including magic missile and spiritual weapon.",
+      "description_zh": "力场"
+    },
+    {
+      "id": "lightning",
+      "index_key": "lightning",
+      "name_en": "Lightning",
+      "name_zh": "闪电",
+      "description_en": "A lightning bolt spell and a blue dragon's breath deal lightning damage.",
+      "description_zh": "闪电"
+    },
+    {
+      "id": "necrotic",
+      "index_key": "necrotic",
+      "name_en": "Necrotic",
+      "name_zh": "暗蚀",
+      "description_en": "Necrotic damage, dealt by certain undead and a spell such as chill touch, withers matter and even the soul.",
+      "description_zh": "黯蚀"
+    },
+    {
+      "id": "piercing",
+      "index_key": "piercing",
+      "name_en": "Piercing",
+      "name_zh": "穿刺",
+      "description_en": "Puncturing and impaling attacks, including spears and monsters' bites, deal piercing damage.",
+      "description_zh": "穿刺"
+    },
+    {
+      "id": "poison",
+      "index_key": "poison",
+      "name_en": "Poison",
+      "name_zh": "毒素",
+      "description_en": "Venomous stings and the toxic gas of a green dragon's breath deal poison damage.",
+      "description_zh": "毒素"
+    },
+    {
+      "id": "psychic",
+      "index_key": "psychic",
+      "name_en": "Psychic",
+      "name_zh": "心灵",
+      "description_en": "Mental abilities such as a psionic blast deal psychic damage.",
+      "description_zh": "心灵"
+    },
+    {
+      "id": "radiant",
+      "index_key": "radiant",
+      "name_en": "Radiant",
+      "name_zh": "光耀",
+      "description_en": "Radiant damage, dealt by a cleric's flame strike spell or an angel's smiting weapon, sears the flesh like fire and overloads the spirit with power.",
+      "description_zh": "光耀"
+    },
+    {
+      "id": "slashing",
+      "index_key": "slashing",
+      "name_en": "Slashing",
+      "name_zh": "挥砍",
+      "description_en": "Swords, axes, and monsters' claws deal slashing damage.",
+      "description_zh": "挥砍"
+    },
+    {
+      "id": "thunder",
+      "index_key": "thunder",
+      "name_en": "Thunder",
+      "name_zh": "雷鸣",
+      "description_en": "A concussive burst of sound, such as the effect of the thunderwave spell, deals thunder damage.",
+      "description_zh": "雷鸣"
+    }
+  ],
+  "magic_schools": [
+    {
+      "id": "abjuration",
+      "index_key": "abjuration",
+      "name_en": "Abjuration",
+      "name_zh": "防护",
+      "description_en": "A\n\nb\n\nj\n\nu\n\nr\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\na\n\nr\n\ne\n\n \n\np\n\nr\n\no\n\nt\n\ne\n\nc\n\nt\n\ni\n\nv\n\ne\n\n \n\ni\n\nn\n\n \n\nn\n\na\n\nt\n\nu\n\nr\n\ne\n\n,\n\n \n\nt\n\nh\n\no\n\nu\n\ng\n\nh\n\n \n\ns\n\no\n\nm\n\ne\n\n \n\no\n\nf\n\n \n\nt\n\nh\n\ne\n\nm\n\n \n\nh\n\na\n\nv\n\ne\n\n \n\na\n\ng\n\ng\n\nr\n\ne\n\ns\n\ns\n\ni\n\nv\n\ne\n\n \n\nu\n\ns\n\ne\n\ns\n\n.\n\n \n\nT\n\nh\n\ne\n\ny\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\ne\n\n \n\nm\n\na\n\ng\n\ni\n\nc\n\na\n\nl\n\n \n\nb\n\na\n\nr\n\nr\n\ni\n\ne\n\nr\n\ns\n\n,\n\n \n\nn\n\ne\n\ng\n\na\n\nt\n\ne\n\n \n\nh\n\na\n\nr\n\nm\n\nf\n\nu\n\nl\n\n \n\ne\n\nf\n\nf\n\ne\n\nc\n\nt\n\ns\n\n,\n\n \n\nh\n\na\n\nr\n\nm\n\n \n\nt\n\nr\n\ne\n\ns\n\np\n\na\n\ns\n\ns\n\ne\n\nr\n\ns\n\n,\n\n \n\no\n\nr\n\n \n\nb\n\na\n\nn\n\ni\n\ns\n\nh\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\ns\n\n \n\nt\n\no\n\n \n\no\n\nt\n\nh\n\ne\n\nr\n\n \n\np\n\nl\n\na\n\nn\n\ne\n\ns\n\n \n\no\n\nf\n\n \n\ne\n\nx\n\ni\n\ns\n\nt\n\ne\n\nn\n\nc\n\ne\n\n.",
+      "description_zh": "防护学派"
+    },
+    {
+      "id": "conjuration",
+      "index_key": "conjuration",
+      "name_en": "Conjuration",
+      "name_zh": "咒法",
+      "description_en": "C\n\no\n\nn\n\nj\n\nu\n\nr\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\ni\n\nn\n\nv\n\no\n\nl\n\nv\n\ne\n\n \n\nt\n\nh\n\ne\n\n \n\nt\n\nr\n\na\n\nn\n\ns\n\np\n\no\n\nr\n\nt\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\no\n\nf\n\n \n\no\n\nb\n\nj\n\ne\n\nc\n\nt\n\ns\n\n \n\na\n\nn\n\nd\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\ns\n\n \n\nf\n\nr\n\no\n\nm\n\n \n\no\n\nn\n\ne\n\n \n\nl\n\no\n\nc\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\nt\n\no\n\n \n\na\n\nn\n\no\n\nt\n\nh\n\ne\n\nr\n\n.\n\n \n\nS\n\no\n\nm\n\ne\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\ns\n\nu\n\nm\n\nm\n\no\n\nn\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\ns\n\n \n\no\n\nr\n\n \n\no\n\nb\n\nj\n\ne\n\nc\n\nt\n\ns\n\n \n\nt\n\no\n\n \n\nt\n\nh\n\ne\n\n \n\nc\n\na\n\ns\n\nt\n\ne\n\nr\n\n'\n\ns\n\n \n\ns\n\ni\n\nd\n\ne\n\n,\n\n \n\nw\n\nh\n\ne\n\nr\n\ne\n\na\n\ns\n\n \n\no\n\nt\n\nh\n\ne\n\nr\n\ns\n\n \n\na\n\nl\n\nl\n\no\n\nw\n\n \n\nt\n\nh\n\ne\n\n \n\nc\n\na\n\ns\n\nt\n\ne\n\nr\n\n \n\nt\n\no\n\n \n\nt\n\ne\n\nl\n\ne\n\np\n\no\n\nr\n\nt\n\n \n\nt\n\no\n\n \n\na\n\nn\n\no\n\nt\n\nh\n\ne\n\nr\n\n \n\nl\n\no\n\nc\n\na\n\nt\n\ni\n\no\n\nn\n\n.\n\n \n\nS\n\no\n\nm\n\ne\n\n \n\nc\n\no\n\nn\n\nj\n\nu\n\nr\n\na\n\nt\n\ni\n\no\n\nn\n\ns\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\ne\n\n \n\no\n\nb\n\nj\n\ne\n\nc\n\nt\n\ns\n\n \n\no\n\nr\n\n \n\ne\n\nf\n\nf\n\ne\n\nc\n\nt\n\ns\n\n \n\no\n\nu\n\nt\n\n \n\no\n\nf\n\n \n\nn\n\no\n\nt\n\nh\n\ni\n\nn\n\ng\n\n.",
+      "description_zh": "咒法学派"
+    },
+    {
+      "id": "divination",
+      "index_key": "divination",
+      "name_en": "Divination",
+      "name_zh": "预言",
+      "description_en": "D\n\ni\n\nv\n\ni\n\nn\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nr\n\ne\n\nv\n\ne\n\na\n\nl\n\n \n\ni\n\nn\n\nf\n\no\n\nr\n\nm\n\na\n\nt\n\ni\n\no\n\nn\n\n,\n\n \n\nw\n\nh\n\ne\n\nt\n\nh\n\ne\n\nr\n\n \n\ni\n\nn\n\n \n\nt\n\nh\n\ne\n\n \n\nf\n\no\n\nr\n\nm\n\n \n\no\n\nf\n\n \n\ns\n\ne\n\nc\n\nr\n\ne\n\nt\n\ns\n\n \n\nl\n\no\n\nn\n\ng\n\n \n\nf\n\no\n\nr\n\ng\n\no\n\nt\n\nt\n\ne\n\nn\n\n,\n\n \n\ng\n\nl\n\ni\n\nm\n\np\n\ns\n\ne\n\ns\n\n \n\no\n\nf\n\n \n\nt\n\nh\n\ne\n\n \n\nf\n\nu\n\nt\n\nu\n\nr\n\ne\n\n,\n\n \n\nt\n\nh\n\ne\n\n \n\nl\n\no\n\nc\n\na\n\nt\n\ni\n\no\n\nn\n\ns\n\n \n\no\n\nf\n\n \n\nh\n\ni\n\nd\n\nd\n\ne\n\nn\n\n \n\nt\n\nh\n\ni\n\nn\n\ng\n\ns\n\n,\n\n \n\nt\n\nh\n\ne\n\n \n\nt\n\nr\n\nu\n\nt\n\nh\n\n \n\nb\n\ne\n\nh\n\ni\n\nn\n\nd\n\n \n\ni\n\nl\n\nl\n\nu\n\ns\n\ni\n\no\n\nn\n\ns\n\n,\n\n \n\no\n\nr\n\n \n\nv\n\ni\n\ns\n\ni\n\no\n\nn\n\ns\n\n \n\no\n\nf\n\n \n\nd\n\ni\n\ns\n\nt\n\na\n\nn\n\nt\n\n \n\np\n\ne\n\no\n\np\n\nl\n\ne\n\n \n\no\n\nr\n\n \n\np\n\nl\n\na\n\nc\n\ne\n\ns\n\n.",
+      "description_zh": "预言学派"
+    },
+    {
+      "id": "enchantment",
+      "index_key": "enchantment",
+      "name_en": "Enchantment",
+      "name_zh": "惑控",
+      "description_en": "E\n\nn\n\nc\n\nh\n\na\n\nn\n\nt\n\nm\n\ne\n\nn\n\nt\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\na\n\nf\n\nf\n\ne\n\nc\n\nt\n\n \n\nt\n\nh\n\ne\n\n \n\nm\n\ni\n\nn\n\nd\n\ns\n\n \n\no\n\nf\n\n \n\no\n\nt\n\nh\n\ne\n\nr\n\ns\n\n,\n\n \n\ni\n\nn\n\nf\n\nl\n\nu\n\ne\n\nn\n\nc\n\ni\n\nn\n\ng\n\n \n\no\n\nr\n\n \n\nc\n\no\n\nn\n\nt\n\nr\n\no\n\nl\n\nl\n\ni\n\nn\n\ng\n\n \n\nt\n\nh\n\ne\n\ni\n\nr\n\n \n\nb\n\ne\n\nh\n\na\n\nv\n\ni\n\no\n\nr\n\n.\n\n \n\nS\n\nu\n\nc\n\nh\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nc\n\na\n\nn\n\n \n\nm\n\na\n\nk\n\ne\n\n \n\ne\n\nn\n\ne\n\nm\n\ni\n\ne\n\ns\n\n \n\ns\n\ne\n\ne\n\n \n\nt\n\nh\n\ne\n\n \n\nc\n\na\n\ns\n\nt\n\ne\n\nr\n\n \n\na\n\ns\n\n \n\na\n\n \n\nf\n\nr\n\ni\n\ne\n\nn\n\nd\n\n,\n\n \n\nf\n\no\n\nr\n\nc\n\ne\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\ns\n\n \n\nt\n\no\n\n \n\nt\n\na\n\nk\n\ne\n\n \n\na\n\n \n\nc\n\no\n\nu\n\nr\n\ns\n\ne\n\n \n\no\n\nf\n\n \n\na\n\nc\n\nt\n\ni\n\no\n\nn\n\n,\n\n \n\no\n\nr\n\n \n\ne\n\nv\n\ne\n\nn\n\n \n\nc\n\no\n\nn\n\nt\n\nr\n\no\n\nl\n\n \n\na\n\nn\n\no\n\nt\n\nh\n\ne\n\nr\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n \n\nl\n\ni\n\nk\n\ne\n\n \n\na\n\n \n\np\n\nu\n\np\n\np\n\ne\n\nt\n\n.",
+      "description_zh": "惑控学派"
+    },
+    {
+      "id": "evocation",
+      "index_key": "evocation",
+      "name_en": "Evocation",
+      "name_zh": "塑能",
+      "description_en": "E\n\nv\n\no\n\nc\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nm\n\na\n\nn\n\ni\n\np\n\nu\n\nl\n\na\n\nt\n\ne\n\n \n\nm\n\na\n\ng\n\ni\n\nc\n\na\n\nl\n\n \n\ne\n\nn\n\ne\n\nr\n\ng\n\ny\n\n \n\nt\n\no\n\n \n\np\n\nr\n\no\n\nd\n\nu\n\nc\n\ne\n\n \n\na\n\n \n\nd\n\ne\n\ns\n\ni\n\nr\n\ne\n\nd\n\n \n\ne\n\nf\n\nf\n\ne\n\nc\n\nt\n\n.\n\n \n\nS\n\no\n\nm\n\ne\n\n \n\nc\n\na\n\nl\n\nl\n\n \n\nu\n\np\n\n \n\nb\n\nl\n\na\n\ns\n\nt\n\ns\n\n \n\no\n\nf\n\n \n\nf\n\ni\n\nr\n\ne\n\n \n\no\n\nr\n\n \n\nl\n\ni\n\ng\n\nh\n\nt\n\nn\n\ni\n\nn\n\ng\n\n.\n\n \n\nO\n\nt\n\nh\n\ne\n\nr\n\ns\n\n \n\nc\n\nh\n\na\n\nn\n\nn\n\ne\n\nl\n\n \n\np\n\no\n\ns\n\ni\n\nt\n\ni\n\nv\n\ne\n\n \n\ne\n\nn\n\ne\n\nr\n\ng\n\ny\n\n \n\nt\n\no\n\n \n\nh\n\ne\n\na\n\nl\n\n \n\nw\n\no\n\nu\n\nn\n\nd\n\ns\n\n.",
+      "description_zh": "塑能学派"
+    },
+    {
+      "id": "illusion",
+      "index_key": "illusion",
+      "name_en": "Illusion",
+      "name_zh": "幻术",
+      "description_en": "I\n\nl\n\nl\n\nu\n\ns\n\ni\n\no\n\nn\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nd\n\ne\n\nc\n\ne\n\ni\n\nv\n\ne\n\n \n\nt\n\nh\n\ne\n\n \n\ns\n\ne\n\nn\n\ns\n\ne\n\ns\n\n \n\no\n\nr\n\n \n\nm\n\ni\n\nn\n\nd\n\ns\n\n \n\no\n\nf\n\n \n\no\n\nt\n\nh\n\ne\n\nr\n\ns\n\n.\n\n \n\nT\n\nh\n\ne\n\ny\n\n \n\nc\n\na\n\nu\n\ns\n\ne\n\n \n\np\n\ne\n\no\n\np\n\nl\n\ne\n\n \n\nt\n\no\n\n \n\ns\n\ne\n\ne\n\n \n\nt\n\nh\n\ni\n\nn\n\ng\n\ns\n\n \n\nt\n\nh\n\na\n\nt\n\n \n\na\n\nr\n\ne\n\n \n\nn\n\no\n\nt\n\n \n\nt\n\nh\n\ne\n\nr\n\ne\n\n,\n\n \n\nt\n\no\n\n \n\nm\n\ni\n\ns\n\ns\n\n \n\nt\n\nh\n\ni\n\nn\n\ng\n\ns\n\n \n\nt\n\nh\n\na\n\nt\n\n \n\na\n\nr\n\ne\n\n \n\nt\n\nh\n\ne\n\nr\n\ne\n\n,\n\n \n\nt\n\no\n\n \n\nh\n\ne\n\na\n\nr\n\n \n\np\n\nh\n\na\n\nn\n\nt\n\no\n\nm\n\n \n\nn\n\no\n\ni\n\ns\n\ne\n\ns\n\n,\n\n \n\no\n\nr\n\n \n\nt\n\no\n\n \n\nr\n\ne\n\nm\n\ne\n\nm\n\nb\n\ne\n\nr\n\n \n\nt\n\nh\n\ni\n\nn\n\ng\n\ns\n\n \n\nt\n\nh\n\na\n\nt\n\n \n\nn\n\ne\n\nv\n\ne\n\nr\n\n \n\nh\n\na\n\np\n\np\n\ne\n\nn\n\ne\n\nd\n\n.\n\n \n\nS\n\no\n\nm\n\ne\n\n \n\ni\n\nl\n\nl\n\nu\n\ns\n\ni\n\no\n\nn\n\ns\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\ne\n\n \n\np\n\nh\n\na\n\nn\n\nt\n\no\n\nm\n\n \n\ni\n\nm\n\na\n\ng\n\ne\n\ns\n\n \n\nt\n\nh\n\na\n\nt\n\n \n\na\n\nn\n\ny\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n \n\nc\n\na\n\nn\n\n \n\ns\n\ne\n\ne\n\n,\n\n \n\nb\n\nu\n\nt\n\n \n\nt\n\nh\n\ne\n\n \n\nm\n\no\n\ns\n\nt\n\n \n\ni\n\nn\n\ns\n\ni\n\nd\n\ni\n\no\n\nu\n\ns\n\n \n\ni\n\nl\n\nl\n\nu\n\ns\n\ni\n\no\n\nn\n\ns\n\n \n\np\n\nl\n\na\n\nn\n\nt\n\n \n\na\n\nn\n\n \n\ni\n\nm\n\na\n\ng\n\ne\n\n \n\nd\n\ni\n\nr\n\ne\n\nc\n\nt\n\nl\n\ny\n\n \n\ni\n\nn\n\n \n\nt\n\nh\n\ne\n\n \n\nm\n\ni\n\nn\n\nd\n\n \n\no\n\nf\n\n \n\na\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n.",
+      "description_zh": "幻术学派"
+    },
+    {
+      "id": "necromancy",
+      "index_key": "necromancy",
+      "name_en": "Necromancy",
+      "name_zh": "死灵",
+      "description_en": "N\n\ne\n\nc\n\nr\n\no\n\nm\n\na\n\nn\n\nc\n\ny\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nm\n\na\n\nn\n\ni\n\np\n\nu\n\nl\n\na\n\nt\n\ne\n\n \n\nt\n\nh\n\ne\n\n \n\ne\n\nn\n\ne\n\nr\n\ng\n\ni\n\ne\n\ns\n\n \n\no\n\nf\n\n \n\nl\n\ni\n\nf\n\ne\n\n \n\na\n\nn\n\nd\n\n \n\nd\n\ne\n\na\n\nt\n\nh\n\n.\n\n \n\nS\n\nu\n\nc\n\nh\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nc\n\na\n\nn\n\n \n\ng\n\nr\n\na\n\nn\n\nt\n\n \n\na\n\nn\n\n \n\ne\n\nx\n\nt\n\nr\n\na\n\n \n\nr\n\ne\n\ns\n\ne\n\nr\n\nv\n\ne\n\n \n\no\n\nf\n\n \n\nl\n\ni\n\nf\n\ne\n\n \n\nf\n\no\n\nr\n\nc\n\ne\n\n,\n\n \n\nd\n\nr\n\na\n\ni\n\nn\n\n \n\nt\n\nh\n\ne\n\n \n\nl\n\ni\n\nf\n\ne\n\n \n\ne\n\nn\n\ne\n\nr\n\ng\n\ny\n\n \n\nf\n\nr\n\no\n\nm\n\n \n\na\n\nn\n\no\n\nt\n\nh\n\ne\n\nr\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n,\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\ne\n\n \n\nt\n\nh\n\ne\n\n \n\nu\n\nn\n\nd\n\ne\n\na\n\nd\n\n,\n\n \n\no\n\nr\n\n \n\ne\n\nv\n\ne\n\nn\n\n \n\nb\n\nr\n\ni\n\nn\n\ng\n\n \n\nt\n\nh\n\ne\n\n \n\nd\n\ne\n\na\n\nd\n\n \n\nb\n\na\n\nc\n\nk\n\n \n\nt\n\no\n\n \n\nl\n\ni\n\nf\n\ne\n\n.",
+      "description_zh": "死灵学派"
+    },
+    {
+      "id": "transmutation",
+      "index_key": "transmutation",
+      "name_en": "Transmutation",
+      "name_zh": "变化",
+      "description_en": "T\n\nr\n\na\n\nn\n\ns\n\nm\n\nu\n\nt\n\na\n\nt\n\ni\n\no\n\nn\n\n \n\ns\n\np\n\ne\n\nl\n\nl\n\ns\n\n \n\nc\n\nh\n\na\n\nn\n\ng\n\ne\n\n \n\nt\n\nh\n\ne\n\n \n\np\n\nr\n\no\n\np\n\ne\n\nr\n\nt\n\ni\n\ne\n\ns\n\n \n\no\n\nf\n\n \n\na\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n,\n\n \n\no\n\nb\n\nj\n\ne\n\nc\n\nt\n\n,\n\n \n\no\n\nr\n\n \n\ne\n\nn\n\nv\n\ni\n\nr\n\no\n\nn\n\nm\n\ne\n\nn\n\nt\n\n.\n\n \n\nT\n\nh\n\ne\n\ny\n\n \n\nm\n\ni\n\ng\n\nh\n\nt\n\n \n\nt\n\nu\n\nr\n\nn\n\n \n\na\n\nn\n\n \n\ne\n\nn\n\ne\n\nm\n\ny\n\n \n\ni\n\nn\n\nt\n\no\n\n \n\na\n\n \n\nh\n\na\n\nr\n\nm\n\nl\n\ne\n\ns\n\ns\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n,\n\n \n\nb\n\no\n\nl\n\ns\n\nt\n\ne\n\nr\n\n \n\nt\n\nh\n\ne\n\n \n\ns\n\nt\n\nr\n\ne\n\nn\n\ng\n\nt\n\nh\n\n \n\no\n\nf\n\n \n\na\n\nn\n\n \n\na\n\nl\n\nl\n\ny\n\n,\n\n \n\nm\n\na\n\nk\n\ne\n\n \n\na\n\nn\n\n \n\no\n\nb\n\nj\n\ne\n\nc\n\nt\n\n \n\nm\n\no\n\nv\n\ne\n\n \n\na\n\nt\n\n \n\nt\n\nh\n\ne\n\n \n\nc\n\na\n\ns\n\nt\n\ne\n\nr\n\n'\n\ns\n\n \n\nc\n\no\n\nm\n\nm\n\na\n\nn\n\nd\n\n,\n\n \n\no\n\nr\n\n \n\ne\n\nn\n\nh\n\na\n\nn\n\nc\n\ne\n\n \n\na\n\n \n\nc\n\nr\n\ne\n\na\n\nt\n\nu\n\nr\n\ne\n\n'\n\ns\n\n \n\ni\n\nn\n\nn\n\na\n\nt\n\ne\n\n \n\nh\n\ne\n\na\n\nl\n\ni\n\nn\n\ng\n\n \n\na\n\nb\n\ni\n\nl\n\ni\n\nt\n\ni\n\ne\n\ns\n\n \n\nt\n\no\n\n \n\nr\n\na\n\np\n\ni\n\nd\n\nl\n\ny\n\n \n\nr\n\ne\n\nc\n\no\n\nv\n\ne\n\nr\n\n \n\nf\n\nr\n\no\n\nm\n\n \n\ni\n\nn\n\nj\n\nu\n\nr\n\ny\n\n.",
+      "description_zh": "变化学派"
+    }
+  ],
+  "weapon_properties": [
+    {
+      "id": "ammunition",
+      "index_key": "ammunition",
+      "name_en": "Ammunition",
+      "name_zh": "弹药",
+      "description_en": "You can use a weapon that has the ammunition property to make a ranged attack only if you have ammunition to fire from the weapon. Each time you attack with the weapon, you expend one piece of ammunition. Drawing the ammunition from a quiver, case, or other container is part of the attack (you need a free hand to load a one-handed weapon).\n\nAt the end of the battle, you can recover half your expended ammunition by taking a minute to search the battlefield. If you use a weapon that has the ammunition property to make a melee attack, you treat the weapon as an improvised weapon (see \"Improvised Weapons\" later in the section). A sling must be loaded to deal any damage when used in this way.",
+      "description_zh": "弹药：你需要弹药才能使用此武器进行攻击。"
+    },
+    {
+      "id": "finesse",
+      "index_key": "finesse",
+      "name_en": "Finesse",
+      "name_zh": "灵巧",
+      "description_en": "When making an attack with a finesse weapon, you use your choice of your Strength or Dexterity modifier for the attack and damage rolls. You must use the same modifier for both rolls.",
+      "description_zh": "灵巧：你可以选择使用力量或敏捷调整值来进行攻击和伤害检定。"
+    },
+    {
+      "id": "heavy",
+      "index_key": "heavy",
+      "name_en": "Heavy",
+      "name_zh": "重型",
+      "description_en": "Small creatures have disadvantage on attack rolls with heavy weapons. A heavy weapon's size and bulk make it too large for a Small creature to use effectively.",
+      "description_zh": "重型：小型生物使用此武器时攻击检定具有劣势。"
+    },
+    {
+      "id": "light",
+      "index_key": "light",
+      "name_en": "Light",
+      "name_zh": "轻型",
+      "description_en": "A light weapon is small and easy to handle, making it ideal for use when fighting with two weapons.",
+      "description_zh": "轻型：此武器体积小且易于操作，适合双武器战斗。"
+    },
+    {
+      "id": "loading",
+      "index_key": "loading",
+      "name_en": "Loading",
+      "name_zh": "装填",
+      "description_en": "Because of the time required to load this weapon, you can fire only one piece of ammunition from it when you use an action, bonus action, or reaction to fire it, regardless of the number of attacks you can normally make.",
+      "description_zh": "装填：由于此武器需要装填时间，每回合只能发射一发弹药。"
+    },
+    {
+      "id": "reach",
+      "index_key": "reach",
+      "name_en": "Reach",
+      "name_zh": "触及",
+      "description_en": "This weapon adds 5 feet to your reach when you attack with it, as well as when determining your reach for opportunity attacks with it.",
+      "description_zh": "触及：此武器进行近战攻击时触及范围增加5尺。"
+    },
+    {
+      "id": "special",
+      "index_key": "special",
+      "name_en": "Special",
+      "name_zh": "特殊",
+      "description_en": "A weapon with the special property has unusual rules governing its use, explained in the weapon's description (see \"Special Weapons\" later in this section).",
+      "description_zh": "特殊：此武器具有特殊规则，详见武器描述。"
+    },
+    {
+      "id": "thrown",
+      "index_key": "thrown",
+      "name_en": "Thrown",
+      "name_zh": "投掷",
+      "description_en": "If a weapon has the thrown property, you can throw the weapon to make a ranged attack. If the weapon is a melee weapon, you use the same ability modifier for that attack roll and damage roll that you would use for a melee attack with the weapon. For example, if you throw a handaxe, you use your Strength, but if you throw a dagger, you can use either your Strength or your Dexterity, since the dagger has the finesse property.",
+      "description_zh": "投掷：此武器可以投掷进行远程攻击。"
+    },
+    {
+      "id": "two-handed",
+      "index_key": "two-handed",
+      "name_en": "Two-Handed",
+      "name_zh": "双手",
+      "description_en": "This weapon requires two hands when you attack with it.",
+      "description_zh": "双手：使用此武器攻击时必须双手持握。"
+    },
+    {
+      "id": "versatile",
+      "index_key": "versatile",
+      "name_en": "Versatile",
+      "name_zh": "多用",
+      "description_en": "This weapon can be used with one or two hands. A damage value in parentheses appears with the property--the damage when the weapon is used with two hands to make a melee attack.",
+      "description_zh": "多用：此武器可以单手或双手使用，双手使用时伤害骰不同。"
+    },
+    {
+      "id": "monk",
+      "index_key": "monk",
+      "name_en": "Monk",
+      "name_zh": "武僧",
+      "description_en": "Monks gain several benefits while unarmed or wielding only monk weapons while they aren't wearing armor or wielding shields.",
+      "description_zh": "武僧：武僧可以使用此武器作为武僧武器。"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "blinded",
+      "index_key": "blinded",
+      "name_en": "Blinded",
+      "name_zh": "目盲",
+      "description_en": "[\"- A blinded creature can't see and automatically fails any ability check that requires sight.\", \"- Attack rolls against the creature have advantage, and the creature's attack rolls have disadvantage.\"]",
+      "description_zh": "目盲的生物无法看见，因此会自动在需要视觉的检定中失败。该生物进行的攻击检定具有劣势。其他生物对该生物的攻击检定具有优势。",
+      "icon": null
+    },
+    {
+      "id": "charmed",
+      "index_key": "charmed",
+      "name_en": "Charmed",
+      "name_zh": "魅惑",
+      "description_en": "[\"- A charmed creature can't attack the charmer or target the charmer with harmful abilities or magical effects.\", \"- The charmer has advantage on any ability check to interact socially with the creature.\"]",
+      "description_zh": "被魅惑的生物无法攻击魅惑者，也不能以魅惑者为目标使用有害能力或魔法效果。魅惑者在对被魅惑生物进行社交互动检定时具有优势。",
+      "icon": null
+    },
+    {
+      "id": "deafened",
+      "index_key": "deafened",
+      "name_en": "Deafened",
+      "name_zh": "耳聋",
+      "description_en": "[\"- A deafened creature can't hear and automatically fails any ability check that requires hearing.\"]",
+      "description_zh": "耳聋的生物无法听见，因此会自动在需要听觉的检定中失败。",
+      "icon": null
+    },
+    {
+      "id": "frightened",
+      "index_key": "frightened",
+      "name_en": "Frightened",
+      "name_zh": "恐慌",
+      "description_en": "[\"- A frightened creature has disadvantage on ability checks and attack rolls while the source of its fear is within line of sight.\", \"- The creature can't willingly move closer to the source of its fear.\"]",
+      "description_zh": "受惊的生物在进行属性检定和攻击检定时具有劣势，只要恐惧来源在其视线范围内。该生物无法自愿向恐惧来源靠近。",
+      "icon": null
+    },
+    {
+      "id": "grappled",
+      "index_key": "grappled",
+      "name_en": "Grappled",
+      "name_zh": "擒抱",
+      "description_en": "[\"- A grappled creature's speed becomes 0, and it can't benefit from any bonus to its speed.\", \"- The condition ends if the grappler is incapacitated (see the condition).\", \"- The condition also ends if an effect removes the grappled creature from the reach of the grappler or grappling effect, such as when a creature is hurled away by the thunderwave spell.\"]",
+      "description_zh": "被擒抱的生物速度变为0，且无法从速度为0以外的效果中获益。当擒抱者被施加使其失能的状态时，或当某种效果将被擒抱的生物移出擒抱者的触及范围时，此状态结束。",
+      "icon": null
+    },
+    {
+      "id": "incapacitated",
+      "index_key": "incapacitated",
+      "name_en": "Incapacitated",
+      "name_zh": "失能",
+      "description_en": "[\"- An incapacitated creature can't take actions or reactions.\"]",
+      "description_zh": "失能的生物无法采取行动或反应。",
+      "icon": null
+    },
+    {
+      "id": "invisible",
+      "index_key": "invisible",
+      "name_en": "Invisible",
+      "name_zh": "隐形",
+      "description_en": "[\"- An invisible creature is impossible to see without the aid of magic or a special sense. For the purpose of hiding, the creature is heavily obscured. The creature's location can be detected by any noise it makes or any tracks it leaves.\", \"- Attack rolls against the creature have disadvantage, and the creature's attack rolls have advantage.\"]",
+      "description_zh": "隐形的生物在不借助魔法或特殊感官的情况下无法被看见。就隐匿而言，该生物处于重度遮蔽状态。对该生物进行的攻击检定具有劣势，该生物进行的攻击检定具有优势。",
+      "icon": null
+    },
+    {
+      "id": "paralyzed",
+      "index_key": "paralyzed",
+      "name_en": "Paralyzed",
+      "name_zh": "麻痹",
+      "description_en": "[\"- A paralyzed creature is incapacitated (see the condition) and can't move or speak.\", \"- The creature automatically fails Strength and Dexterity saving throws.\", \"- Attack rolls against the creature have advantage.\", \"- Any attack that hits the creature is a critical hit if the attacker is within 5 feet of the creature.\"]",
+      "description_zh": "麻痹的生物处于失能状态，无法移动或说话。该生物进行的力量和敏捷豁免检定自动失败。对该生物进行的攻击检定具有优势。来自该生物5尺内的命中攻击自动视为重击。",
+      "icon": null
+    },
+    {
+      "id": "petrified",
+      "index_key": "petrified",
+      "name_en": "Petrified",
+      "name_zh": "石化",
+      "description_en": "[\"- A petrified creature is transformed, along with any nonmagical object it is wearing or carrying, into a solid inanimate substance (usually stone). Its weight increases by a factor of ten, and it ceases aging.\", \"- The creature is incapacitated (see the condition), can't move or speak, and is unaware of its surroundings.\", \"- Attack rolls against the creature have advantage.\", \"- The creature automatically fails Strength and Dexterity saving throws.\", \"- The creature has resistance to all damage.\", \"- The creature is immune to poison and disease, although a poison or disease already in its system is suspended, not neutralized.\"]",
+      "description_zh": "石化的生物及其携带的所有非魔法物品都变为固态的无机物质（通常为石头）。该生物重量变为原来的十倍，且年龄停止增长。该生物处于失能状态，无法移动或说话，且无法感知周围环境。对该生物进行的攻击检定具有优势。该生物进行的力量和敏捷豁免检定自动失败。该生物对毒素和疾病具有抗性，但已经作用在其身上的毒素或疾病只是暂停而非消除。",
+      "icon": null
+    },
+    {
+      "id": "poisoned",
+      "index_key": "poisoned",
+      "name_en": "Poisoned",
+      "name_zh": "中毒",
+      "description_en": "[\"- A poisoned creature has disadvantage on attack rolls and ability checks.\"]",
+      "description_zh": "中毒的生物在进行攻击检定和属性检定时具有劣势。",
+      "icon": null
+    },
+    {
+      "id": "prone",
+      "index_key": "prone",
+      "name_en": "Prone",
+      "name_zh": "倒地",
+      "description_en": "[\"- A prone creature's only movement option is to crawl, unless it stands up and thereby ends the condition.\", \"- The creature has disadvantage on attack rolls.\", \"- An attack roll against the creature has advantage if the attacker is within 5 feet of the creature. Otherwise, the attack roll has disadvantage.\"]",
+      "description_zh": "倒地的生物只能进行爬行，除非它起立。该生物进行的攻击检定具有劣势。对该生物进行的近战攻击检定具有优势，远程攻击检定具有劣势。",
+      "icon": null
+    },
+    {
+      "id": "restrained",
+      "index_key": "restrained",
+      "name_en": "Restrained",
+      "name_zh": "束缚",
+      "description_en": "[\"- A restrained creature's speed becomes 0, and it can't benefit from any bonus to its speed.\", \"- Attack rolls against the creature have advantage, and the creature's attack rolls have disadvantage.\", \"- The creature has disadvantage on Dexterity saving throws.\"]",
+      "description_zh": "被束缚的生物速度变为0，且无法从速度为0以外的效果中获益。该生物进行的攻击检定具有劣势，其他生物对该生物的攻击检定具有优势。该生物进行的敏捷豁免检定具有劣势。",
+      "icon": null
+    },
+    {
+      "id": "stunned",
+      "index_key": "stunned",
+      "name_en": "Stunned",
+      "name_zh": "震慑",
+      "description_en": "[\"- A stunned creature is incapacitated (see the condition), can't move, and can speak only falteringly.\", \"- The creature automatically fails Strength and Dexterity saving throws.\", \"- Attack rolls against the creature have advantage.\"]",
+      "description_zh": "震慑的生物处于失能状态，无法移动，且只能勉强说话。该生物进行的力量和敏捷豁免检定自动失败。对该生物进行的攻击检定具有优势。",
+      "icon": null
+    },
+    {
+      "id": "unconscious",
+      "index_key": "unconscious",
+      "name_en": "Unconscious",
+      "name_zh": "昏迷",
+      "description_en": "[\"- An unconscious creature is incapacitated (see the condition), can't move or speak, and is unaware of its surroundings.\", \"- The creature drops whatever it's holding and falls prone.\", \"- The creature automatically fails Strength and Dexterity saving throws.\", \"- Attack rolls against the creature have advantage.\", \"- Any attack that hits the creature is a critical hit if the attacker is within 5 feet of the creature.\"]",
+      "description_zh": "昏迷的生物处于失能状态，无法移动或说话，且无法感知周围环境。该生物放下所有手持物品，且倒地。该生物进行的力量和敏捷豁免检定自动失败。对该生物进行的攻击检定具有优势。来自该生物5尺内的命中攻击自动视为重击。",
+      "icon": null
+    },
+    {
+      "id": "exhaustion",
+      "index_key": "exhaustion",
+      "name_en": "Exhaustion",
+      "name_zh": "力竭",
+      "description_en": "[\"Some special abilities and environmental hazards, such as starvation and the long-term effects of freezing or scorching temperatures, can lead to a special condition called exhaustion. Exhaustion is measured in six levels. An effect can give a creature one or more levels of exhaustion, as specified in the effect's description.\", \"1 - Disadvantage on ability checks\", \"2 - Speed halved\", \"3 - Disadvantage on attack rolls and saving throws\", \"4 - Hit point maximum halved\", \"5 - Speed reduced to 0\", \"6 - Death\", \"If an already exhausted creature suffers another effect that causes exhaustion, its current level of exhaustion increases by the amount specified in the effect's description.\", \"A creature suffers the effect of its current level of exhaustion as well as all lower levels. For example, a creature suffering level 2 exhaustion has its speed halved and has disadvantage on ability checks.\", \"An effect that removes exhaustion reduces its level as specified in the effect's description, with all exhaustion effects ending if a creature's exhaustion level is reduced below 1.\", \"Finishing a long rest reduces a creature's exhaustion level by 1, provided that the creature has also ingested some food and drink.\"]",
+      "description_zh": "力竭反映了身体或精神上的极度疲劳。力竭按等级衡量。某些效果会给生物增加一个或多个力竭等级。力竭等级为6的生物将死亡。力竭等级的效果是累积的，较高的等级包含了较低等级的所有效果。完成长休息后力竭等级降低1级。",
+      "icon": null
+    }
+  ]
+}
