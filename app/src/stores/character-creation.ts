@@ -15,8 +15,14 @@ export interface WizardClass {
 
 export interface FeatureChoice {
   id: string;
+  choiceId: string;
+  ownerId: string;
+  optionType: string;
+  classId: string;
+  level: number;
   name_zh: string | null;
   name_en: string;
+  metadata_json: string | null;
 }
 
 interface WizardState {
@@ -56,7 +62,7 @@ interface WizardState {
 
   // Step 7: Confirm
 
-  // Feature choices: { "groupKey": [{id, name_zh, name_en}, ...] }
+  // Feature choices keyed by stable database feature_choices.id.
   featureChoices: Record<string, FeatureChoice[]>;
   characterName: string;
   playerName: string;
@@ -87,12 +93,11 @@ interface WizardState {
   setSpells: (spells: string[]) => void;
 
   toggleFeatureChoice: (
-    group: string,
-    featureId: string,
-    nameZh: string | null,
-    nameEn: string,
+    choiceId: string,
+    option: FeatureChoice,
   ) => void;
-  clearFeatureGroup: (group: string) => void;
+  clearFeatureGroup: (choiceId: string) => void;
+  pruneFeatureChoices: (classId: string, validChoiceIds: string[]) => void;
 
   addInventoryItem: (equipmentId: string) => void;
   removeInventoryItem: (equipmentId: string) => void;
@@ -220,21 +225,32 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   setSpells: (spells) => set({ selectedSpells: spells }),
 
   // Feature choices
-  toggleFeatureChoice: (group, featureId, nameZh, nameEn) => set((s) => {
-    const current = s.featureChoices[group] || [];
-    const has = current.some((c) => c.id === featureId);
+  toggleFeatureChoice: (choiceId, option) => set((s) => {
+    const current = s.featureChoices[choiceId] || [];
+    const has = current.some((choice) => choice.id === option.id);
+    const next = has
+      ? current.filter((choice) => choice.id !== option.id)
+      : [...current, option];
+    const featureChoices = { ...s.featureChoices };
+    if (next.length === 0) delete featureChoices[choiceId];
+    else featureChoices[choiceId] = next;
     return {
-      featureChoices: {
-        ...s.featureChoices,
-        [group]: has
-          ? current.filter((c) => c.id !== featureId)
-          : [...current, { id: featureId, name_zh: nameZh, name_en: nameEn }],
-      },
+      featureChoices,
     };
   }),
-  clearFeatureGroup: (group) => set((s) => {
+  clearFeatureGroup: (choiceId) => set((s) => {
     const next = { ...s.featureChoices };
-    delete next[group];
+    delete next[choiceId];
+    return { featureChoices: next };
+  }),
+  pruneFeatureChoices: (classId, validChoiceIds) => set((s) => {
+    const valid = new Set(validChoiceIds);
+    const next = Object.fromEntries(
+      Object.entries(s.featureChoices).filter(([choiceId, choices]) =>
+        choices.length === 0
+        || choices[0].classId !== classId
+        || valid.has(choiceId)),
+    );
     return { featureChoices: next };
   }),
 

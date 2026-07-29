@@ -77,6 +77,22 @@ CREATE TABLE IF NOT EXISTS character_features (
     level_gained    INTEGER
 );
 
+-- 结构化规则选择（feature_choices -> feature_choice_options）
+CREATE TABLE IF NOT EXISTS character_rule_choices (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id    INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    choice_id       TEXT NOT NULL,
+    option_type     TEXT NOT NULL,
+    option_id       TEXT NOT NULL,
+    owner_type      TEXT,
+    owner_id        TEXT,
+    class_id        TEXT,
+    level           INTEGER NOT NULL DEFAULT 0,
+    name            TEXT,
+    metadata_json   TEXT,
+    UNIQUE(character_id, choice_id, option_type, option_id)
+);
+
 -- 角色法术
 CREATE TABLE IF NOT EXISTS character_spells (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -101,5 +117,6 @@ CREATE TABLE IF NOT EXISTS character_inventory (
 CREATE INDEX IF NOT EXISTS idx_character_classes_char ON character_classes(character_id);
 CREATE INDEX IF NOT EXISTS idx_character_level_choices_char ON character_level_choices(character_id);
 CREATE INDEX IF NOT EXISTS idx_character_features_char ON character_features(character_id);
+CREATE INDEX IF NOT EXISTS idx_character_rule_choices_char ON character_rule_choices(character_id);
 CREATE INDEX IF NOT EXISTS idx_character_spells_char ON character_spells(character_id);
 CREATE INDEX IF NOT EXISTS idx_character_inventory_char ON character_inventory(character_id);

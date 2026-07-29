@@ -252,10 +252,25 @@ export default function ConfirmStep() {
           is_equipped: item.isEquipped ? 1 : 0,
         })),
         _features: Object.entries(store.featureChoices).flatMap(([key, choices]) =>
-          choices.map((choice) => ({
+          choices
+            .filter((choice) => choice.optionType === 'class_feature')
+            .map((choice) => ({
             feature_id: choice.id,
             name: choice.name_zh || choice.name_en || key,
             source_type: 'choice',
+          })),
+        ),
+        _rule_choices: Object.values(store.featureChoices).flatMap((choices) =>
+          choices.map((choice) => ({
+            choice_id: choice.choiceId,
+            option_type: choice.optionType,
+            option_id: choice.id,
+            owner_type: 'class_feature',
+            owner_id: choice.ownerId,
+            class_id: choice.classId,
+            level: choice.level,
+            name: choice.name_zh || choice.name_en,
+            metadata_json: choice.metadata_json,
           })),
         ),
       };

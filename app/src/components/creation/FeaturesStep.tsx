@@ -1,102 +1,24 @@
 // ============================================================
-// FeaturesStep — Subclass selection + class features display
+// FeaturesStep — database-driven subclass and feature choices
 // ============================================================
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type FeatureSummary } from '@/lib/api'
-import { useWizardStore } from '@/stores/character-creation'
-
-// ---------------------------------------------------------------------------
-// Constants & helpers
-// ---------------------------------------------------------------------------
-
-const CLASS_ZH: Record<string, string> = {
-  barbarian: '野蛮人', bard: '吟游诗人', cleric: '牧师',
-  druid: '德鲁伊', fighter: '战士', monk: '武僧',
-  paladin: '圣武士', ranger: '游侠', rogue: '游荡者',
-  sorcerer: '术士', warlock: '邪术师', wizard: '法师',
-}
-
-const SUBCLASS_ZH: Record<string, string> = {
-  berserker: '狂战士', lore: '逸闻', life: '生命',
-  land: '大地', champion: '冠军', 'open-hand': '散打',
-  devotion: '奉献', hunter: '猎人', thief: '窃贼',
-  draconic: '龙脉', fiend: '邪魔', evocation: '塑能',
-}
-
-/** Group name → Chinese */
-const GROUP_ZH: Record<string, string> = {
-  'Fighting Style': '战斗风格',
-  'Dragon Ancestor': '龙脉祖先',
-  'Metamagic': '超魔法',
-  'Eldritch Invocation': '魔能祈唤',
-  "Hunter's Prey": '猎物选择',
-  'Defensive Tactics': '防御战术',
-  'Multiattack': '多重攻击',
-  "Superior Hunter's Defense": '高等猎人防御',
-  'Pact Boon': '魔契恩泽',
-  'Circle of the Land': '大地结社',
-}
-
-/** Groups that look like "Group: Option" but are NOT player choices */
-const NOT_CHOICE = new Set([
-  'Spellcasting', 'Channel Divinity', 'Flexible Casting',
-])
-
-/** Features whose name contains these substrings are hidden (handled elsewhere) */
-const HIDDEN_PATTERNS = ['Ability Score Improvement']
-
-function getChoiceGroup(nameEn: string): string | null {
-  if (!nameEn.includes(': ')) return null
-  const group = nameEn.split(': ')[0]
-  if (NOT_CHOICE.has(group)) return null
-  return group
-}
-
-function groupNameZh(g: string): string {
-  return GROUP_ZH[g] ?? g
-}
-
-function classNameZh(id: string): string {
-  return CLASS_ZH[id] ?? id
-}
-
-function subclassNameZh(id: string, nameZh: string | null): string {
-  return SUBCLASS_ZH[id] ?? nameZh ?? id
-}
-
-/** Max picks for a choice group, given class and level */
-function getMaxPicks(group: string, level: number): number {
-  switch (group) {
-    case 'Fighting Style':
-    case 'Dragon Ancestor':
-    case "Hunter's Prey":
-    case 'Defensive Tactics':
-    case 'Multiattack':
-    case "Superior Hunter's Defense":
-    case 'Circle of the Land':
-    case 'Pact Boon':
-      return 1
-    case 'Metamagic':
-      if (level >= 17) return 4
-      if (level >= 10) return 3
-      return 2
-    case 'Eldritch Invocation':
-      if (level >= 15) return 8
-      if (level >= 12) return 7
-      if (level >= 9) return 6
-      if (level >= 7) return 5
-      if (level >= 5) return 4
-      return 3
-    default:
-      return 1
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Internal types
-// ---------------------------------------------------------------------------
+import {
+  api,
+  type FeatureSummary,
+  type RuleChoiceOptionSummary,
+} from '@/lib/api'
+import {
+  buildStructuredFeatureResult,
+  isStructuredFeatureChoice,
+  selectedOptionIdsOutsideChoice,
+  type StructuredFeatureChoiceGroup,
+} from '@/lib/feature-choice-groups'
+import {
+  useWizardStore,
+  type FeatureChoice,
+} from '@/stores/character-creation'
 
 interface SubclassInfo {
   id: string
@@ -111,34 +33,77 @@ interface PassiveItem {
   className: string
 }
 
-interface ChoiceGroup {
-  group: string
-  storeKey: string
-  classId: string
-  className: string
-  level: number
-  maxPicks: number
-  options: FeatureSummary[]
-}
-
 interface FeatureLoadResult {
   key: string
   passiveFeatures: PassiveItem[]
-  choiceGroups: ChoiceGroup[]
+  choiceGroups: StructuredFeatureChoiceGroup[]
   subclassMap: Record<string, SubclassInfo[]>
+  classNameMap: Record<string, string>
+  warnings: string[]
   error: string | null
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
+function visibleFeatures(
+  features: FeatureSummary[],
+  subclassId: string | undefined,
+): FeatureSummary[] {
+  return features.filter((feature) =>
+    !feature.subclass_id || feature.subclass_id === subclassId)
+}
+
+async function resolveMissingFeatureOptions(
+  features: FeatureSummary[],
+): Promise<{
+  options: Map<string, RuleChoiceOptionSummary[]>
+  warnings: string[]
+}> {
+  const choices = features.flatMap((feature) => feature.choices ?? [])
+  const missing = choices.filter((choice) =>
+    isStructuredFeatureChoice(choice)
+    && !(choice.options ?? []).some(
+      (option) => option.option_type === 'class_feature',
+    ))
+
+  const options = new Map<string, RuleChoiceOptionSummary[]>()
+  const warnings: string[] = []
+  await Promise.all(missing.map(async (choice) => {
+    try {
+      const result = await api.resolveRuleChoice(choice.id)
+      if (result.resolution.status === 'resolved') {
+        options.set(
+          choice.id,
+          result.options.filter(
+            (option) => option.option_type === 'class_feature',
+          ),
+        )
+      } else {
+        warnings.push(...result.resolution.warnings)
+      }
+    } catch (error) {
+      warnings.push(
+        `${choice.name_zh ?? choice.name_en}：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      )
+    }
+  }))
+
+  return { options, warnings }
+}
 
 export default function FeaturesStep() {
-  const classes = useWizardStore((s) => s.classes)
-  const featureChoices = useWizardStore((s) => s.featureChoices)
-  const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice)
-  const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup)
-  const setSubclass = useWizardStore((s) => s.setSubclass)
+  const classes = useWizardStore((state) => state.classes)
+  const featureChoices = useWizardStore((state) => state.featureChoices)
+  const toggleFeatureChoice = useWizardStore(
+    (state) => state.toggleFeatureChoice,
+  )
+  const clearFeatureGroup = useWizardStore(
+    (state) => state.clearFeatureGroup,
+  )
+  const pruneFeatureChoices = useWizardStore(
+    (state) => state.pruneFeatureChoices,
+  )
+  const setSubclass = useWizardStore((state) => state.setSubclass)
 
   const classLoadKey = classes
     .map((item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`)
@@ -148,163 +113,102 @@ export default function FeaturesStep() {
   const passiveFeatures = currentResult?.passiveFeatures ?? []
   const choiceGroups = currentResult?.choiceGroups ?? []
   const subclassMap = currentResult?.subclassMap ?? {}
+  const classNameMap = currentResult?.classNameMap ?? {}
   const loading = classes.length > 0 && currentResult === null
   const error = currentResult?.error ?? null
 
-  // ---- Fetch features + subclasses for all wizard classes ----
   useEffect(() => {
     if (classes.length === 0) return
 
     let cancelled = false
-
-    Promise.all(
-      classes.map((wc) =>
-        Promise.all([
-          api.getFeatures(wc.classId, wc.level),
-          api.getClass(wc.classId).then((c) => c.subclasses as SubclassInfo[] ?? []),
-        ]).then(([features, subclasses]) => ({
-          classId: wc.classId,
-          level: wc.level,
-          subclassId: wc.subclassId,
-          features,
-          subclasses,
-        })),
-      ),
-    )
+    Promise.all(classes.map(async (wizardClass) => {
+      const [features, classData] = await Promise.all([
+        api.getFeatures(wizardClass.classId, wizardClass.level),
+        api.getClass(wizardClass.classId),
+      ])
+      const visible = visibleFeatures(features, wizardClass.subclassId)
+      const resolved = await resolveMissingFeatureOptions(visible)
+      const className = classData.name_zh ?? classData.name_en
+      const structured = buildStructuredFeatureResult(
+        visible,
+        wizardClass.classId,
+        className,
+        wizardClass.level,
+        resolved.options,
+      )
+      return {
+        classId: wizardClass.classId,
+        className,
+        subclasses: classData.subclasses as SubclassInfo[] ?? [],
+        ...structured,
+        warnings: resolved.warnings,
+      }
+    }))
       .then((results) => {
         if (cancelled) return
-
         const passive: PassiveItem[] = []
-        const choiceMap = new Map<string, ChoiceGroup>()
-        const choiceFeatureIds = new Set<string>()
-        const scMap: Record<string, SubclassInfo[]> = {}
+        const groups: StructuredFeatureChoiceGroup[] = []
+        const subclasses: Record<string, SubclassInfo[]> = {}
+        const classNames: Record<string, string> = {}
+        const warnings: string[] = []
 
-        for (const { classId, level, subclassId, features, subclasses } of results) {
-          const cn = classNameZh(classId)
-          scMap[classId] = subclasses || []
-
-          // Filter subclass features: only show if matching subclass selected
-          const visible = features.filter((f) => {
-            if (!f.subclass_id) return true
-            return f.subclass_id === subclassId
-          })
-
-          // Phase 1 — detect choice groups (features with "Group: Option" pattern)
-          const byGroup = new Map<string, FeatureSummary[]>()
-          for (const f of visible) {
-            const group = getChoiceGroup(f.name_en)
-            if (!group) continue
-            const arr = byGroup.get(group) || []
-            arr.push(f)
-            byGroup.set(group, arr)
-          }
-
-          for (const [group, opts] of byGroup) {
-            const levelBuckets = new Map<number, FeatureSummary[]>()
-            for (const o of opts) {
-              const b = levelBuckets.get(o.level) || []
-              b.push(o)
-              levelBuckets.set(o.level, b)
-            }
-
-            for (const [lvl, bucketOpts] of levelBuckets) {
-              if (bucketOpts.length < 2) continue
-              const key = `${classId}/${group}/${lvl}`
-              choiceMap.set(key, {
-                group,
-                storeKey: key,
-                classId,
-                className: cn,
-                level: lvl,
-                maxPicks: getMaxPicks(group, level),
-                options: bucketOpts,
-              })
-              for (const o of bucketOpts) choiceFeatureIds.add(o.id)
-            }
-          }
-
-          // Phase 2 — Pact Boon special handling (level 3 warlock)
-          if (classId === 'warlock') {
-            const pactOptions = visible.filter(
-              (f) => f.level === 3 && f.name_en.startsWith('Pact of the'),
-            )
-            if (pactOptions.length >= 2) {
-              const key = `${classId}/Pact Boon/3`
-              choiceMap.set(key, {
-                group: 'Pact Boon',
-                storeKey: key,
-                classId,
-                className: cn,
-                level: 3,
-                maxPicks: 1,
-                options: pactOptions,
-              })
-              for (const o of pactOptions) choiceFeatureIds.add(o.id)
-            }
-          }
-
-          // Phase 3 — passive features (everything else)
-          for (const f of visible) {
-            if (choiceFeatureIds.has(f.id)) continue
-            if (HIDDEN_PATTERNS.some((p) => f.name_en.includes(p))) continue
-            if (classId === 'warlock' && f.name_en === 'Pact Boon') continue
-            passive.push({ feature: f, classId, className: cn })
-          }
+        for (const result of results) {
+          subclasses[result.classId] = result.subclasses
+          classNames[result.classId] = result.className
+          warnings.push(...result.warnings)
+          passive.push(...result.passiveFeatures.map((feature) => ({
+            feature,
+            classId: result.classId,
+            className: result.className,
+          })))
+          groups.push(...result.choiceGroups)
+          pruneFeatureChoices(
+            result.classId,
+            result.choiceGroups.map((group) => group.choiceId),
+          )
         }
 
         setLoadResult({
           key: classLoadKey,
           passiveFeatures: passive,
-          choiceGroups: Array.from(choiceMap.values()),
-          subclassMap: scMap,
+          choiceGroups: groups,
+          subclassMap: subclasses,
+          classNameMap: classNames,
+          warnings: [...new Set(warnings)],
           error: null,
         })
       })
-      .catch((err) => {
+      .catch((loadError) => {
         if (!cancelled) {
           setLoadResult({
             key: classLoadKey,
             passiveFeatures: [],
             choiceGroups: [],
             subclassMap: {},
-            error: String(err),
+            classNameMap: {},
+            warnings: [],
+            error: String(loadError),
           })
         }
       })
 
     return () => { cancelled = true }
-  }, [classes, classLoadKey])
+  }, [classes, classLoadKey, pruneFeatureChoices])
 
-  // ---- Toggle helper ----
-  const handleToggle = (
-    storeKey: string,
-    featureId: string,
-    maxPicks: number,
-    nameZh: string | null,
-    nameEn: string,
-  ) => {
-    const selected = featureChoices[storeKey] || []
-    const isSelected = selected.some((c) => c.id === featureId)
-    if (!isSelected && selected.length >= maxPicks) return
-    toggleFeatureChoice(storeKey, featureId, nameZh, nameEn)
-  }
-
-  // ---- Group by class for rendering ----
   const passiveByClass = new Map<string, PassiveItem[]>()
-  for (const pf of passiveFeatures) {
-    const arr = passiveByClass.get(pf.classId) || []
-    arr.push(pf)
-    passiveByClass.set(pf.classId, arr)
+  for (const item of passiveFeatures) {
+    const values = passiveByClass.get(item.classId) ?? []
+    values.push(item)
+    passiveByClass.set(item.classId, values)
   }
 
-  const choicesByClass = new Map<string, ChoiceGroup[]>()
-  for (const cg of choiceGroups) {
-    const arr = choicesByClass.get(cg.classId) || []
-    arr.push(cg)
-    choicesByClass.set(cg.classId, arr)
+  const choicesByClass = new Map<string, StructuredFeatureChoiceGroup[]>()
+  for (const group of choiceGroups) {
+    const values = choicesByClass.get(group.classId) ?? []
+    values.push(group)
+    choicesByClass.set(group.classId, values)
   }
 
-  // ---- UI states ----
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
@@ -329,81 +233,101 @@ export default function FeaturesStep() {
     )
   }
 
-  const hasAnyContent = passiveFeatures.length > 0 || choiceGroups.length > 0
-
   return (
     <div className="space-y-6">
       <div>
         <h3 className="text-lg font-semibold">职业特性</h3>
         <p className="text-sm text-muted-foreground">
-          选择你的子类以查看对应特性，并为需要选择的特性做出决定
+          以下选择直接来自 PHB 2014 规则数据库，并按职业等级展开
         </p>
       </div>
 
-      {/* Iterate over wizard classes (guaranteed to show all classes) */}
-      {classes.map((wc, classIdx) => {
-        const cn = classNameZh(wc.classId)
-        const pList = passiveByClass.get(wc.classId) || []
-        const cList = choicesByClass.get(wc.classId) || []
-        const subclasses = subclassMap[wc.classId] || []
-        const showSubclassSelector = subclasses.length > 0
+      {(currentResult?.warnings.length ?? 0) > 0 && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
+          {currentResult?.warnings.join('；')}
+        </div>
+      )}
+
+      {classes.map((wizardClass, classIndex) => {
+        const className =
+          classNameMap[wizardClass.classId] ?? wizardClass.classId
+        const passive = passiveByClass.get(wizardClass.classId) ?? []
+        const groups = choicesByClass.get(wizardClass.classId) ?? []
+        const allSubclasses = subclassMap[wizardClass.classId] ?? []
+        const eligibleSubclasses = allSubclasses.filter(
+          (subclass) => subclass.unlock_level <= wizardClass.level,
+        )
+        const nextSubclassLevel = allSubclasses
+          .map((subclass) => subclass.unlock_level)
+          .filter((level) => level > wizardClass.level)
+          .sort((left, right) => left - right)[0]
 
         return (
-          <div key={`${wc.classId}-${classIdx}`} className="space-y-4">
-            {/* Class heading + subclass selector */}
+          <div
+            key={`${wizardClass.classId}-${classIndex}`}
+            className="space-y-4"
+          >
             <div className="flex flex-wrap items-end gap-4">
-              <h4 className="text-base font-semibold text-primary">{cn}</h4>
+              <h4 className="text-base font-semibold text-primary">
+                {className}
+              </h4>
 
-              {showSubclassSelector && (
+              {eligibleSubclasses.length > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">子类:</span>
+                  <span className="text-sm text-muted-foreground">子职业:</span>
                   <select
-                    value={wc.subclassId ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      setSubclass(classIdx, val || '')
-                    }}
+                    value={wizardClass.subclassId ?? ''}
+                    onChange={(event) =>
+                      setSubclass(classIndex, event.target.value)}
                     className="h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <option value="">-- 选择子类 --</option>
-                    {subclasses.map((sc) => (
-                      <option key={sc.id} value={sc.id}>
-                        {subclassNameZh(sc.id, sc.name_zh)}
-                        {sc.name_zh ? ` (${sc.name_en})` : ''}
+                    <option value="">-- 选择子职业 --</option>
+                    {eligibleSubclasses.map((subclass) => (
+                      <option key={subclass.id} value={subclass.id}>
+                        {subclass.name_zh ?? subclass.name_en}
+                        {subclass.name_zh ? ` (${subclass.name_en})` : ''}
                       </option>
                     ))}
                   </select>
-                  {!wc.subclassId && (
-                    <Badge variant="outline" className="text-xs text-amber-600 border-amber-600/30">
+                  {!wizardClass.subclassId && (
+                    <Badge
+                      variant="outline"
+                      className="border-amber-600/30 text-xs text-amber-600"
+                    >
                       未选择
                     </Badge>
                   )}
                 </div>
               )}
+
+              {eligibleSubclasses.length === 0 && nextSubclassLevel && (
+                <Badge variant="outline">
+                  Lv.{nextSubclassLevel} 解锁子职业
+                </Badge>
+              )}
             </div>
 
-            {/* ===== Passive features ===== */}
-            {pList.length > 0 && (
+            {passive.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   已获特性
                 </p>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {pList.map((pf) => (
-                    <Card key={pf.feature.id}>
-                      <CardHeader className="pb-1 pt-3 px-4">
+                  {passive.map((item) => (
+                    <Card key={item.feature.id}>
+                      <CardHeader className="px-4 pb-1 pt-3">
                         <div className="flex items-center justify-between gap-2">
                           <CardTitle className="text-sm">
-                            {pf.feature.name_zh ?? pf.feature.name_en}
+                            {item.feature.name_zh ?? item.feature.name_en}
                           </CardTitle>
                           <Badge variant="outline" className="shrink-0">
-                            Lv.{pf.feature.level}
+                            Lv.{item.feature.level}
                           </Badge>
                         </div>
                       </CardHeader>
-                      <CardContent className="pb-3 px-4">
-                        <p className="text-xs leading-relaxed text-muted-foreground line-clamp-3">
-                          {pf.feature.description_zh ?? '暂无中文描述'}
+                      <CardContent className="px-4 pb-3">
+                        <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                          {item.feature.description_zh ?? '暂无中文描述'}
                         </p>
                       </CardContent>
                     </Card>
@@ -412,35 +336,44 @@ export default function FeaturesStep() {
               </div>
             )}
 
-            {/* ===== Choice groups ===== */}
-            {cList.length > 0 && (
+            {groups.length > 0 && (
               <div className="space-y-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  需要选择
+                  数据库规则选择
                 </p>
-                {cList.map((cg) => {
-                  const selected = featureChoices[cg.storeKey] || []
+                {groups.map((group) => {
+                  const selected = featureChoices[group.choiceId] ?? []
+                  const selectedElsewhere = selectedOptionIdsOutsideChoice(
+                    featureChoices,
+                    group.choiceId,
+                  )
                   return (
-                    <Card key={cg.storeKey}>
-                      <CardHeader className="pb-2 pt-3 px-4">
+                    <Card key={group.choiceId}>
+                      <CardHeader className="px-4 pb-2 pt-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <CardTitle className="text-sm">
-                            {groupNameZh(cg.group)}
+                            {group.name_zh ?? group.name_en}
                           </CardTitle>
-                          <Badge variant="outline">Lv.{cg.level}</Badge>
+                          <Badge variant="outline">Lv.{group.level}</Badge>
                           <Badge
                             variant={
-                              selected.length >= cg.maxPicks
+                              selected.length >= group.maxPicks
                                 ? 'default'
                                 : 'secondary'
                             }
                           >
-                            {selected.length}/{cg.maxPicks}
+                            {selected.length}/{group.maxPicks}
                           </Badge>
+                          {group.replaceCount > 0 && (
+                            <Badge variant="outline">
+                              可替换 {group.replaceCount}
+                            </Badge>
+                          )}
                           {selected.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => clearFeatureGroup(cg.storeKey)}
+                              onClick={() =>
+                                clearFeatureGroup(group.choiceId)}
                               className="ml-auto text-xs text-muted-foreground hover:text-destructive"
                             >
                               清除
@@ -448,44 +381,57 @@ export default function FeaturesStep() {
                           )}
                         </div>
                       </CardHeader>
-                      <CardContent className="pb-3 px-4">
+                      <CardContent className="px-4 pb-3">
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                          {cg.options.map((opt) => {
-                            const isSel = selected.some((c) => c.id === opt.id)
+                          {group.options.map((option) => {
+                            const isSelected = selected.some(
+                              (choice) => choice.id === option.id,
+                            )
+                            const duplicate = selectedElsewhere.has(option.id)
                             const atMax =
-                              !isSel && selected.length >= cg.maxPicks
+                              !isSelected
+                              && selected.length >= group.maxPicks
+                            const disabled = duplicate || atMax
+                            const storedChoice: FeatureChoice = {
+                              id: option.id,
+                              choiceId: group.choiceId,
+                              ownerId: group.ownerId,
+                              optionType: option.optionType,
+                              classId: group.classId,
+                              level: group.level,
+                              name_zh: option.name_zh,
+                              name_en: option.name_en,
+                              metadata_json: option.metadata_json,
+                            }
                             return (
-                              <div
-                                key={opt.id}
+                              <button
+                                type="button"
+                                key={option.id}
+                                disabled={disabled}
                                 onClick={() =>
-                                  !atMax &&
-                                  handleToggle(
-                                    cg.storeKey,
-                                    opt.id,
-                                    cg.maxPicks,
-                                    opt.name_zh,
-                                    opt.name_en,
-                                  )
-                                }
+                                  toggleFeatureChoice(
+                                    group.choiceId,
+                                    storedChoice,
+                                  )}
                                 className={[
-                                  'cursor-pointer rounded-lg border p-2.5 transition-colors',
-                                  isSel
+                                  'rounded-lg border p-2.5 text-left transition-colors',
+                                  isSelected
                                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                                    : atMax
-                                      ? 'border-border/40 opacity-40 cursor-not-allowed'
+                                    : disabled
+                                      ? 'cursor-not-allowed border-border/40 opacity-40'
                                       : 'border-border hover:border-primary/50 hover:bg-muted/50',
                                 ].join(' ')}
                               >
                                 <div className="flex items-center gap-2">
-                                  <div
+                                  <span
                                     className={[
                                       'flex size-4 shrink-0 items-center justify-center rounded-sm border',
-                                      isSel
+                                      isSelected
                                         ? 'border-primary bg-primary text-primary-foreground'
                                         : 'border-muted-foreground/30',
                                     ].join(' ')}
                                   >
-                                    {isSel && (
+                                    {isSelected && (
                                       <svg
                                         viewBox="0 0 16 16"
                                         fill="none"
@@ -499,21 +445,22 @@ export default function FeaturesStep() {
                                         />
                                       </svg>
                                     )}
-                                  </div>
+                                  </span>
                                   <span className="text-sm font-medium">
-                                    {opt.name_zh ?? opt.name_en}
+                                    {option.name_zh ?? option.name_en}
                                   </span>
                                 </div>
-                                {opt.description_zh ? (
-                                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground line-clamp-2">
-                                    {opt.description_zh}
-                                  </p>
-                                ) : (
-                                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground/60 line-clamp-2">
-                                    暂无中文描述
+                                {option.description_zh && (
+                                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                                    {option.description_zh}
                                   </p>
                                 )}
-                              </div>
+                                {duplicate && (
+                                  <p className="mt-1 text-xs text-amber-600">
+                                    已在较早等级选择
+                                  </p>
+                                )}
+                              </button>
                             )
                           })}
                         </div>
@@ -524,12 +471,11 @@ export default function FeaturesStep() {
               </div>
             )}
 
-            {/* Empty state for a specific class */}
-            {pList.length === 0 && cList.length === 0 && (
+            {passive.length === 0 && groups.length === 0 && (
               <div className="rounded-lg border border-dashed border-border p-6 text-center">
                 <p className="text-sm text-muted-foreground">
-                  {!wc.subclassId && subclasses.length > 0
-                    ? '请先选择子类以查看完整的职业特性'
+                  {!wizardClass.subclassId && eligibleSubclasses.length > 0
+                    ? '请选择子职业以查看完整特性'
                     : '当前职业和等级没有可显示的特性'}
                 </p>
               </div>
@@ -537,15 +483,6 @@ export default function FeaturesStep() {
           </div>
         )
       })}
-
-      {/* Overall empty state */}
-      {!hasAnyContent && (
-        <div className="rounded-lg border border-dashed border-border p-10 text-center">
-          <p className="text-muted-foreground">
-            当前所选职业和等级暂无特性可显示，请提升职业等级或选择子类
-          </p>
-        </div>
-      )}
     </div>
   )
 }

@@ -1,0 +1,147 @@
+import type {
+  FeatureSummary,
+  RuleChoiceOptionSummary,
+  RuleChoiceSummary,
+} from '@/lib/api'
+
+export const STRUCTURED_FEATURE_CHOICE_TYPES = new Set([
+  'Archetype Feature',
+  'Class Feature',
+])
+
+export interface FeatureChoiceOptionView {
+  id: string
+  optionType: string
+  name_en: string
+  name_zh: string | null
+  description_zh: string | null
+  metadata_json: string | null
+}
+
+export interface StructuredFeatureChoiceGroup {
+  choiceId: string
+  ownerId: string
+  classId: string
+  className: string
+  name_en: string
+  name_zh: string | null
+  level: number
+  maxPicks: number
+  replaceCount: number
+  options: FeatureChoiceOptionView[]
+}
+
+export interface StructuredFeatureResult {
+  passiveFeatures: FeatureSummary[]
+  choiceGroups: StructuredFeatureChoiceGroup[]
+}
+
+export type ResolvedOptionMap = ReadonlyMap<string, RuleChoiceOptionSummary[]>
+
+export function isStructuredFeatureChoice(choice: RuleChoiceSummary): boolean {
+  if (STRUCTURED_FEATURE_CHOICE_TYPES.has(choice.choice_type)) return true
+  return (choice.options ?? []).some(
+    (option) => option.option_type === 'class_feature',
+  )
+}
+
+function optionsForChoice(
+  choice: RuleChoiceSummary,
+  resolvedOptions: ResolvedOptionMap,
+): RuleChoiceOptionSummary[] {
+  const options = (choice.options?.length ?? 0) > 0
+    ? choice.options ?? []
+    : resolvedOptions.get(choice.id) ?? []
+  return options.filter((option) => option.option_type === 'class_feature')
+}
+
+function optionMinimumLevel(
+  option: RuleChoiceOptionSummary,
+  feature: FeatureSummary | undefined,
+): number {
+  if (option.metadata_json) {
+    try {
+      const metadata = JSON.parse(option.metadata_json) as {
+        min_level?: unknown
+      }
+      const value = Number(metadata.min_level)
+      if (Number.isFinite(value) && value > 0) return value
+    } catch {
+      // Fall through to the source feature text.
+    }
+  }
+  const prerequisite = feature?.description_en?.match(
+    /Prerequisite:\s*(\d+)(?:st|nd|rd|th)\s+level/i,
+  )
+  return prerequisite ? Number(prerequisite[1]) : feature?.level ?? 0
+}
+
+export function buildStructuredFeatureResult(
+  features: FeatureSummary[],
+  classId: string,
+  className: string,
+  classLevel: number,
+  resolvedOptions: ResolvedOptionMap = new Map(),
+): StructuredFeatureResult {
+  const featureById = new Map(features.map((feature) => [feature.id, feature]))
+  const optionFeatureIds = new Set<string>()
+  const choiceGroups: StructuredFeatureChoiceGroup[] = []
+
+  for (const owner of features) {
+    for (const choice of owner.choices ?? []) {
+      if (!isStructuredFeatureChoice(choice)) continue
+      const options = optionsForChoice(choice, resolvedOptions)
+      for (const option of options) optionFeatureIds.add(option.option_id)
+
+      const eligibleOptions = options.filter((option) =>
+        optionMinimumLevel(
+          option,
+          featureById.get(option.option_id),
+        ) <= choice.level)
+      if (choice.level > classLevel || eligibleOptions.length === 0) continue
+      choiceGroups.push({
+        choiceId: choice.id,
+        ownerId: choice.owner_id,
+        classId,
+        className,
+        name_en: choice.name_en,
+        name_zh: choice.name_zh ?? owner.name_zh,
+        level: choice.level,
+        maxPicks: choice.choose_count,
+        replaceCount: choice.replace_count,
+        options: eligibleOptions.map((option) => {
+          const feature = featureById.get(option.option_id)
+          return {
+            id: option.option_id,
+            optionType: option.option_type,
+            name_en: option.name_en ?? feature?.name_en ?? option.option_id,
+            name_zh: option.name_zh ?? feature?.name_zh ?? null,
+            description_zh: feature?.description_zh ?? null,
+            metadata_json: option.metadata_json,
+          }
+        }),
+      })
+    }
+  }
+
+  const passiveFeatures = features.filter((feature) =>
+    !optionFeatureIds.has(feature.id)
+    && feature.feature_type !== 'subclass_option'
+    && !feature.name_en.includes('Ability Score Improvement'))
+
+  choiceGroups.sort((left, right) =>
+    left.level - right.level || left.choiceId.localeCompare(right.choiceId))
+
+  return { passiveFeatures, choiceGroups }
+}
+
+export function selectedOptionIdsOutsideChoice(
+  featureChoices: Record<string, { id: string }[]>,
+  currentChoiceId: string,
+): Set<string> {
+  return new Set(
+    Object.entries(featureChoices)
+      .filter(([choiceId]) => choiceId !== currentChoiceId)
+      .flatMap(([, options]) => options.map((option) => option.id)),
+  )
+}

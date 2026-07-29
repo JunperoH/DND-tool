@@ -53,6 +53,12 @@ router.get('/:id', (req, res) => {
     `SELECT * FROM character_features WHERE character_id = ?`, [charId]
   );
 
+  character.ruleChoices = queryAll(db,
+    `SELECT * FROM character_rule_choices
+     WHERE character_id = ? ORDER BY level, choice_id, id`,
+    [charId]
+  );
+
   // Spells
   character.spells = queryAll(db,
     `SELECT * FROM character_spells WHERE character_id = ?`, [charId]
@@ -111,7 +117,7 @@ router.post('/', (req, res) => {
     spellcasting_ability_id, spell_slots_total_json,
     custom_traits_json, gold, silver, copper, notes,
     // Extended data from wizard
-    _classes, _spells, _inventory, _features,
+    _classes, _spells, _inventory, _features, _rule_choices,
   } = parsed.data;
 
   const now = new Date().toISOString();
@@ -186,6 +192,29 @@ router.post('/', (req, res) => {
         INSERT INTO character_features (character_id, feature_id, name, source_type)
         VALUES (?, ?, ?, ?)
       `, [newId, feat.feature_id || null, feat.name || '', feat.source_type || null]);
+    }
+  }
+
+  // Save stable database choice/option IDs separately from display features.
+  if (Array.isArray(_rule_choices)) {
+    for (const choice of _rule_choices) {
+      db.run(`
+        INSERT INTO character_rule_choices (
+          character_id, choice_id, option_type, option_id,
+          owner_type, owner_id, class_id, level, name, metadata_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        newId,
+        choice.choice_id,
+        choice.option_type,
+        choice.option_id,
+        choice.owner_type || null,
+        choice.owner_id || null,
+        choice.class_id || null,
+        choice.level || 0,
+        choice.name || null,
+        choice.metadata_json || null,
+      ]);
     }
   }
 

@@ -56,6 +56,12 @@ interface CharacterRecord {
   copper: number;
   classes: { class_id: string; level: number; subclass_id: string | null }[];
   features: { feature_id: string | null; name: string; source_type: string | null }[];
+  ruleChoices: {
+    choice_id: string;
+    option_type: string;
+    option_id: string;
+    class_id: string | null;
+  }[];
   spells: { spell_id: string }[];
   inventory: { equipment_id: string; quantity: number }[];
 }
@@ -243,6 +249,19 @@ const spellSlotsPayload = {
     { feature_id: 'fighting-style-defense', name: '防御', source_type: 'choice' },
     { feature_id: 'spellcasting-wizard', name: '施法', source_type: 'choice' },
   ],
+  _rule_choices: [
+    {
+      choice_id: 'choice--core--fighter-fighting-style--1',
+      option_type: 'class_feature',
+      option_id: 'fighter-fighting-style-defense',
+      owner_type: 'class_feature',
+      owner_id: 'fighter-fighting-style',
+      class_id: 'fighter',
+      level: 1,
+      name: '防御',
+      metadata_json: '{"group":"fighting-style"}',
+    },
+  ],
 };
 
 const created = await postJson<{ id: number }>('/characters', spellSlotsPayload);
@@ -275,6 +294,24 @@ await test('Feature names are real (not storeKey like "fighter/Fighting Style/1"
   }
   assert.equal(feats[0].name, '防御');
   assert.equal(feats[1].name, '施法');
+});
+
+await test('Structured rule choice IDs round-trip without loss', () => {
+  assert.equal(fetched.ruleChoices.length, 1);
+  assert.deepEqual(
+    {
+      choice_id: fetched.ruleChoices[0].choice_id,
+      option_type: fetched.ruleChoices[0].option_type,
+      option_id: fetched.ruleChoices[0].option_id,
+      class_id: fetched.ruleChoices[0].class_id,
+    },
+    {
+      choice_id: 'choice--core--fighter-fighting-style--1',
+      option_type: 'class_feature',
+      option_id: 'fighter-fighting-style-defense',
+      class_id: 'fighter',
+    },
+  );
 });
 
 await test('Spells saved', () => {
