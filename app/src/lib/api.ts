@@ -105,6 +105,44 @@ export interface FeatureSummary {
   description_zh: string | null;
   choices_json: string | null;
   feature_type: string;
+  choices?: RuleChoiceSummary[];
+}
+
+export interface RuleChoiceOptionSummary {
+  choice_id: string;
+  option_type: string;
+  option_id: string;
+  name_en: string | null;
+  name_zh: string | null;
+  sort_order: number;
+  is_default: number;
+  metadata_json: string | null;
+}
+
+export interface RuleChoiceSummary {
+  id: string;
+  owner_type: string;
+  owner_id: string;
+  name_en: string;
+  name_zh: string | null;
+  choice_type: string;
+  level: number;
+  choose_count: number;
+  replace_count: number;
+  option_filter_json: string | null;
+  condition_json: string | null;
+  options?: RuleChoiceOptionSummary[];
+}
+
+export interface RuleChoiceResolutionResponse {
+  choice: RuleChoiceSummary;
+  resolution: {
+    source: 'static' | 'dynamic';
+    status: 'resolved' | 'missing_data' | 'unsupported';
+    option_count: number;
+    warnings: string[];
+  };
+  options: RuleChoiceOptionSummary[];
 }
 
 export interface BackgroundSummary {
@@ -196,6 +234,24 @@ export const api = {
 
   // Skills
   getSkills: () => get<SkillSummary[]>('/skills'),
+
+  // Database-driven feature/race/feat choices
+  resolveRuleChoice: (
+    id: string,
+    params?: { maxSpellLevel?: number; excludeOptionIds?: string[] },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.maxSpellLevel !== undefined) {
+      qs.set('maxSpellLevel', String(params.maxSpellLevel));
+    }
+    if (params?.excludeOptionIds?.length) {
+      qs.set('exclude', params.excludeOptionIds.join(','));
+    }
+    const query = qs.toString();
+    return get<RuleChoiceResolutionResponse>(
+      `/rule-choices/${encodeURIComponent(id)}/options${query ? `?${query}` : ''}`,
+    );
+  },
 
   // Characters
   getCharacters: () => get<unknown[]>('/characters'),

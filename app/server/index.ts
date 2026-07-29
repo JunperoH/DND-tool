@@ -9,6 +9,7 @@ import backgroundsRouter from './routes/backgrounds.js';
 import featsRouter from './routes/feats.js';
 import skillsRouter from './routes/skills.js';
 import charactersRouter from './routes/characters.js';
+import ruleChoicesRouter from './routes/rule-choices.js';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
@@ -25,6 +26,7 @@ app.use('/api/backgrounds', backgroundsRouter);
 app.use('/api/feats', featsRouter);
 app.use('/api/skills', skillsRouter);
 app.use('/api/characters', charactersRouter);
+app.use('/api/rule-choices', ruleChoicesRouter);
 
 // ---- Health check ----
 app.get('/api/health', (_req, res) => {
