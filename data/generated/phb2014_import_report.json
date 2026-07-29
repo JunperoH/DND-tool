@@ -8,8 +8,8 @@
     "feats": 42,
     "phb_subraces": 10,
     "class_features": 632,
-    "feature_choices": 87,
-    "choice_options": 205,
+    "feature_choices": 101,
+    "choice_options": 424,
     "feature_grants": 732,
     "rule_effects": 172,
     "race_trait_links": 98,
@@ -53,5 +53,10 @@
     "aurora_commit": "4fc7b24e762599f45d2836f3fc7814658d407315",
     "fightclub_commit": "4b52afa535370f14759e420687c8cb46dc7fc6a0"
   },
-  "backup": "E:\\Claudework\\DND-Sheets\\dnd5e-data\\data\\generated\\dnd5e.db.backup-phb2014-20260729-222038"
+  "backup": "E:\\Claudework\\DND-Sheets\\dnd5e-data\\data\\generated\\dnd5e.db.backup-phb2014-20260729-222038",
+  "core_feature_choice_backfill": {
+    "choices": 14,
+    "options": 219,
+    "status": "ok"
+  }
 }

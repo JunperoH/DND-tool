@@ -267,6 +267,39 @@ class Validator:
             )
 
         cursor.execute("""
+            SELECT
+                COUNT(DISTINCT c.id),
+                COUNT(o.option_id)
+            FROM feature_choices c
+            LEFT JOIN feature_choice_options o ON o.choice_id = c.id
+            WHERE c.id LIKE 'choice--core--%'
+        """)
+        core_choice_count, core_option_count = cursor.fetchone()
+        if (core_choice_count, core_option_count) == (14, 219):
+            self.log_ok("core class choices: 14 groups / 219 options")
+        else:
+            self.log_error(
+                "core class choices incomplete: "
+                f"{core_choice_count} groups / {core_option_count} options"
+            )
+
+        cursor.execute("""
+            SELECT c.id, o.option_id
+            FROM feature_choices c
+            JOIN feature_choice_options o ON o.choice_id = c.id
+            LEFT JOIN class_features f ON f.id = o.option_id
+            WHERE c.id LIKE 'choice--core--%'
+              AND (o.option_type != 'class_feature' OR f.id IS NULL)
+        """)
+        invalid_core_options = cursor.fetchall()
+        if not invalid_core_options:
+            self.log_ok("core class choice options reference valid features")
+        else:
+            self.log_error(
+                f"core class choice options invalid: {invalid_core_options}"
+            )
+
+        cursor.execute("""
             SELECT COUNT(*) FROM race_traits
             WHERE description_zh IS NULL OR TRIM(description_zh) = ''
         """)

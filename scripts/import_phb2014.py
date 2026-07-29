@@ -2249,6 +2249,206 @@ def backfill_existing_race_trait_links(conn: sqlite3.Connection) -> None:
                 )
 
 
+def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, int]:
+    """Add structured choices for core class options that originated in SRD rows.
+
+    The PHB community import already models subclass choices, but the original
+    SRD importer represented fighting styles, Metamagic, invocations, and Pact
+    Boons as sibling class_feature rows.  Keeping the backfill here makes the
+    generated database self-describing without relying on UI name parsing.
+    """
+
+    choice_prefix = "choice--core--"
+    conn.execute(
+        "DELETE FROM feature_choices WHERE id LIKE ?",
+        (f"{choice_prefix}%",),
+    )
+
+    def add_choice(
+        choice_id: str,
+        owner_id: str,
+        name_en: str,
+        name_zh: str,
+        level: int,
+        choose_count: int,
+        option_rows: Iterable[sqlite3.Row],
+        group: str,
+    ) -> None:
+        owner = conn.execute(
+            "SELECT id FROM class_features WHERE id=?",
+            (owner_id,),
+        ).fetchone()
+        if not owner:
+            raise ValueError(f"核心选择缺少父特性：{owner_id}")
+
+        conn.execute(
+            """
+            INSERT INTO feature_choices (
+                id, owner_type, owner_id, name_en, name_zh, choice_type,
+                level, choose_count, replace_count, option_filter_json,
+                condition_json, source_document_id, source_locator
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                choice_id,
+                "class_feature",
+                owner_id,
+                name_en,
+                name_zh,
+                "Class Feature",
+                level,
+                choose_count,
+                0,
+                json_text({"group": group, "derived": True}),
+                None,
+                SOURCE_SRD,
+                f"derived:core-class-choice/{group}/{level}",
+            ),
+        )
+
+        rows = list(option_rows)
+        if not rows:
+            raise ValueError(f"核心选择没有候选项：{choice_id}")
+        for order, row in enumerate(rows):
+            conn.execute(
+                """
+                INSERT INTO feature_choice_options (
+                    choice_id, option_type, option_id, name_en, name_zh,
+                    sort_order, is_default, metadata_json
+                ) VALUES (?,?,?,?,?,?,?,?)
+                """,
+                (
+                    choice_id,
+                    "class_feature",
+                    row["id"],
+                    row["name_en"],
+                    row["name_zh"],
+                    order,
+                    0,
+                    json_text(
+                        {
+                            "group": group,
+                            "min_level": int(row["level"]),
+                            "derived": True,
+                        }
+                    ),
+                ),
+            )
+
+    for class_id, parent_id, level, name_zh in [
+        ("fighter", "fighter-fighting-style", 1, "战斗风格"),
+        ("paladin", "paladin-fighting-style", 2, "战斗风格"),
+        ("ranger", "ranger-fighting-style", 2, "战斗风格"),
+    ]:
+        add_choice(
+            f"{choice_prefix}{class_id}-fighting-style--{level}",
+            parent_id,
+            "Fighting Style",
+            name_zh,
+            level,
+            1,
+            conn.execute(
+                """
+                SELECT id, name_en, name_zh, level
+                FROM class_features
+                WHERE class_id=? AND name_en LIKE 'Fighting Style:%'
+                ORDER BY name_en
+                """,
+                (class_id,),
+            ).fetchall(),
+            "fighting-style",
+        )
+
+    metamagic_options = conn.execute(
+        """
+        SELECT id, name_en, name_zh, level
+        FROM class_features
+        WHERE class_id='sorcerer' AND name_en LIKE 'Metamagic:%'
+        ORDER BY name_en
+        """
+    ).fetchall()
+    for parent_id, level, choose_count in [
+        ("metamagic-1", 3, 2),
+        ("metamagic-2", 10, 1),
+        ("metamagic-3", 17, 1),
+    ]:
+        add_choice(
+            f"{choice_prefix}metamagic--{level}",
+            parent_id,
+            f"Metamagic (Level {level})",
+            "超魔法",
+            level,
+            choose_count,
+            metamagic_options,
+            "metamagic",
+        )
+
+    for level, choose_count in [
+        (2, 2),
+        (5, 1),
+        (7, 1),
+        (9, 1),
+        (12, 1),
+        (15, 1),
+        (18, 1),
+    ]:
+        invocation_options = conn.execute(
+            """
+            SELECT id, name_en, name_zh, level
+            FROM class_features
+            WHERE class_id='warlock'
+              AND name_en LIKE 'Eldritch Invocation:%'
+              AND level <= ?
+            ORDER BY level, name_en
+            """,
+            (level,),
+        ).fetchall()
+        add_choice(
+            f"{choice_prefix}eldritch-invocations--{level}",
+            "eldritch-invocations",
+            f"Eldritch Invocation (Level {level})",
+            "魔能祈唤",
+            level,
+            choose_count,
+            invocation_options,
+            "eldritch-invocation",
+        )
+
+    add_choice(
+        f"{choice_prefix}pact-boon--3",
+        "pact-boon",
+        "Pact Boon",
+        "魔契恩泽",
+        3,
+        1,
+        conn.execute(
+            """
+            SELECT id, name_en, name_zh, level
+            FROM class_features
+            WHERE class_id='warlock' AND name_en LIKE 'Pact of the%'
+            ORDER BY name_en
+            """
+        ).fetchall(),
+        "pact-boon",
+    )
+
+    return {
+        "choices": conn.execute(
+            "SELECT COUNT(*) FROM feature_choices WHERE id LIKE ?",
+            (f"{choice_prefix}%",),
+        ).fetchone()[0],
+        "options": conn.execute(
+            """
+            SELECT COUNT(*)
+            FROM feature_choice_options o
+            JOIN feature_choices c ON c.id=o.choice_id
+            WHERE c.id LIKE ?
+            """,
+            (f"{choice_prefix}%",),
+        ).fetchone()[0],
+    }
+
+
 def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
     errors: list[str] = []
     counts = {
@@ -2299,6 +2499,20 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
     for key, expected in EXPECTED_COUNTS.items():
         if counts[key] != expected:
             errors.append(f"{key}: 期望 {expected}，实际 {counts[key]}")
+
+    core_choice_counts = conn.execute(
+        """
+        SELECT COUNT(DISTINCT c.id), COUNT(o.option_id)
+        FROM feature_choices c
+        LEFT JOIN feature_choice_options o ON o.choice_id=c.id
+        WHERE c.id LIKE 'choice--core--%'
+        """
+    ).fetchone()
+    if tuple(core_choice_counts) != (14, 219):
+        errors.append(
+            "核心职业选择不完整："
+            f"{core_choice_counts[0]} 个选择 / {core_choice_counts[1]} 个候选"
+        )
 
     no_features = conn.execute(
         """
@@ -2574,6 +2788,7 @@ def main() -> int:
             args.fightclub_commit,
             warnings,
         )
+        backfill_core_class_feature_choices(conn)
         summary, errors = validate(conn)
         if errors:
             conn.rollback()
