@@ -395,6 +395,7 @@ export default function FeaturesStep() {
                             const storedChoice: FeatureChoice = {
                               id: option.id,
                               choiceId: group.choiceId,
+                              ownerType: 'class_feature',
                               ownerId: group.ownerId,
                               optionType: option.optionType,
                               classId: group.classId,

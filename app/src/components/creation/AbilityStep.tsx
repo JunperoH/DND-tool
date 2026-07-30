@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useWizardStore } from '@/stores/character-creation'
 import { api, type RaceSummary } from '@/lib/api'
+import { getDefaultRacialBonuses } from '@/lib/racial'
 import {
   validatePointBuy,
   rollAbilityScores,
@@ -665,15 +666,6 @@ function ManualTab({
 // Racial Bonus Section — default + Tasha's custom rules
 // ============================================================
 
-function parseBonuses(raw: string | null): AbilityBonus[] {
-  if (!raw) return []
-  try {
-    const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed)) return parsed as AbilityBonus[]
-  } catch { /* ignore */ }
-  return []
-}
-
 function bonusesToRecord(bonuses: AbilityBonus[]): Record<string, number> {
   const r: Record<string, number> = {}
   for (const { ability, bonus } of bonuses) {
@@ -690,6 +682,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
   const customRacialBonuses = useWizardStore((s) => s.customRacialBonuses)
   const setCustomRacialBonus = useWizardStore((s) => s.setCustomRacialBonus)
   const resetCustomRacialBonuses = useWizardStore((s) => s.resetCustomRacialBonuses)
+  const featureChoices = useWizardStore((s) => s.featureChoices)
 
   const [raceResult, setRaceResult] = useState<{
     raceId: string
@@ -713,19 +706,8 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
   // Compute default racial bonuses (race + subrace combined)
   const defaultBonuses = useMemo(() => {
     if (!raceData) return [] as AbilityBonus[]
-    const raceB = parseBonuses(raceData.ability_bonuses_json)
-    const sub = raceData.subraces?.find((s) => s.id === subraceId)
-    const subB = sub ? parseBonuses(sub.ability_bonuses_json) : []
-    // Merge: combine bonuses for the same ability
-    const merged: Record<string, number> = {}
-    for (const { ability, bonus } of [...raceB, ...subB]) {
-      merged[ability] = (merged[ability] ?? 0) + bonus
-    }
-    return Object.entries(merged).map(([ability, bonus]) => ({
-      ability: ability as AbilityKey,
-      bonus,
-    }))
-  }, [raceData, subraceId])
+    return getDefaultRacialBonuses(raceData, subraceId, featureChoices)
+  }, [featureChoices, raceData, subraceId])
 
   const raceName = raceData?.name_zh || raceData?.name_en || ''
 

@@ -253,6 +253,8 @@ export interface CharacterInput {
   classes: CharacterClass[];
   /** Base ability scores BEFORE racial/ASI bonuses */
   baseAbilityScores: AbilityScores;
+  /** Optional resolved racial bonuses when choices alter the database defaults */
+  racialAbilityBonuses?: AbilityBonus[];
   /** Level choices (ASI/Feat) per class per level */
   levelChoices: LevelChoice[];
   /** Skill proficiencies chosen */

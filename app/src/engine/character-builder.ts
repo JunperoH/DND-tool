@@ -62,7 +62,8 @@ export async function buildCharacter(
   }
 
   // ---- 1. Ability Scores ----
-  const allRacialBonuses = [...raceAbilityBonuses, ...subraceAbilityBonuses];
+  const allRacialBonuses = input.racialAbilityBonuses
+    ?? [...raceAbilityBonuses, ...subraceAbilityBonuses];
   const featAbilityJsons: (string | null)[] = [];
   // Fetch feat ability increases for feat-type level choices
   for (const choice of input.levelChoices) {

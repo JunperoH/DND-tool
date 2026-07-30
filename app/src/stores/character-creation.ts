@@ -16,9 +16,10 @@ export interface WizardClass {
 export interface FeatureChoice {
   id: string;
   choiceId: string;
+  ownerType: string;
   ownerId: string;
   optionType: string;
-  classId: string;
+  classId?: string;
   level: number;
   name_zh: string | null;
   name_en: string;
@@ -98,6 +99,7 @@ interface WizardState {
   ) => void;
   clearFeatureGroup: (choiceId: string) => void;
   pruneFeatureChoices: (classId: string, validChoiceIds: string[]) => void;
+  pruneRuleChoices: (ownerTypes: string[], validChoiceIds: string[]) => void;
 
   addInventoryItem: (equipmentId: string) => void;
   removeInventoryItem: (equipmentId: string) => void;
@@ -164,7 +166,29 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   prevStep: () => set((s) => ({ currentStep: Math.max(s.currentStep - 1, 0) })),
 
   // Race
-  setRace: (raceId, subraceId) => set({ raceId, subraceId: subraceId || '' }),
+  setRace: (raceId, subraceId) => set((s) => {
+    const nextSubraceId = subraceId || '';
+    const raceChanged = s.raceId !== raceId;
+    const subraceChanged = s.subraceId !== nextSubraceId;
+    if (!raceChanged && !subraceChanged) {
+      return { raceId, subraceId: nextSubraceId };
+    }
+
+    const featureChoices = Object.fromEntries(
+      Object.entries(s.featureChoices).filter(([, choices]) => {
+        if (choices.length === 0) return true;
+        const ownerType = choices[0].ownerType;
+        if (raceChanged) {
+          return !['race', 'subrace', 'race_trait'].includes(ownerType);
+        }
+        if (subraceChanged) {
+          return ownerType !== 'subrace' && ownerType !== 'race_trait';
+        }
+        return true;
+      }),
+    );
+    return { raceId, subraceId: nextSubraceId, featureChoices };
+  }),
 
   // Class
   addClass: (classId) => set((s) => ({
@@ -249,6 +273,17 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       Object.entries(s.featureChoices).filter(([choiceId, choices]) =>
         choices.length === 0
         || choices[0].classId !== classId
+        || valid.has(choiceId)),
+    );
+    return { featureChoices: next };
+  }),
+  pruneRuleChoices: (ownerTypes, validChoiceIds) => set((s) => {
+    const owners = new Set(ownerTypes);
+    const valid = new Set(validChoiceIds);
+    const next = Object.fromEntries(
+      Object.entries(s.featureChoices).filter(([choiceId, choices]) =>
+        choices.length === 0
+        || !owners.has(choices[0].ownerType)
         || valid.has(choiceId)),
     );
     return { featureChoices: next };

@@ -40,6 +40,7 @@ export interface RaceSummary {
   traits_json: string | null;
   subraces_json: string | null;
   subraces: SubraceSummary[];
+  choices?: RuleChoiceSummary[];
 }
 
 export interface SubraceSummary {
@@ -49,6 +50,8 @@ export interface SubraceSummary {
   name_zh: string | null;
   ability_bonuses_json: string | null;
   traits_json: string | null;
+  choices?: RuleChoiceSummary[];
+  traits?: RaceTraitSummary[];
 }
 
 export interface RaceTraitSummary {
@@ -57,6 +60,11 @@ export interface RaceTraitSummary {
   name_zh: string | null;
   description_en: string | null;
   description_zh: string | null;
+  choices?: RuleChoiceSummary[];
+}
+
+export interface RaceDetail extends RaceSummary {
+  traits: RaceTraitSummary[];
 }
 
 export interface ClassSummary {
@@ -200,7 +208,7 @@ export interface EquipmentSummary {
 export const api = {
   // Races
   getRaces: () => get<RaceSummary[]>('/races'),
-  getRace: (id: string) => get<RaceSummary & { traits: RaceTraitSummary[] }>(`/races/${id}`),
+  getRace: (id: string) => get<RaceDetail>(`/races/${id}`),
   getRaceTrait: (id: string) => get<RaceTraitSummary>(`/races/traits/${id}`),
 
   // Classes

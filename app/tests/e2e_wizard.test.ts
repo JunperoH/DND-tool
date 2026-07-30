@@ -60,6 +60,7 @@ interface CharacterRecord {
     choice_id: string;
     option_type: string;
     option_id: string;
+    owner_type: string | null;
     class_id: string | null;
   }[];
   spells: { spell_id: string }[];
@@ -261,6 +262,17 @@ const spellSlotsPayload = {
       name: '防御',
       metadata_json: '{"group":"fighting-style"}',
     },
+    {
+      choice_id: 'choice--race-trait--cantrip--0--1',
+      option_type: 'spell',
+      option_id: 'mage-hand',
+      owner_type: 'race_trait',
+      owner_id: 'cantrip',
+      class_id: null,
+      level: 0,
+      name: '法师之手',
+      metadata_json: '{"level":0,"class_ids":["wizard"]}',
+    },
   ],
 };
 
@@ -297,19 +309,44 @@ await test('Feature names are real (not storeKey like "fighter/Fighting Style/1"
 });
 
 await test('Structured rule choice IDs round-trip without loss', () => {
-  assert.equal(fetched.ruleChoices.length, 1);
+  assert.equal(fetched.ruleChoices.length, 2);
+  const classChoice = fetched.ruleChoices.find(
+    (choice) => choice.owner_type === 'class_feature',
+  );
+  assert.ok(classChoice);
   assert.deepEqual(
     {
-      choice_id: fetched.ruleChoices[0].choice_id,
-      option_type: fetched.ruleChoices[0].option_type,
-      option_id: fetched.ruleChoices[0].option_id,
-      class_id: fetched.ruleChoices[0].class_id,
+      choice_id: classChoice.choice_id,
+      option_type: classChoice.option_type,
+      option_id: classChoice.option_id,
+      class_id: classChoice.class_id,
     },
     {
       choice_id: 'choice--core--fighter-fighting-style--1',
       option_type: 'class_feature',
       option_id: 'fighter-fighting-style-defense',
       class_id: 'fighter',
+    },
+  );
+});
+
+await test('Racial rule choice owner and option IDs round-trip without loss', () => {
+  const racialChoice = fetched.ruleChoices.find(
+    (choice) => choice.owner_type === 'race_trait',
+  );
+  assert.ok(racialChoice);
+  assert.deepEqual(
+    {
+      choice_id: racialChoice.choice_id,
+      option_type: racialChoice.option_type,
+      option_id: racialChoice.option_id,
+      class_id: racialChoice.class_id,
+    },
+    {
+      choice_id: 'choice--race-trait--cantrip--0--1',
+      option_type: 'spell',
+      option_id: 'mage-hand',
+      class_id: null,
     },
   );
 });

@@ -28,6 +28,8 @@ import { applyRacialBonuses } from '@/engine/ability-scores';
 import { abilityModifier } from '@/engine/types';
 import type { AbilityBonus, AbilityScores, ClassData } from '@/engine/types';
 import { fetchDefaultRacialBonuses } from '@/lib/racial';
+import { selectedOptionIdsByType } from '@/lib/rule-choice-selections';
+import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 
 // ---- Constants ----
 
@@ -92,6 +94,7 @@ export default function SpellStep() {
     racialBonusMode,
     raceId,
     subraceId,
+    featureChoices,
   } = useWizardStore();
 
   const [allClasses, setAllClasses] = useState<ClassSummary[]>([]);
@@ -101,8 +104,13 @@ export default function SpellStep() {
   } | null>(null);
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
+  const racialAbilityChoiceKey = selectedOptionIdsByType(
+    featureChoices,
+    'ability_score',
+    RACE_CHOICE_OWNER_TYPES,
+  ).sort().join(',');
   const racialBonusKey = racialBonusMode === 'default' && raceId
-    ? `${raceId}:${subraceId ?? ''}`
+    ? `${raceId}:${subraceId ?? ''}:${racialAbilityChoiceKey}`
     : null;
   const [racialBonusResult, setRacialBonusResult] = useState<{
     key: string;
@@ -112,7 +120,7 @@ export default function SpellStep() {
   useEffect(() => {
     if (!racialBonusKey || !raceId) return;
     let cancelled = false;
-    fetchDefaultRacialBonuses(raceId, subraceId)
+    fetchDefaultRacialBonuses(raceId, subraceId, featureChoices)
       .then((b) => {
         if (!cancelled) setRacialBonusResult({ key: racialBonusKey, bonuses: b });
       })
@@ -122,7 +130,7 @@ export default function SpellStep() {
         }
       });
     return () => { cancelled = true; };
-  }, [raceId, subraceId, racialBonusKey]);
+  }, [featureChoices, raceId, subraceId, racialBonusKey]);
 
   const defaultRacialBonuses = racialBonusResult?.key === racialBonusKey
     ? racialBonusResult.bonuses

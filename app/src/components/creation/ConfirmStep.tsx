@@ -23,6 +23,11 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { fetchDefaultRacialBonuses } from '@/lib/racial';
 import type { AbilityBonus } from '@/engine/types';
+import {
+  selectedChoicesByType,
+  selectedOptionIdsByType,
+} from '@/lib/rule-choice-selections';
+import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 
 // ---- Constants ----
 
@@ -51,8 +56,13 @@ export default function ConfirmStep() {
   const navigate = useNavigate();
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
+  const racialAbilityChoiceKey = selectedOptionIdsByType(
+    store.featureChoices,
+    'ability_score',
+    RACE_CHOICE_OWNER_TYPES,
+  ).sort().join(',');
   const racialBonusKey = store.racialBonusMode === 'default' && store.raceId
-    ? `${store.raceId}:${store.subraceId ?? ''}`
+    ? `${store.raceId}:${store.subraceId ?? ''}:${racialAbilityChoiceKey}`
     : null;
   const [racialBonusResult, setRacialBonusResult] = useState<{
     key: string;
@@ -62,7 +72,11 @@ export default function ConfirmStep() {
   useEffect(() => {
     if (!racialBonusKey || !store.raceId) return;
     let cancelled = false;
-    fetchDefaultRacialBonuses(store.raceId, store.subraceId)
+    fetchDefaultRacialBonuses(
+      store.raceId,
+      store.subraceId,
+      store.featureChoices,
+    )
       .then((b) => {
         if (!cancelled) setRacialBonusResult({ key: racialBonusKey, bonuses: b });
       })
@@ -72,19 +86,25 @@ export default function ConfirmStep() {
         }
       });
     return () => { cancelled = true; };
-  }, [racialBonusKey, store.raceId, store.subraceId]);
+  }, [
+    racialBonusKey,
+    store.featureChoices,
+    store.raceId,
+    store.subraceId,
+  ]);
 
   const defaultRacialBonuses = racialBonusResult?.key === racialBonusKey
     ? racialBonusResult.bonuses
     : EMPTY_ABILITY_BONUSES;
 
   // ---- Compute final ability scores (base + racial bonuses) ----
-  const finalScores = useMemo(() => {
-    const bonuses = store.racialBonusMode === 'tasha'
+  const activeRacialBonuses = store.racialBonusMode === 'tasha'
       ? store.customRacialBonuses
       : defaultRacialBonuses;
-    return applyRacialBonuses(store.baseAbilityScores, bonuses);
-  }, [store.baseAbilityScores, store.customRacialBonuses, defaultRacialBonuses, store.racialBonusMode]);
+  const finalScores = useMemo(
+    () => applyRacialBonuses(store.baseAbilityScores, activeRacialBonuses),
+    [activeRacialBonuses, store.baseAbilityScores],
+  );
 
   // ---- Local state ----
 
@@ -128,7 +148,44 @@ export default function ConfirmStep() {
   // ---- Derived data ----
 
   const totalLevel = store.getTotalLevel();
-  const spellCount = store.selectedSpells.length;
+  const selectedRacialSkills = selectedOptionIdsByType(
+    store.featureChoices,
+    'skill',
+    RACE_CHOICE_OWNER_TYPES,
+  );
+  const selectedRacialSpells = selectedOptionIdsByType(
+    store.featureChoices,
+    'spell',
+    RACE_CHOICE_OWNER_TYPES,
+  );
+  const selectedRacialLanguages = selectedOptionIdsByType(
+    store.featureChoices,
+    'language',
+    RACE_CHOICE_OWNER_TYPES,
+  );
+  const selectedRacialTools = selectedChoicesByType(
+    store.featureChoices,
+    'equipment',
+    RACE_CHOICE_OWNER_TYPES,
+  )
+    .filter((choice) => {
+      try {
+        const metadata = JSON.parse(choice.metadata_json ?? '{}') as {
+          category?: string
+        };
+        return metadata.category === 'tools';
+      } catch {
+        return false;
+      }
+    })
+    .map((choice) => choice.id);
+  const chosenSkillProficiencies = [
+    ...new Set([...store.skillProficiencies, ...selectedRacialSkills]),
+  ];
+  const chosenSpells = [
+    ...new Set([...store.selectedSpells, ...selectedRacialSpells]),
+  ];
+  const spellCount = chosenSpells.length;
 
   // ---- Save handler ----
 
@@ -165,9 +222,12 @@ export default function ConfirmStep() {
             hitDieRolls: [],
           })),
           baseAbilityScores: { ...store.baseAbilityScores },
+          racialAbilityBonuses: activeRacialBonuses,
           levelChoices: [],
-          skillProficiencies: [...store.skillProficiencies],
-          spells: store.selectedSpells.map(
+          skillProficiencies: chosenSkillProficiencies,
+          toolProficiencies: selectedRacialTools,
+          languages: selectedRacialLanguages,
+          spells: chosenSpells.map(
             (spellId): CharacterSpellEntry => ({
               spellId,
               isPrepared: false,
@@ -226,7 +286,9 @@ export default function ConfirmStep() {
         subclass_id: primaryClass?.subclassId || undefined,
         level: totalLevel,
         ability_scores_json: JSON.stringify(finalScores),
-        skill_prof_json: JSON.stringify(store.skillProficiencies),
+        skill_prof_json: JSON.stringify(chosenSkillProficiencies),
+        tool_prof_json: JSON.stringify(selectedRacialTools),
+        language_json: JSON.stringify(selectedRacialLanguages),
         gold: store.gold,
         silver: store.silver,
         copper: store.copper,
@@ -242,7 +304,7 @@ export default function ConfirmStep() {
           subclass_id: wc.subclassId || null,
           level: wc.level,
         })),
-        _spells: store.selectedSpells.map((spellId) => ({
+        _spells: chosenSpells.map((spellId) => ({
           spell_id: spellId,
           is_prepared: 0,
         })),
@@ -265,9 +327,9 @@ export default function ConfirmStep() {
             choice_id: choice.choiceId,
             option_type: choice.optionType,
             option_id: choice.id,
-            owner_type: 'class_feature',
+            owner_type: choice.ownerType,
             owner_id: choice.ownerId,
-            class_id: choice.classId,
+            class_id: choice.classId || null,
             level: choice.level,
             name: choice.name_zh || choice.name_en,
             metadata_json: choice.metadata_json,
@@ -424,11 +486,11 @@ export default function ConfirmStep() {
 
           {/* ---- Skills ---- */}
           <Section title="技能熟练">
-            {store.skillProficiencies.length === 0 ? (
+            {chosenSkillProficiencies.length === 0 ? (
               <p className="text-sm text-muted-foreground">未选择技能</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {store.skillProficiencies.map((skill) => (
+                {chosenSkillProficiencies.map((skill) => (
                   <Badge key={skill} variant="outline" className="text-xs">
                     {formatId(skill)}
                   </Badge>

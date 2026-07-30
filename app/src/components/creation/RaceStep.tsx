@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react';
-import { api, type RaceSummary } from '@/lib/api';
-import { useWizardStore } from '@/stores/character-creation';
+import { useEffect, useMemo, useState } from 'react';
+import { api, type RaceDetail, type RaceSummary } from '@/lib/api';
+import {
+  useWizardStore,
+  type FeatureChoice,
+} from '@/stores/character-creation';
+import {
+  activeRaceChoices,
+  buildRaceChoiceGroups,
+  RACE_CHOICE_OWNER_TYPES,
+  type RaceChoiceGroup,
+} from '@/lib/race-choice-groups';
 import {
   Card,
   CardHeader,
@@ -165,19 +174,31 @@ const SIZE_ZH: Record<string, string> = {
   Gargantuan: '巨型',
 };
 
+interface RaceChoiceLoadResult {
+  key: string;
+  groups: RaceChoiceGroup[];
+  warnings: string[];
+  error: string | null;
+}
+
 export default function RaceStep() {
   const [races, setRaces] = useState<RaceSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
-  /** Trait ID → name_zh cache populated from /api/races/:id detail endpoint */
-  const [traitNameResult, setTraitNameResult] = useState<{
+  const [raceDetailResult, setRaceDetailResult] = useState<{
     raceId: string;
-    cache: Record<string, string>;
+    data: RaceDetail;
   } | null>(null);
+  const [choiceLoadResult, setChoiceLoadResult] =
+    useState<RaceChoiceLoadResult | null>(null);
 
   const raceId = useWizardStore((s) => s.raceId);
   const subraceId = useWizardStore((s) => s.subraceId);
+  const featureChoices = useWizardStore((s) => s.featureChoices);
   const setRace = useWizardStore((s) => s.setRace);
+  const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice);
+  const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup);
+  const pruneRuleChoices = useWizardStore((s) => s.pruneRuleChoices);
 
   useEffect(() => {
     let cancelled = false;
@@ -198,24 +219,82 @@ export default function RaceStep() {
     let cancelled = false;
     api.getRace(raceId).then((data) => {
       if (cancelled) return;
-      const cache: Record<string, string> = {};
-      if (Array.isArray(data.traits)) {
-        for (const t of data.traits) {
-          const id = t.id;
-          const nameZh = t.name_zh ?? '';
-          if (id && nameZh) cache[id] = nameZh;
-        }
-      }
-      setTraitNameResult({ raceId, cache });
-    }).catch(() => {
-      if (!cancelled) setTraitNameResult({ raceId, cache: {} });
-    });
+      setRaceDetailResult({ raceId, data });
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, [raceId]);
 
-  const traitNameCache = traitNameResult?.raceId === raceId
-    ? traitNameResult.cache
-    : {};
+  const raceDetail = raceDetailResult?.raceId === raceId
+    ? raceDetailResult.data
+    : null;
+  const traitNameCache = useMemo(() => {
+    const cache: Record<string, string> = {};
+    if (!raceDetail) return cache;
+    const traits = [
+      ...raceDetail.traits,
+      ...raceDetail.subraces.flatMap((subrace) => subrace.traits ?? []),
+    ];
+    for (const trait of traits) {
+      if (trait.id && trait.name_zh) cache[trait.id] = trait.name_zh;
+    }
+    return cache;
+  }, [raceDetail]);
+
+  const raceChoiceKey = raceDetail
+    ? `${raceDetail.id}:${subraceId}`
+    : '';
+
+  useEffect(() => {
+    if (!raceDetail || !raceChoiceKey) return;
+    let cancelled = false;
+    const choices = activeRaceChoices(raceDetail, subraceId);
+
+    Promise.all(choices.map(async (choice) => {
+      if ((choice.options?.length ?? 0) > 0) {
+        return { choiceId: choice.id, options: choice.options ?? [], warnings: [] };
+      }
+      const result = await api.resolveRuleChoice(choice.id);
+      return {
+        choiceId: choice.id,
+        options: result.resolution.status === 'resolved' ? result.options : [],
+        warnings: result.resolution.warnings,
+      };
+    }))
+      .then((results) => {
+        if (cancelled) return;
+        const optionMap = new Map(
+          results.map((result) => [result.choiceId, result.options]),
+        );
+        const groups = buildRaceChoiceGroups(choices, optionMap);
+        pruneRuleChoices(
+          RACE_CHOICE_OWNER_TYPES,
+          groups.map((group) => group.choiceId),
+        );
+        setChoiceLoadResult({
+          key: raceChoiceKey,
+          groups,
+          warnings: [...new Set(results.flatMap((result) => result.warnings))],
+          error: null,
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setChoiceLoadResult({
+            key: raceChoiceKey,
+            groups: [],
+            warnings: [],
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      });
+
+    return () => { cancelled = true; };
+  }, [pruneRuleChoices, raceChoiceKey, raceDetail, subraceId]);
+
+  const currentChoiceResult = choiceLoadResult?.key === raceChoiceKey
+    ? choiceLoadResult
+    : null;
+  const raceChoiceLoading = Boolean(raceDetail) && currentChoiceResult === null;
 
   if (loading) {
     return (
@@ -341,6 +420,130 @@ export default function RaceStep() {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {raceChoiceLoading && (
+        <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          正在加载种族规则选择...
+        </div>
+      )}
+
+      {currentChoiceResult?.error && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          种族规则选择加载失败：{currentChoiceResult.error}
+        </div>
+      )}
+
+      {(currentChoiceResult?.warnings.length ?? 0) > 0 && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
+          {currentChoiceResult?.warnings.join('；')}
+        </div>
+      )}
+
+      {(currentChoiceResult?.groups.length ?? 0) > 0 && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-lg font-medium">种族规则选择</h3>
+            <p className="text-sm text-muted-foreground">
+              以下候选项直接来自 PHB 2014 规则数据库
+            </p>
+          </div>
+          {currentChoiceResult!.groups.map((group) => {
+            const selected = featureChoices[group.choiceId] ?? [];
+            return (
+              <Card key={group.choiceId}>
+                <CardHeader className="px-4 pb-2 pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-sm">{group.name_zh}</CardTitle>
+                    <Badge
+                      variant={
+                        selected.length >= group.maxPicks
+                          ? 'default'
+                          : 'secondary'
+                      }
+                    >
+                      {selected.length}/{group.maxPicks}
+                    </Badge>
+                    {selected.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => clearFeatureGroup(group.choiceId)}
+                        className="ml-auto text-xs text-muted-foreground hover:text-destructive"
+                      >
+                        清除
+                      </button>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 gap-2 px-4 pb-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.options.map((option) => {
+                    const isSelected = selected.some(
+                      (choice) => choice.id === option.option_id,
+                    );
+                    const atMax = !isSelected && selected.length >= group.maxPicks;
+                    const storedChoice: FeatureChoice = {
+                      id: option.option_id,
+                      choiceId: group.choiceId,
+                      ownerType: group.ownerType,
+                      ownerId: group.ownerId,
+                      optionType: option.option_type,
+                      level: 0,
+                      name_zh: option.name_zh,
+                      name_en: option.name_en ?? option.option_id,
+                      metadata_json: option.metadata_json,
+                    };
+                    return (
+                      <button
+                        type="button"
+                        key={`${option.option_type}:${option.option_id}`}
+                        disabled={atMax}
+                        onClick={() =>
+                          toggleFeatureChoice(group.choiceId, storedChoice)}
+                        className={[
+                          'rounded-lg border p-2.5 text-left transition-colors',
+                          isSelected
+                            ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                            : atMax
+                              ? 'cursor-not-allowed border-border/40 opacity-40'
+                              : 'border-border hover:border-primary/50 hover:bg-muted/50',
+                        ].join(' ')}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={[
+                              'flex size-4 shrink-0 items-center justify-center rounded-sm border',
+                              isSelected
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-muted-foreground/30',
+                            ].join(' ')}
+                          >
+                            {isSelected && (
+                              <svg
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                className="size-3 stroke-current"
+                                strokeWidth={3}
+                              >
+                                <path
+                                  d="M3 8.5L6.5 12L13 4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            )}
+                          </span>
+                          <span className="text-sm font-medium">
+                            {option.name_zh ?? option.name_en ?? option.option_id}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
