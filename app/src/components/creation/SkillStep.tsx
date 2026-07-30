@@ -1,21 +1,33 @@
 // ============================================================
-// Skill Proficiency Selection Step
-// Manages skill proficiencies from class, background, and race
+// Skill and class proficiency selection
 // ============================================================
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
-import { useWizardStore } from '@/stores/character-creation'
+import {
+  useWizardStore,
+  type FeatureChoice,
+} from '@/stores/character-creation'
 import { api } from '@/lib/api'
-import type { ClassSummary, BackgroundSummary, RaceSummary, SkillSummary } from '@/lib/api'
+import type {
+  BackgroundSummary,
+  ClassSummary,
+  RaceDetail,
+  SkillSummary,
+} from '@/lib/api'
 import { parseJson } from '@/engine/types'
 import type { AbilityKey } from '@/engine/types'
+import {
+  buildClassProficiencyGroups,
+  fixedRacialSkillIds,
+  type ClassProficiencyChoiceGroup,
+} from '@/lib/skill-choice-groups'
+import { selectedOptionIdsByType } from '@/lib/rule-choice-selections'
+import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups'
 import { cn } from '@/lib/utils'
-
-// ---- Constants ----
 
 const ABILITY_LABELS: Record<AbilityKey, string> = {
   str: '力量',
@@ -26,402 +38,326 @@ const ABILITY_LABELS: Record<AbilityKey, string> = {
   cha: '魅力',
 }
 
-/** Known trait-to-skill mappings for racial traits */
-const TRAIT_SKILL_MAP: Record<string, string> = {
-  'keen-senses': 'perception',
-  'stonecunning': 'history',
-}
-
-// ---- Derived types ----
-
-interface ClassSkillInfo {
-  classId: string
-  className: string
-  options: string[]
-  count: number
-}
-
-// ============================================================
-// Main Component
-// ============================================================
-
 export default function SkillStep() {
-  const {
-    classes: wizardClasses,
+  const wizardClasses = useWizardStore((state) => state.classes)
+  const backgroundId = useWizardStore((state) => state.backgroundId)
+  const raceId = useWizardStore((state) => state.raceId)
+  const subraceId = useWizardStore((state) => state.subraceId)
+  const featureChoices = useWizardStore((state) => state.featureChoices)
+  const toggleFeatureChoice = useWizardStore(
+    (state) => state.toggleFeatureChoice,
+  )
+  const clearFeatureGroup = useWizardStore(
+    (state) => state.clearFeatureGroup,
+  )
+  const pruneRuleChoices = useWizardStore(
+    (state) => state.pruneRuleChoices,
+  )
+
+  const [classDataMap, setClassDataMap] =
+    useState<Record<string, ClassSummary>>({})
+  const [backgroundData, setBackgroundData] =
+    useState<BackgroundSummary | null>(null)
+  const [raceData, setRaceData] = useState<RaceDetail | null>(null)
+  const [skillsData, setSkillsData] = useState<SkillSummary[]>([])
+  const [loadedKey, setLoadedKey] = useState('')
+  const [errorResult, setErrorResult] = useState<{
+    key: string
+    message: string
+  } | null>(null)
+
+  const loadKey = [
+    wizardClasses.map((item) => item.classId).join(','),
     backgroundId,
     raceId,
-    skillProficiencies,
-    toggleSkill,
-    setSkillProficiencies,
-  } = useWizardStore()
-
-  // Fetched data
-  const [classDataMap, setClassDataMap] = useState<Record<string, ClassSummary>>({})
-  const [backgroundData, setBackgroundData] = useState<BackgroundSummary | null>(null)
-  const [raceData, setRaceData] = useState<RaceSummary | null>(null)
-  const [skillsData, setSkillsData] = useState<SkillSummary[]>([])
-  const [loading, setLoading] = useState(true)
-
-  // ---- Data loading ----
+  ].join('|')
 
   useEffect(() => {
     let cancelled = false
 
-    async function load() {
-      setLoading(true)
-      try {
-        const promises: Promise<void>[] = []
-
-        // Fetch class data for each wizard class
-        for (const wc of wizardClasses) {
-          promises.push(
-            api.getClass(wc.classId).then((data) => {
-              if (!cancelled) {
-                setClassDataMap((prev) => ({ ...prev, [wc.classId]: data }))
-              }
-            }),
-          )
-        }
-
-        // Fetch background data
-        if (backgroundId) {
-          promises.push(
-            api
-              .getBackgrounds()
-              .then((bgs) => {
-                const bg = bgs.find((b) => b.id === backgroundId)
-                if (bg && !cancelled) setBackgroundData(bg)
-              }),
-          )
-        }
-
-        // Fetch race data
-        if (raceId) {
-          promises.push(
-            api.getRace(raceId).then((data) => {
-              if (!cancelled) setRaceData(data)
-            }),
-          )
-        }
-
-        // Fetch skills data
-        promises.push(
-          api.getSkills().then((data) => {
-            if (!cancelled) setSkillsData(data)
-          }),
+    Promise.all([
+      Promise.all(
+        wizardClasses.map((wizardClass) => api.getClass(wizardClass.classId)),
+      ),
+      api.getBackgrounds(),
+      raceId ? api.getRace(raceId) : Promise.resolve(null),
+      api.getSkills(),
+    ])
+      .then(([classes, backgrounds, race, skills]) => {
+        if (cancelled) return
+        setClassDataMap(Object.fromEntries(
+          classes.map((classData) => [classData.id, classData]),
+        ))
+        setBackgroundData(
+          backgrounds.find((background) => background.id === backgroundId)
+            ?? null,
         )
+        setRaceData(race)
+        setSkillsData(skills)
+        setErrorResult(null)
+        setLoadedKey(loadKey)
+      })
+      .catch((loadError) => {
+        if (!cancelled) {
+          setErrorResult({
+            key: loadKey,
+            message: loadError instanceof Error
+              ? loadError.message
+              : String(loadError),
+          })
+          setLoadedKey(loadKey)
+        }
+      })
 
-        await Promise.all(promises)
-      } catch (err) {
-        console.error('Failed to load skill data:', err)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
+    return () => { cancelled = true }
+  }, [backgroundId, loadKey, raceId, wizardClasses])
 
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [wizardClasses, backgroundId, raceId])
+  const loading = loadedKey !== loadKey
+  const error = errorResult?.key === loadKey ? errorResult.message : null
 
-  // ---- Derived data ----
+  const skillNameMap = useMemo(
+    () => Object.fromEntries(
+      skillsData.map((skill) => [
+        skill.id,
+        skill.name_zh ?? skill.name_en,
+      ]),
+    ),
+    [skillsData],
+  )
 
-  /** Skill name lookup built from API data */
-  const skillNameMap = useMemo<Record<string, string>>(() => {
-    const map: Record<string, string> = {}
-    for (const s of skillsData) {
-      map[s.id] = s.name_zh || s.name_en
-    }
-    return map
-  }, [skillsData])
-
-  /** Full skill list derived from API data (for reference display) */
-  const allSkills = useMemo(() =>
-    skillsData.map((s) => ({
-      id: s.id,
-      name: s.name_zh || s.name_en,
-      ability: s.ability_id as AbilityKey,
+  const allSkills = useMemo(
+    () => skillsData.map((skill) => ({
+      id: skill.id,
+      name: skill.name_zh ?? skill.name_en,
+      ability: skill.ability_id as AbilityKey,
     })),
     [skillsData],
   )
 
-  /** Background auto-granted skills */
-  const backgroundSkills = useMemo<string[]>(
-    () => (backgroundData ? parseJson<string[]>(backgroundData.skill_prof_json, []) : []),
+  const backgroundSkills = useMemo(
+    () => backgroundData
+      ? parseJson<string[]>(backgroundData.skill_prof_json, [])
+      : [],
     [backgroundData],
   )
-
-  /** Race auto-granted skills (from traits like keen-senses) */
-  const racialSkills = useMemo<string[]>(() => {
-    if (!raceData?.traits_json) return []
-    const traits = parseJson<string[]>(raceData.traits_json, [])
-    return traits
-      .map((t) => TRAIT_SKILL_MAP[t])
-      .filter((s): s is string => s !== undefined)
-  }, [raceData])
-
-  /** Union of all auto-granted skills */
+  const racialSkills = useMemo(
+    () => [...new Set([
+      ...fixedRacialSkillIds(raceData, subraceId),
+      ...selectedOptionIdsByType(
+        featureChoices,
+        'skill',
+        RACE_CHOICE_OWNER_TYPES,
+      ),
+    ])],
+    [featureChoices, raceData, subraceId],
+  )
   const autoGrantedSet = useMemo(
     () => new Set([...backgroundSkills, ...racialSkills]),
     [backgroundSkills, racialSkills],
   )
 
-  /** Per-class skill info */
-  const classSkillInfos = useMemo<ClassSkillInfo[]>(() => {
-    return wizardClasses
-      .map((wc) => {
-        const cd = classDataMap[wc.classId]
-        if (!cd) return null
-        return {
-          classId: wc.classId,
-          className: cd.name_zh || cd.name_en,
-          options: parseJson<string[]>(cd.skill_options_json, []),
-          count: cd.skill_count,
-        }
-      })
-      .filter((x): x is ClassSkillInfo => x !== null)
-  }, [wizardClasses, classDataMap])
-
-  /** Greedy allocation of user-selected skills to class budgets */
-  const perClassCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    const remaining = [...skillProficiencies]
-
-    // Process most-constrained classes first (fewest slots)
-    const sorted = [...classSkillInfos].sort((a, b) => a.count - b.count)
-    for (const info of sorted) {
-      let assigned = 0
-      const stillRemaining: string[] = []
-      for (const skill of remaining) {
-        if (assigned < info.count && info.options.includes(skill)) {
-          assigned++
-        } else {
-          stillRemaining.push(skill)
-        }
-      }
-      counts[info.classId] = assigned
-      remaining.length = 0
-      remaining.push(...stillRemaining)
-    }
-    return counts
-  }, [skillProficiencies, classSkillInfos])
-
-  /** Total max skill slots across all classes */
-  const totalMaxSlots = useMemo(
-    () => classSkillInfos.reduce((sum, info) => sum + info.count, 0),
-    [classSkillInfos],
+  const classGroups = useMemo(
+    () => wizardClasses.flatMap((wizardClass, classIndex) => {
+      const classData = classDataMap[wizardClass.classId]
+      return classData
+        ? buildClassProficiencyGroups(classData, classIndex)
+        : []
+    }),
+    [classDataMap, wizardClasses],
+  )
+  const skillGroups = classGroups.filter(
+    (group) => group.optionType === 'skill',
+  )
+  const toolGroups = classGroups.filter(
+    (group) => group.optionType === 'equipment',
   )
 
-  /** Whether any class exceeds its skill budget */
-  const hasOverBudget = useMemo(
-    () => classSkillInfos.some((info) => (perClassCounts[info.classId] ?? 0) > info.count),
-    [classSkillInfos, perClassCounts],
+  useEffect(() => {
+    if (loading) return
+    pruneRuleChoices(
+      ['class'],
+      classGroups.map((group) => group.choiceId),
+    )
+  }, [classGroups, loading, pruneRuleChoices])
+
+  const selectedClassSkills = selectedOptionIdsByType(
+    featureChoices,
+    'skill',
+    ['class'],
   )
-
-  // ---- Handlers ----
-
-  /** Remove all user-selected skills and start over */
-  const handleClearAll = useCallback(() => {
-    setSkillProficiencies([...autoGrantedSet])
-  }, [autoGrantedSet, setSkillProficiencies])
-
-  // ---- Loading state ----
+  const activeSkillSet = new Set([
+    ...autoGrantedSet,
+    ...selectedClassSkills,
+  ])
+  const selectedSkillCount = skillGroups.reduce(
+    (sum, group) => sum + (featureChoices[group.choiceId]?.length ?? 0),
+    0,
+  )
+  const totalSkillCount = skillGroups.reduce(
+    (sum, group) => sum + group.maxPicks,
+    0,
+  )
 
   if (loading) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle>技能熟练</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-            加载中...
-          </div>
+        <CardHeader><CardTitle>技能与熟练项</CardTitle></CardHeader>
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          加载中...
         </CardContent>
       </Card>
     )
   }
 
-  // ---- Render ----
+  if (error) {
+    return (
+      <Card>
+        <CardHeader><CardTitle>技能与熟练项</CardTitle></CardHeader>
+        <CardContent className="py-12 text-center text-sm text-destructive">
+          加载失败：{error}
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>技能熟练</CardTitle>
+        <CardTitle>技能与熟练项</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        {/* ===== Auto-granted: background skills ===== */}
         {backgroundSkills.length > 0 && (
-          <section>
-            <div className="mb-2 flex items-center gap-2">
-              <Label className="text-sm font-medium">背景技能</Label>
-              <Badge variant="secondary">自动获得</Badge>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {backgroundSkills.map((skillId) => (
-                <Badge key={skillId} variant="outline" className="gap-1 py-0.5">
-                  <CheckIcon />
-                  {skillNameMap[skillId] || skillId}
-                </Badge>
-              ))}
-            </div>
-          </section>
+          <GrantedSkills
+            title="背景技能"
+            skills={backgroundSkills}
+            skillNameMap={skillNameMap}
+          />
         )}
 
-        {/* ===== Auto-granted: racial skills ===== */}
         {racialSkills.length > 0 && (
-          <section>
-            <div className="mb-2 flex items-center gap-2">
-              <Label className="text-sm font-medium">种族技能</Label>
-              <Badge variant="secondary">自动获得</Badge>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {racialSkills.map((skillId) => (
-                <Badge key={skillId} variant="outline" className="gap-1 py-0.5">
-                  <CheckIcon />
-                  {skillNameMap[skillId] || skillId}
-                </Badge>
-              ))}
-            </div>
-          </section>
+          <GrantedSkills
+            title="种族技能"
+            skills={racialSkills}
+            skillNameMap={skillNameMap}
+          />
         )}
 
-        {(backgroundSkills.length > 0 || racialSkills.length > 0) && <Separator />}
+        {(backgroundSkills.length > 0 || racialSkills.length > 0) && (
+          <Separator />
+        )}
 
-        {/* ===== Class skill selection ===== */}
-        {classSkillInfos.length > 0 ? (
-          <>
-            {/* Summary header */}
+        {skillGroups.length > 0 ? (
+          <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Label className="text-sm font-medium">职业技能选择</Label>
-                <Badge
-                  variant={hasOverBudget ? 'destructive' : 'secondary'}
-                  className="tabular-nums"
-                >
-                  已选 {skillProficiencies.length}/{totalMaxSlots}
+                <Badge variant="secondary" className="tabular-nums">
+                  已选 {selectedSkillCount}/{totalSkillCount}
                 </Badge>
               </div>
-              {skillProficiencies.length > 0 && (
-                <Button variant="ghost" size="sm" onClick={handleClearAll}>
-                  清空选择
+              {selectedSkillCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    skillGroups.forEach((group) =>
+                      clearFeatureGroup(group.choiceId))}
+                >
+                  清空职业技能
                 </Button>
               )}
             </div>
-
-            {/* Per-class skill pools */}
-            {classSkillInfos.map((info) => {
-              const count = perClassCounts[info.classId] ?? 0
-              const isOver = count > info.count
-
-              return (
-                <div
-                  key={info.classId}
-                  className="space-y-2 rounded-lg border border-border/50 p-3"
-                >
-                  {/* Class header */}
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">
-                      {info.className}
-                    </Label>
-                    <span
-                      className={cn(
-                        'text-xs tabular-nums',
-                        isOver
-                          ? 'font-semibold text-destructive'
-                          : count === info.count
-                            ? 'text-green-600 dark:text-green-400'
-                            : 'text-muted-foreground',
-                      )}
-                    >
-                      {count}/{info.count}
-                    </span>
-                  </div>
-
-                  {/* Skill toggle grid */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {info.options.map((skillId) => {
-                      const isAutoGranted = autoGrantedSet.has(skillId)
-                      const isSelected = skillProficiencies.includes(skillId)
-                      const canToggle = !isAutoGranted
-
-                      return (
-                        <SkillToggleChip
-                          key={skillId}
-                          skillName={skillNameMap[skillId] || skillId}
-                          skillAbility={skillsData.find((s) => s.id === skillId)?.ability_id as AbilityKey | undefined}
-                          selected={isSelected}
-                          disabled={!canToggle}
-                          autoGranted={isAutoGranted}
-                          onToggle={() => canToggle && toggleSkill(skillId)}
-                        />
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </>
+            {skillGroups.map((group) => (
+              <ProficiencyGroup
+                key={group.choiceId}
+                group={group}
+                featureChoices={featureChoices}
+                blockedOptionIds={autoGrantedSet}
+                optionName={(option) =>
+                  skillNameMap[option.option_id]
+                    ?? option.name_zh
+                    ?? option.name_en
+                    ?? option.option_id}
+                optionSuffix={(option) => {
+                  const skill = skillsData.find(
+                    (item) => item.id === option.option_id,
+                  )
+                  return skill
+                    ? ABILITY_LABELS[skill.ability_id as AbilityKey]
+                    : null
+                }}
+                onToggle={toggleFeatureChoice}
+                onClear={clearFeatureGroup}
+              />
+            ))}
+          </section>
         ) : (
           <div className="rounded-lg border border-dashed border-border/60 py-10 text-center text-sm text-muted-foreground">
-            请先选择职业以解锁技能选择
+            当前职业没有可选技能；多职业只有吟游诗人、游侠和游荡者额外获得一个技能。
           </div>
+        )}
+
+        {toolGroups.length > 0 && (
+          <>
+            <Separator />
+            <section className="space-y-3">
+              <Label className="text-sm font-medium">职业工具与乐器</Label>
+              {toolGroups.map((group) => (
+                <ProficiencyGroup
+                  key={group.choiceId}
+                  group={group}
+                  featureChoices={featureChoices}
+                  blockedOptionIds={new Set()}
+                  optionName={(option) =>
+                    option.name_zh ?? option.name_en ?? option.option_id}
+                  optionSuffix={() => null}
+                  onToggle={toggleFeatureChoice}
+                  onClear={clearFeatureGroup}
+                />
+              ))}
+            </section>
+          </>
         )}
 
         <Separator />
 
-        {/* ===== Full skill reference list ===== */}
         <section>
           <Label className="mb-2 text-xs font-medium text-muted-foreground">
             全部技能一览
           </Label>
           <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-3">
             {allSkills.map((skill) => {
-              const isAutoGranted = autoGrantedSet.has(skill.id)
-              const isSelected = skillProficiencies.includes(skill.id)
-              const isActive = isSelected || isAutoGranted
-
+              const isActive = activeSkillSet.has(skill.id)
+              const isAutomatic = autoGrantedSet.has(skill.id)
               return (
                 <div
                   key={skill.id}
                   className={cn(
-                    'flex items-center gap-2 rounded px-1.5 py-1 text-xs transition-colors',
+                    'flex items-center gap-2 rounded px-1.5 py-1 text-xs',
                     isActive && 'bg-primary/5',
                   )}
                 >
-                  {/* Checkbox indicator */}
-                  <div
+                  <span
                     className={cn(
-                      'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                      'flex h-3.5 w-3.5 items-center justify-center rounded-sm border',
                       isActive
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-input',
                     )}
                   >
                     {isActive && <CheckIcon size={10} />}
-                  </div>
-
-                  {/* Skill name */}
-                  <span
-                    className={cn(
-                      'font-medium',
-                      isActive ? 'text-foreground' : 'text-muted-foreground',
-                    )}
-                  >
+                  </span>
+                  <span className={cn(
+                    'font-medium',
+                    !isActive && 'text-muted-foreground',
+                  )}>
                     {skill.name}
                   </span>
-
-                  {/* Associated ability */}
                   <span className="text-[10px] text-muted-foreground/70">
                     {ABILITY_LABELS[skill.ability]}
                   </span>
-
-                  {/* Auto-granted label */}
-                  {isAutoGranted && (
-                    <span className="text-[10px] text-primary/70">
-                      自动
-                    </span>
+                  {isAutomatic && (
+                    <span className="text-[10px] text-primary/70">自动</span>
                   )}
                 </div>
               )
@@ -433,63 +369,139 @@ export default function SkillStep() {
   )
 }
 
-// ============================================================
-// Sub-Components
-// ============================================================
-
-/** A toggleable skill chip used in class skill pools */
-function SkillToggleChip({
-  skillName,
-  skillAbility,
-  selected,
-  disabled,
-  autoGranted,
-  onToggle,
+function GrantedSkills({
+  title,
+  skills,
+  skillNameMap,
 }: {
-  skillName: string
-  skillAbility?: AbilityKey
-  selected: boolean
-  disabled: boolean
-  autoGranted: boolean
-  onToggle: () => void
+  title: string
+  skills: string[]
+  skillNameMap: Record<string, string>
 }) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      disabled={disabled}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-        autoGranted &&
-          'cursor-default border-primary/30 bg-primary/10 text-foreground',
-        !autoGranted &&
-          selected &&
-          'border-primary bg-primary/10 text-foreground shadow-sm',
-        !autoGranted &&
-          !selected &&
-          'border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground',
-        disabled && !autoGranted && 'cursor-not-allowed opacity-50',
-      )}
-    >
-      {autoGranted ? (
-        <CheckIcon size={12} />
-      ) : selected ? (
-        <CheckIcon size={12} />
-      ) : (
-        <span className="h-3 w-3 rounded-sm border border-current opacity-30" />
-      )}
-      {skillName}
-      {skillAbility && (
-        <span className="text-[10px] opacity-50">
-          {ABILITY_LABELS[skillAbility]}
-        </span>
-      )}
-    </button>
+    <section>
+      <div className="mb-2 flex items-center gap-2">
+        <Label className="text-sm font-medium">{title}</Label>
+        <Badge variant="secondary">自动获得</Badge>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {skills.map((skillId) => (
+          <Badge key={skillId} variant="outline" className="gap-1 py-0.5">
+            <CheckIcon />
+            {skillNameMap[skillId] ?? skillId}
+          </Badge>
+        ))}
+      </div>
+    </section>
   )
 }
 
-/** Simple inline SVG checkmark icon */
+function ProficiencyGroup({
+  group,
+  featureChoices,
+  blockedOptionIds,
+  optionName,
+  optionSuffix,
+  onToggle,
+  onClear,
+}: {
+  group: ClassProficiencyChoiceGroup
+  featureChoices: Record<string, FeatureChoice[]>
+  blockedOptionIds: ReadonlySet<string>
+  optionName: (
+    option: ClassProficiencyChoiceGroup['options'][number],
+  ) => string
+  optionSuffix: (
+    option: ClassProficiencyChoiceGroup['options'][number],
+  ) => string | null
+  onToggle: (choiceId: string, choice: FeatureChoice) => void
+  onClear: (choiceId: string) => void
+}) {
+  const selected = featureChoices[group.choiceId] ?? []
+  const selectedOutside = new Set(
+    Object.entries(featureChoices)
+      .filter(([choiceId]) => choiceId !== group.choiceId)
+      .flatMap(([, choices]) => choices.map((choice) => choice.id)),
+  )
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/50 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label className="text-sm font-medium">
+          {group.className} · {group.name_zh}
+        </Label>
+        <Badge
+          variant={
+            selected.length >= group.maxPicks ? 'default' : 'secondary'
+          }
+        >
+          {selected.length}/{group.maxPicks}
+        </Badge>
+        {selected.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onClear(group.choiceId)}
+            className="ml-auto text-xs text-muted-foreground hover:text-destructive"
+          >
+            清除
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {group.options.map((option) => {
+          const isSelected = selected.some(
+            (choice) => choice.id === option.option_id,
+          )
+          const duplicate = !isSelected && (
+            blockedOptionIds.has(option.option_id)
+            || selectedOutside.has(option.option_id)
+          )
+          const atMax = !isSelected && selected.length >= group.maxPicks
+          const disabled = duplicate || atMax
+          const storedChoice: FeatureChoice = {
+            id: option.option_id,
+            choiceId: group.choiceId,
+            ownerType: 'class',
+            ownerId: group.ownerId,
+            optionType: option.option_type,
+            classId: group.classId,
+            level: 0,
+            name_zh: option.name_zh,
+            name_en: option.name_en ?? option.option_id,
+            metadata_json: option.metadata_json,
+          }
+          return (
+            <button
+              type="button"
+              key={`${option.option_type}:${option.option_id}`}
+              disabled={disabled}
+              onClick={() => onToggle(group.choiceId, storedChoice)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+                isSelected
+                  ? 'border-primary bg-primary/10 text-foreground shadow-sm'
+                  : disabled
+                    ? 'cursor-not-allowed border-border opacity-40'
+                    : 'border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+              )}
+            >
+              {isSelected
+                ? <CheckIcon size={12} />
+                : <span className="h-3 w-3 rounded-sm border border-current opacity-30" />}
+              {optionName(option)}
+              {optionSuffix(option) && (
+                <span className="text-[10px] opacity-50">
+                  {optionSuffix(option)}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function CheckIcon({ size = 12 }: { size?: number }) {
   return (
     <svg

@@ -83,6 +83,7 @@ export interface ClassSummary {
   skill_options_json: string | null;
   multiclass_prereq_json: string | null;
   starting_equipment_json: string | null;
+  choices?: RuleChoiceSummary[];
 }
 
 export interface SpellSummary {
@@ -167,6 +168,7 @@ export interface BackgroundSummary {
   feature_name_zh: string | null;
   feature_desc_en: string | null;
   feature_desc_zh: string | null;
+  choices?: RuleChoiceSummary[];
 }
 
 export interface SkillSummary {

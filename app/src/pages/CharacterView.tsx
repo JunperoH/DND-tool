@@ -44,6 +44,8 @@ interface CharacterData {
   background_id: string | null
   ability_scores_json: string
   skill_prof_json: string | null
+  tool_prof_json: string | null
+  language_json: string | null
   max_hp: number | null
   current_hp: number | null
   proficiency_bonus: number | null
@@ -143,6 +145,10 @@ export default function CharacterView() {
   // Parse skills
   let skills: string[] = []
   try { skills = JSON.parse(character.skill_prof_json || '[]') } catch { /* fallback */ }
+  let tools: string[] = []
+  try { tools = JSON.parse(character.tool_prof_json || '[]') } catch { /* fallback */ }
+  let languages: string[] = []
+  try { languages = JSON.parse(character.language_json || '[]') } catch { /* fallback */ }
 
   // Compute AC: equipped armor + capped dex mod, or unarmored default (10 + dex)
   const dexMod = Math.floor(((abilities.dex ?? 10) - 10) / 2)
@@ -247,6 +253,39 @@ export default function CharacterView() {
                 {formatId(s)}
               </span>
             ))}
+          </div>
+        </Section>
+      )}
+
+      {(languages.length > 0 || tools.length > 0) && (
+        <Section title="语言与工具">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="mb-1.5 text-xs text-muted-foreground">语言</p>
+              <div className="flex flex-wrap gap-1.5">
+                {languages.map((language) => (
+                  <span key={language} className="rounded border border-border px-2 py-0.5 text-xs">
+                    {formatId(language)}
+                  </span>
+                ))}
+                {languages.length === 0 && (
+                  <span className="text-xs text-muted-foreground">无</span>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs text-muted-foreground">工具熟练</p>
+              <div className="flex flex-wrap gap-1.5">
+                {tools.map((tool) => (
+                  <span key={tool} className="rounded border border-border px-2 py-0.5 text-xs">
+                    {formatId(tool)}
+                  </span>
+                ))}
+                {tools.length === 0 && (
+                  <span className="text-xs text-muted-foreground">无</span>
+                )}
+              </div>
+            </div>
           </div>
         </Section>
       )}

@@ -11,7 +11,14 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { api, type BackgroundSummary } from '@/lib/api'
-import { useWizardStore } from '@/stores/character-creation'
+import {
+  useWizardStore,
+  type FeatureChoice,
+} from '@/stores/character-creation'
+import {
+  buildBackgroundChoiceGroups,
+  type BackgroundChoiceGroup,
+} from '@/lib/background-choice-groups'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -59,11 +66,21 @@ export default function BackgroundStep() {
   // ---- store selectors ----
   const backgroundId = useWizardStore((s) => s.backgroundId)
   const setBackground = useWizardStore((s) => s.setBackground)
+  const featureChoices = useWizardStore((s) => s.featureChoices)
+  const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice)
+  const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup)
+  const pruneRuleChoices = useWizardStore((s) => s.pruneRuleChoices)
 
   // ---- local state ----
   const [backgrounds, setBackgrounds] = useState<BackgroundSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [choiceResult, setChoiceResult] = useState<{
+    backgroundId: string
+    groups: BackgroundChoiceGroup[]
+    warnings: string[]
+    error: string | null
+  } | null>(null)
 
   // ---- data fetching ----
   useEffect(() => {
@@ -91,6 +108,64 @@ export default function BackgroundStep() {
     () => backgrounds.find((b) => b.id === backgroundId) ?? null,
     [backgrounds, backgroundId],
   )
+
+  useEffect(() => {
+    if (!selectedBg) {
+      pruneRuleChoices(['background'], [])
+      return
+    }
+    let cancelled = false
+    const choices = selectedBg.choices ?? []
+    Promise.all(choices.map(async (choice) => {
+      if ((choice.options?.length ?? 0) > 0) {
+        return { id: choice.id, options: choice.options ?? [], warnings: [] }
+      }
+      const result = await api.resolveRuleChoice(choice.id)
+      return {
+        id: choice.id,
+        options: result.resolution.status === 'resolved'
+          ? result.options
+          : [],
+        warnings: result.resolution.warnings,
+      }
+    }))
+      .then((results) => {
+        if (cancelled) return
+        const groups = buildBackgroundChoiceGroups(
+          selectedBg,
+          new Map(results.map((result) => [result.id, result.options])),
+        )
+        pruneRuleChoices(
+          ['background'],
+          groups.map((group) => group.choiceId),
+        )
+        setChoiceResult({
+          backgroundId: selectedBg.id,
+          groups,
+          warnings: [...new Set(
+            results.flatMap((result) => result.warnings),
+          )],
+          error: null,
+        })
+      })
+      .catch((choiceError) => {
+        if (!cancelled) {
+          setChoiceResult({
+            backgroundId: selectedBg.id,
+            groups: [],
+            warnings: [],
+            error: choiceError instanceof Error
+              ? choiceError.message
+              : String(choiceError),
+          })
+        }
+      })
+    return () => { cancelled = true }
+  }, [pruneRuleChoices, selectedBg])
+
+  const currentChoiceResult = choiceResult?.backgroundId === backgroundId
+    ? choiceResult
+    : null
 
   // ---- loading / error states ----
   if (loading) {
@@ -212,6 +287,110 @@ export default function BackgroundStep() {
                 </p>
               )}
           </div>
+
+          {currentChoiceResult?.error && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              背景选择加载失败：{currentChoiceResult.error}
+            </div>
+          )}
+
+          {(currentChoiceResult?.warnings.length ?? 0) > 0 && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
+              {currentChoiceResult?.warnings.join('；')}
+            </div>
+          )}
+
+          {(currentChoiceResult?.groups.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h4 className="font-medium">背景规则选择</h4>
+              {currentChoiceResult!.groups.map((group) => {
+                const selected = featureChoices[group.choiceId] ?? []
+                const selectedOutside = new Set(
+                  Object.entries(featureChoices)
+                    .filter(([choiceId]) => choiceId !== group.choiceId)
+                    .flatMap(([, choices]) => choices.map(
+                      (choice) => `${choice.optionType}:${choice.id}`,
+                    )),
+                )
+                return (
+                  <Card key={group.choiceId}>
+                    <CardHeader className="px-4 pb-2 pt-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle className="text-sm">
+                          {group.name_zh}
+                        </CardTitle>
+                        <Badge
+                          variant={
+                            selected.length >= group.maxPicks
+                              ? 'default'
+                              : 'secondary'
+                          }
+                        >
+                          {selected.length}/{group.maxPicks}
+                        </Badge>
+                        {selected.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => clearFeatureGroup(group.choiceId)}
+                            className="ml-auto text-xs text-muted-foreground hover:text-destructive"
+                          >
+                            清除
+                          </button>
+                        )}
+                      </div>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap gap-1.5 px-4 pb-3">
+                      {group.options.map((option) => {
+                        const isSelected = selected.some(
+                          (choice) => choice.id === option.option_id,
+                        )
+                        const atMax =
+                          !isSelected && selected.length >= group.maxPicks
+                        const duplicate = !isSelected && selectedOutside.has(
+                          `${option.option_type}:${option.option_id}`,
+                        )
+                        const storedChoice: FeatureChoice = {
+                          id: option.option_id,
+                          choiceId: group.choiceId,
+                          ownerType: 'background',
+                          ownerId: group.ownerId,
+                          optionType: option.option_type,
+                          level: 0,
+                          name_zh: option.name_zh,
+                          name_en: option.name_en ?? option.option_id,
+                          metadata_json: option.metadata_json,
+                        }
+                        return (
+                          <button
+                            type="button"
+                            key={`${option.option_type}:${option.option_id}`}
+                            disabled={atMax || duplicate}
+                            onClick={() =>
+                              toggleFeatureChoice(
+                                group.choiceId,
+                                storedChoice,
+                              )}
+                            className={[
+                              'rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+                              isSelected
+                                ? 'border-primary bg-primary/10 text-foreground'
+                                : atMax || duplicate
+                                  ? 'cursor-not-allowed border-border opacity-40'
+                                  : 'border-border text-muted-foreground hover:border-primary/50 hover:text-foreground',
+                            ].join(' ')}
+                          >
+                            {option.name_zh
+                              ?? option.name_en
+                              ?? option.option_id}
+                          </button>
+                        )
+                      })}
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
         </>
       )}
     </div>

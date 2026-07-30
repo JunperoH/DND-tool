@@ -10,7 +10,7 @@ import {
   type ClassSummary,
   type BackgroundSummary,
 } from '@/lib/api';
-import { ABILITY_KEYS, abilityModifier } from '@/engine/types';
+import { ABILITY_KEYS, abilityModifier, parseJson } from '@/engine/types';
 import type { AbilityKey, CharacterInput, CharacterSpellEntry } from '@/engine/types';
 import { applyRacialBonuses } from '@/engine/ability-scores';
 import { buildCharacter } from '@/engine';
@@ -28,6 +28,11 @@ import {
   selectedOptionIdsByType,
 } from '@/lib/rule-choice-selections';
 import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
+import { fixedRacialSkillIds } from '@/lib/skill-choice-groups';
+import {
+  fixedBackgroundToolIds,
+  fixedClassToolIds,
+} from '@/lib/fixed-proficiencies';
 
 // ---- Constants ----
 
@@ -148,25 +153,21 @@ export default function ConfirmStep() {
   // ---- Derived data ----
 
   const totalLevel = store.getTotalLevel();
-  const selectedRacialSkills = selectedOptionIdsByType(
+  const selectedChoiceSkills = selectedOptionIdsByType(
     store.featureChoices,
     'skill',
-    RACE_CHOICE_OWNER_TYPES,
   );
-  const selectedRacialSpells = selectedOptionIdsByType(
+  const selectedChoiceSpells = selectedOptionIdsByType(
     store.featureChoices,
     'spell',
-    RACE_CHOICE_OWNER_TYPES,
   );
-  const selectedRacialLanguages = selectedOptionIdsByType(
+  const selectedChoiceLanguages = selectedOptionIdsByType(
     store.featureChoices,
     'language',
-    RACE_CHOICE_OWNER_TYPES,
   );
-  const selectedRacialTools = selectedChoicesByType(
+  const selectedChoiceTools = selectedChoicesByType(
     store.featureChoices,
     'equipment',
-    RACE_CHOICE_OWNER_TYPES,
   )
     .filter((choice) => {
       try {
@@ -179,11 +180,36 @@ export default function ConfirmStep() {
       }
     })
     .map((choice) => choice.id);
+  const fixedRaceSkills = fixedRacialSkillIds(
+    race ?? null,
+    store.subraceId,
+  );
+  const fixedBackgroundSkills = background
+    ? parseJson<string[]>(background.skill_prof_json, [])
+    : [];
+  const fixedRaceLanguages = race
+    ? parseJson<string[]>(race.languages_json, [])
+    : [];
+  const fixedTools = [
+    ...fixedBackgroundToolIds(store.backgroundId),
+    ...fixedClassToolIds(store.classes.map((item) => item.classId)),
+  ];
   const chosenSkillProficiencies = [
-    ...new Set([...store.skillProficiencies, ...selectedRacialSkills]),
+    ...new Set([
+      ...store.skillProficiencies,
+      ...fixedRaceSkills,
+      ...fixedBackgroundSkills,
+      ...selectedChoiceSkills,
+    ]),
   ];
   const chosenSpells = [
-    ...new Set([...store.selectedSpells, ...selectedRacialSpells]),
+    ...new Set([...store.selectedSpells, ...selectedChoiceSpells]),
+  ];
+  const chosenLanguages = [
+    ...new Set([...fixedRaceLanguages, ...selectedChoiceLanguages]),
+  ];
+  const chosenTools = [
+    ...new Set([...fixedTools, ...selectedChoiceTools]),
   ];
   const spellCount = chosenSpells.length;
 
@@ -225,8 +251,8 @@ export default function ConfirmStep() {
           racialAbilityBonuses: activeRacialBonuses,
           levelChoices: [],
           skillProficiencies: chosenSkillProficiencies,
-          toolProficiencies: selectedRacialTools,
-          languages: selectedRacialLanguages,
+          toolProficiencies: chosenTools,
+          languages: chosenLanguages,
           spells: chosenSpells.map(
             (spellId): CharacterSpellEntry => ({
               spellId,
@@ -287,8 +313,8 @@ export default function ConfirmStep() {
         level: totalLevel,
         ability_scores_json: JSON.stringify(finalScores),
         skill_prof_json: JSON.stringify(chosenSkillProficiencies),
-        tool_prof_json: JSON.stringify(selectedRacialTools),
-        language_json: JSON.stringify(selectedRacialLanguages),
+        tool_prof_json: JSON.stringify(chosenTools),
+        language_json: JSON.stringify(chosenLanguages),
         gold: store.gold,
         silver: store.silver,
         copper: store.copper,
@@ -493,6 +519,34 @@ export default function ConfirmStep() {
                 {chosenSkillProficiencies.map((skill) => (
                   <Badge key={skill} variant="outline" className="text-xs">
                     {formatId(skill)}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <Section title="语言">
+            {chosenLanguages.length === 0 ? (
+              <p className="text-sm text-muted-foreground">无语言记录</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {chosenLanguages.map((language) => (
+                  <Badge key={language} variant="outline" className="text-xs">
+                    {formatId(language)}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <Section title="工具熟练">
+            {chosenTools.length === 0 ? (
+              <p className="text-sm text-muted-foreground">无工具熟练</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {chosenTools.map((tool) => (
+                  <Badge key={tool} variant="outline" className="text-xs">
+                    {formatId(tool)}
                   </Badge>
                 ))}
               </div>

@@ -42,6 +42,19 @@ interface ClassSummary {
   skill_count: number;
   skill_options_json: string | null;
   starting_equipment_json: string | null;
+  choices?: {
+    id: string;
+    choose_count: number;
+    options: { option_type: string; option_id: string }[];
+  }[];
+}
+
+interface BackgroundSummary {
+  id: string;
+  choices?: {
+    id: string;
+    choose_count: number;
+  }[];
 }
 
 interface CharacterRecord {
@@ -51,6 +64,9 @@ interface CharacterRecord {
   subclass_id: string | null;
   level: number;
   ability_scores_json: string;
+  skill_prof_json: string | null;
+  tool_prof_json: string | null;
+  language_json: string | null;
   gold: number;
   silver: number;
   copper: number;
@@ -143,6 +159,29 @@ await test('Hill Dwarf: +2 CON, +1 WIS (subrace stacks)', () => {
 console.log('\n=== Starting Equipment — Category Options ===');
 
 const classes = await getJson<ClassSummary[]>('/classes');
+const bardDetail = await getJson<ClassSummary>('/classes/bard');
+const backgrounds = await getJson<BackgroundSummary[]>('/backgrounds');
+
+await test('Bard API exposes stable skill and instrument choices', () => {
+  const skillChoice = bardDetail.choices?.find(
+    (choice) => choice.id === 'choice--creation--class--bard--skills',
+  );
+  const toolChoice = bardDetail.choices?.find(
+    (choice) => choice.id === 'choice--creation--class--bard--tools',
+  );
+  assert.equal(skillChoice?.choose_count, 3);
+  assert.equal(skillChoice?.options.length, 18);
+  assert.equal(toolChoice?.choose_count, 3);
+  assert.equal(toolChoice?.options.length, 10);
+});
+
+await test('Background API exposes Sage two-language choice', () => {
+  const sage = backgrounds.find((background) => background.id === 'sage');
+  const choice = sage?.choices?.find(
+    (item) => item.id === 'choice--creation--background--sage--languages',
+  );
+  assert.equal(choice?.choose_count, 2);
+});
 
 function containsCategory(value: unknown, expected?: string): boolean {
   if (Array.isArray(value)) {
@@ -230,6 +269,8 @@ const spellSlotsPayload = {
   level: 5,
   ability_scores_json: JSON.stringify({ str: 10, dex: 15, con: 13, int: 14, wis: 12, cha: 8 }),
   skill_prof_json: JSON.stringify(['acrobatics', 'perception', 'arcana', 'history']),
+  tool_prof_json: JSON.stringify(['herbalism-kit']),
+  language_json: JSON.stringify(['common', 'elvish', 'draconic']),
   gold: 50,
   silver: 0,
   copper: 0,
@@ -273,6 +314,28 @@ const spellSlotsPayload = {
       name: '法师之手',
       metadata_json: '{"level":0,"class_ids":["wizard"]}',
     },
+    {
+      choice_id: 'choice--creation--class--fighter--skills',
+      option_type: 'skill',
+      option_id: 'athletics',
+      owner_type: 'class',
+      owner_id: 'fighter',
+      class_id: 'fighter',
+      level: 0,
+      name: '运动',
+      metadata_json: '{"group":"class-skills","ability_id":"str"}',
+    },
+    {
+      choice_id: 'choice--creation--background--sage--languages',
+      option_type: 'language',
+      option_id: 'draconic',
+      owner_type: 'background',
+      owner_id: 'sage',
+      class_id: null,
+      level: 0,
+      name: '龙语',
+      metadata_json: '{"language_type":"Exotic"}',
+    },
   ],
 };
 
@@ -298,6 +361,21 @@ await test('Ability scores JSON round-trips correctly', () => {
   assert.deepEqual(scores, { str: 10, dex: 15, con: 13, int: 14, wis: 12, cha: 8 });
 });
 
+await test('Skills, tools, and languages round-trip correctly', () => {
+  assert.deepEqual(
+    JSON.parse(fetched.skill_prof_json ?? '[]'),
+    ['acrobatics', 'perception', 'arcana', 'history'],
+  );
+  assert.deepEqual(
+    JSON.parse(fetched.tool_prof_json ?? '[]'),
+    ['herbalism-kit'],
+  );
+  assert.deepEqual(
+    JSON.parse(fetched.language_json ?? '[]'),
+    ['common', 'elvish', 'draconic'],
+  );
+});
+
 await test('Feature names are real (not storeKey like "fighter/Fighting Style/1")', () => {
   const feats = fetched.features;
   assert.equal(feats.length, 2);
@@ -309,7 +387,7 @@ await test('Feature names are real (not storeKey like "fighter/Fighting Style/1"
 });
 
 await test('Structured rule choice IDs round-trip without loss', () => {
-  assert.equal(fetched.ruleChoices.length, 2);
+  assert.equal(fetched.ruleChoices.length, 4);
   const classChoice = fetched.ruleChoices.find(
     (choice) => choice.owner_type === 'class_feature',
   );
@@ -349,6 +427,39 @@ await test('Racial rule choice owner and option IDs round-trip without loss', ()
       class_id: null,
     },
   );
+});
+
+await test('Class skill choice uses a stable class-owned choice ID', () => {
+  const skillChoice = fetched.ruleChoices.find(
+    (choice) => choice.owner_type === 'class',
+  );
+  assert.ok(skillChoice);
+  assert.deepEqual(
+    {
+      choice_id: skillChoice.choice_id,
+      option_type: skillChoice.option_type,
+      option_id: skillChoice.option_id,
+      class_id: skillChoice.class_id,
+    },
+    {
+      choice_id: 'choice--creation--class--fighter--skills',
+      option_type: 'skill',
+      option_id: 'athletics',
+      class_id: 'fighter',
+    },
+  );
+});
+
+await test('Background language choice retains its background owner', () => {
+  const languageChoice = fetched.ruleChoices.find(
+    (choice) => choice.owner_type === 'background',
+  );
+  assert.ok(languageChoice);
+  assert.equal(
+    languageChoice.choice_id,
+    'choice--creation--background--sage--languages',
+  );
+  assert.equal(languageChoice.option_id, 'draconic');
 });
 
 await test('Spells saved', () => {

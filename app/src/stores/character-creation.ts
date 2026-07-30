@@ -194,9 +194,20 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   addClass: (classId) => set((s) => ({
     classes: [...s.classes, { classId, level: 1 }],
   })),
-  removeClass: (index) => set((s) => ({
-    classes: s.classes.filter((_, i) => i !== index),
-  })),
+  removeClass: (index) => set((s) => {
+    const removedClassId = s.classes[index]?.classId;
+    const featureChoices = removedClassId
+      ? Object.fromEntries(
+          Object.entries(s.featureChoices).filter(([, choices]) =>
+            choices.length === 0
+            || choices[0].classId !== removedClassId),
+        )
+      : s.featureChoices;
+    return {
+      classes: s.classes.filter((_, i) => i !== index),
+      featureChoices,
+    };
+  }),
   setClassLevel: (index, level) => set((s) => ({
     classes: s.classes.map((c, i) => i === index ? { ...c, level } : c),
   })),
@@ -205,7 +216,15 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   })),
 
   // Background
-  setBackground: (id) => set({ backgroundId: id }),
+  setBackground: (id) => set((s) => ({
+    backgroundId: id,
+    featureChoices: s.backgroundId === id
+      ? s.featureChoices
+      : Object.fromEntries(
+          Object.entries(s.featureChoices).filter(([, choices]) =>
+            choices.length === 0 || choices[0].ownerType !== 'background'),
+        ),
+  })),
 
   // Abilities
   setAbilityMode: (mode) => set({ abilityMode: mode }),
@@ -272,6 +291,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     const next = Object.fromEntries(
       Object.entries(s.featureChoices).filter(([choiceId, choices]) =>
         choices.length === 0
+        || choices[0].ownerType !== 'class_feature'
         || choices[0].classId !== classId
         || valid.has(choiceId)),
     );
