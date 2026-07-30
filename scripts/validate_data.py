@@ -300,6 +300,27 @@ class Validator:
             )
 
         cursor.execute("""
+            SELECT
+                COUNT(DISTINCT c.id),
+                COUNT(o.option_id)
+            FROM feature_choices c
+            LEFT JOIN feature_choice_options o ON o.choice_id = c.id
+            WHERE c.id LIKE 'choice--creation--%'
+        """)
+        creation_choice_count, creation_option_count = cursor.fetchone()
+        if (creation_choice_count, creation_option_count) == (27, 132):
+            self.log_ok(
+                "character creation choices: "
+                "27 groups / 132 static options"
+            )
+        else:
+            self.log_error(
+                "character creation choices incomplete: "
+                f"{creation_choice_count} groups / "
+                f"{creation_option_count} static options"
+            )
+
+        cursor.execute("""
             SELECT COUNT(*) FROM race_traits
             WHERE description_zh IS NULL OR TRIM(description_zh) = ''
         """)

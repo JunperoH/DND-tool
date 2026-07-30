@@ -33,7 +33,7 @@ function resolveChoice(choiceId: string) {
 
 console.log('\n=== Dynamic Rule Choice Resolver ===');
 
-await test('all 62 unexpanded dynamic choices are classified', () => {
+await test('all 75 unexpanded dynamic choices are classified', () => {
   const choices = queryAll(db, `
     SELECT c.id, c.choice_type
     FROM feature_choices c
@@ -43,7 +43,7 @@ await test('all 62 unexpanded dynamic choices are classified', () => {
       )
     ORDER BY c.id
   `);
-  assert.equal(choices.length, 62);
+  assert.equal(choices.length, 75);
 
   const unresolved: string[] = [];
   const missingData: string[] = [];
@@ -95,6 +95,33 @@ await test('Dwarven Tool Proficiency resolves exactly three tools', () => {
     result.options.map((option) => option.name_en).sort(),
     ["Brewer's Supplies", "Mason's Tools", "Smith's Tools"].sort(),
   );
+});
+
+await test('Background gaming-set choice resolves exactly two gaming sets', () => {
+  const result = resolveChoice(
+    'choice--creation--background--criminal--tools',
+  );
+  assert.equal(result.options.length, 2);
+  assert.ok(result.options.every((option) => {
+    const data = JSON.parse(option.metadata_json ?? '{}') as {
+      tool_category?: string;
+    };
+    return data.tool_category === 'Gaming Sets';
+  }));
+});
+
+await test('Background musical-instrument choice resolves ten instruments', () => {
+  const result = resolveChoice(
+    'choice--creation--background--entertainer--tools',
+  );
+  assert.equal(result.options.length, 10);
+});
+
+await test('Background artisan-tool choice resolves seventeen artisan tools', () => {
+  const result = resolveChoice(
+    'choice--creation--background--folk-hero--tools',
+  );
+  assert.equal(result.options.length, 17);
 });
 
 await test('Human language choice resolves 16 standard and exotic languages', () => {

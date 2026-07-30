@@ -26,6 +26,7 @@ router.get('/:id', (req, res) => {
   const db = getDnd5eDb();
   const cls = queryOne(db, `SELECT * FROM classes WHERE id = ?`, [req.params.id]);
   if (!cls) { res.status(404).json({ error: 'Class not found' }); return; }
+  attachRuleRelations(db, cls, 'class');
 
   cls.subclasses = attachRuleRelationsToAll(
     db,

@@ -13,6 +13,7 @@ from pathlib import Path
 from import_phb2014 import (
     DEFAULT_DB,
     EXTENSION_SCHEMA,
+    backfill_character_creation_choices,
     backfill_core_class_feature_choices,
 )
 
@@ -46,6 +47,7 @@ def main() -> int:
         conn.executescript(EXTENSION_SCHEMA.read_text(encoding="utf-8"))
         conn.execute("BEGIN")
         backfill = backfill_core_class_feature_choices(conn)
+        creation_backfill = backfill_character_creation_choices(conn)
         counts = {
             "feature_choices": conn.execute(
                 "SELECT COUNT(*) FROM feature_choices"
@@ -68,6 +70,10 @@ def main() -> int:
             **backfill,
             "status": "ok",
         }
+        report["creation_choice_backfill"] = {
+            **creation_backfill,
+            "status": "ok",
+        }
         args.report.write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
@@ -80,6 +86,7 @@ def main() -> int:
                 "database": str(args.db),
                 "backup": str(backup_path) if backup_path else None,
                 "backfill": backfill,
+                "creation_backfill": creation_backfill,
                 "counts": counts,
             },
             ensure_ascii=False,

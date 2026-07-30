@@ -278,9 +278,20 @@ function resolveProficiencyChoice(
 
   const lower = supports.toLowerCase();
   const includeSkills = lower.includes('skill');
-  const includeTools = lower.includes('tool');
+  const requestedToolCategories = [
+    ["artisan's tools", "Artisan's Tools"],
+    ['artisan tools', "Artisan's Tools"],
+    ['gaming set', 'Gaming Sets'],
+    ['musical instrument', 'Musical Instrument'],
+  ]
+    .filter(([needle]) => lower.includes(needle))
+    .map(([, category]) => category);
+  const toolCategories = [...new Set(requestedToolCategories)];
+  const includeTools =
+    lower.includes('tool')
+    || lower.includes('gaming set')
+    || lower.includes('musical instrument');
   const includeWeapons = lower.includes('weapon');
-  const artisanOnly = lower.includes('artisan tools');
   const options: ResolvedChoiceOption[] = [];
 
   if (includeSkills) {
@@ -293,7 +304,10 @@ function resolveProficiencyChoice(
       (row) => ({ ability_id: row.ability_id }),
     ));
   }
-  if (includeTools || artisanOnly) {
+  if (includeTools) {
+    const categoryWhere = toolCategories.length > 0
+      ? `AND tool_category IN (${toolCategories.map(() => '?').join(', ')})`
+      : '';
     options.push(...entityOptions(
       db,
       choiceId,
@@ -301,9 +315,9 @@ function resolveProficiencyChoice(
       `SELECT id, name_en, name_zh, tool_category
        FROM equipment
        WHERE category = 'tools'
-         AND (? = 0 OR tool_category = 'Artisan''s Tools')
+         ${categoryWhere}
        ORDER BY name_en`,
-      [artisanOnly ? 1 : 0],
+      toolCategories,
       (row) => ({ category: 'tools', tool_category: row.tool_category }),
     ));
   }

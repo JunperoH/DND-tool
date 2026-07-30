@@ -2449,6 +2449,218 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
     }
 
 
+def backfill_character_creation_choices(
+    conn: sqlite3.Connection,
+) -> dict[str, int]:
+    """Add stable choices used directly by the character-creation wizard."""
+
+    choice_prefix = "choice--creation--"
+    conn.execute(
+        "DELETE FROM feature_choices WHERE id LIKE ?",
+        (f"{choice_prefix}%",),
+    )
+
+    def add_choice(
+        choice_id: str,
+        owner_type: str,
+        owner_id: str,
+        name_en: str,
+        name_zh: str,
+        choice_type: str,
+        choose_count: int,
+        *,
+        option_filter: dict[str, Any] | None = None,
+        condition: dict[str, Any] | None = None,
+        options: Iterable[sqlite3.Row] = (),
+        option_type: str = "skill",
+        group: str,
+    ) -> None:
+        conn.execute(
+            """
+            INSERT INTO feature_choices (
+                id, owner_type, owner_id, name_en, name_zh, choice_type,
+                level, choose_count, replace_count, option_filter_json,
+                condition_json, source_document_id, source_locator
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                choice_id,
+                owner_type,
+                owner_id,
+                name_en,
+                name_zh,
+                choice_type,
+                0,
+                choose_count,
+                0,
+                json_text(option_filter) if option_filter else None,
+                json_text(condition) if condition else None,
+                SOURCE_SRD,
+                f"derived:character-creation/{group}/{owner_id}",
+            ),
+        )
+        for order, row in enumerate(options):
+            metadata: dict[str, Any] = {
+                "group": group,
+                "derived": True,
+            }
+            if option_type == "skill":
+                metadata["ability_id"] = row["ability_id"]
+            elif option_type == "equipment":
+                metadata.update(
+                    {
+                        "category": "tools",
+                        "tool_category": row["tool_category"],
+                    }
+                )
+            conn.execute(
+                """
+                INSERT INTO feature_choice_options (
+                    choice_id, option_type, option_id, name_en, name_zh,
+                    sort_order, is_default, metadata_json
+                ) VALUES (?,?,?,?,?,?,?,?)
+                """,
+                (
+                    choice_id,
+                    option_type,
+                    row["id"],
+                    row["name_en"],
+                    row["name_zh"],
+                    order,
+                    0,
+                    json_text(metadata),
+                ),
+            )
+
+    multiclass_skill_counts = {"bard": 1, "ranger": 1, "rogue": 1}
+    for cls in conn.execute(
+        """
+        SELECT id, name_en, name_zh, skill_count, skill_options_json
+        FROM classes ORDER BY id
+        """
+    ).fetchall():
+        skill_ids = json.loads(cls["skill_options_json"] or "[]")
+        placeholders = ",".join("?" for _ in skill_ids)
+        skill_rows = conn.execute(
+            f"""
+            SELECT id, name_en, name_zh, ability_id
+            FROM skills
+            WHERE id IN ({placeholders})
+            ORDER BY name_en
+            """,
+            skill_ids,
+        ).fetchall()
+        add_choice(
+            f"{choice_prefix}class--{cls['id']}--skills",
+            "class",
+            cls["id"],
+            f"{cls['name_en']} Skill Proficiencies",
+            f"{cls['name_zh']}技能熟练",
+            "Proficiency",
+            int(cls["skill_count"]),
+            condition={
+                "multiclass_choose_count": multiclass_skill_counts.get(
+                    cls["id"], 0
+                )
+            },
+            options=skill_rows,
+            option_type="skill",
+            group="class-skills",
+        )
+
+    for class_id, choose_count, categories, name_zh in [
+        ("bard", 3, ["Musical Instrument"], "乐器熟练"),
+        (
+            "monk",
+            1,
+            ["Artisan's Tools", "Musical Instrument"],
+            "工具或乐器熟练",
+        ),
+    ]:
+        placeholders = ",".join("?" for _ in categories)
+        tool_rows = conn.execute(
+            f"""
+            SELECT id, name_en, name_zh, tool_category
+            FROM equipment
+            WHERE category='tools'
+              AND tool_category IN ({placeholders})
+            ORDER BY tool_category, name_en
+            """,
+            categories,
+        ).fetchall()
+        add_choice(
+            f"{choice_prefix}class--{class_id}--tools",
+            "class",
+            class_id,
+            "Tool Proficiencies",
+            name_zh,
+            "Proficiency",
+            choose_count,
+            condition={"multiclass_choose_count": 0},
+            options=tool_rows,
+            option_type="equipment",
+            group="class-tools",
+        )
+
+    for background in conn.execute(
+        """
+        SELECT id, name_en, name_zh, language_count
+        FROM backgrounds
+        WHERE language_count > 0
+        ORDER BY id
+        """
+    ).fetchall():
+        add_choice(
+            f"{choice_prefix}background--{background['id']}--languages",
+            "background",
+            background["id"],
+            f"{background['name_en']} Languages",
+            f"{background['name_zh']}额外语言",
+            "Language",
+            int(background["language_count"]),
+            option_filter={"supports": "Standard||Exotic", "type": "Language"},
+            group="background-languages",
+        )
+
+    background_tool_choices = {
+        "criminal": ("Gaming Sets", "赌具熟练"),
+        "entertainer": ("Musical Instrument", "乐器熟练"),
+        "folk-hero": ("Artisan's Tools", "工匠工具熟练"),
+        "guild-artisan": ("Artisan's Tools", "工匠工具熟练"),
+        "noble": ("Gaming Sets", "赌具熟练"),
+        "outlander": ("Musical Instrument", "乐器熟练"),
+        "soldier": ("Gaming Sets", "赌具熟练"),
+    }
+    for background_id, (supports, name_zh) in background_tool_choices.items():
+        add_choice(
+            f"{choice_prefix}background--{background_id}--tools",
+            "background",
+            background_id,
+            "Tool Proficiency",
+            name_zh,
+            "Proficiency",
+            1,
+            option_filter={"supports": supports, "type": "Proficiency"},
+            group="background-tools",
+        )
+
+    return {
+        "choices": conn.execute(
+            "SELECT COUNT(*) FROM feature_choices WHERE id LIKE ?",
+            (f"{choice_prefix}%",),
+        ).fetchone()[0],
+        "options": conn.execute(
+            """
+            SELECT COUNT(*)
+            FROM feature_choice_options o
+            JOIN feature_choices c ON c.id=o.choice_id
+            WHERE c.id LIKE ?
+            """,
+            (f"{choice_prefix}%",),
+        ).fetchone()[0],
+    }
+
+
 def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
     errors: list[str] = []
     counts = {
@@ -2512,6 +2724,21 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
         errors.append(
             "核心职业选择不完整："
             f"{core_choice_counts[0]} 个选择 / {core_choice_counts[1]} 个候选"
+        )
+
+    creation_choice_counts = conn.execute(
+        """
+        SELECT COUNT(DISTINCT c.id), COUNT(o.option_id)
+        FROM feature_choices c
+        LEFT JOIN feature_choice_options o ON o.choice_id=c.id
+        WHERE c.id LIKE 'choice--creation--%'
+        """
+    ).fetchone()
+    if tuple(creation_choice_counts) != (27, 132):
+        errors.append(
+            "建卡熟练项选择不完整："
+            f"{creation_choice_counts[0]} 个选择 / "
+            f"{creation_choice_counts[1]} 个静态候选"
         )
 
     no_features = conn.execute(
@@ -2789,6 +3016,7 @@ def main() -> int:
             warnings,
         )
         backfill_core_class_feature_choices(conn)
+        backfill_character_creation_choices(conn)
         summary, errors = validate(conn)
         if errors:
             conn.rollback()

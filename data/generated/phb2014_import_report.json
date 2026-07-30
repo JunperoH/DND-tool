@@ -8,8 +8,8 @@
     "feats": 42,
     "phb_subraces": 10,
     "class_features": 632,
-    "feature_choices": 101,
-    "choice_options": 424,
+    "feature_choices": 128,
+    "choice_options": 556,
     "feature_grants": 732,
     "rule_effects": 172,
     "race_trait_links": 98,
@@ -57,6 +57,11 @@
   "core_feature_choice_backfill": {
     "choices": 14,
     "options": 219,
+    "status": "ok"
+  },
+  "creation_choice_backfill": {
+    "choices": 27,
+    "options": 132,
     "status": "ok"
   }
 }
