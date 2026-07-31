@@ -1,9 +1,19 @@
 // ============================================================
 // SpellStep — Spell selection with D&D 5e spell slot & budget
 // ============================================================
-import { useEffect, useMemo, useState, useCallback } from 'react';
-import { useWizardStore } from '@/stores/character-creation';
-import { api, type ClassSummary, type SpellSummary } from '@/lib/api';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  useWizardStore,
+  type FeatureChoice,
+} from '@/stores/character-creation';
+import {
+  api,
+  type ClassSummary,
+  type FeatureSummary,
+  type RuleChoiceOptionSummary,
+  type RuleChoiceSummary,
+  type SpellSummary,
+} from '@/lib/api';
 import {
   Card,
   CardContent,
@@ -30,6 +40,7 @@ import type { AbilityBonus, AbilityScores, ClassData } from '@/engine/types';
 import { fetchDefaultRacialBonuses } from '@/lib/racial';
 import { selectedOptionIdsByType } from '@/lib/rule-choice-selections';
 import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
+import { activeRaceChoices } from '@/lib/race-choice-groups';
 
 // ---- Constants ----
 
@@ -52,6 +63,19 @@ const CASTER_LABEL: Record<string, string> = {
   pact: '契约魔法',
 };
 
+const SPELL_CHOICE_LABELS: Record<string, string> = {
+  'Additional Magic Secrets': '额外魔法秘密',
+  'Acolyte of Nature': '自然侍僧戏法',
+  'Bonus Cantrip (Druid)': '额外德鲁伊戏法',
+  'Cantrip (Arcane Trickster)': '诡术师戏法',
+  'Cantrip (Eldritch Knight)': '奥法骑士戏法',
+  'Improved Minor Illusion': '强化次级幻影',
+  'Spell (Arcane Trickster)': '诡术师法术',
+  'Spellcasting (Eldritch Knight)': '奥法骑士法术',
+  'Spell Sniper': '法术射手戏法',
+  'Wizard Cantrip (High Elf)': '高等精灵戏法',
+};
+
 const KNOWN_CASTERS = new Set(['bard', 'sorcerer', 'warlock', 'ranger']);
 const EMPTY_ABILITY_BONUSES: AbilityBonus[] = [];
 const EMPTY_SPELLS: SpellSummary[] = [];
@@ -68,6 +92,17 @@ function levelSlotLabel(idx: number): string {
   return `${idx + 1}环`;
 }
 
+function spellOptionLevel(option: RuleChoiceOptionSummary): number | null {
+  try {
+    const value = Number(
+      (JSON.parse(option.metadata_json ?? '{}') as { level?: unknown }).level,
+    );
+    return Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---- Per-class spell info ----
 
 interface CasterInfo {
@@ -80,6 +115,13 @@ interface CasterInfo {
   spellsBudget: number;    // how many spells this class knows/prepares
   cantripBudget: number;   // how many cantrips this class knows
   noSpellcastingYet: boolean;  // half/tertiary casters before they unlock spellcasting
+}
+
+interface DatabaseSpellChoiceGroup {
+  choice: RuleChoiceSummary;
+  classId?: string;
+  options: RuleChoiceOptionSummary[];
+  warnings: string[];
 }
 
 // ---- Component ----
@@ -95,12 +137,22 @@ export default function SpellStep() {
     raceId,
     subraceId,
     featureChoices,
+    levelChoices,
+    toggleFeatureChoice,
+    setFeatureGroup,
+    clearFeatureGroup,
+    pruneChoicesByOptionType,
   } = useWizardStore();
 
   const [allClasses, setAllClasses] = useState<ClassSummary[]>([]);
   const [spellResult, setSpellResult] = useState<{
     key: string;
     spells: SpellSummary[];
+  } | null>(null);
+  const [databaseChoiceResult, setDatabaseChoiceResult] = useState<{
+    key: string;
+    groups: DatabaseSpellChoiceGroup[];
+    error: string | null;
   } | null>(null);
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
@@ -181,8 +233,15 @@ export default function SpellStep() {
       // Compute spellcasting ability modifier for budget
       const ability = SPELLCASTING_ABILITY_MAP[cls.id] ?? 'wis';
       const mod = abilityModifier(finalScores[ability] ?? 10);
-      const budget = getSpellsKnownCount(cls.id, wc.level, mod);
-      const cantrips = getCantripCount(cls.id, wc.level, wc.subclassId || undefined);
+      // Eldritch Knight / Arcane Trickster selections are represented by
+      // level-specific database choice groups, including school restrictions.
+      const databaseDrivenTertiary = spellcastingType === 'tertiary';
+      const budget = databaseDrivenTertiary
+        ? 0
+        : getSpellsKnownCount(cls.id, wc.level, mod);
+      const cantrips = databaseDrivenTertiary
+        ? 0
+        : getCantripCount(cls.id, wc.level, wc.subclassId || undefined);
 
       // Half-casters at Lv1 (Ranger, Paladin) have no spellcasting yet.
       // Also covers tertiary casters before they unlock (Fighter/Rogue below Lv3).
@@ -245,7 +304,164 @@ export default function SpellStep() {
     return () => { cancelled = true; };
   }, [casterClassIds]);
 
-  const hasSpellcaster = casterInfos.length > 0;
+  const selectedFeatIds = useMemo(
+    () => [...new Set([
+      ...levelChoices
+        .filter((choice) => choice.type === 'feat' && choice.featId)
+        .map((choice) => choice.featId!),
+      ...selectedOptionIdsByType(featureChoices, 'feat'),
+    ])].sort(),
+    [featureChoices, levelChoices],
+  );
+  const databaseChoiceKey = [
+    raceId,
+    subraceId,
+    ...classes.map(
+      (item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`,
+    ),
+    ...selectedFeatIds,
+  ].join('|');
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadDatabaseChoices = async () => {
+      const entries: Array<{
+        choice: RuleChoiceSummary;
+        classId?: string;
+      }> = [];
+
+      const featureLists = await Promise.all(
+        classes.map((item) => api.getFeatures(item.classId, item.level)),
+      );
+      classes.forEach((wizardClass, index) => {
+        const visible = (featureLists[index] as FeatureSummary[]).filter(
+          (feature) =>
+            !feature.subclass_id
+            || feature.subclass_id === wizardClass.subclassId,
+        );
+        for (const feature of visible) {
+          for (const choice of feature.choices ?? []) {
+            if (
+              choice.choice_type === 'Spell'
+              && choice.level <= wizardClass.level
+            ) {
+              entries.push({ choice, classId: wizardClass.classId });
+            }
+          }
+        }
+      });
+
+      if (raceId) {
+        const race = await api.getRace(raceId);
+        for (const choice of activeRaceChoices(race, subraceId)) {
+          if (choice.choice_type === 'Spell') entries.push({ choice });
+        }
+      }
+
+      const featDetails = await Promise.all(
+        selectedFeatIds.map((featId) => api.getFeat(featId)),
+      );
+      for (const feat of featDetails) {
+        for (const choice of feat.choices ?? []) {
+          if (choice.choice_type === 'Spell') entries.push({ choice });
+        }
+      }
+
+      const uniqueEntries = [...new Map(
+        entries.map((entry) => [entry.choice.id, entry]),
+      ).values()];
+      const groups = await Promise.all(uniqueEntries.map(async (entry) => {
+        if ((entry.choice.options?.length ?? 0) > 0) {
+          return {
+            ...entry,
+            options: entry.choice.options ?? [],
+            warnings: [],
+          };
+        }
+        const result = await api.resolveRuleChoice(entry.choice.id);
+        return {
+          ...entry,
+          options: result.resolution.status === 'resolved'
+            ? result.options.filter((option) => option.option_type === 'spell')
+            : [],
+          warnings: result.resolution.warnings,
+        };
+      }));
+
+      if (cancelled) return;
+      pruneChoicesByOptionType(
+        'spell',
+        uniqueEntries.map((entry) => entry.choice.id),
+        ['class_feature', 'race', 'subrace', 'race_trait', 'feat'],
+      );
+
+      for (const group of groups) {
+        const defaults = group.options.filter((option) => option.is_default === 1);
+        if (defaults.length === 0) continue;
+        const currentSelections =
+          useWizardStore.getState().featureChoices[group.choice.id] ?? [];
+        if (defaults.every((option) =>
+          currentSelections.some((selected) => selected.id === option.option_id))) {
+          continue;
+        }
+        setFeatureGroup(
+          group.choice.id,
+          defaults.slice(0, group.choice.choose_count).map((option) => ({
+            id: option.option_id,
+            choiceId: group.choice.id,
+            ownerType: group.choice.owner_type,
+            ownerId: group.choice.owner_id,
+            optionType: option.option_type,
+            classId: group.classId,
+            level: group.choice.level,
+            name_zh: option.name_zh,
+            name_en: option.name_en ?? option.option_id,
+            metadata_json: option.metadata_json,
+          })),
+        );
+      }
+
+      setDatabaseChoiceResult({
+        key: databaseChoiceKey,
+        groups,
+        error: null,
+      });
+    };
+
+    loadDatabaseChoices().catch((error) => {
+      if (!cancelled) {
+        setDatabaseChoiceResult({
+          key: databaseChoiceKey,
+          groups: [],
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [databaseChoiceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const currentDatabaseChoices =
+    databaseChoiceResult?.key === databaseChoiceKey
+      ? databaseChoiceResult
+      : null;
+  const databaseGroups = currentDatabaseChoices?.groups ?? [];
+  const databaseChoiceLoading = currentDatabaseChoices === null;
+  const hasDatabaseSpellChoices = databaseGroups.length > 0;
+  const activeDatabaseChoiceIds = new Set(
+    databaseGroups.map((group) => group.choice.id),
+  );
+  const databaseSelectedSpellIds = [
+    ...new Set(
+      Object.entries(featureChoices)
+        .filter(([choiceId]) => activeDatabaseChoiceIds.has(choiceId))
+        .flatMap(([, choices]) => choices)
+        .filter((choice) => choice.optionType === 'spell')
+        .map((choice) => choice.id),
+    ),
+  ];
+
+  const hasSpellcaster = casterInfos.length > 0 || hasDatabaseSpellChoices;
 
   // ---- Budget label (Known vs Prepared caster) ----
   const budgetLabel = useMemo(() => {
@@ -322,8 +538,7 @@ export default function SpellStep() {
   const selectedLeveled = selectedSpells.length - selectedCantrips;
   const cantripFull = selectedCantrips >= totalCantripBudget;
 
-  const handleToggleSpell = useCallback(
-    (spellId: string) => {
+  const handleToggleSpell = (spellId: string) => {
       const spell = spells.find((s) => s.id === spellId);
       if (!spell) return;
 
@@ -333,6 +548,7 @@ export default function SpellStep() {
         toggleSpell(spellId);
         return;
       }
+      if (databaseSelectedSpellIds.includes(spellId)) return;
 
       // Check budget: cantrips vs leveled spells
       if (spell.level === 0) {
@@ -344,9 +560,7 @@ export default function SpellStep() {
       }
 
       toggleSpell(spellId);
-    },
-    [spells, selectedSpells, selectedCantrips, selectedLeveled, totalBudget, totalCantripBudget, toggleSpell],
-  );
+    };
 
   // ---- Filter spells: only show levels the character can access (plus cantrips) ----
 
@@ -368,7 +582,15 @@ export default function SpellStep() {
 
   // ---- Skip view for non-spellcasters ----
 
-  if (!hasSpellcaster && allClasses.length > 0) {
+  if (databaseChoiceLoading && casterInfos.length === 0) {
+    return (
+      <div className="flex items-center justify-center py-16 text-muted-foreground">
+        正在加载数据库法术选择...
+      </div>
+    );
+  }
+
+  if (!hasSpellcaster && allClasses.length > 0 && !databaseChoiceLoading) {
     if (pendingCasterInfos.length > 0) {
       const pendingNames = pendingCasterInfos.map((c) => c.className).join('、');
       return (
@@ -407,12 +629,14 @@ export default function SpellStep() {
                 戏法 {selectedCantrips}/{totalCantripBudget}
               </Badge>
             )}
-            <Badge
-              variant={budgetFull ? 'destructive' : selectedLeveled === 0 ? 'outline' : 'default'}
-              className="tabular-nums"
-            >
-               {budgetLabel} {selectedLeveled}/{totalBudget}
-            </Badge>
+            {totalBudget > 0 && (
+              <Badge
+                variant={budgetFull ? 'destructive' : selectedLeveled === 0 ? 'outline' : 'default'}
+                className="tabular-nums"
+              >
+                 {budgetLabel} {selectedLeveled}/{totalBudget}
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -435,9 +659,16 @@ export default function SpellStep() {
                     戏法 {info.cantripBudget}
                   </Badge>
                 )}
-                <Badge variant="secondary" className="text-[11px] tabular-nums">
-                   {isKnownCaster(info.classId) ? '已知' : '可准备'} {info.spellsBudget} 个
-                </Badge>
+                {info.spellsBudget > 0 && (
+                  <Badge variant="secondary" className="text-[11px] tabular-nums">
+                     {isKnownCaster(info.classId) ? '已知' : '可准备'} {info.spellsBudget} 个
+                  </Badge>
+                )}
+                {info.spellcastingType === 'tertiary' && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    按等级规则组选择
+                  </Badge>
+                )}
               </div>
             </div>
           ))}
@@ -462,6 +693,142 @@ export default function SpellStep() {
           「{budgetLabel}」是你学会的法术总量，可在各环位中自由分配；「法术位」是每日施法次数
         </p>
       </div>
+
+      {currentDatabaseChoices?.error && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          数据库法术选择加载失败：{currentDatabaseChoices.error}
+        </div>
+      )}
+
+      {databaseGroups.length > 0 && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-lg font-medium">规则授予的法术选择</h3>
+            <p className="text-sm text-muted-foreground">
+              种族、子职业和专长的法术候选由数据库 choice 组解析，并按来源分别限制数量
+            </p>
+          </div>
+          {databaseGroups.map((group) => {
+            const selected = featureChoices[group.choice.id] ?? [];
+            const forced = group.options.some(
+              (option) => option.is_default === 1,
+            );
+            const selectedElsewhere = new Set([
+              ...selectedSpells,
+              ...Object.entries(featureChoices)
+                .filter(([choiceId]) =>
+                  choiceId !== group.choice.id
+                  && activeDatabaseChoiceIds.has(choiceId))
+                .flatMap(([, choices]) => choices)
+                .filter((choice) => choice.optionType === 'spell')
+                .map((choice) => choice.id),
+            ]);
+            return (
+              <Card key={group.choice.id}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
+                    {group.choice.name_zh
+                      ?? SPELL_CHOICE_LABELS[group.choice.name_en]
+                      ?? group.choice.name_en}
+                    <Badge variant="outline">Lv.{group.choice.level}</Badge>
+                    <Badge
+                      variant={
+                        selected.length >= group.choice.choose_count
+                          ? 'default'
+                          : 'secondary'
+                      }
+                    >
+                      {selected.length}/{group.choice.choose_count}
+                    </Badge>
+                    {forced && <Badge variant="secondary">自动获得</Badge>}
+                    {selected.length > 0 && !forced && (
+                      <button
+                        type="button"
+                        onClick={() => clearFeatureGroup(group.choice.id)}
+                        className="ml-auto text-xs text-muted-foreground hover:text-destructive"
+                      >
+                        清除
+                      </button>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {group.options.length === 0 ? (
+                    <p className="text-sm text-amber-700">
+                      {group.warnings.join('；') || '当前规则组没有可用法术'}
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {group.options.map((option) => {
+                        const isSelected = selected.some(
+                          (choice) => choice.id === option.option_id,
+                        );
+                        const isForced = option.is_default === 1;
+                        const duplicate = !isSelected
+                          && selectedElsewhere.has(option.option_id);
+                        const atMax = !isSelected
+                          && selected.length >= group.choice.choose_count;
+                        const disabled = isForced || duplicate || atMax;
+                        const optionLevel = spellOptionLevel(option);
+                        const storedChoice: FeatureChoice = {
+                          id: option.option_id,
+                          choiceId: group.choice.id,
+                          ownerType: group.choice.owner_type,
+                          ownerId: group.choice.owner_id,
+                          optionType: 'spell',
+                          classId: group.classId,
+                          level: group.choice.level,
+                          name_zh: option.name_zh,
+                          name_en: option.name_en ?? option.option_id,
+                          metadata_json: option.metadata_json,
+                        };
+                        return (
+                          <button
+                            type="button"
+                            key={option.option_id}
+                            disabled={disabled}
+                            onClick={() =>
+                              toggleFeatureChoice(
+                                group.choice.id,
+                                storedChoice,
+                              )}
+                            className={[
+                              'rounded-lg border p-2.5 text-left transition-colors',
+                              isSelected
+                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                : disabled
+                                  ? 'cursor-not-allowed opacity-40'
+                                  : 'hover:border-primary/50 hover:bg-muted/50',
+                            ].join(' ')}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-sm font-medium">
+                                {option.name_zh
+                                  ?? option.name_en
+                                  ?? option.option_id}
+                              </span>
+                              {optionLevel != null && (
+                                <Badge variant="outline" className="shrink-0 text-[10px]">
+                                  {levelLabel(optionLevel)}
+                                </Badge>
+                              )}
+                            </div>
+                            {duplicate && (
+                              <p className="mt-1 text-xs text-amber-700">
+                                已从其他来源选择
+                              </p>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {/* ===== Spell slot tables (regular + pact, kept separate) ===== */}
       {(hasRegularSlots || hasPactSlots) && (
@@ -531,8 +898,12 @@ export default function SpellStep() {
                 <div className="grid gap-2">
                   {levelSpells.map((spell) => {
                     const isSelected = selectedSpells.includes(spell.id);
+                    const selectedByRule = databaseSelectedSpellIds.includes(
+                      spell.id,
+                    );
                     const canSelect = isSelected
-                      || (spell.level === 0 ? !cantripFull : !budgetFull);
+                      || (!selectedByRule
+                        && (spell.level === 0 ? !cantripFull : !budgetFull));
 
                     return (
                       <Card
@@ -572,7 +943,15 @@ export default function SpellStep() {
                                 variant={isSelected ? 'default' : 'secondary'}
                                 className="text-[10px]"
                               >
-                                {isSelected ? '已选' : canSelect ? '选择' : spell.level === 0 ? '戏法已满' : '已满'}
+                                {isSelected
+                                  ? '已选'
+                                  : selectedByRule
+                                    ? '规则已授予'
+                                    : canSelect
+                                      ? '选择'
+                                      : spell.level === 0
+                                        ? '戏法已满'
+                                        : '已满'}
                               </Badge>
                             </div>
                           </CardTitle>

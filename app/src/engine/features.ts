@@ -5,6 +5,8 @@ import type {
   CharacterClass, ResolvedFeatureData, RuleDataProvider,
 } from './types.js';
 import { parseJson } from './types.js';
+import type { SelectedRuleOptionData } from './rule-interpreter.js';
+import { resolveOptionFeatureIds } from './rule-sources.js';
 
 /**
  * Collect all features from race, subrace, classes, subclasses, and background.
@@ -14,9 +16,16 @@ export async function collectFeatures(
   raceId: string,
   subraceId: string | undefined,
   backgroundId: string,
-  provider: RuleDataProvider
+  provider: RuleDataProvider,
+  selectedOptions: SelectedRuleOptionData[] = [],
+  selectedFeatIds: string[] = [],
 ): Promise<ResolvedFeatureData[]> {
   const features: ResolvedFeatureData[] = [];
+  const selectedFeatureIds = new Set(
+    selectedOptions
+      .filter((option) => option.optionType === 'class_feature')
+      .map((option) => option.optionId),
+  );
 
   const addRaceTrait = async (traitId: string, source: 'race' | 'subrace') => {
     try {
@@ -63,9 +72,17 @@ export async function collectFeatures(
   for (const cls of classes) {
     // Main class features
     const classFeatures = await provider.getClassFeatures(cls.classId, cls.level);
+    const optionFeatureIds = await resolveOptionFeatureIds(
+      classFeatures,
+      provider,
+    );
     for (const f of classFeatures) {
       // Only include base class features (not subclass features)
       if (f.subclass_id) continue;
+      if ((f.is_optional || optionFeatureIds.has(f.id))
+          && !selectedFeatureIds.has(f.id)) {
+        continue;
+      }
       features.push({
         id: f.id,
         name: f.name_zh || f.name_en,
@@ -80,7 +97,15 @@ export async function collectFeatures(
     // Subclass features
     if (cls.subclassId) {
       const subFeatures = await provider.getSubclassFeatures(cls.subclassId, cls.level);
+      const subOptionFeatureIds = await resolveOptionFeatureIds(
+        subFeatures,
+        provider,
+      );
       for (const f of subFeatures) {
+        if ((f.is_optional || subOptionFeatureIds.has(f.id))
+            && !selectedFeatureIds.has(f.id)) {
+          continue;
+        }
         features.push({
           id: f.id,
           name: f.name_zh || f.name_en,
@@ -112,9 +137,39 @@ export async function collectFeatures(
     // background might not exist
   }
 
+  // 5. Feats from ASI replacement or race grants.
+  for (const featId of [...new Set(selectedFeatIds)]) {
+    try {
+      const feat = await provider.getFeat(featId);
+      features.push({
+        id: feat.id,
+        name: feat.name_zh || feat.name_en,
+        nameEn: feat.name_en,
+        description: feat.description_zh || '',
+        descriptionEn: '',
+        source: 'feat',
+        level: 0,
+      });
+    } catch {
+      features.push({
+        id: featId,
+        name: featId,
+        nameEn: featId,
+        description: '',
+        descriptionEn: '',
+        source: 'feat',
+        level: 0,
+      });
+    }
+  }
+
   const nonStacking = new Set(['Extra Attack', 'Unarmored Defense']);
   const seen = new Set<string>();
+  const seenIds = new Set<string>();
   return features.filter((feature) => {
+    const identity = `${feature.source}:${feature.id}`;
+    if (seenIds.has(identity)) return false;
+    seenIds.add(identity);
     if (!nonStacking.has(feature.nameEn)) return true;
     if (seen.has(feature.nameEn)) return false;
     seen.add(feature.nameEn);

@@ -1,0 +1,849 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useWizardStore, type FeatureChoice } from '@/stores/character-creation'
+import {
+  api,
+  type ClassSummary,
+  type FeatDetail,
+  type FeatSummary,
+  type FeatureSummary,
+  type RuleChoiceOptionSummary,
+  type RuleChoiceSummary,
+} from '@/lib/api'
+import {
+  ABILITY_KEYS,
+  type AbilityBonus,
+  type AbilityKey,
+  type ClassData,
+  type LevelChoice,
+} from '@/engine/types'
+import { fetchDefaultRacialBonuses } from '@/lib/racial'
+import { activeRaceChoices } from '@/lib/race-choice-groups'
+import {
+  selectedOptionIdsByType,
+} from '@/lib/rule-choice-selections'
+import {
+  checkFeatPrerequisites,
+  characterArmorProficiencies,
+  computeFeatAwareAbilityScores,
+  hasClassSpellcastingCapability,
+  type FeatPrerequisiteResult,
+} from '@/lib/feat-prerequisites'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+
+const ABILITY_LABELS: Record<AbilityKey, string> = {
+  str: '力量',
+  dex: '敏捷',
+  con: '体质',
+  int: '智力',
+  wis: '感知',
+  cha: '魅力',
+}
+
+const CHILD_CHOICE_LABELS: Record<string, string> = {
+  'Ability Score Improvement': '属性加值',
+  'Archetype Feature': '战技',
+  'Feat Feature': '专长分支',
+  Language: '语言',
+  Proficiency: '熟练项',
+  damage_type: '伤害类型',
+}
+
+const EMPTY_BONUSES: AbilityBonus[] = []
+const EMPTY_FEATS: FeatSummary[] = []
+
+interface AsiOpportunity {
+  featureId: string
+  classId: string
+  className: string
+  level: number
+}
+
+interface FeatLoadResult {
+  key: string
+  classes: ClassSummary[]
+  feats: FeatSummary[]
+  opportunities: AsiOpportunity[]
+  raceFeatChoice: RuleChoiceSummary | null
+  raceFeatOptions: RuleChoiceOptionSummary[]
+  raceCanCastSpell: boolean
+  error: string | null
+}
+
+interface FeatChildGroup {
+  feat: FeatDetail
+  choice: RuleChoiceSummary
+  options: RuleChoiceOptionSummary[]
+  warnings: string[]
+}
+
+function isAsiFeature(feature: FeatureSummary): boolean {
+  return feature.name_en.includes('Ability Score Improvement')
+}
+
+function levelChoiceFor(
+  choices: LevelChoice[],
+  opportunity: AsiOpportunity,
+): LevelChoice | undefined {
+  return choices.find(
+    (choice) =>
+      choice.classId === opportunity.classId
+      && choice.level === opportunity.level,
+  )
+}
+
+function totalAsiPoints(choice: LevelChoice | undefined): number {
+  return Object.values(choice?.abilityIncreases ?? {})
+    .reduce((sum, value) => sum + (value ?? 0), 0)
+}
+
+function selectedFeatIds(
+  levelChoices: LevelChoice[],
+  featureChoices: Record<string, FeatureChoice[]>,
+): string[] {
+  return [...new Set([
+    ...levelChoices
+      .filter((choice) => choice.type === 'feat' && choice.featId)
+      .map((choice) => choice.featId!),
+    ...selectedOptionIdsByType(featureChoices, 'feat'),
+  ])]
+}
+
+function featAcquisition(
+  featId: string,
+  levelChoices: LevelChoice[],
+): { classId?: string; level: number } {
+  const levelChoice = levelChoices.find(
+    (choice) => choice.type === 'feat' && choice.featId === featId,
+  )
+  return levelChoice
+    ? { classId: levelChoice.classId, level: levelChoice.level }
+    : { level: 0 }
+}
+
+export default function FeatStep() {
+  const store = useWizardStore()
+  const loadKey = [
+    store.raceId,
+    store.subraceId,
+    ...store.classes.map(
+      (item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`,
+    ),
+  ].join('|')
+  const [loadResult, setLoadResult] = useState<FeatLoadResult | null>(null)
+  const [childResult, setChildResult] = useState<{
+    key: string
+    groups: FeatChildGroup[]
+    error: string | null
+  } | null>(null)
+  const [racialBonusResult, setRacialBonusResult] = useState<{
+    key: string
+    bonuses: AbilityBonus[]
+  } | null>(null)
+
+  useEffect(() => {
+    if (store.classes.length === 0) return
+    let cancelled = false
+
+    Promise.all([
+      api.getClasses(),
+      api.getFeats(),
+      store.raceId ? api.getRace(store.raceId) : Promise.resolve(null),
+      ...store.classes.map((item) =>
+        api.getFeatures(item.classId, item.level)),
+    ])
+      .then(async ([classesRaw, featsRaw, raceRaw, ...featuresRaw]) => {
+        if (cancelled) return
+        const classes = classesRaw as ClassSummary[]
+        const feats = featsRaw as FeatSummary[]
+        const featureLists = featuresRaw as FeatureSummary[][]
+        const opportunities = store.classes.flatMap((wizardClass, index) => {
+          const classSummary = classes.find(
+            (item) => item.id === wizardClass.classId,
+          )
+          return (featureLists[index] ?? [])
+            .filter((feature) =>
+              !feature.subclass_id
+              && feature.level <= wizardClass.level
+              && isAsiFeature(feature))
+            .map((feature) => ({
+              featureId: feature.id,
+              classId: wizardClass.classId,
+              className: classSummary?.name_zh
+                ?? classSummary?.name_en
+                ?? wizardClass.classId,
+              level: feature.level,
+            }))
+        })
+
+        const raceFeatChoice = raceRaw
+          ? activeRaceChoices(raceRaw, store.subraceId)
+              .find((choice) => choice.choice_type === 'Feat') ?? null
+          : null
+        const activeRaceTraits = raceRaw
+          ? raceRaw.subraces.find(
+              (subrace) => subrace.id === store.subraceId,
+            )?.traits ?? raceRaw.traits
+          : []
+        const totalLevel = store.classes.reduce(
+          (sum, item) => sum + item.level,
+          0,
+        )
+        const raceCanCastSpell = Boolean(raceRaw) && (
+          activeRaceChoices(raceRaw!, store.subraceId)
+            .some((choice) => choice.choice_type === 'Spell')
+          || activeRaceTraits.some((trait) =>
+            (trait.grants ?? []).some((grant) =>
+              grant.granted_type.toLowerCase() === 'spell'
+              && grant.level <= totalLevel))
+        )
+        let raceFeatOptions: RuleChoiceOptionSummary[] = []
+        if (raceFeatChoice) {
+          const resolved = (raceFeatChoice.options?.length ?? 0) > 0
+            ? { options: raceFeatChoice.options ?? [] }
+            : await api.resolveRuleChoice(raceFeatChoice.id)
+          raceFeatOptions = resolved.options
+        }
+
+        setLoadResult({
+          key: loadKey,
+          classes,
+          feats,
+          opportunities,
+          raceFeatChoice,
+          raceFeatOptions,
+          raceCanCastSpell,
+          error: null,
+        })
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setLoadResult({
+            key: loadKey,
+            classes: [],
+            feats: [],
+            opportunities: [],
+            raceFeatChoice: null,
+            raceFeatOptions: [],
+            raceCanCastSpell: false,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
+      })
+
+    return () => { cancelled = true }
+  }, [loadKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const current = loadResult?.key === loadKey ? loadResult : null
+  const feats = current?.feats ?? EMPTY_FEATS
+  const featMap = useMemo(
+    () => new Map(feats.map((feat) => [feat.id, feat])),
+    [feats],
+  )
+  const chosenFeatIds = selectedFeatIds(
+    store.levelChoices,
+    store.featureChoices,
+  )
+  const chosenFeatKey = chosenFeatIds.slice().sort().join(',')
+
+  useEffect(() => {
+    let cancelled = false
+    if (!chosenFeatKey) {
+      store.pruneRuleChoices(['feat'], [])
+      return
+    }
+
+    Promise.all(chosenFeatIds.map((id) => api.getFeat(id)))
+      .then(async (details) => {
+        const allChoices = details.flatMap((feat) =>
+          (feat.choices ?? []).map((choice) => ({ feat, choice })))
+        const groups = await Promise.all(allChoices.map(async ({ feat, choice }) => {
+          if ((choice.options?.length ?? 0) > 0) {
+            return {
+              feat,
+              choice,
+              options: choice.options ?? [],
+              warnings: [],
+            }
+          }
+          const resolution = await api.resolveRuleChoice(choice.id)
+          return {
+            feat,
+            choice,
+            options: resolution.resolution.status === 'resolved'
+              ? resolution.options
+              : [],
+            warnings: resolution.resolution.warnings,
+          }
+        }))
+        if (cancelled) return
+        store.pruneRuleChoices(
+          ['feat'],
+          allChoices.map(({ choice }) => choice.id),
+        )
+        setChildResult({
+          key: chosenFeatKey,
+          groups,
+          error: null,
+        })
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setChildResult({
+            key: chosenFeatKey,
+            groups: [],
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
+      })
+
+    return () => { cancelled = true }
+  }, [chosenFeatKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const racialChoiceKey = selectedOptionIdsByType(
+    store.featureChoices,
+    'ability_score',
+    ['race', 'subrace', 'race_trait'],
+  ).sort().join(',')
+  const racialBonusKey = store.racialBonusMode === 'default' && store.raceId
+    ? `${store.raceId}:${store.subraceId}:${racialChoiceKey}`
+    : null
+
+  useEffect(() => {
+    if (!racialBonusKey || !store.raceId) return
+    let cancelled = false
+    fetchDefaultRacialBonuses(
+      store.raceId,
+      store.subraceId,
+      store.featureChoices,
+    )
+      .then((bonuses) => {
+        if (!cancelled) setRacialBonusResult({ key: racialBonusKey, bonuses })
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRacialBonusResult({ key: racialBonusKey, bonuses: EMPTY_BONUSES })
+        }
+      })
+    return () => { cancelled = true }
+  }, [
+    racialBonusKey,
+    store.featureChoices,
+    store.raceId,
+    store.subraceId,
+  ])
+
+  const racialBonuses = store.racialBonusMode === 'tasha'
+    ? store.customRacialBonuses
+    : racialBonusResult?.key === racialBonusKey
+      ? racialBonusResult.bonuses
+      : EMPTY_BONUSES
+  const chosenFeats = chosenFeatIds
+    .map((id) => featMap.get(id))
+    .filter((feat): feat is FeatSummary => Boolean(feat))
+  const featAbilityChoices = selectedOptionIdsByType(
+    store.featureChoices,
+    'ability_score',
+    ['feat'],
+  )
+  const currentScores = computeFeatAwareAbilityScores(
+    store.baseAbilityScores,
+    racialBonuses,
+    store.levelChoices,
+    chosenFeats,
+    featAbilityChoices,
+  )
+
+  const classMap = new Map((current?.classes ?? []).map((item) => [item.id, item]))
+  const classDataMap = new Map(
+    [...classMap.entries()].map(([id, value]) => [
+      id,
+      value as unknown as ClassData,
+    ]),
+  )
+  const armorProficiencies = characterArmorProficiencies(
+    store.classes,
+    classDataMap,
+    chosenFeatIds,
+  )
+
+  const canCastSpell = Boolean(current?.raceCanCastSpell) || selectedOptionIdsByType(
+    store.featureChoices,
+    'spell',
+  ).length > 0
+    || store.selectedSpells.length > 0
+    || hasClassSpellcastingCapability(store.classes, classDataMap)
+
+  const prerequisiteMap = new Map<string, FeatPrerequisiteResult>(
+    feats.map((feat) => [
+      feat.id,
+      checkFeatPrerequisites(feat, {
+        abilityScores: currentScores,
+        armorProficiencies,
+        canCastSpell,
+      }),
+    ]),
+  )
+
+  const updateAsi = (
+    opportunity: AsiOpportunity,
+    ability: AbilityKey,
+    delta: number,
+  ) => {
+    const currentChoice = levelChoiceFor(store.levelChoices, opportunity)
+    const increases = currentChoice?.type === 'asi'
+      ? { ...(currentChoice.abilityIncreases ?? {}) }
+      : {}
+    const currentValue = increases[ability] ?? 0
+    const total = Object.values(increases)
+      .reduce((sum, value) => sum + (value ?? 0), 0)
+    if (delta > 0 && (total >= 2 || currentScores[ability] >= 20)) return
+    const nextValue = Math.max(0, Math.min(2, currentValue + delta))
+    if (nextValue === 0) delete increases[ability]
+    else increases[ability] = nextValue
+    store.setLevelChoice(opportunity.classId, opportunity.level, {
+      classId: opportunity.classId,
+      level: opportunity.level,
+      type: 'asi',
+      abilityIncreases: increases,
+    })
+  }
+
+  const selectLevelFeat = (
+    opportunity: AsiOpportunity,
+    featId: string,
+  ) => {
+    const selected = levelChoiceFor(store.levelChoices, opportunity)
+    store.setLevelChoice(
+      opportunity.classId,
+      opportunity.level,
+      selected?.type === 'feat' && selected.featId === featId
+        ? null
+        : {
+            classId: opportunity.classId,
+            level: opportunity.level,
+            type: 'feat',
+            featId,
+          },
+    )
+  }
+
+  const loading = store.classes.length > 0 && current === null
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-muted-foreground">
+        正在从规则数据库加载属性提升与专长...
+      </div>
+    )
+  }
+
+  if (current?.error) {
+    return (
+      <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        属性提升与专长加载失败：{current.error}
+      </div>
+    )
+  }
+
+  const childGroups = childResult?.key === chosenFeatKey
+    ? childResult.groups.filter((group) => group.choice.choice_type !== 'Spell')
+    : []
+
+  if (
+    (current?.opportunities.length ?? 0) === 0
+    && !current?.raceFeatChoice
+  ) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+        <p className="text-muted-foreground">
+          当前种族和职业等级没有属性提升或专长选择
+        </p>
+        <p className="text-xs text-muted-foreground">
+          多数职业从 4 级开始获得属性值提升
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold">属性提升与专长</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          机会来自职业特性数据库；专长先决条件会按当前属性、护甲熟练和施法能力即时检查
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {ABILITY_KEYS.map((ability) => (
+          <div key={ability} className="rounded-lg border p-2 text-center">
+            <div className="text-xs text-muted-foreground">
+              {ABILITY_LABELS[ability]}
+            </div>
+            <div className="font-mono text-lg font-semibold">
+              {currentScores[ability]}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {current?.raceFeatChoice && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+              种族赠予专长
+              <Badge variant="outline">Lv.1</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FeatGrid
+              feats={feats}
+              options={current.raceFeatOptions}
+              selectedFeatId={
+                store.featureChoices[current.raceFeatChoice.id]?.[0]?.id
+              }
+              chosenFeatIds={chosenFeatIds}
+              prerequisites={prerequisiteMap}
+              onSelect={(featId) => {
+                const option = current.raceFeatOptions.find(
+                  (item) => item.option_id === featId,
+                )
+                if (!option || !current.raceFeatChoice) return
+                const existing =
+                  store.featureChoices[current.raceFeatChoice.id]?.[0]
+                store.setFeatureGroup(
+                  current.raceFeatChoice.id,
+                  existing?.id === featId
+                    ? []
+                    : [{
+                        id: featId,
+                        choiceId: current.raceFeatChoice.id,
+                        ownerType: current.raceFeatChoice.owner_type,
+                        ownerId: current.raceFeatChoice.owner_id,
+                        optionType: 'feat',
+                        level: 0,
+                        name_zh: option.name_zh,
+                        name_en: option.name_en ?? featId,
+                        metadata_json: option.metadata_json,
+                      }],
+                )
+              }}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {current?.opportunities.map((opportunity) => {
+        const choice = levelChoiceFor(store.levelChoices, opportunity)
+        const asiPoints = totalAsiPoints(choice)
+        return (
+          <Card key={opportunity.featureId}>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                {opportunity.className}属性值提升
+                <Badge variant="outline">Lv.{opportunity.level}</Badge>
+                <Badge
+                  variant={
+                    choice?.type === 'feat' || asiPoints === 2
+                      ? 'default'
+                      : 'secondary'
+                  }
+                >
+                  {choice?.type === 'feat'
+                    ? '已选专长'
+                    : `属性点 ${asiPoints}/2`}
+                </Badge>
+                {choice && (
+                  <button
+                    type="button"
+                    className="ml-auto text-xs text-muted-foreground hover:text-destructive"
+                    onClick={() =>
+                      store.setLevelChoice(
+                        opportunity.classId,
+                        opportunity.level,
+                        null,
+                      )}
+                  >
+                    清除
+                  </button>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={choice?.type === 'asi' ? 'default' : 'outline'}
+                  onClick={() =>
+                    store.setLevelChoice(
+                      opportunity.classId,
+                      opportunity.level,
+                      {
+                        classId: opportunity.classId,
+                        level: opportunity.level,
+                        type: 'asi',
+                        abilityIncreases:
+                          choice?.type === 'asi'
+                            ? choice.abilityIncreases
+                            : {},
+                      },
+                    )}
+                >
+                  提升属性
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={choice?.type === 'feat' ? 'default' : 'outline'}
+                  onClick={() =>
+                    store.setLevelChoice(
+                      opportunity.classId,
+                      opportunity.level,
+                      {
+                        classId: opportunity.classId,
+                        level: opportunity.level,
+                        type: 'feat',
+                      },
+                    )}
+                >
+                  选择专长
+                </Button>
+              </div>
+
+              {choice?.type === 'asi' && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {ABILITY_KEYS.map((ability) => {
+                    const amount = choice.abilityIncreases?.[ability] ?? 0
+                    return (
+                      <div
+                        key={ability}
+                        className="flex items-center justify-between rounded-lg border px-3 py-2"
+                      >
+                        <span className="text-sm">{ABILITY_LABELS[ability]}</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={amount <= 0}
+                            onClick={() => updateAsi(opportunity, ability, -1)}
+                            className="flex size-7 items-center justify-center rounded border disabled:opacity-30"
+                          >
+                            −
+                          </button>
+                          <span className="w-5 text-center font-mono">
+                            +{amount}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={
+                              asiPoints >= 2
+                              || amount >= 2
+                              || currentScores[ability] >= 20
+                            }
+                            onClick={() => updateAsi(opportunity, ability, 1)}
+                            className="flex size-7 items-center justify-center rounded border disabled:opacity-30"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {choice?.type === 'feat' && (
+                <FeatGrid
+                  feats={feats}
+                  selectedFeatId={choice.featId}
+                  chosenFeatIds={chosenFeatIds}
+                  prerequisites={prerequisiteMap}
+                  onSelect={(featId) => selectLevelFeat(opportunity, featId)}
+                />
+              )}
+            </CardContent>
+          </Card>
+        )
+      })}
+
+      {childResult?.key === chosenFeatKey && childResult.error && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          专长附带选择加载失败：{childResult.error}
+        </div>
+      )}
+
+      {childGroups.length > 0 && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-lg font-medium">专长附带选择</h3>
+            <p className="text-sm text-muted-foreground">
+              属性、语言、熟练项和专长分支同样使用数据库 choice ID 保存
+            </p>
+          </div>
+          {childGroups.map((group) => {
+            const selected = store.featureChoices[group.choice.id] ?? []
+            const acquisition = featAcquisition(
+              group.feat.id,
+              store.levelChoices,
+            )
+            return (
+              <Card key={group.choice.id}>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
+                    {group.feat.name_zh ?? group.feat.name_en}
+                    <span className="text-muted-foreground">·</span>
+                    {group.choice.name_zh
+                      ?? CHILD_CHOICE_LABELS[group.choice.choice_type]
+                      ?? group.choice.name_en}
+                    <Badge
+                      variant={
+                        selected.length >= group.choice.choose_count
+                          ? 'default'
+                          : 'secondary'
+                      }
+                    >
+                      {selected.length}/{group.choice.choose_count}
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {group.options.length === 0 ? (
+                    <p className="text-sm text-amber-700">
+                      {group.warnings.join('；') || '当前选择没有可用候选项'}
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {group.options.map((option) => {
+                        const isSelected = selected.some(
+                          (item) => item.id === option.option_id,
+                        )
+                        const atMax = !isSelected
+                          && selected.length >= group.choice.choose_count
+                        const stored: FeatureChoice = {
+                          id: option.option_id,
+                          choiceId: group.choice.id,
+                          ownerType: 'feat',
+                          ownerId: group.feat.id,
+                          optionType: option.option_type,
+                          classId: acquisition.classId,
+                          level: acquisition.level,
+                          name_zh: option.name_zh,
+                          name_en: option.name_en ?? option.option_id,
+                          metadata_json: option.metadata_json,
+                        }
+                        return (
+                          <button
+                            type="button"
+                            key={`${option.option_type}:${option.option_id}`}
+                            disabled={atMax}
+                            onClick={() =>
+                              store.toggleFeatureChoice(group.choice.id, stored)}
+                            className={[
+                              'rounded-lg border p-2.5 text-left text-sm transition-colors',
+                              isSelected
+                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                : atMax
+                                  ? 'cursor-not-allowed opacity-40'
+                                  : 'hover:border-primary/50 hover:bg-muted/50',
+                            ].join(' ')}
+                          >
+                            {option.name_zh ?? option.name_en ?? option.option_id}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FeatGrid({
+  feats,
+  options,
+  selectedFeatId,
+  chosenFeatIds,
+  prerequisites,
+  onSelect,
+}: {
+  feats: FeatSummary[]
+  options?: RuleChoiceOptionSummary[]
+  selectedFeatId?: string
+  chosenFeatIds: string[]
+  prerequisites: ReadonlyMap<string, FeatPrerequisiteResult>
+  onSelect: (featId: string) => void
+}) {
+  const allowed = options
+    ? new Set(options.map((option) => option.option_id))
+    : null
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {feats
+        .filter((feat) => !allowed || allowed.has(feat.id))
+        .map((feat) => {
+          const selected = feat.id === selectedFeatId
+          const duplicate = !selected && chosenFeatIds.includes(feat.id)
+          const prerequisite = prerequisites.get(feat.id)
+            ?? { met: true, reasons: [] }
+          const disabled = duplicate || (!selected && !prerequisite.met)
+          return (
+            <button
+              type="button"
+              key={feat.id}
+              disabled={disabled}
+              onClick={() => onSelect(feat.id)}
+              className={[
+                'rounded-lg border p-3 text-left transition-colors',
+                selected
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                  : disabled
+                    ? 'cursor-not-allowed border-border/40 opacity-50'
+                    : 'hover:border-primary/50 hover:bg-muted/50',
+              ].join(' ')}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium">
+                    {feat.name_zh ?? feat.name_en}
+                  </div>
+                  {feat.name_zh && (
+                    <div className="text-xs text-muted-foreground">
+                      {feat.name_en}
+                    </div>
+                  )}
+                </div>
+                {selected && <Badge className="shrink-0">已选</Badge>}
+              </div>
+              {feat.prerequisite_zh && (
+                <p className={[
+                  'mt-2 text-xs',
+                  prerequisite.met ? 'text-muted-foreground' : 'text-destructive',
+                ].join(' ')}>
+                  先决条件：{feat.prerequisite_zh}
+                </p>
+              )}
+              {!prerequisite.met && (
+                <p className="mt-1 text-xs text-destructive">
+                  {prerequisite.reasons.join('；')}
+                </p>
+              )}
+              {duplicate && (
+                <p className="mt-1 text-xs text-amber-700">不能重复选择同一专长</p>
+              )}
+              {feat.description_zh && (
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                  {feat.description_zh}
+                </p>
+              )}
+            </button>
+          )
+        })}
+    </div>
+  )
+}

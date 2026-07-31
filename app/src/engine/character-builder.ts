@@ -2,7 +2,8 @@
 // Character Builder — Main Entry Point
 // ============================================================
 import {
-  type AbilityKey, type CharacterInput, type ComputedCharacter,
+  ABILITY_KEYS, type AbilityBonus, type AbilityKey,
+  type CharacterInput, type ComputedCharacter,
   type ClassData, type EquipmentData, type RuleDataProvider,
   parseJson,
 } from './types.js';
@@ -24,6 +25,12 @@ import {
   carryingCapacity, calculateTotalWeight, calculateArmorClass,
   calculateSpeed,
 } from './equipment.js';
+import {
+  abilityBonusesFromInterpretation,
+  interpretRuleSources,
+  type RuleEvaluationContext,
+} from './rule-interpreter.js';
+import { collectRuleSources } from './rule-sources.js';
 
 /**
  * Build a complete computed character from input data + rule data.
@@ -36,9 +43,12 @@ export async function buildCharacter(
 
   // ---- Load core rule data ----
   const race = await provider.getRace(input.raceId);
-  const raceAbilityBonuses = parseJson(race.ability_bonuses_json, []);
+  const raceAbilityBonuses = parseJson<AbilityBonus[]>(
+    race.ability_bonuses_json,
+    [],
+  );
 
-  let subraceAbilityBonuses: { ability: AbilityKey; bonus: number }[] = [];
+  let subraceAbilityBonuses: AbilityBonus[] = [];
   if (input.subraceId) {
     const subrace = await provider.getSubrace(input.subraceId);
     subraceAbilityBonuses = parseJson(subrace.ability_bonuses_json, []);
@@ -61,19 +71,79 @@ export async function buildCharacter(
     hitDieMap.set(cls.classId, data.hit_die);
   }
 
+  const totalLevel = calculateTotalLevel(input.classes);
+  const proficiencyBonus = calculateProficiencyBonus(totalLevel);
+  const classLevels = Object.fromEntries(
+    input.classes.map((item) => [item.classId, item.level]),
+  );
+  const selectedFeatIds = [
+    ...new Set([
+      ...(input.selectedFeatIds ?? []),
+      ...input.levelChoices
+        .filter((choice) => choice.type === 'feat' && choice.featId)
+        .map((choice) => choice.featId!),
+      ...(input.ruleChoices ?? [])
+        .filter((choice) => choice.optionType === 'feat')
+        .map((choice) => choice.optionId),
+    ]),
+  ];
+  const collectedRules = await collectRuleSources(input, provider);
+  const preliminaryContext: RuleEvaluationContext = {
+    totalLevel,
+    classLevels,
+    abilityScores: input.baseAbilityScores,
+    proficiencyBonus,
+    activeIds: collectedRules.activeIds,
+    selectedOptions: input.ruleChoices,
+  };
+  const preliminaryRules = interpretRuleSources(
+    collectedRules.sources,
+    preliminaryContext,
+  );
+
   // ---- 1. Ability Scores ----
+  const interpretedRacialBonuses = abilityBonusesFromInterpretation(
+    preliminaryRules,
+    ['race', 'subrace'],
+  );
+  const databaseRacialBonuses = ABILITY_KEYS
+    .filter((ability) => interpretedRacialBonuses[ability])
+    .map((ability): AbilityBonus => ({
+      ability,
+      bonus: interpretedRacialBonuses[ability] ?? 0,
+    }));
   const allRacialBonuses = input.racialAbilityBonuses
-    ?? [...raceAbilityBonuses, ...subraceAbilityBonuses];
+    ?? (databaseRacialBonuses.length > 0
+      ? databaseRacialBonuses
+      : [...raceAbilityBonuses, ...subraceAbilityBonuses]);
   const featAbilityJsons: (string | null)[] = [];
-  // Fetch feat ability increases for feat-type level choices
-  for (const choice of input.levelChoices) {
-    if (choice.type === 'feat' && choice.featId) {
-      try {
-        const feat = await provider.getFeat(choice.featId);
-        featAbilityJsons.push(feat.ability_increase_json);
-      } catch {
-        featAbilityJsons.push(null);
+  for (const featId of selectedFeatIds) {
+    const interpretedFeatBonuses = abilityBonusesFromInterpretation(
+      preliminaryRules,
+      ['feat'],
+      [featId],
+    );
+    for (const option of input.ruleChoices ?? []) {
+      if (option.ownerType !== 'feat'
+          || option.ownerId !== featId
+          || option.optionType !== 'ability_score') {
+        continue;
       }
+      const ability = option.optionId as AbilityKey;
+      if (ABILITY_KEYS.includes(ability)) {
+        interpretedFeatBonuses[ability] =
+          (interpretedFeatBonuses[ability] ?? 0) + 1;
+      }
+    }
+    if (Object.keys(interpretedFeatBonuses).length > 0) {
+      featAbilityJsons.push(JSON.stringify(interpretedFeatBonuses));
+      continue;
+    }
+    try {
+      const feat = await provider.getFeat(featId);
+      featAbilityJsons.push(feat.ability_increase_json);
+    } catch {
+      featAbilityJsons.push(null);
     }
   }
 
@@ -86,17 +156,14 @@ export async function buildCharacter(
   const mods = computeModifiers(finalAbilityScores);
 
   // ---- 2. Total Level & Proficiency ----
-  const totalLevel = calculateTotalLevel(input.classes);
-  const proficiencyBonus = calculateProficiencyBonus(totalLevel);
+  // Values were calculated before ability effects so the interpreter could
+  // resolve level and proficiency references.
 
-  // ---- 3. Hit Points ----
-  const maxHp = calculateMaxHp(input.classes, hitDieMap, finalAbilityScores);
-
-  // ---- 4. Saving Throws ----
+  // ---- 3. Saving Throws ----
   const classDataArray = input.classes.map(c => classDataMap.get(c.classId)!).filter(Boolean);
   const savingThrowProfs = mergeSavingThrows(classDataArray);
 
-  // ---- 5. Skills ----
+  // ---- 4. Skills ----
   const raceTraits = parseJson<string[]>(race.traits_json, []);
   const racialSkills = extractRacialSkills(raceTraits);
 
@@ -108,22 +175,18 @@ export async function buildCharacter(
     warnings.push(`Background '${input.backgroundId}' not found`);
   }
 
-  const allSkills = mergeSkillProficiencies(
-    input.skillProficiencies,
-    racialSkills,
-    backgroundSkills
-  );
-
-  // ---- 6. Features ----
+  // ---- 5. Features ----
   const features = await collectFeatures(
     input.classes,
     input.raceId,
     input.subraceId,
     input.backgroundId,
-    provider
+    provider,
+    input.ruleChoices,
+    selectedFeatIds,
   );
 
-  // ---- 7. Spellcasting ----
+  // ---- 6. Spellcasting ----
   const spellcastingAbility = determineSpellcastingAbility(input.classes, classDataMap);
   const effectiveCasterLevel = calculateEffectiveCasterLevel(input.classes, classDataMap);
   const spellSlots = calculateMulticlassSpellSlots(effectiveCasterLevel);
@@ -141,8 +204,9 @@ export async function buildCharacter(
     pactLevel = pact.slotLevel;
   }
 
-  // ---- 8. Equipment & Encumbrance ----
+  // ---- 7. Equipment & Encumbrance ----
   const equipmentMap = new Map<string, EquipmentData>();
+  const equippedWeapons: EquipmentData[] = [];
   let hasShield = false;
   let equippedArmor: EquipmentData | null = null;
   let isBarbarianUnarmored = false;
@@ -171,6 +235,8 @@ export async function buildCharacter(
             hasShield = true;
           } else if (equip.category === 'armor') {
             equippedArmor = equip;
+          } else if (equip.category === 'weapon') {
+            equippedWeapons.push(equip);
           }
         } catch {
           // equipment not found
@@ -179,8 +245,46 @@ export async function buildCharacter(
     }
   }
 
-  const armorClass = calculateArmorClass(
-    equippedArmor,
+  const equippedTags = new Set<string>();
+  equippedTags.add(equippedArmor ? '[armor:any]' : '[armor:none]');
+  if (hasShield) equippedTags.add('[secondary:shield]');
+  if (equippedWeapons[0]) {
+    equippedTags.add('[primary:any]');
+    const properties = parseJson<string[]>(
+      equippedWeapons[0].properties_json,
+      [],
+    ).map((property) => property.toLowerCase());
+    if (properties.includes('versatile')) equippedTags.add('[primary:versatile]');
+  }
+  if (equippedWeapons[1]) equippedTags.add('[secondary:any]');
+
+  const ruleInterpretation = interpretRuleSources(
+    collectedRules.sources,
+    {
+      ...preliminaryContext,
+      abilityScores: finalAbilityScores,
+      equippedTags,
+    },
+  );
+  const statNumeric = (target: string) =>
+    ruleInterpretation.stats[target]?.numeric ?? 0;
+
+  // ---- 8. Hit Points, AC, speed and initiative effects ----
+  const baseMaxHp = calculateMaxHp(input.classes, hitDieMap, finalAbilityScores);
+  const maxHp = Math.max(1, baseMaxHp + Math.floor(statNumeric('hp')));
+
+  const mediumArmorDexterityCap = statNumeric('ac:armored:dexterity:cap');
+  const effectiveArmor = equippedArmor && mediumArmorDexterityCap > 0
+    ? {
+        ...equippedArmor,
+        dex_bonus_max: Math.max(
+          equippedArmor.dex_bonus_max ?? 0,
+          mediumArmorDexterityCap,
+        ),
+      }
+    : equippedArmor;
+  let armorClass = calculateArmorClass(
+    effectiveArmor,
     hasShield,
     mods.dex,
     mods.con,
@@ -188,9 +292,14 @@ export async function buildCharacter(
     isBarbarianUnarmored && !equippedArmor,
     isMonkUnarmored && !equippedArmor,
   );
+  if (!equippedArmor && statNumeric('ac:calculation') > 0) {
+    armorClass = Math.max(armorClass, statNumeric('ac:calculation'));
+  }
+  armorClass += statNumeric('ac:misc');
 
+  const interpretedBaseSpeed = statNumeric('innate speed') || race.speed;
   const speed = calculateSpeed(
-    race.speed,
+    interpretedBaseSpeed + statNumeric('innate speed:misc'),
     equippedArmor,
     finalAbilityScores.str,
     race.id === 'dwarf',
@@ -211,7 +320,10 @@ export async function buildCharacter(
     }
   }
   const totalWeight = calculateTotalWeight(input.inventory || [], allEquipmentMap);
-  const cap = carryingCapacity(finalAbilityScores.str);
+  const capMultiplier = ruleInterpretation.capabilities.includes(
+    'weight-capacity-doubled',
+  ) ? 2 : 1;
+  const cap = carryingCapacity(finalAbilityScores.str) * capMultiplier;
 
   // ---- 9. Multiclass Prerequisite Check ----
   if (input.classes.length > 1) {
@@ -227,10 +339,10 @@ export async function buildCharacter(
     }
   }
 
-  // ---- 10. Collect proficiencies ----
-  const armorProfs: string[] = [];
-  const weaponProfs: string[] = [];
-  const toolProfs: string[] = [];
+  // ---- 10. Collect proficiencies and languages ----
+  const armorProfs: string[] = [...ruleInterpretation.armorProficiencies];
+  const weaponProfs: string[] = [...ruleInterpretation.weaponProficiencies];
+  const toolProfs: string[] = [...ruleInterpretation.toolProficiencies];
   const languages: string[] = parseJson(race.languages_json, []);
 
   for (const [classIndex, cls] of input.classes.entries()) {
@@ -254,6 +366,49 @@ export async function buildCharacter(
   if (input.languages) {
     languages.push(...input.languages);
   }
+  languages.push(...ruleInterpretation.languages);
+  if (armorProfs.includes('all-armor')) {
+    armorProfs.push('light', 'medium', 'heavy');
+  }
+
+  const effectSkills = ruleInterpretation.effects
+    .filter((effect) =>
+      effect.status === 'applied'
+      && effect.category === 'skill'
+      && effect.relation.target?.endsWith(':proficiency'))
+    .map((effect) => effect.relation.target!.split(':')[0].replace(/ /g, '-'));
+  const allSkills = mergeSkillProficiencies(
+    input.skillProficiencies,
+    racialSkills,
+    backgroundSkills,
+    ruleInterpretation.skillProficiencies,
+    effectSkills,
+  );
+  const skillExpertise = new Set(
+    ruleInterpretation.effects
+      .filter((effect) =>
+        effect.status === 'applied'
+        && effect.category === 'skill'
+        && effect.relation.target?.endsWith(':proficiency')
+        && effect.bonusGroup === 'double')
+      .map((effect) => effect.relation.target!.split(':')[0].replace(/ /g, '-')),
+  );
+  const skillBonuses = Object.fromEntries(
+    Object.entries(ruleInterpretation.stats)
+      .filter(([target, value]) =>
+        target.endsWith(':misc') && value.numeric !== null)
+      .map(([target, value]) => [
+        target.slice(0, -':misc'.length).replace(/ /g, '-'),
+        value.numeric ?? 0,
+      ]),
+  );
+
+  for (const diagnostic of ruleInterpretation.diagnostics) {
+    if (diagnostic.severity === 'info') continue;
+    warnings.push(
+      `[${diagnostic.code}] ${diagnostic.ownerType}:${diagnostic.ownerId} — ${diagnostic.message}`,
+    );
+  }
 
   // ---- Assemble output ----
   return {
@@ -264,14 +419,21 @@ export async function buildCharacter(
     proficiencyBonus,
     speed,
     armorClass,
-    initiative: mods.dex,
+    initiative: mods.dex + statNumeric('initiative'),
     savingThrowProfs,
     skillProfs: new Set(allSkills),
     armorProfs: [...new Set(armorProfs)],
     weaponProfs: [...new Set(weaponProfs)],
-    toolProfs,
+    toolProfs: [...new Set(toolProfs)],
     languages: [...new Set(languages)],
+    skillExpertise,
+    skillBonuses,
     features,
+    ruleInterpretation,
+    resistances: ruleInterpretation.resistances,
+    visions: ruleInterpretation.visions,
+    capabilities: ruleInterpretation.capabilities,
+    grantedSpells: ruleInterpretation.spells,
     spellcastingAbility,
     effectiveCasterLevel,
     spellSlots,

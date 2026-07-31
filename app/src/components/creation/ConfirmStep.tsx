@@ -9,10 +9,16 @@ import {
   type RaceSummary,
   type ClassSummary,
   type BackgroundSummary,
+  type FeatSummary,
 } from '@/lib/api';
 import { ABILITY_KEYS, abilityModifier, parseJson } from '@/engine/types';
-import type { AbilityKey, CharacterInput, CharacterSpellEntry } from '@/engine/types';
-import { applyRacialBonuses } from '@/engine/ability-scores';
+import type {
+  AbilityKey,
+  CharacterInput,
+  ComputedCharacter,
+  CharacterSpellEntry,
+  ClassData,
+} from '@/engine/types';
 import { buildCharacter } from '@/engine';
 import { ApiRuleDataProvider } from '@/lib/rule-data-provider';
 import { Button } from '@/components/ui/button';
@@ -33,6 +39,12 @@ import {
   fixedBackgroundToolIds,
   fixedClassToolIds,
 } from '@/lib/fixed-proficiencies';
+import {
+  characterArmorProficiencies,
+  checkFeatPrerequisites,
+  computeFeatAwareAbilityScores,
+  hasClassSpellcastingCapability,
+} from '@/lib/feat-prerequisites';
 
 // ---- Constants ----
 
@@ -102,13 +114,40 @@ export default function ConfirmStep() {
     ? racialBonusResult.bonuses
     : EMPTY_ABILITY_BONUSES;
 
-  // ---- Compute final ability scores (base + racial bonuses) ----
+  const [featMap, setFeatMap] = useState<Map<string, FeatSummary>>(new Map());
+
+  useEffect(() => {
+    api.getFeats()
+      .then((feats) => setFeatMap(new Map(feats.map((feat) => [feat.id, feat]))))
+      .catch(console.error);
+  }, []);
+
+  // ---- Compute final ability scores (race + ASI + feats) ----
   const activeRacialBonuses = store.racialBonusMode === 'tasha'
       ? store.customRacialBonuses
       : defaultRacialBonuses;
-  const finalScores = useMemo(
-    () => applyRacialBonuses(store.baseAbilityScores, activeRacialBonuses),
-    [activeRacialBonuses, store.baseAbilityScores],
+  const chosenFeatIds = [
+    ...new Set([
+      ...store.levelChoices
+        .filter((choice) => choice.type === 'feat' && choice.featId)
+        .map((choice) => choice.featId!),
+      ...selectedOptionIdsByType(store.featureChoices, 'feat'),
+    ]),
+  ];
+  const chosenFeats = chosenFeatIds
+    .map((id) => featMap.get(id))
+    .filter((feat): feat is FeatSummary => Boolean(feat));
+  const selectedFeatAbilityIds = selectedOptionIdsByType(
+    store.featureChoices,
+    'ability_score',
+    ['feat'],
+  );
+  const finalScores = computeFeatAwareAbilityScores(
+    store.baseAbilityScores,
+    activeRacialBonuses,
+    store.levelChoices,
+    chosenFeats,
+    selectedFeatAbilityIds,
   );
 
   // ---- Local state ----
@@ -212,12 +251,47 @@ export default function ConfirmStep() {
     ...new Set([...fixedTools, ...selectedChoiceTools]),
   ];
   const spellCount = chosenSpells.length;
+  const prerequisiteClassMap = new Map(
+    [...classMap.entries()].map(([id, value]) => [
+      id,
+      value as unknown as ClassData,
+    ]),
+  );
+  const armorProficiencies = characterArmorProficiencies(
+    store.classes,
+    prerequisiteClassMap,
+    chosenFeatIds,
+  );
+  const canCastSpell = chosenSpells.length > 0
+    || hasClassSpellcastingCapability(store.classes, prerequisiteClassMap);
+  const invalidFeats = chosenFeats
+    .map((feat) => ({
+      feat,
+      check: checkFeatPrerequisites(feat, {
+        abilityScores: finalScores,
+        armorProficiencies,
+        canCastSpell,
+      }),
+    }))
+    .filter((item) => !item.check.met);
 
   // ---- Save handler ----
 
   const handleSave = async () => {
     if (!characterName.trim()) {
       setError('请输入角色名称');
+      return;
+    }
+    if (chosenFeatIds.length !== chosenFeats.length) {
+      setError('专长数据仍在加载，请稍后再保存');
+      return;
+    }
+    if (invalidFeats.length > 0) {
+      setError(
+        invalidFeats.map(({ feat, check }) =>
+          `${feat.name_zh || feat.name_en}：${check.reasons.join('；')}`,
+        ).join('；'),
+      );
       return;
     }
 
@@ -229,6 +303,19 @@ export default function ConfirmStep() {
     let computedProficiency = 0;
     let computedSpellSlots: number[] = [];
     let computedHitDieRolls: Record<string, number[]> | null = null;
+    let computedResult: ComputedCharacter | null = null;
+    const ruleChoiceInput = Object.values(store.featureChoices).flatMap(
+      (choices) => choices.map((choice) => ({
+        choiceId: choice.choiceId,
+        optionType: choice.optionType,
+        optionId: choice.id,
+        ownerType: choice.ownerType,
+        ownerId: choice.ownerId,
+        classId: choice.classId,
+        level: choice.level,
+        metadataJson: choice.metadata_json,
+      })),
+    );
 
     try {
       // Attempt to run the character engine before saving
@@ -249,7 +336,9 @@ export default function ConfirmStep() {
           })),
           baseAbilityScores: { ...store.baseAbilityScores },
           racialAbilityBonuses: activeRacialBonuses,
-          levelChoices: [],
+          levelChoices: store.levelChoices,
+          selectedFeatIds: chosenFeatIds,
+          ruleChoices: ruleChoiceInput,
           skillProficiencies: chosenSkillProficiencies,
           toolProficiencies: chosenTools,
           languages: chosenLanguages,
@@ -270,6 +359,7 @@ export default function ConfirmStep() {
         };
 
         const result = await buildCharacter(input, provider);
+        computedResult = result;
 
         computedHp = result.maxHp;
         computedProficiency = result.proficiencyBonus;
@@ -302,6 +392,56 @@ export default function ConfirmStep() {
       const primaryClass = store.classes[0];
       // Total level across all classes (for multiclass characters)
       const totalLevel = store.classes.reduce((sum, c) => sum + c.level, 0) || 1;
+      const persistedScores = computedResult?.abilityScores ?? finalScores;
+      const persistedSkills = computedResult
+        ? [...computedResult.skillProfs]
+        : chosenSkillProficiencies;
+      const persistedTools = computedResult?.toolProfs ?? chosenTools;
+      const persistedLanguages = computedResult?.languages ?? chosenLanguages;
+      const persistedSpells = new Map(
+        chosenSpells.map((spellId) => [
+          spellId,
+          {
+            spell_id: spellId,
+            is_prepared: 0,
+            is_always_prepared: 0,
+          },
+        ]),
+      );
+      for (const spell of computedResult?.grantedSpells ?? []) {
+        persistedSpells.set(spell.id, {
+          spell_id: spell.id,
+          is_prepared: spell.prepared ? 1 : 0,
+          is_always_prepared: spell.prepared ? 1 : 0,
+        });
+      }
+      const persistedFeatures = computedResult
+        ? computedResult.features.map((feature) => ({
+            feature_id: feature.id,
+            name: feature.name,
+            description: feature.description,
+            source_type: feature.source,
+            level_gained: feature.level,
+          }))
+        : [
+            ...Object.entries(store.featureChoices).flatMap(([key, choices]) =>
+              choices
+                .filter((choice) => choice.optionType === 'class_feature')
+                .map((choice) => ({
+                  feature_id: choice.id,
+                  name: choice.name_zh || choice.name_en || key,
+                  source_type: 'choice',
+                })),
+            ),
+            ...chosenFeatIds.map((featId) => {
+              const feat = featMap.get(featId);
+              return {
+                feature_id: featId,
+                name: feat?.name_zh || feat?.name_en || featId,
+                source_type: 'feat',
+              };
+            }),
+          ];
       const payload: Record<string, unknown> = {
         name: characterName,
         player_name: playerName || undefined,
@@ -311,10 +451,29 @@ export default function ConfirmStep() {
         class_id: primaryClass?.classId || undefined,
         subclass_id: primaryClass?.subclassId || undefined,
         level: totalLevel,
-        ability_scores_json: JSON.stringify(finalScores),
-        skill_prof_json: JSON.stringify(chosenSkillProficiencies),
-        tool_prof_json: JSON.stringify(chosenTools),
-        language_json: JSON.stringify(chosenLanguages),
+        ability_scores_json: JSON.stringify(persistedScores),
+        skill_prof_json: JSON.stringify(persistedSkills),
+        saving_throw_prof_json: computedResult
+          ? JSON.stringify([...computedResult.savingThrowProfs])
+          : undefined,
+        armor_prof_json: computedResult
+          ? JSON.stringify(computedResult.armorProfs)
+          : undefined,
+        weapon_prof_json: computedResult
+          ? JSON.stringify(computedResult.weaponProfs)
+          : undefined,
+        tool_prof_json: JSON.stringify(persistedTools),
+        language_json: JSON.stringify(persistedLanguages),
+        spellcasting_ability_id: computedResult?.spellcastingAbility ?? undefined,
+        custom_traits_json: computedResult
+          ? JSON.stringify({
+              resistances: computedResult.resistances,
+              visions: computedResult.visions,
+              capabilities: computedResult.capabilities,
+              stats: computedResult.ruleInterpretation.stats,
+              diagnostics: computedResult.ruleInterpretation.diagnostics,
+            })
+          : undefined,
         gold: store.gold,
         silver: store.silver,
         copper: store.copper,
@@ -330,24 +489,22 @@ export default function ConfirmStep() {
           subclass_id: wc.subclassId || null,
           level: wc.level,
         })),
-        _spells: chosenSpells.map((spellId) => ({
-          spell_id: spellId,
-          is_prepared: 0,
+        _level_choices: store.levelChoices.map((choice) => ({
+          class_id: choice.classId,
+          level: choice.level,
+          choice_type: choice.type,
+          ability_scores_json: choice.abilityIncreases
+            ? JSON.stringify(choice.abilityIncreases)
+            : null,
+          feat_id: choice.featId || null,
         })),
+        _spells: [...persistedSpells.values()],
         _inventory: store.inventory.map((item) => ({
           equipment_id: item.equipmentId,
           quantity: item.quantity,
           is_equipped: item.isEquipped ? 1 : 0,
         })),
-        _features: Object.entries(store.featureChoices).flatMap(([key, choices]) =>
-          choices
-            .filter((choice) => choice.optionType === 'class_feature')
-            .map((choice) => ({
-            feature_id: choice.id,
-            name: choice.name_zh || choice.name_en || key,
-            source_type: 'choice',
-          })),
-        ),
+        _features: persistedFeatures,
         _rule_choices: Object.values(store.featureChoices).flatMap((choices) =>
           choices.map((choice) => ({
             choice_id: choice.choiceId,
@@ -549,6 +706,23 @@ export default function ConfirmStep() {
                     {formatId(tool)}
                   </Badge>
                 ))}
+              </div>
+            )}
+          </Section>
+
+          <Section title="专长">
+            {chosenFeatIds.length === 0 ? (
+              <p className="text-sm text-muted-foreground">未选择专长</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {chosenFeatIds.map((featId) => {
+                  const feat = featMap.get(featId);
+                  return (
+                    <Badge key={featId} variant="outline" className="text-xs">
+                      {feat?.name_zh || feat?.name_en || formatId(featId)}
+                    </Badge>
+                  );
+                })}
               </div>
             )}
           </Section>

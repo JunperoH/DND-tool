@@ -41,6 +41,8 @@ export interface RaceSummary {
   subraces_json: string | null;
   subraces: SubraceSummary[];
   choices?: RuleChoiceSummary[];
+  grants?: RuleGrantSummary[];
+  effects?: RuleEffectSummary[];
 }
 
 export interface SubraceSummary {
@@ -52,6 +54,8 @@ export interface SubraceSummary {
   traits_json: string | null;
   choices?: RuleChoiceSummary[];
   traits?: RaceTraitSummary[];
+  grants?: RuleGrantSummary[];
+  effects?: RuleEffectSummary[];
 }
 
 export interface RaceTraitSummary {
@@ -61,6 +65,8 @@ export interface RaceTraitSummary {
   description_en: string | null;
   description_zh: string | null;
   choices?: RuleChoiceSummary[];
+  grants?: RuleGrantSummary[];
+  effects?: RuleEffectSummary[];
 }
 
 export interface RaceDetail extends RaceSummary {
@@ -84,6 +90,8 @@ export interface ClassSummary {
   multiclass_prereq_json: string | null;
   starting_equipment_json: string | null;
   choices?: RuleChoiceSummary[];
+  grants?: RuleGrantSummary[];
+  effects?: RuleEffectSummary[];
 }
 
 export interface SpellSummary {
@@ -115,6 +123,8 @@ export interface FeatureSummary {
   choices_json: string | null;
   feature_type: string;
   choices?: RuleChoiceSummary[];
+  grants?: RuleGrantSummary[];
+  effects?: RuleEffectSummary[];
 }
 
 export interface RuleChoiceOptionSummary {
@@ -143,6 +153,30 @@ export interface RuleChoiceSummary {
   options?: RuleChoiceOptionSummary[];
 }
 
+export interface RuleGrantSummary {
+  id: number;
+  owner_type: string;
+  owner_id: string;
+  granted_type: string;
+  granted_id: string;
+  level: number;
+  optional: number;
+  condition_json: string | null;
+}
+
+export interface RuleEffectSummary {
+  id: number;
+  owner_type: string;
+  owner_id: string;
+  effect_type: string;
+  target: string | null;
+  operation: string;
+  value_json: string | null;
+  condition_json: string | null;
+  level: number;
+  priority: number;
+}
+
 export interface RuleChoiceResolutionResponse {
   choice: RuleChoiceSummary;
   resolution: {
@@ -152,6 +186,22 @@ export interface RuleChoiceResolutionResponse {
     warnings: string[];
   };
   options: RuleChoiceOptionSummary[];
+}
+
+export interface RuleDiagnosticsResponse {
+  totals: {
+    grants: number;
+    effects: number;
+    classifiedEffects: number;
+  };
+  grantTypes: Record<string, number>;
+  effectCategories: Record<string, number>;
+  invalidGrantTargets: unknown[];
+  unsupportedEffects: unknown[];
+  malformedPayloads: unknown[];
+  duplicateGrants: number;
+  duplicateEffects: number;
+  ready: boolean;
 }
 
 export interface BackgroundSummary {
@@ -183,8 +233,16 @@ export interface FeatSummary {
   index_key: string;
   name_en: string;
   name_zh: string | null;
+  prerequisite_en: string | null;
   prerequisite_zh: string | null;
+  description_zh: string | null;
   ability_increase_json: string | null;
+}
+
+export interface FeatDetail extends FeatSummary {
+  choices?: RuleChoiceSummary[];
+  grants?: RuleGrantSummary[];
+  effects?: RuleEffectSummary[];
 }
 
 export interface EquipmentSummary {
@@ -235,6 +293,7 @@ export const api = {
 
   // Feats
   getFeats: () => get<FeatSummary[]>('/feats'),
+  getFeat: (id: string) => get<FeatDetail>(`/feats/${id}`),
 
   // Equipment
   getEquipment: (category?: string) => {
@@ -262,6 +321,8 @@ export const api = {
       `/rule-choices/${encodeURIComponent(id)}/options${query ? `?${query}` : ''}`,
     );
   },
+  getRuleDiagnostics: () =>
+    get<RuleDiagnosticsResponse>('/rules/diagnostics'),
 
   // Characters
   getCharacters: () => get<unknown[]>('/characters'),

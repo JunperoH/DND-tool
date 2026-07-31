@@ -8,4 +8,6 @@ export * from './features.js';
 export * from './skills.js';
 export * from './multiclass.js';
 export * from './equipment.js';
+export * from './rule-interpreter.js';
+export * from './rule-sources.js';
 export { buildCharacter } from './character-builder.js';

@@ -5,6 +5,21 @@
 // - Category equipment save (verify the JSON shape is parseable)
 // ============================================================
 import assert from 'node:assert/strict';
+import { buildCharacter } from '../src/engine/character-builder.ts';
+import type {
+  BackgroundData,
+  ClassData,
+  ClassFeatureData,
+  EquipmentData,
+  FeatData,
+  RaceData,
+  RaceTraitData,
+  RuleDataProvider,
+  SkillData,
+  SpellData,
+  SubclassData,
+  SubraceData,
+} from '../src/engine/types.ts';
 
 const BASE = process.env.API_BASE ?? 'http://localhost:3001/api';
 
@@ -71,6 +86,13 @@ interface CharacterRecord {
   silver: number;
   copper: number;
   classes: { class_id: string; level: number; subclass_id: string | null }[];
+  levelChoices: {
+    class_id: string;
+    level: number;
+    choice_type: 'asi' | 'feat';
+    ability_scores_json: string | null;
+    feat_id: string | null;
+  }[];
   features: { feature_id: string | null; name: string; source_type: string | null }[];
   ruleChoices: {
     choice_id: string;
@@ -79,7 +101,11 @@ interface CharacterRecord {
     owner_type: string | null;
     class_id: string | null;
   }[];
-  spells: { spell_id: string }[];
+  spells: {
+    spell_id: string;
+    is_prepared: number;
+    is_always_prepared: number;
+  }[];
   inventory: { equipment_id: string; quantity: number }[];
 }
 
@@ -814,6 +840,275 @@ await test('Paladin Lv2: saved spellcasting_ability_id = "cha"', async () => {
   const fetched = await getJson<Record<string, unknown>>(`/characters/${saved.id}`);
   assert.equal(fetched.spellcasting_ability_id, 'cha');
   await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+await test('ASI and feat choices round-trip through character_level_choices', async () => {
+  const saved = await postJson<{ id: number }>('/characters', {
+    name: 'FeatPersistenceFighter',
+    race_id: 'human',
+    class_id: 'fighter',
+    level: 6,
+    ability_scores_json: JSON.stringify({
+      str: 18, dex: 14, con: 14, int: 8, wis: 10, cha: 10,
+    }),
+    _classes: [{
+      class_id: 'fighter',
+      subclass_id: 'champion',
+      level: 6,
+    }],
+    _level_choices: [
+      {
+        class_id: 'fighter',
+        level: 4,
+        choice_type: 'asi',
+        ability_scores_json: JSON.stringify({ str: 2 }),
+        feat_id: null,
+      },
+      {
+        class_id: 'fighter',
+        level: 6,
+        choice_type: 'feat',
+        ability_scores_json: null,
+        feat_id: 'alert',
+      },
+    ],
+    _spells: [],
+    _inventory: [],
+    _features: [{
+      feature_id: 'alert',
+      name: '警觉',
+      source_type: 'feat',
+    }],
+  });
+  const character = await getJson<CharacterRecord>(
+    `/characters/${saved.id}`,
+  );
+  assert.equal(character.levelChoices.length, 2);
+  assert.deepEqual(
+    character.levelChoices.map((choice) => ({
+      class_id: choice.class_id,
+      level: choice.level,
+      choice_type: choice.choice_type,
+      ability_scores_json: choice.ability_scores_json,
+      feat_id: choice.feat_id,
+    })),
+    [
+      {
+        class_id: 'fighter',
+        level: 4,
+        choice_type: 'asi',
+        ability_scores_json: '{"str":2}',
+        feat_id: null,
+      },
+      {
+        class_id: 'fighter',
+        level: 6,
+        choice_type: 'feat',
+        ability_scores_json: null,
+        feat_id: 'alert',
+      },
+    ],
+  );
+  assert.ok(character.features.some(
+    (feature) =>
+      feature.feature_id === 'alert'
+      && feature.source_type === 'feat',
+  ));
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+await test('Feat list exposes fixed ability increases derived from rule effects', async () => {
+  const feats = await getJson<Array<{
+    id: string;
+    ability_increase_json: string | null;
+  }>>('/feats');
+  const actor = feats.find((feat) => feat.id === 'actor');
+  assert.ok(actor);
+  assert.deepEqual(JSON.parse(actor.ability_increase_json ?? '{}'), { cha: 1 });
+});
+
+await test('Rule diagnostics reports complete M3 database coverage', async () => {
+  const audit = await getJson<{
+    totals: { grants: number; effects: number; classifiedEffects: number };
+    invalidGrantTargets: unknown[];
+    unsupportedEffects: unknown[];
+    malformedPayloads: unknown[];
+    duplicateGrants: number;
+    duplicateEffects: number;
+    ready: boolean;
+  }>('/rules/diagnostics');
+  assert.deepEqual(audit.totals, {
+    grants: 732,
+    effects: 172,
+    classifiedEffects: 172,
+  });
+  assert.deepEqual(audit.invalidGrantTargets, []);
+  assert.deepEqual(audit.unsupportedEffects, []);
+  assert.deepEqual(audit.malformedPayloads, []);
+  assert.equal(audit.duplicateGrants, 0);
+  assert.equal(audit.duplicateEffects, 0);
+  assert.equal(audit.ready, true);
+});
+
+await test('Granted spell flags and rule snapshot round-trip', async () => {
+  const ruleSnapshot = {
+    resistances: ['fire'],
+    visions: ['darkvision'],
+    capabilities: ['ritual-casting'],
+    stats: { initiative: { numeric: 5, text: [], effectIds: [1] } },
+    diagnostics: [],
+  };
+  const saved = await postJson<{ id: number }>('/characters', {
+    name: 'RuleSnapshotCharacter',
+    race_id: 'tiefling',
+    class_id: 'warlock',
+    level: 3,
+    ability_scores_json: JSON.stringify({
+      str: 8, dex: 14, con: 12, int: 13, wis: 10, cha: 16,
+    }),
+    custom_traits_json: JSON.stringify(ruleSnapshot),
+    _classes: [{
+      class_id: 'warlock',
+      subclass_id: 'fiend',
+      level: 3,
+    }],
+    _spells: [{
+      spell_id: 'hellish-rebuke',
+      is_prepared: 1,
+      is_always_prepared: 1,
+    }],
+    _inventory: [],
+    _features: [],
+  });
+  const character = await getJson<CharacterRecord & {
+    custom_traits_json: string | null;
+  }>(`/characters/${saved.id}`);
+  assert.deepEqual(
+    JSON.parse(character.custom_traits_json ?? '{}'),
+    ruleSnapshot,
+  );
+  assert.ok(character.spells.some(
+    (spell) =>
+      spell.spell_id === 'hellish-rebuke'
+      && spell.is_prepared === 1
+      && spell.is_always_prepared === 1,
+  ));
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+const integrationProvider: RuleDataProvider = {
+  getRace: (id) => getJson<RaceData>(`/races/${id}`),
+  getRaceTrait: (id) => getJson<RaceTraitData>(`/races/traits/${id}`),
+  async getSubrace(id) {
+    for (const race of races) {
+      const detail = await getJson<RaceData & { subraces: SubraceData[] }>(
+        `/races/${race.id}`,
+      );
+      const match = detail.subraces.find((subrace) => subrace.id === id);
+      if (match) return match;
+    }
+    throw new Error(`subrace ${id}`);
+  },
+  getClass: (id) => getJson<ClassData>(`/classes/${id}`),
+  async getSubclass(id) {
+    for (const classSummary of classes) {
+      const detail = await getJson<ClassData & { subclasses: SubclassData[] }>(
+        `/classes/${classSummary.id}`,
+      );
+      const match = detail.subclasses.find((subclass) => subclass.id === id);
+      if (match) return match;
+    }
+    throw new Error(`subclass ${id}`);
+  },
+  getClassFeatures: (classId, maxLevel) =>
+    getJson<ClassFeatureData[]>(`/classes/${classId}/features?level=${maxLevel}`),
+  async getSubclassFeatures(subclassId, maxLevel) {
+    const subclass = await this.getSubclass(subclassId);
+    const detail = await getJson<SubclassData & { features: ClassFeatureData[] }>(
+      `/classes/${subclass.class_id}/subclasses/${subclassId}`,
+    );
+    return detail.features.filter((feature) => feature.level <= maxLevel);
+  },
+  getSpell: (id) => getJson<SpellData>(`/spells/${id}`),
+  getEquipment: (id) => getJson<EquipmentData>(`/equipment/${id}`),
+  getBackground: (id) => getJson<BackgroundData>(`/backgrounds/${id}`),
+  getFeat: (id) => getJson<FeatData>(`/feats/${id}`),
+  getSkills: () => getJson<SkillData[]>('/skills'),
+  async resolveRuleChoiceOptions(id) {
+    const response = await getJson<{
+      options: Array<{
+        choice_id: string;
+        option_type: string;
+        option_id: string;
+        name_en: string | null;
+        name_zh: string | null;
+        sort_order: number;
+        is_default: number;
+        metadata_json: string | null;
+      }>;
+    }>(`/rule-choices/${encodeURIComponent(id)}/options`);
+    return response.options;
+  },
+};
+
+await test('Real rule provider applies dwarf and feat effects to character output', async () => {
+  const result = await buildCharacter({
+    name: 'M3 Dwarf',
+    raceId: 'dwarf',
+    subraceId: 'hill-dwarf',
+    backgroundId: 'soldier',
+    classes: [{ classId: 'fighter', level: 4 }],
+    baseAbilityScores: {
+      str: 15, dex: 12, con: 13, int: 8, wis: 10, cha: 10,
+    },
+    levelChoices: [{
+      classId: 'fighter',
+      level: 4,
+      type: 'feat',
+      featId: 'alert',
+    }],
+    selectedFeatIds: ['alert'],
+    skillProficiencies: ['athletics'],
+  }, integrationProvider);
+
+  assert.equal(result.abilityScores.con, 15);
+  assert.equal(result.abilityScores.wis, 11);
+  assert.equal(result.maxHp, 40);
+  assert.equal(result.initiative, 6);
+  assert.equal(result.speed, 25);
+  assert.ok(result.resistances.includes('poison'));
+  assert.ok(result.armorProfs.includes('heavy'));
+  assert.ok(result.features.some((feature) => feature.id === 'alert'));
+});
+
+await test('Real rule provider grants level-gated tiefling spells and resistance', async () => {
+  const result = await buildCharacter({
+    name: 'M3 Tiefling',
+    raceId: 'tiefling',
+    backgroundId: 'sage',
+    classes: [{ classId: 'warlock', level: 5 }],
+    baseAbilityScores: {
+      str: 8, dex: 14, con: 12, int: 13, wis: 10, cha: 15,
+    },
+    levelChoices: [],
+    skillProficiencies: ['arcana'],
+  }, integrationProvider);
+
+  assert.deepEqual(
+    result.grantedSpells.map((spell) => spell.id).sort(),
+    ['darkness', 'hellish-rebuke', 'thaumaturgy'],
+  );
+  assert.ok(result.resistances.includes('fire'));
+  assert.ok(result.visions.includes('darkvision'));
+  assert.equal(result.abilityScores.int, 14);
+  assert.equal(result.abilityScores.cha, 17);
+  assert.equal(
+    result.features.some((feature) =>
+      feature.id.startsWith('eldritch-invocation-')
+      || feature.id.startsWith('pact-of-the-')),
+    false,
+    'unselected invocation and pact-boon options must not become features',
+  );
 });
 
 // ============================================================

@@ -3,6 +3,7 @@
 // ============================================================
 import { create } from 'zustand';
 import type { AbilityKey, AbilityScores, AbilityBonus } from '@/engine/types';
+import type { LevelChoice } from '@/engine/types';
 
 export type AbilityMode = 'pointbuy' | 'dice' | 'manual';
 export type RacialBonusMode = 'default' | 'tasha';
@@ -55,7 +56,10 @@ interface WizardState {
   // Step 5: Spells
   selectedSpells: string[];
 
-  // Step 6: Equipment
+  // Database-backed ASI / feat decisions.
+  levelChoices: LevelChoice[];
+
+  // Step 7: Equipment
   inventory: { equipmentId: string; quantity: number; isEquipped: boolean }[];
   gold: number;
   silver: number;
@@ -93,13 +97,25 @@ interface WizardState {
   toggleSpell: (spellId: string) => void;
   setSpells: (spells: string[]) => void;
 
+  setLevelChoice: (
+    classId: string,
+    level: number,
+    choice: LevelChoice | null,
+  ) => void;
+
   toggleFeatureChoice: (
     choiceId: string,
     option: FeatureChoice,
   ) => void;
+  setFeatureGroup: (choiceId: string, options: FeatureChoice[]) => void;
   clearFeatureGroup: (choiceId: string) => void;
   pruneFeatureChoices: (classId: string, validChoiceIds: string[]) => void;
   pruneRuleChoices: (ownerTypes: string[], validChoiceIds: string[]) => void;
+  pruneChoicesByOptionType: (
+    optionType: string,
+    validChoiceIds: string[],
+    ownerTypes?: string[],
+  ) => void;
 
   addInventoryItem: (equipmentId: string) => void;
   removeInventoryItem: (equipmentId: string) => void;
@@ -126,6 +142,7 @@ export function isWizardStateDirty(state: WizardState): boolean {
     || state.customRacialBonuses.length > 0
     || state.skillProficiencies.length > 0
     || state.selectedSpells.length > 0
+    || state.levelChoices.length > 0
     || Object.keys(state.featureChoices).length > 0
     || state.inventory.length > 0
     || state.gold > 0
@@ -139,7 +156,7 @@ export function isWizardStateDirty(state: WizardState): boolean {
 export const useWizardStore = create<WizardState>((set, get) => ({
   // Navigation
   currentStep: 0,
-  totalSteps: 9,
+  totalSteps: 10,
 
   // Defaults
   raceId: '',
@@ -152,6 +169,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   customRacialBonuses: [],
   skillProficiencies: [],
   selectedSpells: [],
+  levelChoices: [],
   featureChoices: {},
   inventory: [],
   gold: 0,
@@ -206,11 +224,22 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     return {
       classes: s.classes.filter((_, i) => i !== index),
       featureChoices,
+      levelChoices: removedClassId
+        ? s.levelChoices.filter((choice) => choice.classId !== removedClassId)
+        : s.levelChoices,
     };
   }),
-  setClassLevel: (index, level) => set((s) => ({
-    classes: s.classes.map((c, i) => i === index ? { ...c, level } : c),
-  })),
+  setClassLevel: (index, level) => set((s) => {
+    const classId = s.classes[index]?.classId;
+    return {
+      classes: s.classes.map((c, i) => i === index ? { ...c, level } : c),
+      levelChoices: classId
+        ? s.levelChoices.filter(
+            (choice) => choice.classId !== classId || choice.level <= level,
+          )
+        : s.levelChoices,
+    };
+  }),
   setSubclass: (index, subclassId) => set((s) => ({
     classes: s.classes.map((c, i) => i === index ? { ...c, subclassId } : c),
   })),
@@ -267,6 +296,16 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   }),
   setSpells: (spells) => set({ selectedSpells: spells }),
 
+  // ASI / Feats
+  setLevelChoice: (classId, level, choice) => set((s) => {
+    const remaining = s.levelChoices.filter(
+      (item) => item.classId !== classId || item.level !== level,
+    );
+    return {
+      levelChoices: choice ? [...remaining, choice] : remaining,
+    };
+  }),
+
   // Feature choices
   toggleFeatureChoice: (choiceId, option) => set((s) => {
     const current = s.featureChoices[choiceId] || [];
@@ -281,6 +320,12 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       featureChoices,
     };
   }),
+  setFeatureGroup: (choiceId, options) => set((s) => {
+    const featureChoices = { ...s.featureChoices };
+    if (options.length === 0) delete featureChoices[choiceId];
+    else featureChoices[choiceId] = options;
+    return { featureChoices };
+  }),
   clearFeatureGroup: (choiceId) => set((s) => {
     const next = { ...s.featureChoices };
     delete next[choiceId];
@@ -293,6 +338,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
         choices.length === 0
         || choices[0].ownerType !== 'class_feature'
         || choices[0].classId !== classId
+        || choices[0].optionType !== 'class_feature'
         || valid.has(choiceId)),
     );
     return { featureChoices: next };
@@ -304,6 +350,22 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       Object.entries(s.featureChoices).filter(([choiceId, choices]) =>
         choices.length === 0
         || !owners.has(choices[0].ownerType)
+        || valid.has(choiceId)),
+    );
+    return { featureChoices: next };
+  }),
+  pruneChoicesByOptionType: (
+    optionType,
+    validChoiceIds,
+    ownerTypes,
+  ) => set((s) => {
+    const valid = new Set(validChoiceIds);
+    const owners = ownerTypes ? new Set(ownerTypes) : null;
+    const next = Object.fromEntries(
+      Object.entries(s.featureChoices).filter(([choiceId, choices]) =>
+        choices.length === 0
+        || choices[0].optionType !== optionType
+        || (owners !== null && !owners.has(choices[0].ownerType))
         || valid.has(choiceId)),
     );
     return { featureChoices: next };
@@ -352,6 +414,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     customRacialBonuses: [],
     skillProficiencies: [],
     selectedSpells: [],
+    levelChoices: [],
     featureChoices: {},
     inventory: [],
     gold: 0,

@@ -77,8 +77,10 @@ export class ApiRuleDataProvider implements RuleDataProvider {
     this.subraceMap = new Map();
     const races = await api.getRaces();
     for (const race of races) {
-      for (const sub of race.subraces) {
+      const detail = await api.getRace(race.id);
+      for (const sub of detail.subraces) {
         this.subraceMap.set(sub.id, {
+          ...sub,
           id: sub.id,
           race_id: race.id,
           name_en: sub.name_en,
@@ -107,6 +109,7 @@ export class ApiRuleDataProvider implements RuleDataProvider {
     for (const sub of subs) {
       if (!this.subclassMap.has(sub.id)) {
         this.subclassMap.set(sub.id, {
+          ...sub,
           id: sub.id,
           class_id: sub.class_id || id,
           name_en: sub.name_en,
@@ -139,6 +142,7 @@ export class ApiRuleDataProvider implements RuleDataProvider {
       for (const sub of subs) {
         if (!this.subclassMap.has(sub.id)) {
           this.subclassMap.set(sub.id, {
+            ...sub,
             id: sub.id,
             class_id: sub.class_id || clsSummary.id,
             name_en: sub.name_en,
@@ -289,5 +293,10 @@ export class ApiRuleDataProvider implements RuleDataProvider {
     const skills = (await api.getSkills()) as SkillData[];
     this.skillCache = skills;
     return skills;
+  }
+
+  async resolveRuleChoiceOptions(id: string) {
+    const result = await api.resolveRuleChoice(id);
+    return result.options;
   }
 }

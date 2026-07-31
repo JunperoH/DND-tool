@@ -14,7 +14,7 @@
     "typecheck:server": "tsc -p server/tsconfig.json --noEmit",
     "test": "npm run test:engine && npm run test:rules",
     "test:engine": "tsx tests/engine.test.ts && tsx tests/character-builder.test.ts",
-    "test:rules": "tsx tests/choice-resolver.test.ts && tsx tests/feature-choice-groups.test.ts && tsx tests/race-choice-groups.test.ts && tsx tests/creation-proficiency-groups.test.ts",
+    "test:rules": "tsx tests/choice-resolver.test.ts && tsx tests/feature-choice-groups.test.ts && tsx tests/race-choice-groups.test.ts && tsx tests/creation-proficiency-groups.test.ts && tsx tests/feat-prerequisites.test.ts && tsx tests/rule-interpreter.test.ts",
     "lint": "eslint .",
     "preview": "vite preview"
   },

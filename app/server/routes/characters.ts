@@ -117,7 +117,7 @@ router.post('/', (req, res) => {
     spellcasting_ability_id, spell_slots_total_json,
     custom_traits_json, gold, silver, copper, notes,
     // Extended data from wizard
-    _classes, _spells, _inventory, _features, _rule_choices,
+    _classes, _level_choices, _spells, _inventory, _features, _rule_choices,
   } = parsed.data;
 
   const now = new Date().toISOString();
@@ -165,13 +165,38 @@ router.post('/', (req, res) => {
     }
   }
 
+  // Save ASI / feat choices at their database-derived class feature levels.
+  if (Array.isArray(_level_choices)) {
+    for (const choice of _level_choices) {
+      db.run(`
+        INSERT INTO character_level_choices (
+          character_id, class_id, level, choice_type,
+          ability_scores_json, feat_id, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `, [
+        newId,
+        choice.class_id,
+        choice.level,
+        choice.choice_type,
+        choice.ability_scores_json || null,
+        choice.feat_id || null,
+        choice.notes || null,
+      ]);
+    }
+  }
+
   // Save spells
   if (Array.isArray(_spells)) {
     for (const sp of _spells) {
       db.run(`
         INSERT INTO character_spells (character_id, spell_id, is_prepared, is_always_prepared)
         VALUES (?, ?, ?, ?)
-      `, [newId, sp.spell_id, sp.is_prepared ?? 0, 0]);
+      `, [
+        newId,
+        sp.spell_id,
+        sp.is_prepared ?? 0,
+        sp.is_always_prepared ?? 0,
+      ]);
     }
   }
 
@@ -189,9 +214,17 @@ router.post('/', (req, res) => {
   if (Array.isArray(_features)) {
     for (const feat of _features) {
       db.run(`
-        INSERT INTO character_features (character_id, feature_id, name, source_type)
-        VALUES (?, ?, ?, ?)
-      `, [newId, feat.feature_id || null, feat.name || '', feat.source_type || null]);
+        INSERT INTO character_features (
+          character_id, feature_id, name, description, source_type, level_gained
+        ) VALUES (?, ?, ?, ?, ?, ?)
+      `, [
+        newId,
+        feat.feature_id || null,
+        feat.name || '',
+        feat.description || null,
+        feat.source_type || null,
+        feat.level_gained ?? null,
+      ]);
     }
   }
 

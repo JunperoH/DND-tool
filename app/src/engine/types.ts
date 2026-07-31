@@ -133,7 +133,7 @@ export interface RaceTraitData extends RuleRelationsData {
   inherited?: number;
 }
 
-export interface ClassData {
+export interface ClassData extends RuleRelationsData {
   id: string;
   name_en: string;
   name_zh: string | null;
@@ -168,6 +168,7 @@ export interface ClassFeatureData extends RuleRelationsData {
   description_zh: string | null;
   choices_json: string | null;
   feature_type: string;
+  is_optional?: number;
 }
 
 export interface SpellData {
@@ -257,6 +258,10 @@ export interface CharacterInput {
   racialAbilityBonuses?: AbilityBonus[];
   /** Level choices (ASI/Feat) per class per level */
   levelChoices: LevelChoice[];
+  /** Feats from non-level sources such as Variant Human. */
+  selectedFeatIds?: string[];
+  /** Stable database choices used to activate optional rule owners. */
+  ruleChoices?: import('./rule-interpreter.js').SelectedRuleOptionData[];
   /** Skill proficiencies chosen */
   skillProficiencies: string[];
   /** Tool proficiencies */
@@ -320,9 +325,20 @@ export interface ComputedCharacter {
   weaponProfs: string[];
   toolProfs: string[];
   languages: string[];
+  skillExpertise: Set<string>;
+  skillBonuses: Record<string, number>;
 
   // Features
   features: ResolvedFeatureData[];
+  ruleInterpretation: import('./rule-interpreter.js').RuleInterpretation;
+  resistances: string[];
+  visions: string[];
+  capabilities: string[];
+  grantedSpells: Array<{
+    id: string;
+    prepared: boolean;
+    spellcastingSource: string | null;
+  }>;
 
   // Spellcasting
   spellcastingAbility: AbilityKey | null;
@@ -354,6 +370,8 @@ export interface RuleDataProvider {
   getBackground(id: string): Promise<BackgroundData>;
   getFeat(id: string): Promise<FeatData>;
   getSkills(): Promise<SkillData[]>;
+  /** Resolve dynamic database choices when optional feature rows are not static. */
+  resolveRuleChoiceOptions?(id: string): Promise<RuleChoiceOptionData[]>;
   /** Get spells known/prepared count for a class at a given level */
   getSpellsKnownCount?(classId: string, level: number): Promise<number>;
 }

@@ -17,13 +17,17 @@ import { parseJson } from './types.js';
 export function mergeSkillProficiencies(
   chosenSkills: string[],           // user-selected skills from class/background choices
   racialSkills: string[],           // from race traits (e.g. elf → perception)
-  backgroundSkills: string[]        // from background
+  backgroundSkills: string[],       // from background
+  ...additionalSources: string[][]  // database grants and rule effects
 ): string[] {
   const profSet = new Set<string>();
 
   for (const skill of racialSkills) profSet.add(skill);
   for (const skill of backgroundSkills) profSet.add(skill);
   for (const skill of chosenSkills) profSet.add(skill);
+  for (const source of additionalSources) {
+    for (const skill of source) profSet.add(skill);
+  }
 
   return Array.from(profSet);
 }

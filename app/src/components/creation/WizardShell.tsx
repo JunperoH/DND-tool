@@ -9,11 +9,12 @@ import BackgroundStep from './BackgroundStep';
 import AbilityStep from './AbilityStep';
 import SkillStep from './SkillStep';
 import FeaturesStep from './FeaturesStep';
+import FeatStep from './FeatStep';
 import SpellStep from './SpellStep';
 import EquipmentStep from './EquipmentStep';
 import ConfirmStep from './ConfirmStep';
 
-const STEP_LABELS = ['种族', '职业', '背景', '属性', '技能', '特性', '法术', '装备', '确认'] as const;
+const STEP_LABELS = ['种族', '职业', '背景', '属性', '技能', '特性', '专长', '法术', '装备', '确认'] as const;
 
 function StepComponent({ step }: { step: number }) {
   switch (step) {
@@ -23,9 +24,10 @@ function StepComponent({ step }: { step: number }) {
     case 3: return <AbilityStep />;
     case 4: return <SkillStep />;
     case 5: return <FeaturesStep />;
-    case 6: return <SpellStep />;
-    case 7: return <EquipmentStep />;
-    case 8: return <ConfirmStep />;
+    case 6: return <FeatStep />;
+    case 7: return <SpellStep />;
+    case 8: return <EquipmentStep />;
+    case 9: return <ConfirmStep />;
     default: return null;
   }
 }
@@ -50,6 +52,7 @@ function isStepValid(step: number, store: ReturnType<typeof useWizardStore.getSt
     case 6: return true;
     case 7: return true;
     case 8: return true;
+    case 9: return true;
     default: return false;
   }
 }

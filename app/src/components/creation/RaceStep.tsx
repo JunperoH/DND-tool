@@ -248,8 +248,13 @@ export default function RaceStep() {
     if (!raceDetail || !raceChoiceKey) return;
     let cancelled = false;
     const choices = activeRaceChoices(raceDetail, subraceId);
+    // Feat and spell choices are presented later, after the wizard has enough
+    // character context to validate prerequisites and spell restrictions.
+    const inlineChoices = choices.filter(
+      (choice) => choice.choice_type !== 'Feat' && choice.choice_type !== 'Spell',
+    );
 
-    Promise.all(choices.map(async (choice) => {
+    Promise.all(inlineChoices.map(async (choice) => {
       if ((choice.options?.length ?? 0) > 0) {
         return { choiceId: choice.id, options: choice.options ?? [], warnings: [] };
       }
@@ -265,10 +270,10 @@ export default function RaceStep() {
         const optionMap = new Map(
           results.map((result) => [result.choiceId, result.options]),
         );
-        const groups = buildRaceChoiceGroups(choices, optionMap);
+        const groups = buildRaceChoiceGroups(inlineChoices, optionMap);
         pruneRuleChoices(
           RACE_CHOICE_OWNER_TYPES,
-          groups.map((group) => group.choiceId),
+          choices.map((choice) => choice.id),
         );
         setChoiceLoadResult({
           key: raceChoiceKey,
