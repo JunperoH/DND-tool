@@ -9,6 +9,14 @@ import {
   type CharacterPatchDocument,
   type CharacterRecord,
 } from '../shared/character-document.js';
+import type { CharacterAction } from '../shared/character-action.js';
+import {
+  applyCharacterRuntimeAction,
+  CharacterRuntimeError,
+  type CharacterResourceState,
+  type CharacterRuntimeAction,
+  type CharacterRuntimeState,
+} from '../shared/character-runtime.js';
 
 export { CHARACTER_DATA_VERSION, CHARACTER_EXPORT_FORMAT };
 export type CharacterPayload = CharacterPatchDocument;
@@ -131,6 +139,12 @@ export function createCharacterRecord(
     gold: 0,
     silver: 0,
     copper: 0,
+    temp_hp: 0,
+    death_save_successes: 0,
+    death_save_failures: 0,
+    hit_dice_used: 0,
+    pact_slots_used: 0,
+    feature_resources_json: '{}',
     data_version: CHARACTER_DATA_VERSION,
   };
   const values = CHARACTER_MAIN_FIELDS.map(
@@ -150,6 +164,235 @@ export function createCharacterRecord(
   } catch (error) {
     db.run('ROLLBACK');
     throw error;
+  }
+}
+
+export class CharacterActionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CharacterActionError';
+  }
+}
+
+function parseJson<T>(value: string | null | undefined, fallback: T): T {
+  try {
+    return value ? JSON.parse(value) as T : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function runtimeAction(action: CharacterAction): action is CharacterRuntimeAction {
+  return [
+    'takeDamage', 'heal', 'gainTempHp', 'recordDeathSave', 'resetDeathSaves',
+    'spendSpellSlot', 'spendHitDie', 'useFeatureResource', 'shortRest', 'longRest',
+  ].includes(action.type);
+}
+
+function runtimeStateFromRecord(character: CharacterRecord): CharacterRuntimeState {
+  const snapshot = parseJson<{
+    spellSlots?: number[];
+    pactSlots?: number;
+  }>(character.computed_snapshot_json, {});
+  const spellSlotsTotal = parseJson<number[]>(
+    character.spell_slots_total_json,
+    snapshot.spellSlots ?? [],
+  );
+  const spellSlotsUsed = parseJson<number[]>(character.spell_slots_used_json, []);
+  while (spellSlotsUsed.length < spellSlotsTotal.length) spellSlotsUsed.push(0);
+  const maxHp = Math.max(0, character.max_hp ?? 0);
+  return {
+    maxHp,
+    currentHp: Math.min(maxHp, Math.max(0, character.current_hp ?? maxHp)),
+    tempHp: Math.max(0, character.temp_hp ?? 0),
+    deathSaveSuccesses: Math.max(0, character.death_save_successes ?? 0),
+    deathSaveFailures: Math.max(0, character.death_save_failures ?? 0),
+    hitDiceTotal: Math.max(1, character.level),
+    hitDiceUsed: Math.max(0, character.hit_dice_used ?? 0),
+    spellSlotsTotal,
+    spellSlotsUsed,
+    pactSlotsTotal: Math.max(0, snapshot.pactSlots ?? 0),
+    pactSlotsUsed: Math.max(0, character.pact_slots_used ?? 0),
+    featureResources: parseJson<Record<string, CharacterResourceState>>(
+      character.feature_resources_json,
+      {},
+    ),
+  };
+}
+
+function persistRuntimeState(db: Database, id: number, state: CharacterRuntimeState) {
+  db.run(`
+    UPDATE characters SET
+      current_hp = ?, temp_hp = ?, death_save_successes = ?, death_save_failures = ?,
+      hit_dice_used = ?, spell_slots_used_json = ?, pact_slots_used = ?,
+      feature_resources_json = ?, updated_at = ?
+    WHERE id = ?
+  `, [
+    state.currentHp, state.tempHp, state.deathSaveSuccesses, state.deathSaveFailures,
+    state.hitDiceUsed, JSON.stringify(state.spellSlotsUsed), state.pactSlotsUsed,
+    JSON.stringify(state.featureResources), new Date().toISOString(), id,
+  ]);
+}
+
+function requireInventoryItem(db: Database, characterId: number, itemId: number) {
+  const item = queryOne(
+    db,
+    'SELECT id FROM character_inventory WHERE id = ? AND character_id = ?',
+    [itemId, characterId],
+  );
+  if (!item) throw new CharacterActionError('Inventory item not found');
+}
+
+function applyNonRuntimeAction(
+  db: Database,
+  character: CharacterRecord,
+  action: Exclude<CharacterAction, CharacterRuntimeAction>,
+) {
+  switch (action.type) {
+    case 'configureResource': {
+      const resources = parseJson<Record<string, CharacterResourceState>>(
+        character.feature_resources_json,
+        {},
+      );
+      const existing = resources[action.resourceId];
+      resources[action.resourceId] = {
+        name: action.name,
+        max: action.max,
+        used: Math.min(existing?.used ?? 0, action.max),
+        reset: action.reset,
+      };
+      db.run('UPDATE characters SET feature_resources_json = ?, updated_at = ? WHERE id = ?', [
+        JSON.stringify(resources), new Date().toISOString(), character.id,
+      ]);
+      return;
+    }
+    case 'removeResource': {
+      const resources = parseJson<Record<string, CharacterResourceState>>(
+        character.feature_resources_json,
+        {},
+      );
+      delete resources[action.resourceId];
+      db.run('UPDATE characters SET feature_resources_json = ?, updated_at = ? WHERE id = ?', [
+        JSON.stringify(resources), new Date().toISOString(), character.id,
+      ]);
+      return;
+    }
+    case 'setCurrency':
+      db.run(`
+        UPDATE characters SET gold = ?, silver = ?, copper = ?, updated_at = ? WHERE id = ?
+      `, [action.gold, action.silver, action.copper, new Date().toISOString(), character.id]);
+      return;
+    case 'addInventory':
+      db.run(`
+        INSERT INTO character_inventory (
+          character_id, equipment_id, custom_name, quantity, is_equipped, notes
+        ) VALUES (?, ?, ?, ?, 0, ?)
+      `, [
+        character.id, action.equipmentId ?? null, action.customName ?? null,
+        action.quantity, action.notes ?? null,
+      ]);
+      return;
+    case 'updateInventory': {
+      requireInventoryItem(db, character.id, action.itemId);
+      const assignments: string[] = [];
+      const values: unknown[] = [];
+      if (action.quantity !== undefined) {
+        assignments.push('quantity = ?');
+        values.push(action.quantity);
+      }
+      if (action.isEquipped !== undefined) {
+        assignments.push('is_equipped = ?');
+        values.push(action.isEquipped ? 1 : 0);
+      }
+      if (action.notes !== undefined) {
+        assignments.push('notes = ?');
+        values.push(action.notes);
+      }
+      if (assignments.length === 0) throw new CharacterActionError('No inventory changes supplied');
+      values.push(action.itemId, character.id);
+      db.run(`
+        UPDATE character_inventory SET ${assignments.join(', ')}
+        WHERE id = ? AND character_id = ?
+      `, values);
+      return;
+    }
+    case 'removeInventory':
+      requireInventoryItem(db, character.id, action.itemId);
+      db.run('DELETE FROM character_inventory WHERE id = ? AND character_id = ?', [
+        action.itemId, character.id,
+      ]);
+      return;
+    case 'setOverride': {
+      if (action.key !== 'initiative' && action.value < 0) {
+        throw new CharacterActionError(`${action.key} cannot be negative`);
+      }
+      if (action.key === 'maxHp' && action.value < 1) {
+        throw new CharacterActionError('maxHp must be at least 1');
+      }
+      const overrides = parseJson<Record<string, number>>(character.custom_overrides_json, {});
+      overrides[action.key] = action.value;
+      if (action.key === 'maxHp') {
+        db.run(`
+          UPDATE characters SET custom_overrides_json = ?, max_hp = ?,
+            current_hp = MIN(COALESCE(current_hp, ?), ?), updated_at = ? WHERE id = ?
+        `, [
+          JSON.stringify(overrides), action.value, action.value, action.value,
+          new Date().toISOString(), character.id,
+        ]);
+      } else {
+        db.run('UPDATE characters SET custom_overrides_json = ?, updated_at = ? WHERE id = ?', [
+          JSON.stringify(overrides), new Date().toISOString(), character.id,
+        ]);
+      }
+      return;
+    }
+    case 'resetOverride': {
+      const overrides = parseJson<Record<string, number>>(character.custom_overrides_json, {});
+      delete overrides[action.key];
+      if (action.key === 'maxHp') {
+        const snapshot = parseJson<{ maxHp?: number }>(character.computed_snapshot_json, {});
+        if (!snapshot.maxHp || snapshot.maxHp < 1) {
+          throw new CharacterActionError('Computed max HP is unavailable');
+        }
+        db.run(`
+          UPDATE characters SET custom_overrides_json = ?, max_hp = ?,
+            current_hp = MIN(COALESCE(current_hp, ?), ?), updated_at = ? WHERE id = ?
+        `, [
+          JSON.stringify(overrides), snapshot.maxHp, snapshot.maxHp, snapshot.maxHp,
+          new Date().toISOString(), character.id,
+        ]);
+      } else {
+        db.run('UPDATE characters SET custom_overrides_json = ?, updated_at = ? WHERE id = ?', [
+          JSON.stringify(overrides), new Date().toISOString(), character.id,
+        ]);
+      }
+    }
+  }
+}
+
+export function applyCharacterAction(
+  db: Database,
+  characterId: number,
+  action: CharacterAction,
+) {
+  db.run('BEGIN');
+  try {
+    const character = loadCharacterRecord(db, characterId, false);
+    if (!character) throw new CharacterActionError('Character not found');
+    if (runtimeAction(action)) {
+      const state = applyCharacterRuntimeAction(runtimeStateFromRecord(character), action);
+      persistRuntimeState(db, characterId, state);
+    } else {
+      applyNonRuntimeAction(db, character, action);
+    }
+    db.run('COMMIT');
+  } catch (error) {
+    db.run('ROLLBACK');
+    if (error instanceof CharacterActionError) throw error;
+    if (error instanceof CharacterRuntimeError) {
+      throw new CharacterActionError(error.message);
+    }
+    throw new CharacterActionError(error instanceof Error ? error.message : 'Character action failed');
   }
 }
 

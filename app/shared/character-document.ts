@@ -68,6 +68,8 @@ export interface CharacterSaveDocument {
   max_hp: number | null;
   current_hp: number | null;
   temp_hp: number;
+  death_save_successes: number;
+  death_save_failures: number;
   hit_dice_used: number;
   proficiency_bonus: number | null;
   custom_proficiency_bonus: number | null;
@@ -80,6 +82,8 @@ export interface CharacterSaveDocument {
   spellcasting_ability_id: string | null;
   spell_slots_total_json: string | null;
   spell_slots_used_json: string | null;
+  pact_slots_used: number;
+  feature_resources_json: string | null;
   custom_traits_json: string | null;
   gold: number;
   silver: number;
@@ -101,11 +105,13 @@ export const CHARACTER_MAIN_FIELDS = [
   'name', 'player_name', 'rule_version', 'race_id', 'subrace_id',
   'background_id', 'class_id', 'subclass_id', 'level',
   'ability_scores_json', 'custom_ability_scores_json',
-  'max_hp', 'current_hp', 'temp_hp', 'hit_dice_used',
+  'max_hp', 'current_hp', 'temp_hp',
+  'death_save_successes', 'death_save_failures', 'hit_dice_used',
   'proficiency_bonus', 'custom_proficiency_bonus',
   'skill_prof_json', 'saving_throw_prof_json',
   'armor_prof_json', 'weapon_prof_json', 'tool_prof_json', 'language_json',
   'spellcasting_ability_id', 'spell_slots_total_json', 'spell_slots_used_json',
+  'pact_slots_used', 'feature_resources_json',
   'custom_traits_json', 'gold', 'silver', 'copper', 'notes',
   'data_version', 'input_json', 'computed_snapshot_json',
   'custom_overrides_json',

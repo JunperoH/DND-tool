@@ -3,6 +3,7 @@ import {
   CHARACTER_DATA_VERSION,
   CHARACTER_EXPORT_FORMAT,
 } from './character-document.js';
+import { CHARACTER_OVERRIDE_KEYS } from './character-action.js';
 
 const jsonString = z.string().refine((value) => {
   try {
@@ -82,6 +83,8 @@ const characterPayloadShape = {
   max_hp: z.number().int().nullable().optional(),
   current_hp: z.number().int().nullable().optional(),
   temp_hp: z.number().int().min(0).nullable().optional(),
+  death_save_successes: z.number().int().min(0).max(3).optional(),
+  death_save_failures: z.number().int().min(0).max(3).optional(),
   hit_dice_used: z.number().int().min(0).nullable().optional(),
   proficiency_bonus: z.number().int().nullable().optional(),
   custom_proficiency_bonus: z.number().int().nullable().optional(),
@@ -94,6 +97,8 @@ const characterPayloadShape = {
   spellcasting_ability_id: z.string().min(1).nullable().optional(),
   spell_slots_total_json: nullableJson.optional(),
   spell_slots_used_json: nullableJson.optional(),
+  pact_slots_used: z.number().int().min(0).optional(),
+  feature_resources_json: nullableJson.optional(),
   custom_traits_json: nullableJson.optional(),
   gold: z.number().int().min(0).optional(),
   silver: z.number().int().min(0).optional(),
@@ -137,3 +142,63 @@ export const characterExportDocumentSchema = z.object({
   exportedAt: z.string().optional(),
   character: characterPayloadSchema,
 });
+
+const positiveInteger = z.number().int().positive();
+const resourceId = z.string().trim().min(1).max(120);
+const runtimeActionSchemas = [
+  z.object({ type: z.literal('takeDamage'), amount: positiveInteger }),
+  z.object({ type: z.literal('heal'), amount: positiveInteger }),
+  z.object({ type: z.literal('gainTempHp'), amount: positiveInteger }),
+  z.object({
+    type: z.literal('recordDeathSave'),
+    outcome: z.enum(['success', 'failure', 'criticalSuccess', 'criticalFailure']),
+  }),
+  z.object({ type: z.literal('resetDeathSaves') }),
+  z.object({ type: z.literal('spendSpellSlot'), pool: z.literal('regular'), level: positiveInteger.max(9) }),
+  z.object({ type: z.literal('spendSpellSlot'), pool: z.literal('pact') }),
+  z.object({ type: z.literal('spendHitDie'), healing: positiveInteger }),
+  z.object({ type: z.literal('useFeatureResource'), resourceId }),
+  z.object({ type: z.literal('shortRest') }),
+  z.object({ type: z.literal('longRest') }),
+] as const;
+
+export const characterActionSchema = z.union([
+  ...runtimeActionSchemas,
+  z.object({
+    type: z.literal('configureResource'),
+    resourceId,
+    name: z.string().trim().min(1).max(120).optional(),
+    max: positiveInteger,
+    reset: z.enum(['short', 'long']),
+  }),
+  z.object({ type: z.literal('removeResource'), resourceId }),
+  z.object({
+    type: z.literal('setCurrency'),
+    gold: z.number().int().min(0),
+    silver: z.number().int().min(0),
+    copper: z.number().int().min(0),
+  }),
+  z.object({
+    type: z.literal('addInventory'),
+    equipmentId: z.string().trim().min(1).max(120).optional(),
+    customName: z.string().trim().min(1).max(200).optional(),
+    quantity: positiveInteger,
+    notes: z.string().max(1000).optional(),
+  }).refine((action) => action.equipmentId || action.customName, {
+    message: 'equipmentId or customName is required',
+  }),
+  z.object({
+    type: z.literal('updateInventory'),
+    itemId: positiveInteger,
+    quantity: positiveInteger.optional(),
+    isEquipped: z.boolean().optional(),
+    notes: z.string().max(1000).nullable().optional(),
+  }),
+  z.object({ type: z.literal('removeInventory'), itemId: positiveInteger }),
+  z.object({
+    type: z.literal('setOverride'),
+    key: z.enum(CHARACTER_OVERRIDE_KEYS),
+    value: z.number().int().min(-1000).max(1000),
+  }),
+  z.object({ type: z.literal('resetOverride'), key: z.enum(CHARACTER_OVERRIDE_KEYS) }),
+]);

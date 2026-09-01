@@ -6,8 +6,10 @@ import type {
   CharacterPatchDocument,
   CharacterRecord,
 } from '../../shared/character-document';
+import type { CharacterAction } from '../../shared/character-action';
 
 export type { CharacterExportDocument, CharacterRecord } from '../../shared/character-document';
+export type { CharacterAction } from '../../shared/character-action';
 
 const BASE = '/api';
 
@@ -423,6 +425,8 @@ export const api = {
   createCharacter: (data: CharacterPatchDocument) => post<CharacterRecord>('/characters', data),
   updateCharacter: (id: number, data: CharacterPatchDocument) =>
     put<CharacterRecord>(`/characters/${id}`, data),
+  applyCharacterAction: (id: number, action: CharacterAction) =>
+    post<CharacterRecord>(`/characters/${id}/actions`, action),
   copyCharacter: (id: number) =>
     post<CharacterRecord>(`/characters/${id}/copy`, {}),
   exportCharacter: (id: number) =>

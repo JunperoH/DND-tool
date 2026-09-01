@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import {
+  applyCharacterRuntimeAction,
+  type CharacterRuntimeState,
+} from '../shared/character-runtime.js';
+
+const baseState: CharacterRuntimeState = {
+  maxHp: 20,
+  currentHp: 12,
+  tempHp: 5,
+  deathSaveSuccesses: 0,
+  deathSaveFailures: 0,
+  hitDiceTotal: 5,
+  hitDiceUsed: 2,
+  spellSlotsTotal: [4, 3],
+  spellSlotsUsed: [1, 0],
+  pactSlotsTotal: 2,
+  pactSlotsUsed: 1,
+  featureResources: {
+    'second-wind': { max: 1, used: 1, reset: 'short' },
+    'arcane-recovery': { max: 1, used: 1, reset: 'long' },
+  },
+};
+
+function apply(
+  action: Parameters<typeof applyCharacterRuntimeAction>[1],
+  state: CharacterRuntimeState = baseState,
+) {
+  return applyCharacterRuntimeAction(state, action);
+}
+
+console.log('\n=== Character Runtime State Machine ===');
+
+{
+  const result = apply({ type: 'takeDamage', amount: 8 });
+  assert.equal(result.tempHp, 0);
+  assert.equal(result.currentHp, 9);
+  assert.equal(baseState.tempHp, 5, 'the transition must not mutate its input');
+  const unconscious = apply(
+    { type: 'takeDamage', amount: 3 },
+    { ...baseState, currentHp: 0 },
+  );
+  assert.equal(unconscious.tempHp, 2);
+  assert.equal(unconscious.deathSaveFailures, 0);
+  const overflow = apply(
+    { type: 'takeDamage', amount: 8 },
+    { ...baseState, currentHp: 0 },
+  );
+  assert.equal(overflow.tempHp, 0);
+  assert.equal(overflow.deathSaveFailures, 1);
+  console.log('  PASS damage consumes temporary HP before current HP');
+}
+
+{
+  const result = apply({ type: 'heal', amount: 99 }, {
+    ...baseState,
+    currentHp: 0,
+    deathSaveSuccesses: 2,
+    deathSaveFailures: 1,
+  });
+  assert.equal(result.currentHp, 20);
+  assert.equal(result.tempHp, 5);
+  assert.equal(result.deathSaveSuccesses, 0);
+  assert.equal(result.deathSaveFailures, 0);
+  console.log('  PASS healing caps at max HP and clears death saves');
+}
+
+{
+  assert.equal(apply({ type: 'gainTempHp', amount: 4 }).tempHp, 5);
+  assert.equal(apply({ type: 'gainTempHp', amount: 9 }).tempHp, 9);
+  console.log('  PASS temporary HP never stacks and keeps the higher value');
+}
+
+{
+  let state = apply(
+    { type: 'recordDeathSave', outcome: 'success' },
+    { ...baseState, currentHp: 0 },
+  );
+  state = apply({ type: 'recordDeathSave', outcome: 'success' }, state);
+  state = apply({ type: 'recordDeathSave', outcome: 'criticalSuccess' }, state);
+  assert.equal(state.currentHp, 1);
+  assert.equal(state.deathSaveSuccesses, 0);
+  assert.equal(state.deathSaveFailures, 0);
+
+  state = apply(
+    { type: 'recordDeathSave', outcome: 'criticalFailure' },
+    { ...baseState, currentHp: 0 },
+  );
+  assert.equal(state.deathSaveFailures, 2);
+  state = apply({ type: 'recordDeathSave', outcome: 'failure' }, state);
+  assert.equal(state.deathSaveFailures, 3);
+  console.log('  PASS death saves implement critical success and double failure');
+}
+
+{
+  let state = apply({ type: 'spendSpellSlot', pool: 'regular', level: 1 });
+  assert.deepEqual(state.spellSlotsUsed, [2, 0]);
+  state = apply({ type: 'spendSpellSlot', pool: 'pact' }, state);
+  assert.equal(state.pactSlotsUsed, 2);
+  assert.throws(
+    () => apply({ type: 'spendSpellSlot', pool: 'pact' }, state),
+    /no pact spell slots remaining/i,
+  );
+  console.log('  PASS regular and pact spell slots remain independent');
+}
+
+{
+  const result = apply({ type: 'spendHitDie', healing: 6 });
+  assert.equal(result.hitDiceUsed, 3);
+  assert.equal(result.currentHp, 18);
+  assert.throws(
+    () => apply({ type: 'spendHitDie', healing: 1 }, { ...baseState, hitDiceUsed: 5 }),
+    /no hit dice remaining/i,
+  );
+  console.log('  PASS hit-die spending heals and consumes one die');
+}
+
+{
+  const result = apply({ type: 'shortRest' });
+  assert.equal(result.pactSlotsUsed, 0);
+  assert.equal(result.featureResources['second-wind']?.used, 0);
+  assert.equal(result.featureResources['arcane-recovery']?.used, 1);
+  assert.deepEqual(result.spellSlotsUsed, [1, 0]);
+  console.log('  PASS short rest restores pact slots and short-rest resources only');
+}
+
+{
+  const result = apply({ type: 'longRest' }, {
+    ...baseState,
+    currentHp: 1,
+    tempHp: 8,
+    deathSaveFailures: 2,
+    spellSlotsUsed: [4, 2],
+    pactSlotsUsed: 2,
+    hitDiceUsed: 5,
+  });
+  assert.equal(result.currentHp, 20);
+  assert.equal(result.tempHp, 0);
+  assert.equal(result.deathSaveFailures, 0);
+  assert.deepEqual(result.spellSlotsUsed, [0, 0]);
+  assert.equal(result.pactSlotsUsed, 0);
+  assert.equal(result.hitDiceUsed, 3, 'long rest restores half total hit dice');
+  assert.equal(result.featureResources['arcane-recovery']?.used, 0);
+  console.log('  PASS long rest restores all long-rest state and half the hit dice');
+}
+
+assert.throws(() => apply({ type: 'takeDamage', amount: 0 }), /positive integer/i);
+assert.throws(() => apply({ type: 'spendSpellSlot', pool: 'regular', level: 3 }), /invalid spell slot level/i);
+assert.throws(
+  () => apply({ type: 'recordDeathSave', outcome: 'success' }),
+  /only be recorded at 0 hp/i,
+);
+console.log('  PASS invalid commands fail before producing state');

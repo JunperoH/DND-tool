@@ -9,8 +9,12 @@ import {
 export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
   | 'current_hp'
   | 'temp_hp'
+  | 'death_save_successes'
+  | 'death_save_failures'
   | 'hit_dice_used'
   | 'spell_slots_used_json'
+  | 'pact_slots_used'
+  | 'feature_resources_json'
   | 'custom_overrides_json'
   | 'custom_ability_scores_json'
   | 'custom_proficiency_bonus'
@@ -214,6 +218,27 @@ export function buildCharacterDocument({
 }: BuildCharacterDocumentOptions): CharacterSaveDocument {
   const primaryClass = snapshot.classes[0];
   const totalLevel = snapshot.classes.reduce((sum, item) => sum + item.level, 0);
+  const customOverrides = parseJson<Partial<Record<'maxHp', number>>>(
+    existing?.custom_overrides_json,
+    {},
+  );
+  const persistedMaxHp = Number.isInteger(customOverrides.maxHp)
+    && (customOverrides.maxHp ?? 0) > 0
+    ? customOverrides.maxHp as number
+    : computed.maxHp;
+  const persistedCurrentHp = Math.min(
+    persistedMaxHp,
+    Math.max(0, existing?.current_hp ?? persistedMaxHp),
+  );
+  const previousSpellSlotsUsed = parseJson<number[]>(
+    existing?.spell_slots_used_json,
+    [],
+  );
+  const persistedSpellSlotsUsed = computed.spellSlots.length > 0
+    ? JSON.stringify(computed.spellSlots.map((total, index) => (
+      Math.min(total, Math.max(0, previousSpellSlotsUsed[index] ?? 0))
+    )))
+    : null;
   const persistedSpells = new Map(
     selectedSpells.map((spellId) => [
       spellId,
@@ -315,12 +340,16 @@ export function buildCharacterDocument({
     gold: snapshot.gold,
     silver: snapshot.silver,
     copper: snapshot.copper,
-    max_hp: computed.maxHp,
-    current_hp: existing?.current_hp ?? computed.maxHp,
+    max_hp: persistedMaxHp,
+    current_hp: persistedCurrentHp,
     temp_hp: existing?.temp_hp ?? 0,
-    hit_dice_used: existing?.hit_dice_used ?? 0,
+    death_save_successes: persistedCurrentHp === 0 ? existing?.death_save_successes ?? 0 : 0,
+    death_save_failures: persistedCurrentHp === 0 ? existing?.death_save_failures ?? 0 : 0,
+    hit_dice_used: Math.min(totalLevel, existing?.hit_dice_used ?? 0),
     custom_proficiency_bonus: existing?.custom_proficiency_bonus ?? null,
-    spell_slots_used_json: existing?.spell_slots_used_json ?? null,
+    spell_slots_used_json: persistedSpellSlotsUsed,
+    pact_slots_used: Math.min(computed.pactSlots, existing?.pact_slots_used ?? 0),
+    feature_resources_json: existing?.feature_resources_json ?? '{}',
     custom_overrides_json: existing?.custom_overrides_json ?? '{}',
     notes: existing?.notes ?? null,
     proficiency_bonus: computed.proficiencyBonus,

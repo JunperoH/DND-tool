@@ -85,9 +85,13 @@ const document = buildCharacterDocument({
   existing: {
     current_hp: 7,
     temp_hp: 3,
+    death_save_successes: 0,
+    death_save_failures: 0,
     hit_dice_used: 1,
     spell_slots_used_json: '[1,0,0,0,0,0,0,0,0]',
     custom_overrides_json: '{"armorClass":18}',
+    pact_slots_used: 1,
+    feature_resources_json: '{"second-wind":{"max":1,"used":1,"reset":"short"}}',
   },
   generatedAt: '2026-09-01T00:00:00.000Z',
 });
@@ -95,11 +99,40 @@ const document = buildCharacterDocument({
 assert.equal(document.max_hp, 20);
 assert.equal(document.current_hp, 7);
 assert.equal(document.temp_hp, 3);
+assert.equal(document.death_save_successes, 0);
+assert.equal(document.death_save_failures, 0);
 assert.equal(document.hit_dice_used, 1);
-assert.equal(document.spell_slots_used_json, '[1,0,0,0,0,0,0,0,0]');
+assert.equal(document.spell_slots_used_json, null);
 assert.equal(document.custom_overrides_json, '{"armorClass":18}');
+assert.equal(document.pact_slots_used, 0);
+assert.equal(document.feature_resources_json, '{"second-wind":{"max":1,"used":1,"reset":"short"}}');
 
 console.log('PASS editing preserves character runtime state');
+
+const clamped = buildCharacterDocument({
+  snapshot,
+  computed: { ...computed, spellSlots: [2, 1], pactSlots: 2, pactLevel: 2 },
+  selectedSpells: [],
+  existing: {
+    current_hp: 99,
+    temp_hp: 3,
+    death_save_successes: 2,
+    death_save_failures: 2,
+    hit_dice_used: 99,
+    spell_slots_used_json: '[9,9,9]',
+    pact_slots_used: 9,
+    feature_resources_json: '{}',
+    custom_overrides_json: '{"maxHp":15}',
+  },
+});
+assert.equal(clamped.max_hp, 15);
+assert.equal(clamped.current_hp, 15);
+assert.equal(clamped.death_save_successes, 0);
+assert.equal(clamped.death_save_failures, 0);
+assert.equal(clamped.hit_dice_used, 2);
+assert.equal(clamped.spell_slots_used_json, '[2,1]');
+assert.equal(clamped.pact_slots_used, 2);
+console.log('PASS rebuild clamps preserved runtime state to the new computed limits');
 
 const cleared = buildCharacterDocument({
   snapshot,

@@ -7,6 +7,8 @@ import {
 } from '../db.js';
 import {
   createCharacterRecord,
+  applyCharacterAction,
+  CharacterActionError,
   loadCharacterRecord,
   makeExportDocument,
   toPortablePayload,
@@ -14,6 +16,7 @@ import {
 } from '../character-store.js';
 import {
   characterExportDocumentSchema,
+  characterActionSchema,
   characterPayloadSchema,
 } from '../../shared/character-schema.js';
 import type { CharacterPatchDocument } from '../../shared/character-document.js';
@@ -166,6 +169,27 @@ router.delete('/:id', (req, res) => {
   getCharactersDb().run('DELETE FROM characters WHERE id = ?', [id]);
   saveCharactersDb();
   res.json({ success: true, message: 'Character deleted' });
+});
+
+// POST /api/characters/:id/actions — the transactional runtime command boundary
+router.post('/:id/actions', (req, res) => {
+  const id = characterId(req.params.id);
+  if (id === null || !queryOne(getCharactersDb(), 'SELECT id FROM characters WHERE id = ?', [id])) {
+    res.status(404).json({ error: 'Character not found' });
+    return;
+  }
+  const parsed = characterActionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid character action', details: parsed.error.issues });
+    return;
+  }
+  try {
+    applyCharacterAction(getCharactersDb(), id, parsed.data);
+    res.json(saveAndLoad(id));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Character action failed';
+    res.status(error instanceof CharacterActionError ? 400 : 500).json({ error: message });
+  }
 });
 
 // Runtime-oriented sub-resources remain available for later M5 controls.

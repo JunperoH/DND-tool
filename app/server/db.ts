@@ -15,6 +15,10 @@ const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['input_json', 'TEXT'],
   ['computed_snapshot_json', 'TEXT'],
   ['custom_overrides_json', 'TEXT'],
+  ['death_save_successes', 'INTEGER NOT NULL DEFAULT 0'],
+  ['death_save_failures', 'INTEGER NOT NULL DEFAULT 0'],
+  ['pact_slots_used', 'INTEGER NOT NULL DEFAULT 0'],
+  ['feature_resources_json', 'TEXT'],
 ];
 
 function migrateCharactersSchema() {
