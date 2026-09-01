@@ -11,8 +11,8 @@
     "feature_choices": 128,
     "choice_options": 556,
     "feature_grants": 732,
-    "rule_effects": 172,
-    "race_trait_links": 98,
+    "rule_effects": 175,
+    "race_trait_links": 49,
     "spell_lists": 1023,
     "provenance": 1797
   },
@@ -53,15 +53,5 @@
     "aurora_commit": "4fc7b24e762599f45d2836f3fc7814658d407315",
     "fightclub_commit": "4b52afa535370f14759e420687c8cb46dc7fc6a0"
   },
-  "backup": "E:\\Claudework\\DND-Sheets\\dnd5e-data\\data\\generated\\dnd5e.db.backup-phb2014-20260729-222038",
-  "core_feature_choice_backfill": {
-    "choices": 14,
-    "options": 219,
-    "status": "ok"
-  },
-  "creation_choice_backfill": {
-    "choices": 27,
-    "options": 132,
-    "status": "ok"
-  }
+  "backup": "E:\\Claudework\\DND-Sheets\\dnd5e-data\\data\\generated\\dnd5e.db.backup-phb2014-20260901-115954"
 }

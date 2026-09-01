@@ -331,6 +331,23 @@ class Validator:
             )
         else:
             self.log_ok("race_traits.description_zh: complete")
+
+        cursor.execute("""
+            SELECT COUNT(*) FROM (
+                SELECT trait_id, race_id, subrace_id
+                FROM race_trait_links
+                GROUP BY trait_id, race_id, subrace_id
+                HAVING COUNT(*) > 1
+            )
+        """)
+        duplicate_race_trait_links = cursor.fetchone()[0]
+        if duplicate_race_trait_links:
+            self.log_error(
+                "race trait links contain semantic duplicates: "
+                f"{duplicate_race_trait_links}"
+            )
+        else:
+            self.log_ok("race trait links contain no semantic duplicates")
     
     def check_sample_data(self):
         print("\n=== 7. 抽样数据检查 ===")

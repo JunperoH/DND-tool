@@ -608,12 +608,31 @@ def upsert_source_documents(
     )
 
 
+def prepare_extension_migrations(conn: sqlite3.Connection) -> None:
+    """Make legacy extension rows safe for the current uniqueness indexes."""
+    has_links = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='race_trait_links'"
+    ).fetchone()
+    if not has_links:
+        return
+    conn.execute(
+        """
+        DELETE FROM race_trait_links
+        WHERE rowid NOT IN (
+            SELECT MIN(rowid)
+            FROM race_trait_links
+            GROUP BY trait_id, race_id, subrace_id
+        )
+        """
+    )
+    conn.commit()
+
+
 def clear_generated_relations(conn: sqlite3.Connection) -> None:
     source_ids = (SOURCE_AURORA, SOURCE_FIGHTCLUB, SOURCE_LOCAL_ZH)
     placeholders = ",".join("?" for _ in source_ids)
     for table in (
         "entity_provenance",
-        "race_trait_links",
         "feature_grants",
         "feature_choices",
         "rule_effects",
@@ -623,6 +642,9 @@ def clear_generated_relations(conn: sqlite3.Connection) -> None:
             f"DELETE FROM {table} WHERE source_document_id IN ({placeholders})",
             source_ids,
         )
+    # This relation predates source tracking. Rebuild every semantic owner link
+    # from races/subraces instead of retaining source-labelled duplicates.
+    conn.execute("DELETE FROM race_trait_links")
     # 这两张旧兼容表没有来源字段；用完整PHB法术表重新生成。
     conn.execute("DELETE FROM spell_classes")
     conn.execute("DELETE FROM spell_subclasses")
@@ -2213,10 +2235,18 @@ def backfill_existing_race_trait_links(conn: sqlite3.Connection) -> None:
         except json.JSONDecodeError:
             trait_ids = []
         for order, trait_id in enumerate(trait_ids):
-            if conn.execute(
+            trait_exists = conn.execute(
                 "SELECT 1 FROM race_traits WHERE id=?",
                 (trait_id,),
-            ).fetchone():
+            ).fetchone()
+            link_exists = conn.execute(
+                """
+                SELECT 1 FROM race_trait_links
+                WHERE trait_id=? AND race_id=? AND subrace_id IS NULL
+                """,
+                (trait_id, race_id),
+            ).fetchone()
+            if trait_exists and not link_exists:
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO race_trait_links (
@@ -2234,10 +2264,18 @@ def backfill_existing_race_trait_links(conn: sqlite3.Connection) -> None:
         except json.JSONDecodeError:
             trait_ids = []
         for order, trait_id in enumerate(trait_ids):
-            if conn.execute(
+            trait_exists = conn.execute(
                 "SELECT 1 FROM race_traits WHERE id=?",
                 (trait_id,),
-            ).fetchone():
+            ).fetchone()
+            link_exists = conn.execute(
+                """
+                SELECT 1 FROM race_trait_links
+                WHERE trait_id=? AND race_id IS NULL AND subrace_id=?
+                """,
+                (trait_id, subrace_id),
+            ).fetchone()
+            if trait_exists and not link_exists:
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO race_trait_links (
@@ -2447,6 +2485,57 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
             (f"{choice_prefix}%",),
         ).fetchone()[0],
     }
+
+
+def backfill_core_rule_effects(conn: sqlite3.Connection) -> dict[str, int]:
+    """Add deterministic effects for SRD option rows with textual mechanics.
+
+    The upstream SRD exposes fighting-style options as sibling features but
+    does not encode their numeric effects. Keep these relations in the
+    generated database so every consumer uses the same rule interpreter.
+    """
+
+    locator_prefix = "derived:core-rule-effect/"
+    conn.execute(
+        "DELETE FROM rule_effects WHERE source_document_id=? AND source_locator LIKE ?",
+        (SOURCE_SRD, f"{locator_prefix}%"),
+    )
+    effect_rows = [
+        ("fighter-fighting-style-defense", 1),
+        ("fighting-style-defense", 2),
+        ("ranger-fighting-style-defense", 2),
+    ]
+    inserted = 0
+    for owner_id, level in effect_rows:
+        if not conn.execute(
+            "SELECT 1 FROM class_features WHERE id=?",
+            (owner_id,),
+        ).fetchone():
+            raise ValueError(f"核心规则效果缺少特性：{owner_id}")
+        conn.execute(
+            """
+            INSERT INTO rule_effects (
+                owner_type, owner_id, effect_type, target, operation,
+                value_json, condition_json, level, priority,
+                source_document_id, source_locator
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                "class_feature",
+                owner_id,
+                "stat",
+                "ac:misc",
+                "add",
+                json_text({"value": 1, "equipped": "[armor:any]"}),
+                None,
+                level,
+                10,
+                SOURCE_SRD,
+                f"{locator_prefix}{owner_id}",
+            ),
+        )
+        inserted += 1
+    return {"effects": inserted}
 
 
 def backfill_character_creation_choices(
@@ -2823,6 +2912,19 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
     if duplicate_effects:
         errors.append(f"重复规则效果：{duplicate_effects}")
 
+    duplicate_race_trait_links = conn.execute(
+        """
+        SELECT COUNT(*) FROM (
+            SELECT trait_id, race_id, subrace_id
+            FROM race_trait_links
+            GROUP BY trait_id, race_id, subrace_id
+            HAVING COUNT(*) > 1
+        )
+        """
+    ).fetchone()[0]
+    if duplicate_race_trait_links:
+        errors.append(f"重复种族特性关联：{duplicate_race_trait_links}")
+
     empty_subrace_choices = conn.execute(
         """
         SELECT COUNT(*) FROM feature_choices c
@@ -2974,6 +3076,7 @@ def main() -> int:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     try:
+        prepare_extension_migrations(conn)
         conn.executescript(EXTENSION_SCHEMA.read_text(encoding="utf-8"))
         conn.execute("BEGIN")
         upsert_source_documents(
@@ -3016,6 +3119,7 @@ def main() -> int:
             warnings,
         )
         backfill_core_class_feature_choices(conn)
+        backfill_core_rule_effects(conn)
         backfill_character_creation_choices(conn)
         summary, errors = validate(conn)
         if errors:

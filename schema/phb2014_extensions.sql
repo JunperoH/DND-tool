@@ -150,6 +150,12 @@ CREATE INDEX IF NOT EXISTS idx_race_trait_links_race
     ON race_trait_links(race_id);
 CREATE INDEX IF NOT EXISTS idx_race_trait_links_subrace
     ON race_trait_links(subrace_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_race_trait_links_owner
+    ON race_trait_links(
+        trait_id,
+        COALESCE(race_id, ''),
+        COALESCE(subrace_id, '')
+    );
 CREATE INDEX IF NOT EXISTS idx_feature_grants_owner
     ON feature_grants(owner_type, owner_id, level);
 CREATE INDEX IF NOT EXISTS idx_feature_choices_owner
