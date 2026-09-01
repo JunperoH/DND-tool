@@ -21,7 +21,7 @@ import type {
   SubraceData,
 } from '../src/engine/types.ts';
 
-const BASE = process.env.API_BASE ?? 'http://localhost:3001/api';
+const BASE = process.env.API_BASE ?? 'http://127.0.0.1:3001/api';
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`);
@@ -38,6 +38,19 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`POST ${path}: ${res.status} - ${text}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+async function putJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`PUT ${path}: ${res.status} - ${text}`);
   }
   return res.json() as Promise<T>;
 }
@@ -82,10 +95,22 @@ interface CharacterRecord {
   skill_prof_json: string | null;
   tool_prof_json: string | null;
   language_json: string | null;
+  current_hp: number | null;
+  temp_hp: number;
+  hit_dice_used: number;
+  spellcasting_ability_id: string | null;
+  spell_slots_total_json: string | null;
+  spell_slots_used_json: string | null;
+  custom_overrides_json: string | null;
   gold: number;
   silver: number;
   copper: number;
-  classes: { class_id: string; level: number; subclass_id: string | null }[];
+  classes: {
+    class_id: string;
+    level: number;
+    subclass_id: string | null;
+    hit_die_rolls: string | null;
+  }[];
   levelChoices: {
     class_id: string;
     level: number;
@@ -939,8 +964,8 @@ await test('Rule diagnostics reports complete M3 database coverage', async () =>
   }>('/rules/diagnostics');
   assert.deepEqual(audit.totals, {
     grants: 732,
-    effects: 172,
-    classifiedEffects: 172,
+      effects: 175,
+      classifiedEffects: 175,
   });
   assert.deepEqual(audit.invalidGrantTargets, []);
   assert.deepEqual(audit.unsupportedEffects, []);
@@ -994,6 +1019,153 @@ await test('Granted spell flags and rule snapshot round-trip', async () => {
       && spell.is_always_prepared === 1,
   ));
   await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+await test('Versioned input and computed snapshots round-trip', async () => {
+  const inputSnapshot = {
+    version: 1,
+    raceId: 'human',
+    subraceId: '',
+    classes: [{ classId: 'fighter', level: 4 }],
+    backgroundId: 'soldier',
+    abilityMode: 'pointbuy',
+    baseAbilityScores: { str: 15, dex: 14, con: 13, int: 10, wis: 12, cha: 8 },
+    racialBonusMode: 'default',
+    customRacialBonuses: [],
+    skillProficiencies: ['athletics'],
+    selectedSpells: [],
+    levelChoices: [{ classId: 'fighter', level: 4, type: 'feat', featId: 'alert' }],
+    featureChoices: {},
+    inventory: [],
+    gold: 10,
+    silver: 0,
+    copper: 0,
+    characterName: 'SnapshotRoundTrip',
+    playerName: '',
+  };
+  const computedSnapshot = {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    totalLevel: 4,
+    armorClass: 16,
+    speed: 30,
+    initiative: 7,
+  };
+  const saved = await postJson<CharacterRecord>('/characters', {
+    name: 'SnapshotRoundTrip',
+    race_id: 'human',
+    class_id: 'fighter',
+    background_id: 'soldier',
+    level: 4,
+    data_version: 1,
+    input_json: JSON.stringify(inputSnapshot),
+    computed_snapshot_json: JSON.stringify(computedSnapshot),
+    ability_scores_json: JSON.stringify(inputSnapshot.baseAbilityScores),
+    _classes: [{ class_id: 'fighter', level: 4 }],
+    _level_choices: [{
+      class_id: 'fighter', level: 4, choice_type: 'feat', feat_id: 'alert',
+    }],
+    _features: [{ feature_id: 'alert', name: '警觉', source_type: 'feat', level_gained: 4 }],
+    _rule_choices: [],
+    _spells: [],
+    _inventory: [],
+  });
+  const character = await getJson<CharacterRecord & {
+    input_json: string;
+    computed_snapshot_json: string;
+    data_version: number;
+  }>(`/characters/${saved.id}`);
+  assert.equal(character.data_version, 1);
+  assert.deepEqual(JSON.parse(character.input_json), inputSnapshot);
+  assert.deepEqual(JSON.parse(character.computed_snapshot_json), computedSnapshot);
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+await test('Full character update removes choices and grants above downgraded level', async () => {
+  const saved = await postJson<CharacterRecord>('/characters', {
+    name: 'DowngradeRoundTrip',
+    race_id: 'human',
+    class_id: 'fighter',
+    background_id: 'soldier',
+    level: 6,
+    ability_scores_json: '{"str":16,"dex":14,"con":14,"int":10,"wis":12,"cha":8}',
+    _classes: [{ class_id: 'fighter', level: 6 }],
+    _level_choices: [{ class_id: 'fighter', level: 6, choice_type: 'feat', feat_id: 'alert' }],
+    _features: [{ feature_id: 'alert', name: '警觉', source_type: 'feat', level_gained: 6 }],
+    _rule_choices: [{
+      choice_id: 'fighter-level-6-feat', option_type: 'feat', option_id: 'alert',
+      owner_type: 'class_feature', owner_id: 'fighter-asi-6', class_id: 'fighter', level: 6,
+    }],
+    _spells: [{ spell_id: 'magic-missile', is_prepared: 1, is_always_prepared: 0 }],
+    _inventory: [{ equipment_id: 'chain-mail', quantity: 1, is_equipped: 1 }],
+  });
+  const updated = await putJson<CharacterRecord>(`/characters/${saved.id}`, {
+    name: 'DowngradeRoundTrip',
+    race_id: 'human',
+    class_id: 'fighter',
+    background_id: 'soldier',
+    level: 3,
+    ability_scores_json: '{"str":16,"dex":14,"con":14,"int":10,"wis":12,"cha":8}',
+    _classes: [{ class_id: 'fighter', level: 3 }],
+    _level_choices: [],
+    _features: [],
+    _rule_choices: [],
+    _spells: [],
+    _inventory: [{ equipment_id: 'chain-mail', quantity: 1, is_equipped: 1 }],
+  });
+  assert.equal(updated.level, 3);
+  assert.deepEqual(updated.classes.map((entry) => entry.level), [3]);
+  assert.deepEqual(updated.levelChoices, []);
+  assert.deepEqual(updated.features, []);
+  assert.deepEqual(updated.ruleChoices, []);
+  assert.deepEqual(updated.spells, []);
+  assert.equal(updated.inventory.length, 1);
+  await fetch(`${BASE}/characters/${saved.id}`, { method: 'DELETE' });
+});
+
+await test('Character copy and JSON export/import preserve the complete document', async () => {
+  const source = await postJson<CharacterRecord>('/characters', {
+    name: 'PortableCharacter',
+    race_id: 'dwarf',
+    class_id: 'cleric',
+    background_id: 'acolyte',
+    level: 2,
+    data_version: 1,
+    input_json: JSON.stringify({ version: 1, characterName: 'PortableCharacter' }),
+    computed_snapshot_json: JSON.stringify({ version: 1, armorClass: 18 }),
+    ability_scores_json: '{"str":14,"dex":10,"con":16,"int":10,"wis":16,"cha":8}',
+    _classes: [{ class_id: 'cleric', level: 2 }],
+    _level_choices: [],
+    _features: [{ feature_id: 'spellcasting-cleric', name: '施法', source_type: 'class', level_gained: 1 }],
+    _rule_choices: [],
+    _spells: [{ spell_id: 'bless', is_prepared: 1, is_always_prepared: 0 }],
+    _inventory: [{ equipment_id: 'mace', quantity: 1, is_equipped: 1 }],
+  });
+  const copy = await postJson<CharacterRecord>(`/characters/${source.id}/copy`, {});
+  assert.equal(copy.name, 'PortableCharacter（副本）');
+  assert.equal(copy.classes.length, 1);
+  assert.equal(copy.features.length, 1);
+  assert.equal(copy.spells[0]?.spell_id, 'bless');
+  assert.equal(copy.inventory[0]?.equipment_id, 'mace');
+
+  const exported = await getJson<{
+    format: string;
+    version: number;
+    character: Record<string, unknown>;
+  }>(`/characters/${source.id}/export`);
+  assert.equal(exported.format, 'dnd5e-character');
+  assert.equal(exported.version, 2);
+  const imported = await postJson<CharacterRecord>('/characters/import', exported);
+  assert.equal(imported.name, source.name);
+  assert.deepEqual(
+    imported.classes.map((entry) => [entry.class_id, entry.level]),
+    source.classes.map((entry) => [entry.class_id, entry.level]),
+  );
+  assert.equal(imported.spells[0]?.spell_id, 'bless');
+  assert.equal(imported.inventory[0]?.equipment_id, 'mace');
+  for (const id of [source.id, copy.id, imported.id]) {
+    await fetch(`${BASE}/characters/${id}`, { method: 'DELETE' });
+  }
 });
 
 const integrationProvider: RuleDataProvider = {
@@ -1109,6 +1281,106 @@ await test('Real rule provider grants level-gated tiefling spells and resistance
     false,
     'unselected invocation and pact-boon options must not become features',
   );
+});
+
+await test('Real rule provider applies selected Defense fighting style while armored', async () => {
+  const result = await buildCharacter({
+    name: 'M3 Defense Fighter',
+    raceId: 'human',
+    backgroundId: 'soldier',
+    classes: [{ classId: 'fighter', level: 1 }],
+    baseAbilityScores: {
+      str: 15, dex: 14, con: 13, int: 10, wis: 12, cha: 8,
+    },
+    levelChoices: [],
+    skillProficiencies: ['athletics'],
+    ruleChoices: [{
+      choiceId: 'choice--core--fighter-fighting-style--1',
+      optionType: 'class_feature',
+      optionId: 'fighter-fighting-style-defense',
+      ownerType: 'class_feature',
+      ownerId: 'fighter-fighting-style',
+      classId: 'fighter',
+      level: 1,
+    }],
+    inventory: [
+      { equipmentId: 'chain-mail', quantity: 1, isEquipped: true },
+      { equipmentId: 'shield', quantity: 1, isEquipped: true },
+    ],
+  }, integrationProvider);
+
+  assert.equal(result.armorClass, 19);
+  assert.equal(result.ruleInterpretation.stats['ac:misc']?.numeric, 1);
+  assert.ok(result.features.some((feature) =>
+    feature.id === 'fighter-fighting-style-defense'));
+});
+
+await test('Character update clears optionals and preserves runtime state', async () => {
+  const created = await postJson<CharacterRecord>('/characters', {
+    name: 'M4 Runtime Preservation',
+    player_name: 'Tester',
+    race_id: 'elf',
+    subrace_id: 'high-elf',
+    background_id: 'soldier',
+    class_id: 'wizard',
+    subclass_id: 'evocation',
+    level: 3,
+    ability_scores_json: JSON.stringify({
+      str: 8, dex: 14, con: 12, int: 16, wis: 10, cha: 10,
+    }),
+    max_hp: 17,
+    current_hp: 5,
+    temp_hp: 3,
+    hit_dice_used: 1,
+    spellcasting_ability_id: 'int',
+    spell_slots_total_json: '[4,2,0,0,0,0,0,0,0]',
+    spell_slots_used_json: '[2,1,0,0,0,0,0,0,0]',
+    custom_overrides_json: '{"armorClass":18}',
+    data_version: 2,
+    _classes: [{
+      class_id: 'wizard', subclass_id: 'evocation', level: 3,
+      hit_die_rolls: '[4,5]', spellcasting_ability: 'int',
+    }],
+  });
+
+  try {
+    const updated = await putJson<CharacterRecord>(`/characters/${created.id}`, {
+      name: 'M4 Runtime Preservation',
+      player_name: null,
+      race_id: 'human',
+      subrace_id: null,
+      background_id: 'soldier',
+      class_id: 'fighter',
+      subclass_id: null,
+      level: 1,
+      ability_scores_json: JSON.stringify({
+        str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 8,
+      }),
+      max_hp: 12,
+      spellcasting_ability_id: null,
+      spell_slots_total_json: null,
+      data_version: 2,
+      _classes: [{
+        class_id: 'fighter', subclass_id: null, level: 1,
+        hit_die_rolls: '[]', spellcasting_ability: null,
+      }],
+      _spells: [],
+    });
+
+    assert.equal(updated.player_name, null);
+    assert.equal(updated.subrace_id, null);
+    assert.equal(updated.subclass_id, null);
+    assert.equal(updated.spellcasting_ability_id, null);
+    assert.equal(updated.spell_slots_total_json, null);
+    assert.equal(updated.current_hp, 5);
+    assert.equal(updated.temp_hp, 3);
+    assert.equal(updated.hit_dice_used, 1);
+    assert.equal(updated.spell_slots_used_json, '[2,1,0,0,0,0,0,0,0]');
+    assert.equal(updated.custom_overrides_json, '{"armorClass":18}');
+    assert.equal(updated.classes[0]?.hit_die_rolls, '[]');
+  } finally {
+    await fetch(`${BASE}/characters/${created.id}`, { method: 'DELETE' });
+  }
 });
 
 // ============================================================

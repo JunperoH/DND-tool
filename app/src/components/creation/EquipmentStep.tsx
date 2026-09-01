@@ -1,7 +1,7 @@
 // ============================================================
 // EquipmentStep — Equipment package & free purchase
 // ============================================================
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useWizardStore } from '@/stores/character-creation';
 import { api, type ClassSummary, type EquipmentSummary } from '@/lib/api';
 import {
@@ -104,8 +104,8 @@ function formatEquipId(id: string): string {
 
 /** Raw API format types */
 interface RawItem { equipment: string; quantity: number; }
-interface RawGroup { group: RawItem[]; }
-interface RawCategory { category: string }
+interface RawCategory { category: string; quantity?: number }
+interface RawGroup { group: (RawItem | RawCategory)[]; }
 type RawChoice = RawItem | RawGroup | RawCategory;
 interface RawOption { desc: string; choose: number; items: RawChoice[]; category?: string }
 interface RawStartingEquipment { fixed?: RawItem[]; options?: RawOption[]; }
@@ -116,6 +116,7 @@ interface EquipChoice {
   label: string;        // display text
   equipmentIds: string[]; // equipment IDs to add to inventory
   category?: string;    // for category options (SRD "any X" pick)
+  categoryCount?: number;
 }
 
 function isRawItem(x: RawChoice): x is RawItem {
@@ -153,6 +154,7 @@ function normalizeStartingEquip(raw: unknown): {
         label: `[${CATEGORY_ZH[opt.category] ?? opt.category}]`,
         equipmentIds: [],
         category: opt.category,
+        categoryCount: Math.max(1, opt.choose ?? 1),
       });
     }
     opt.items.forEach((choice, ci) => {
@@ -162,19 +164,41 @@ function normalizeStartingEquip(raw: unknown): {
           label: choice.quantity > 1
             ? `${formatEquipId(choice.equipment)} ×${choice.quantity}`
             : formatEquipId(choice.equipment),
-          equipmentIds: [choice.equipment],
+          equipmentIds: Array.from(
+            { length: Math.max(1, choice.quantity ?? 1) },
+            () => choice.equipment,
+          ),
         });
         return;
       }
       if (isRawGroup(choice)) {
-        const ids = choice.group.map((g) => g.equipment);
+        const fixedItems = choice.group.filter(isRawItem);
+        const categoryItem = choice.group.find(isRawCategory);
+        const ids = fixedItems.flatMap((item) => Array.from(
+          { length: Math.max(1, item.quantity ?? 1) },
+          () => item.equipment,
+        ));
         const label = choice.group
-          .map((g) => {
-            const name = formatEquipId(g.equipment);
-            return g.quantity > 1 ? `${name} ×${g.quantity}` : name;
+          .map((item) => {
+            if (isRawCategory(item)) {
+              const name = `[${CATEGORY_ZH[item.category] ?? item.category}]`;
+              return (item.quantity ?? 1) > 1
+                ? `${name} ×${item.quantity}`
+                : name;
+            }
+            const name = formatEquipId(item.equipment);
+            return item.quantity > 1 ? `${name} ×${item.quantity}` : name;
           })
           .join(' + ');
-        items.push({ id: `opt-${gi}-${ci}`, label, equipmentIds: ids });
+        items.push({
+          id: `opt-${gi}-${ci}`,
+          label,
+          equipmentIds: ids,
+          category: categoryItem?.category,
+          categoryCount: categoryItem
+            ? Math.max(1, categoryItem.quantity ?? 1)
+            : undefined,
+        });
         return;
       }
       if (isRawCategory(choice)) {
@@ -183,6 +207,7 @@ function normalizeStartingEquip(raw: unknown): {
           label: `[${CATEGORY_ZH[choice.category] ?? choice.category}]`,
           equipmentIds: [],
           category: choice.category,
+          categoryCount: Math.max(1, choice.quantity ?? opt.choose ?? 1),
         });
         return;
       }
@@ -208,19 +233,24 @@ function relabelWithZh(
       ...opt,
       items: opt.items.map((item) => {
         if (item.equipmentIds.length === 0) return item; // category — keep as-is
-        if (item.equipmentIds.length === 1) {
-          const name = nameFn(item.equipmentIds[0]);
-          // Preserve quantity from original label
-          const qtyMatch = item.label.match(/×(\d+)$/);
-          return { ...item, label: qtyMatch ? `${name} ×${qtyMatch[1]}` : name };
+        // Rebuild grouped labels from the expanded ID list so quantities are
+        // both displayed and persisted correctly.
+        const counts = new Map<string, number>();
+        for (const id of item.equipmentIds) {
+          counts.set(id, (counts.get(id) ?? 0) + 1);
         }
-        // Group: rebuild label with Chinese names
-        const parts = item.label.split(' + ');
-        const newParts = item.equipmentIds.map((id, i) => {
+        const newParts = [...counts.entries()].map(([id, quantity]) => {
           const name = nameFn(id);
-          const qtyMatch = parts[i]?.match(/×(\d+)$/);
-          return qtyMatch ? `${name} ×${qtyMatch[1]}` : name;
+          return quantity > 1 ? `${name} ×${quantity}` : name;
         });
+        if (item.category) {
+          const name = `[${CATEGORY_ZH[item.category] ?? item.category}]`;
+          newParts.unshift(
+            (item.categoryCount ?? 1) > 1
+              ? `${name} ×${item.categoryCount}`
+              : name,
+          );
+        }
         return { ...item, label: newParts.join(' + ') };
       }),
     })),
@@ -259,23 +289,27 @@ export default function EquipmentStep() {
     gold,
     silver,
     copper,
+    equipmentMode,
+    equipmentPackageChoices: packageChoiceState,
+    equipmentCategoryChoices: categoryChoices,
     addInventoryItem,
     removeInventoryItem,
+    setInventoryItems,
+    toggleInventoryEquipped,
+    setEquipmentMode,
+    setEquipmentPackageChoice,
+    setEquipmentCategoryChoice,
     setCurrency,
+    setStepValidation,
   } = store;
 
-  const [activeTab, setActiveTab] = useState('package');
   const [allClasses, setAllClasses] = useState<ClassSummary[]>([]);
   const [allEquipment, setAllEquipment] = useState<EquipmentSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-
-  // Package-mode local state: which item is chosen from each option group
-  const [packageChoiceState, setPackageChoices] = useState<Record<number, string>>({});
-
-  // For "category" options: committed N-item selection per group
-  const [categoryChoices, setCategoryChoices] = useState<Record<number, string[]>>({});
 
   // Category-option sub-picker: which group is open, and the draft IDs selected within it
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
@@ -285,11 +319,22 @@ export default function EquipmentStep() {
   // ---- Data fetching ----
 
   useEffect(() => {
-    Promise.all([
-      api.getClasses().then(setAllClasses).catch(console.error),
-      api.getEquipment().then(setAllEquipment).catch(console.error),
-    ]).finally(() => setLoading(false));
-  }, []);
+    let cancelled = false;
+    Promise.all([api.getClasses(), api.getEquipment()])
+      .then(([classData, equipmentData]) => {
+        if (cancelled) return;
+        setAllClasses(classData);
+        setAllEquipment(equipmentData);
+        setLoading(false);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : String(error));
+          setLoading(false);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [loadAttempt]);
 
   // ---- Parse starting equipment from the first class ----
 
@@ -298,28 +343,38 @@ export default function EquipmentStep() {
     [allClasses, classes],
   );
 
-  const startingEquip = useMemo(() => {
-    if (!firstClass?.starting_equipment_json) return { fixed: [], options: [] };
+  const startingEquipResult = useMemo(() => {
+    if (!firstClass?.starting_equipment_json) {
+      return { data: { fixed: [], options: [] }, error: null as string | null };
+    }
     try {
       const raw = JSON.parse(firstClass.starting_equipment_json);
-      return normalizeStartingEquip(raw);
-    } catch {
-      return { fixed: [], options: [] };
+      return { data: normalizeStartingEquip(raw), error: null as string | null };
+    } catch (error) {
+      return {
+        data: { fixed: [], options: [] },
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }, [firstClass]);
+  const startingEquip = startingEquipResult.data;
+
+  const equipmentMap = useMemo(() => {
+    const map = new Map<string, EquipmentSummary>();
+    for (const eq of allEquipment) map.set(eq.id, eq);
+    return map;
+  }, [allEquipment]);
+
+  /** Resolve an equipment ID to its display name, preferring Chinese */
+  function eqName(id: string) {
+    const eq = equipmentMap.get(id);
+    return eq?.name_zh || eq?.name_en || formatEquipId(id);
+  }
 
   // Resolve equipment names to Chinese once the equipment database loads
   const resolvedEquip = useMemo(() => {
     return relabelWithZh(startingEquip, eqName);
   }, [startingEquip, allEquipment]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ---- Initialise currency & package choices ----
-
-  useEffect(() => {
-    if (gold === 0 && silver === 0 && copper === 0) {
-      setCurrency(DEFAULT_STARTING_GOLD, 0, 0);
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const packageChoices = useMemo(() => {
     const valid: Record<number, string> = {};
@@ -332,27 +387,15 @@ export default function EquipmentStep() {
     return valid;
   }, [packageChoiceState, startingEquip]);
 
-  // ---- Equipment lookup map ----
-
-  const equipmentMap = useMemo(() => {
-    const map = new Map<string, EquipmentSummary>();
-    for (const eq of allEquipment) map.set(eq.id, eq);
-    return map;
-  }, [allEquipment]);
-
-  /** Resolve an equipment ID to its display name, preferring Chinese */
-  const eqName = (id: string) => {
-    const eq = equipmentMap.get(id);
-    return eq?.name_zh || eq?.name_en || formatEquipId(id);
-  };
-
 // ---- Package mode: compute full list of selected items ----
 
   const packageItems = useMemo(() => {
     // Collect equipment IDs from fixed items
     const ids: string[] = [];
     for (const item of startingEquip.fixed) {
-      ids.push(item.equipId);
+      for (let index = 0; index < item.qty; index += 1) {
+        ids.push(item.equipId);
+      }
     }
     // Collect equipment IDs from selected choices
     for (const [groupIdx, choiceId] of Object.entries(packageChoices)) {
@@ -364,6 +407,7 @@ export default function EquipmentStep() {
       if (!chosen) continue;
       // Category option: use the user's N-pick sub-selection instead of empty array
       if (chosen.category) {
+        ids.push(...chosen.equipmentIds);
         const sub = categoryChoices[gi];
         if (sub && sub.length > 0) ids.push(...sub);
         continue;
@@ -373,23 +417,34 @@ export default function EquipmentStep() {
     return ids;
   }, [startingEquip, packageChoices, categoryChoices]);
 
-  // Track which items were added by the package so we only remove those on sync
-  const prevPackageItemsRef = useRef<string[]>([]);
-
-  // Sync package items into the store inventory whenever they change
+  // Package mode owns the inventory exactly. Replacing the normalized list
+  // avoids duplicate quantities when this step unmounts and is revisited.
   useEffect(() => {
-    if (activeTab !== 'package') return;
-    // Remove only the items that were previously added by the package
-    for (const id of prevPackageItemsRef.current) {
-      removeInventoryItem(id);
+    if (equipmentMode !== 'package') return;
+    const currentIds = inventory.flatMap((item) => Array.from(
+      { length: item.quantity },
+      () => item.equipmentId,
+    )).sort();
+    const desiredIds = [...packageItems].sort();
+    const manuallyEquippedIds = new Set(
+      inventory
+        .filter((item) => item.isEquipped)
+        .map((item) => item.equipmentId),
+    );
+    const equippedIds = packageItems.filter((id) =>
+      equipmentMap.get(id)?.category === 'armor'
+      || manuallyEquippedIds.has(id));
+    const equippedSet = new Set(equippedIds);
+    const equippedMismatch = inventory.some(
+      (item) => item.isEquipped !== equippedSet.has(item.equipmentId),
+    );
+    if (currentIds.join('|') !== desiredIds.join('|') || equippedMismatch) {
+      setInventoryItems(
+        packageItems,
+        equippedIds,
+      );
     }
-    // Add current package items
-    for (const id of packageItems) {
-      addInventoryItem(id);
-    }
-    prevPackageItemsRef.current = [...packageItems];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, packageItems.join(',')]);
+  }, [equipmentMap, equipmentMode, inventory, packageItems, setInventoryItems]);
 
   // ---- Free purchase: spending calculations ----
 
@@ -407,6 +462,24 @@ export default function EquipmentStep() {
   const remainingGold = Math.floor(remainingCp / 100);
   const remainingSilver = Math.floor((remainingCp % 100) / 10);
   const remainingCopper = remainingCp % 10;
+
+  useEffect(() => {
+    const target = equipmentMode === 'free'
+      ? [remainingGold, remainingSilver, remainingCopper]
+      : [0, 0, 0];
+    if (gold !== target[0] || silver !== target[1] || copper !== target[2]) {
+      setCurrency(target[0], target[1], target[2]);
+    }
+  }, [
+    copper,
+    equipmentMode,
+    gold,
+    remainingCopper,
+    remainingGold,
+    remainingSilver,
+    setCurrency,
+    silver,
+  ]);
 
   const totalWeight = useMemo(() => {
     let w = 0;
@@ -437,21 +510,93 @@ export default function EquipmentStep() {
 
   const isInInventory = (id: string) => inventory.some((i) => i.equipmentId === id);
 
+  const packageComplete = startingEquip.options.every((group, groupIdx) => {
+    const choiceId = packageChoices[groupIdx];
+    const choice = group.items.find((item) => item.id === choiceId);
+    if (!choice) return false;
+    if (!choice.category) return true;
+    const candidates = filterEquipmentByCategory(allEquipment, choice.category);
+    // Some PHB categories (holy symbols and druidic foci) are abstract in the
+    // imported equipment table. Choosing the category itself is sufficient.
+    return candidates.length === 0
+      || (categoryChoices[groupIdx]?.length ?? 0)
+        === (choice.categoryCount ?? 1);
+  });
+  const stepValidation = useMemo(() => {
+    if (loading) return { valid: false, message: '正在加载起始装备数据…' };
+    if (loadError) return { valid: false, message: '起始装备数据加载失败，请重新加载' };
+    if (!firstClass) return { valid: false, message: '无法找到首个职业的起始装备规则' };
+    if (startingEquipResult.error) return { valid: false, message: '起始装备规则格式无效' };
+    if (equipmentMode === 'package' && !packageComplete) {
+      return { valid: false, message: '请完成起始装备包的全部选择' };
+    }
+    if (equipmentMode === 'free' && totalSpentCp > startingCp) {
+      return { valid: false, message: '自由选购金额已超过初始资金' };
+    }
+    return { valid: true };
+  }, [
+    equipmentMode,
+    firstClass,
+    loadError,
+    loading,
+    packageComplete,
+    startingCp,
+    startingEquipResult.error,
+    totalSpentCp,
+  ]);
+
+  useEffect(() => {
+    setStepValidation(8, stepValidation);
+  }, [setStepValidation, stepValidation]);
+
   // ---- Render ----
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-muted-foreground">
+        正在加载起始装备数据...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <p className="text-sm text-destructive">起始装备数据加载失败：{loadError}</p>
+        <Button
+          className="mt-4"
+          variant="outline"
+          onClick={() => {
+            setLoading(true);
+            setLoadError(null);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          重新加载
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <Tabs defaultValue="package">
+      <Tabs
+        value={equipmentMode}
+        onValueChange={(value) => {
+          const mode = value === 'free' ? 'free' : 'package';
+          if (mode === equipmentMode) return;
+          setInventoryItems([]);
+          setEquipmentMode(mode);
+        }}
+      >
         <TabsList>
           <TabsTrigger
             value="package"
-            onClick={() => setActiveTab('package')}
           >
             装备包
           </TabsTrigger>
           <TabsTrigger
             value="free"
-            onClick={() => setActiveTab('free')}
           >
             自由选购
           </TabsTrigger>
@@ -492,11 +637,6 @@ export default function EquipmentStep() {
             {/* Option groups */}
             {startingEquip.options.map((group, groupIdx) => {
               // Find the category item, if any (to drive the sub-picker)
-              const categoryChoice = group.items.find((i) => i.category);
-              const categorySelected =
-                categoryChoice != null &&
-                packageChoices[groupIdx] === categoryChoice.id &&
-                (categoryChoices[groupIdx]?.length ?? 0) > 0;
               return (
                 <div key={groupIdx} className="space-y-2">
                   <h3 className="text-sm font-semibold">
@@ -514,10 +654,7 @@ export default function EquipmentStep() {
                       const chosen = group?.items.find((i) => i.id === val);
                       if (chosen?.category) {
                         // Record the choice and open the sub-picker
-                        setPackageChoices((prev) => ({
-                          ...prev,
-                          [groupIdx]: val,
-                        }));
+                        setEquipmentPackageChoice(groupIdx, val);
                         setActiveCategoryGroupIdx(groupIdx);
                         setCategorySelectionDraft(
                           categoryChoices[groupIdx]
@@ -528,22 +665,26 @@ export default function EquipmentStep() {
                         return;
                       }
                       // Non-category choice: clear any prior category selection
-                      setCategoryChoices((prev) => {
-                        if (!prev[groupIdx]) return prev;
-                        const next = { ...prev };
-                        delete next[groupIdx];
-                        return next;
-                      });
-                      setPackageChoices((prev) => ({
-                        ...prev,
-                        [groupIdx]: val,
-                      }));
+                      setEquipmentCategoryChoice(groupIdx, []);
+                      setEquipmentPackageChoice(groupIdx, val);
                     }}
                     className="grid gap-2"
                   >
                     {resolvedEquip.options[groupIdx].items.map((choice) => {
                       const isCat = !!choice.category;
                       const isSelected = packageChoices[groupIdx] === choice.id;
+                      const categoryOptionCount = isCat
+                        ? filterEquipmentByCategory(
+                            allEquipment,
+                            choice.category!,
+                          ).length
+                        : 0;
+                      const categorySelected = isCat
+                        && isSelected
+                        && (
+                          categoryOptionCount === 0
+                          || (categoryChoices[groupIdx]?.length ?? 0) > 0
+                        );
                       return (
                         <label
                           key={choice.id}
@@ -556,7 +697,9 @@ export default function EquipmentStep() {
                           <span className="flex-1">{choice.label}</span>
                           {isCat && categorySelected && (
                             <span className="text-xs text-muted-foreground">
-                              已选 {categoryChoices[groupIdx].length} / {group.choose}
+                              {categoryOptionCount === 0
+                                ? '已记录（由 DM 决定）'
+                                : `已选 ${categoryChoices[groupIdx]?.length ?? 0} / ${choice.categoryCount ?? 1}`}
                             </span>
                           )}
                           {isCat && (
@@ -657,20 +800,31 @@ export default function EquipmentStep() {
                 <div className="grid gap-1.5">
                   {filteredEquipment.map((eq) => {
                     const selected = isInInventory(eq.id);
+                    const canAdd = selected || eq.cost_cp <= remainingCp;
+                    const toggleEquipment = () => {
+                      if (selected) removeInventoryItem(eq.id);
+                      else if (canAdd) addInventoryItem(eq.id);
+                    };
                     return (
                       <Card
                         key={eq.id}
-                        className={`cursor-pointer transition-colors hover:bg-accent/50 ${
+                        role="button"
+                        tabIndex={canAdd ? 0 : -1}
+                        aria-disabled={!canAdd}
+                        aria-pressed={selected}
+                        className={`${canAdd ? 'cursor-pointer hover:bg-accent/50' : 'cursor-not-allowed opacity-45'} transition-colors ${
                           selected
                             ? 'ring-2 ring-primary'
                             : 'ring-1 ring-border'
                         }`}
                         size="sm"
-                        onClick={() =>
-                          selected
-                            ? removeInventoryItem(eq.id)
-                            : addInventoryItem(eq.id)
-                        }
+                        onClick={toggleEquipment}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            toggleEquipment();
+                          }
+                        }}
                       >
                         <CardContent className="flex items-center justify-between py-2">
                           <div className="min-w-0 flex-1">
@@ -703,7 +857,7 @@ export default function EquipmentStep() {
                             variant={selected ? 'default' : 'secondary'}
                             className="ml-2 shrink-0 text-[10px]"
                           >
-                            {selected ? '已添加' : '添加'}
+                            {selected ? '已添加' : canAdd ? '添加' : '资金不足'}
                           </Badge>
                         </CardContent>
                       </Card>
@@ -725,26 +879,42 @@ export default function EquipmentStep() {
             已选装备 ({inventory.length} 件
             {totalWeight > 0 && `，总重量 ${totalWeight.toFixed(1)} lb`})
           </h3>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid gap-2 sm:grid-cols-2">
             {inventory.map((item) => {
               const eq = equipmentMap.get(item.equipmentId);
+              const canEquip = eq?.category === 'armor' || eq?.category === 'weapon';
               return (
-                <Badge
+                <div
                   key={item.equipmentId}
-                  variant="outline"
-                  className="cursor-pointer text-xs hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => removeInventoryItem(item.equipmentId)}
+                  className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
-                  {eq?.name_zh || eq?.name_en || item.equipmentId}
-                  {item.quantity > 1 && ` x${item.quantity}`}
-                  <span className="ml-1 opacity-50">x</span>
-                </Badge>
+                  <span className="min-w-0 flex-1 truncate">
+                    {eq?.name_zh || eq?.name_en || item.equipmentId}
+                    {item.quantity > 1 && ` ×${item.quantity}`}
+                  </span>
+                  {canEquip && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={item.isEquipped ? 'default' : 'outline'}
+                      onClick={() => toggleInventoryEquipped(item.equipmentId)}
+                    >
+                      {item.isEquipped ? '已装备' : '装备'}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => removeInventoryItem(item.equipmentId)}
+                  >
+                    移除
+                  </Button>
+                </div>
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground">
-            点击标签可移除装备
-          </p>
         </div>
       )}
 
@@ -759,6 +929,7 @@ export default function EquipmentStep() {
           allEquipment,
           catChoice.category,
         );
+        const categoryTarget = catChoice.categoryCount ?? 1;
         return (
           <Dialog
             open={categoryPickerOpen}
@@ -766,12 +937,11 @@ export default function EquipmentStep() {
               setCategoryPickerOpen(open);
               if (!open) {
                 // Closing without confirming: clear the option selection
-                if (categorySelectionDraft.length === 0) {
-                  setPackageChoices((prev) => {
-                    const next = { ...prev };
-                    delete next[activeCategoryGroupIdx];
-                    return next;
-                  });
+                if (
+                  itemsInCategory.length > 0
+                  && categorySelectionDraft.length === 0
+                ) {
+                  setEquipmentPackageChoice(activeCategoryGroupIdx, null);
                 }
                 setActiveCategoryGroupIdx(null);
               }
@@ -780,7 +950,7 @@ export default function EquipmentStep() {
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>
-                  从「{CATEGORY_ZH[catChoice.category] ?? catChoice.category}」中选择 {group.choose} 项
+                  从「{CATEGORY_ZH[catChoice.category] ?? catChoice.category}」中选择 {categoryTarget} 项
                 </DialogTitle>
               </DialogHeader>
               <ScrollArea className="h-[360px] pr-3">
@@ -797,7 +967,7 @@ export default function EquipmentStep() {
                       const isPicked = categorySelectionDraft.includes(eq.id);
                       const atMax =
                         !isPicked &&
-                        categorySelectionDraft.length >= group.choose;
+                        categorySelectionDraft.length >= categoryTarget;
                       return (
                         <button
                           key={eq.id}
@@ -807,7 +977,7 @@ export default function EquipmentStep() {
                             setCategorySelectionDraft((prev) =>
                               prev.includes(eq.id)
                                 ? prev.filter((x) => x !== eq.id)
-                                : prev.length < group.choose
+                                : prev.length < categoryTarget
                                   ? [...prev, eq.id]
                                   : prev,
                             );
@@ -851,21 +1021,13 @@ export default function EquipmentStep() {
               </ScrollArea>
               <DialogFooter>
                 <span className="mr-auto text-xs text-muted-foreground">
-                  已选 {categorySelectionDraft.length} / {group.choose}
+                  已选 {categorySelectionDraft.length} / {categoryTarget}
                 </span>
                 <Button
                   variant="outline"
                   onClick={() => {
-                    setPackageChoices((prev) => {
-                      const next = { ...prev };
-                      delete next[activeCategoryGroupIdx];
-                      return next;
-                    });
-                    setCategoryChoices((prev) => {
-                      const next = { ...prev };
-                      delete next[activeCategoryGroupIdx];
-                      return next;
-                    });
+                    setEquipmentPackageChoice(activeCategoryGroupIdx, null);
+                    setEquipmentCategoryChoice(activeCategoryGroupIdx, []);
                     setCategoryPickerOpen(false);
                     setActiveCategoryGroupIdx(null);
                   }}
@@ -873,12 +1035,15 @@ export default function EquipmentStep() {
                   取消
                 </Button>
                 <Button
-                  disabled={categorySelectionDraft.length !== group.choose}
+                  disabled={
+                    itemsInCategory.length > 0
+                    && categorySelectionDraft.length !== categoryTarget
+                  }
                   onClick={() => {
-                    setCategoryChoices((prev) => ({
-                      ...prev,
-                      [activeCategoryGroupIdx]: [...categorySelectionDraft],
-                    }));
+                    setEquipmentCategoryChoice(
+                      activeCategoryGroupIdx,
+                      categorySelectionDraft,
+                    );
                     setCategoryPickerOpen(false);
                     setActiveCategoryGroupIdx(null);
                   }}

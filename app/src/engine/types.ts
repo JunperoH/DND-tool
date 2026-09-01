@@ -254,6 +254,8 @@ export interface CharacterInput {
   classes: CharacterClass[];
   /** Base ability scores BEFORE racial/ASI bonuses */
   baseAbilityScores: AbilityScores;
+  /** Legacy documents may only have already-settled final scores. */
+  abilityScoresAreFinal?: boolean;
   /** Optional resolved racial bonuses when choices alter the database defaults */
   racialAbilityBonuses?: AbilityBonus[];
   /** Level choices (ASI/Feat) per class per level */

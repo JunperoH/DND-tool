@@ -117,7 +117,7 @@ export function hasClassSpellcastingCapability(
 }
 
 /**
- * PHB 2014 contains ten feats with prerequisites. Their English source text is
+ * PHB 2014 contains twelve feats with prerequisites. Their English source text is
  * intentionally used as the machine-readable contract; the Chinese text stays
  * presentation-only.
  */

@@ -7,11 +7,18 @@ import type { LevelChoice } from '@/engine/types';
 
 export type AbilityMode = 'pointbuy' | 'dice' | 'manual';
 export type RacialBonusMode = 'default' | 'tasha';
+export type EquipmentMode = 'package' | 'free';
 
 export interface WizardClass {
   classId: string;
   level: number;
   subclassId?: string;
+  hitDieRolls?: number[];
+}
+
+export interface StepValidation {
+  valid: boolean;
+  message?: string;
 }
 
 export interface FeatureChoice {
@@ -27,10 +34,40 @@ export interface FeatureChoice {
   metadata_json: string | null;
 }
 
-interface WizardState {
+export interface WizardSnapshot {
+  version: 2;
+  raceId: string;
+  subraceId: string;
+  classes: WizardClass[];
+  backgroundId: string;
+  abilityMode: AbilityMode;
+  baseAbilityScores: AbilityScores;
+  /** Legacy imports can contain already-settled scores that must not be re-bonused. */
+  abilityScoresAreFinal: boolean;
+  racialBonusMode: RacialBonusMode;
+  customRacialBonuses: AbilityBonus[];
+  skillProficiencies: string[];
+  selectedSpells: string[];
+  levelChoices: LevelChoice[];
+  featureChoices: Record<string, FeatureChoice[]>;
+  inventory: { equipmentId: string; quantity: number; isEquipped: boolean }[];
+  equipmentMode?: EquipmentMode;
+  equipmentPackageChoices?: Record<number, string>;
+  equipmentCategoryChoices?: Record<number, string[]>;
+  gold: number;
+  silver: number;
+  copper: number;
+  characterName: string;
+  playerName: string;
+}
+
+export interface WizardState {
   // Navigation
   currentStep: number;
   totalSteps: number;
+  furthestStep: number;
+  stepValidation: Record<number, StepValidation>;
+  baselineFingerprint: string | null;
 
   // Step 0: Race
   raceId: string;
@@ -45,6 +82,7 @@ interface WizardState {
   // Step 3: Ability Scores
   abilityMode: AbilityMode;
   baseAbilityScores: AbilityScores;
+  abilityScoresAreFinal: boolean;
 
   // Racial ability bonuses
   racialBonusMode: RacialBonusMode;
@@ -61,6 +99,9 @@ interface WizardState {
 
   // Step 7: Equipment
   inventory: { equipmentId: string; quantity: number; isEquipped: boolean }[];
+  equipmentMode: EquipmentMode;
+  equipmentPackageChoices: Record<number, string>;
+  equipmentCategoryChoices: Record<number, string[]>;
   gold: number;
   silver: number;
   copper: number;
@@ -76,6 +117,7 @@ interface WizardState {
   setStep: (step: number) => void;
   nextStep: () => void;
   prevStep: () => void;
+  setStepValidation: (step: number, validation: StepValidation) => void;
 
   setRace: (raceId: string, subraceId?: string) => void;
   addClass: (classId: string) => void;
@@ -119,9 +161,16 @@ interface WizardState {
 
   addInventoryItem: (equipmentId: string) => void;
   removeInventoryItem: (equipmentId: string) => void;
+  setInventoryItems: (equipmentIds: string[], equippedIds?: string[]) => void;
+  toggleInventoryEquipped: (equipmentId: string) => void;
+  setEquipmentMode: (mode: EquipmentMode) => void;
+  setEquipmentPackageChoice: (group: number, choiceId: string | null) => void;
+  setEquipmentCategoryChoice: (group: number, equipmentIds: string[]) => void;
   setCurrency: (gold: number, silver: number, copper: number) => void;
 
   setName: (name: string, playerName?: string) => void;
+
+  hydrate: (snapshot: WizardSnapshot) => void;
 
   getTotalLevel: () => number;
   reset: () => void;
@@ -129,8 +178,113 @@ interface WizardState {
 
 const DEFAULT_SCORES: AbilityScores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
 
+function normalizeWizardSnapshot(snapshot: WizardSnapshot): WizardSnapshot {
+  return {
+    version: 2,
+    raceId: snapshot.raceId,
+    subraceId: snapshot.subraceId,
+    classes: snapshot.classes.map((item) => ({
+      ...item,
+      hitDieRolls: item.hitDieRolls ? [...item.hitDieRolls] : undefined,
+    })),
+    backgroundId: snapshot.backgroundId,
+    abilityMode: snapshot.abilityMode,
+    baseAbilityScores: { ...snapshot.baseAbilityScores },
+    abilityScoresAreFinal: snapshot.abilityScoresAreFinal,
+    racialBonusMode: snapshot.racialBonusMode,
+    customRacialBonuses: snapshot.customRacialBonuses.map((item) => ({ ...item })),
+    skillProficiencies: [...snapshot.skillProficiencies],
+    selectedSpells: [...snapshot.selectedSpells],
+    levelChoices: snapshot.levelChoices.map((item) => ({
+      ...item,
+      abilityIncreases: item.abilityIncreases
+        ? { ...item.abilityIncreases }
+        : undefined,
+    })),
+    featureChoices: Object.fromEntries(
+      Object.entries(snapshot.featureChoices).map(([key, choices]) => [
+        key,
+        choices.map((item) => ({ ...item })),
+      ]),
+    ),
+    inventory: snapshot.inventory.map((item) => ({ ...item })),
+    equipmentMode: snapshot.equipmentMode
+      ?? (snapshot.inventory.length > 0 ? 'free' : 'package'),
+    equipmentPackageChoices: { ...(snapshot.equipmentPackageChoices ?? {}) },
+    equipmentCategoryChoices: Object.fromEntries(
+      Object.entries(snapshot.equipmentCategoryChoices ?? {}).map(([group, ids]) => [
+        group,
+        [...ids],
+      ]),
+    ),
+    gold: snapshot.gold,
+    silver: snapshot.silver,
+    copper: snapshot.copper,
+    characterName: snapshot.characterName,
+    playerName: snapshot.playerName,
+  };
+}
+
+function invalidateAfter<T extends Pick<WizardState, 'currentStep' | 'furthestStep' | 'stepValidation'>>(
+  state: T,
+  fromStep: number,
+) {
+  return {
+    furthestStep: Math.min(state.furthestStep, fromStep),
+    stepValidation: Object.fromEntries(
+      Object.entries(state.stepValidation).filter(([step]) => Number(step) <= fromStep),
+    ),
+  };
+}
+
+export function createWizardSnapshot(state: WizardState): WizardSnapshot {
+  return normalizeWizardSnapshot({
+    version: 2,
+    raceId: state.raceId,
+    subraceId: state.subraceId,
+    classes: state.classes.map((item) => ({ ...item })),
+    backgroundId: state.backgroundId,
+    abilityMode: state.abilityMode,
+    baseAbilityScores: { ...state.baseAbilityScores },
+    abilityScoresAreFinal: state.abilityScoresAreFinal,
+    racialBonusMode: state.racialBonusMode,
+    customRacialBonuses: state.customRacialBonuses.map((item) => ({ ...item })),
+    skillProficiencies: [...state.skillProficiencies],
+    selectedSpells: [...state.selectedSpells],
+    levelChoices: state.levelChoices.map((item) => ({
+      ...item,
+      abilityIncreases: item.abilityIncreases
+        ? { ...item.abilityIncreases }
+        : undefined,
+    })),
+    featureChoices: Object.fromEntries(
+      Object.entries(state.featureChoices).map(([key, choices]) => [
+        key,
+        choices.map((item) => ({ ...item })),
+      ]),
+    ),
+    inventory: state.inventory.map((item) => ({ ...item })),
+    equipmentMode: state.equipmentMode,
+    equipmentPackageChoices: { ...state.equipmentPackageChoices },
+    equipmentCategoryChoices: Object.fromEntries(
+      Object.entries(state.equipmentCategoryChoices).map(([group, ids]) => [
+        group,
+        [...ids],
+      ]),
+    ),
+    gold: state.gold,
+    silver: state.silver,
+    copper: state.copper,
+    characterName: state.characterName,
+    playerName: state.playerName,
+  });
+}
+
 /** Compare current state against reset/default values. */
 export function isWizardStateDirty(state: WizardState): boolean {
+  if (state.baselineFingerprint !== null) {
+    return JSON.stringify(createWizardSnapshot(state)) !== state.baselineFingerprint;
+  }
   return (
     state.raceId !== ''
     || state.subraceId !== ''
@@ -138,6 +292,7 @@ export function isWizardStateDirty(state: WizardState): boolean {
     || state.backgroundId !== ''
     || state.abilityMode !== 'pointbuy'
     || JSON.stringify(state.baseAbilityScores) !== JSON.stringify(DEFAULT_SCORES)
+    || state.abilityScoresAreFinal
     || state.racialBonusMode !== 'default'
     || state.customRacialBonuses.length > 0
     || state.skillProficiencies.length > 0
@@ -145,6 +300,9 @@ export function isWizardStateDirty(state: WizardState): boolean {
     || state.levelChoices.length > 0
     || Object.keys(state.featureChoices).length > 0
     || state.inventory.length > 0
+    || state.equipmentMode !== 'package'
+    || Object.keys(state.equipmentPackageChoices).length > 0
+    || Object.keys(state.equipmentCategoryChoices).length > 0
     || state.gold > 0
     || state.silver > 0
     || state.copper > 0
@@ -157,6 +315,9 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   // Navigation
   currentStep: 0,
   totalSteps: 10,
+  furthestStep: 0,
+  stepValidation: {},
+  baselineFingerprint: null,
 
   // Defaults
   raceId: '',
@@ -165,6 +326,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   backgroundId: '',
   abilityMode: 'pointbuy',
   baseAbilityScores: { ...DEFAULT_SCORES },
+  abilityScoresAreFinal: false,
   racialBonusMode: 'default',
   customRacialBonuses: [],
   skillProficiencies: [],
@@ -172,6 +334,9 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   levelChoices: [],
   featureChoices: {},
   inventory: [],
+  equipmentMode: 'package',
+  equipmentPackageChoices: {},
+  equipmentCategoryChoices: {},
   gold: 0,
   silver: 0,
   copper: 0,
@@ -179,9 +344,26 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   playerName: '',
 
   // Navigation
-  setStep: (step) => set({ currentStep: Math.max(0, Math.min(step, get().totalSteps - 1)) }),
-  nextStep: () => set((s) => ({ currentStep: Math.min(s.currentStep + 1, s.totalSteps - 1) })),
+  setStep: (step) => set((s) => ({
+    currentStep: Math.max(0, Math.min(step, s.furthestStep, s.totalSteps - 1)),
+  })),
+  nextStep: () => set((s) => {
+    const next = Math.min(s.currentStep + 1, s.totalSteps - 1);
+    return {
+      currentStep: next,
+      furthestStep: Math.max(s.furthestStep, next),
+    };
+  }),
   prevStep: () => set((s) => ({ currentStep: Math.max(s.currentStep - 1, 0) })),
+  setStepValidation: (step, validation) => set((s) => {
+    const current = s.stepValidation[step];
+    if (current?.valid === validation.valid && current?.message === validation.message) {
+      return s;
+    }
+    return {
+      stepValidation: { ...s.stepValidation, [step]: validation },
+    };
+  }),
 
   // Race
   setRace: (raceId, subraceId) => set((s) => {
@@ -205,12 +387,18 @@ export const useWizardStore = create<WizardState>((set, get) => ({
         return true;
       }),
     );
-    return { raceId, subraceId: nextSubraceId, featureChoices };
+    return {
+      raceId,
+      subraceId: nextSubraceId,
+      featureChoices,
+      ...invalidateAfter(s, 0),
+    };
   }),
 
   // Class
   addClass: (classId) => set((s) => ({
     classes: [...s.classes, { classId, level: 1 }],
+    ...invalidateAfter(s, 1),
   })),
   removeClass: (index) => set((s) => {
     const removedClassId = s.classes[index]?.classId;
@@ -227,21 +415,33 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       levelChoices: removedClassId
         ? s.levelChoices.filter((choice) => choice.classId !== removedClassId)
         : s.levelChoices,
+      ...invalidateAfter(s, 1),
     };
   }),
   setClassLevel: (index, level) => set((s) => {
     const classId = s.classes[index]?.classId;
+    const featureChoices = classId
+      ? Object.fromEntries(
+          Object.entries(s.featureChoices).filter(([, choices]) =>
+            choices.length === 0
+            || choices[0].classId !== classId
+            || choices[0].level <= level),
+        )
+      : s.featureChoices;
     return {
       classes: s.classes.map((c, i) => i === index ? { ...c, level } : c),
+      featureChoices,
       levelChoices: classId
         ? s.levelChoices.filter(
             (choice) => choice.classId !== classId || choice.level <= level,
           )
         : s.levelChoices,
+      ...invalidateAfter(s, 1),
     };
   }),
   setSubclass: (index, subclassId) => set((s) => ({
     classes: s.classes.map((c, i) => i === index ? { ...c, subclassId } : c),
+    ...invalidateAfter(s, 5),
   })),
 
   // Background
@@ -253,26 +453,41 @@ export const useWizardStore = create<WizardState>((set, get) => ({
           Object.entries(s.featureChoices).filter(([, choices]) =>
             choices.length === 0 || choices[0].ownerType !== 'background'),
         ),
+    ...invalidateAfter(s, 2),
   })),
 
   // Abilities
-  setAbilityMode: (mode) => set({ abilityMode: mode }),
+  setAbilityMode: (mode) => set((s) => ({
+    abilityMode: mode,
+    ...invalidateAfter(s, 3),
+  })),
   setAbilityScore: (key, value) => set((s) => ({
     baseAbilityScores: { ...s.baseAbilityScores, [key]: value },
+    ...invalidateAfter(s, 3),
   })),
-  setAbilityScores: (scores) => set({ baseAbilityScores: scores }),
-  setRacialBonusMode: (mode) => set(() => ({
+  setAbilityScores: (scores) => set((s) => ({
+    baseAbilityScores: scores,
+    ...invalidateAfter(s, 3),
+  })),
+  setRacialBonusMode: (mode) => set((s) => ({
     racialBonusMode: mode,
     customRacialBonuses: mode === 'default' ? [] : [],
+    ...invalidateAfter(s, 3),
   })),
   setCustomRacialBonus: (ability, bonus) => set((s) => {
     const existing = s.customRacialBonuses.filter((b) => b.ability !== ability);
     const updated = bonus > 0
       ? [...existing, { ability, bonus }]
       : existing;
-    return { customRacialBonuses: updated };
+    return {
+      customRacialBonuses: updated,
+      ...invalidateAfter(s, 3),
+    };
   }),
-  resetCustomRacialBonuses: () => set({ customRacialBonuses: [] }),
+  resetCustomRacialBonuses: () => set((s) => ({
+    customRacialBonuses: [],
+    ...invalidateAfter(s, 3),
+  })),
 
   // Skills
   toggleSkill: (skill) => set((s) => {
@@ -281,9 +496,13 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       skillProficiencies: has
         ? s.skillProficiencies.filter(x => x !== skill)
         : [...s.skillProficiencies, skill],
+      ...invalidateAfter(s, 4),
     };
   }),
-  setSkillProficiencies: (skills) => set({ skillProficiencies: skills }),
+  setSkillProficiencies: (skills) => set((s) => ({
+    skillProficiencies: skills,
+    ...invalidateAfter(s, 4),
+  })),
 
   // Spells
   toggleSpell: (spellId) => set((s) => {
@@ -292,9 +511,13 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       selectedSpells: has
         ? s.selectedSpells.filter(x => x !== spellId)
         : [...s.selectedSpells, spellId],
+      ...invalidateAfter(s, 7),
     };
   }),
-  setSpells: (spells) => set({ selectedSpells: spells }),
+  setSpells: (spells) => set((s) => ({
+    selectedSpells: spells,
+    ...invalidateAfter(s, 7),
+  })),
 
   // ASI / Feats
   setLevelChoice: (classId, level, choice) => set((s) => {
@@ -303,6 +526,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     );
     return {
       levelChoices: choice ? [...remaining, choice] : remaining,
+      ...invalidateAfter(s, 6),
     };
   }),
 
@@ -318,18 +542,25 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     else featureChoices[choiceId] = next;
     return {
       featureChoices,
+      ...invalidateAfter(s, s.currentStep),
     };
   }),
   setFeatureGroup: (choiceId, options) => set((s) => {
     const featureChoices = { ...s.featureChoices };
     if (options.length === 0) delete featureChoices[choiceId];
     else featureChoices[choiceId] = options;
-    return { featureChoices };
+    return {
+      featureChoices,
+      ...invalidateAfter(s, s.currentStep),
+    };
   }),
   clearFeatureGroup: (choiceId) => set((s) => {
     const next = { ...s.featureChoices };
     delete next[choiceId];
-    return { featureChoices: next };
+    return {
+      featureChoices: next,
+      ...invalidateAfter(s, s.currentStep),
+    };
   }),
   pruneFeatureChoices: (classId, validChoiceIds) => set((s) => {
     const valid = new Set(validChoiceIds);
@@ -338,7 +569,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
         choices.length === 0
         || choices[0].ownerType !== 'class_feature'
         || choices[0].classId !== classId
-        || choices[0].optionType !== 'class_feature'
+        || choices[0].optionType === 'spell'
         || valid.has(choiceId)),
     );
     return { featureChoices: next };
@@ -381,19 +612,116 @@ export const useWizardStore = create<WizardState>((set, get) => ({
             ? { ...i, quantity: i.quantity + 1 }
             : i
         ),
+        ...invalidateAfter(s, 8),
       };
     }
     return {
       inventory: [...s.inventory, { equipmentId, quantity: 1, isEquipped: false }],
+      ...invalidateAfter(s, 8),
     };
   }),
   removeInventoryItem: (equipmentId) => set((s) => ({
     inventory: s.inventory.filter(i => i.equipmentId !== equipmentId),
+    ...invalidateAfter(s, 8),
   })),
-  setCurrency: (gold, silver, copper) => set({ gold, silver, copper }),
+  setInventoryItems: (equipmentIds, equippedIds = []) => set((s) => {
+    const counts = new Map<string, number>();
+    const equipped = new Set(equippedIds);
+    for (const id of equipmentIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const inventory = [...counts.entries()].map(([equipmentId, quantity]) => ({
+      equipmentId,
+      quantity,
+      isEquipped: equipped.has(equipmentId),
+    }));
+    return {
+      inventory,
+      ...invalidateAfter(s, 8),
+    };
+  }),
+  toggleInventoryEquipped: (equipmentId) => set((s) => ({
+    inventory: s.inventory.map((item) => item.equipmentId === equipmentId
+      ? { ...item, isEquipped: !item.isEquipped }
+      : item),
+    ...invalidateAfter(s, 8),
+  })),
+  setEquipmentMode: (mode) => set((s) => ({
+    equipmentMode: mode,
+    ...invalidateAfter(s, 8),
+  })),
+  setEquipmentPackageChoice: (group, choiceId) => set((s) => {
+    const equipmentPackageChoices = { ...s.equipmentPackageChoices };
+    if (choiceId) equipmentPackageChoices[group] = choiceId;
+    else delete equipmentPackageChoices[group];
+    return {
+      equipmentPackageChoices,
+      ...invalidateAfter(s, 8),
+    };
+  }),
+  setEquipmentCategoryChoice: (group, equipmentIds) => set((s) => {
+    const equipmentCategoryChoices = { ...s.equipmentCategoryChoices };
+    if (equipmentIds.length > 0) equipmentCategoryChoices[group] = [...equipmentIds];
+    else delete equipmentCategoryChoices[group];
+    return {
+      equipmentCategoryChoices,
+      ...invalidateAfter(s, 8),
+    };
+  }),
+  setCurrency: (gold, silver, copper) => set((s) => ({
+    gold,
+    silver,
+    copper,
+    ...invalidateAfter(s, 8),
+  })),
 
   // Name
   setName: (name, playerName) => set({ characterName: name, playerName: playerName || '' }),
+
+  hydrate: (snapshot) => {
+    const normalized = normalizeWizardSnapshot(snapshot);
+    set({
+    currentStep: 0,
+    furthestStep: 9,
+    // Persisted characters have already passed the creation pipeline. A later
+    // edit may jump directly to the affected step; any actual mutation will
+    // invalidate that step and every downstream step again.
+    stepValidation: Object.fromEntries(
+      Array.from({ length: 9 }, (_, step) => [step, { valid: true }]),
+    ),
+    baselineFingerprint: JSON.stringify(normalized),
+    raceId: normalized.raceId,
+    subraceId: normalized.subraceId,
+    classes: normalized.classes,
+    backgroundId: normalized.backgroundId,
+    abilityMode: normalized.abilityMode,
+    baseAbilityScores: normalized.baseAbilityScores,
+    abilityScoresAreFinal: normalized.abilityScoresAreFinal,
+    racialBonusMode: normalized.racialBonusMode,
+    customRacialBonuses: normalized.customRacialBonuses,
+    skillProficiencies: normalized.skillProficiencies,
+    selectedSpells: normalized.selectedSpells,
+    levelChoices: normalized.levelChoices,
+    featureChoices: Object.fromEntries(
+      Object.entries(normalized.featureChoices).map(([key, choices]) => [
+        key,
+        choices.map((item) => ({ ...item })),
+      ]),
+    ),
+    inventory: normalized.inventory,
+    equipmentMode: normalized.equipmentMode!,
+    equipmentPackageChoices: normalized.equipmentPackageChoices!,
+    equipmentCategoryChoices: Object.fromEntries(
+      Object.entries(normalized.equipmentCategoryChoices ?? {}).map(([group, ids]) => [
+        group,
+        [...ids],
+      ]),
+    ),
+    gold: normalized.gold,
+    silver: normalized.silver,
+    copper: normalized.copper,
+    characterName: normalized.characterName,
+    playerName: normalized.playerName,
+    });
+  },
 
   // Computed
   getTotalLevel: () => {
@@ -404,12 +732,16 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   // Reset
   reset: () => set({
     currentStep: 0,
+    furthestStep: 0,
+    stepValidation: {},
+    baselineFingerprint: null,
     raceId: '',
     subraceId: '',
     classes: [],
     backgroundId: '',
     abilityMode: 'pointbuy',
     baseAbilityScores: { ...DEFAULT_SCORES },
+    abilityScoresAreFinal: false,
     racialBonusMode: 'default',
     customRacialBonuses: [],
     skillProficiencies: [],
@@ -417,6 +749,9 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     levelChoices: [],
     featureChoices: {},
     inventory: [],
+    equipmentMode: 'package',
+    equipmentPackageChoices: {},
+    equipmentCategoryChoices: {},
     gold: 0,
     silver: 0,
     copper: 0,

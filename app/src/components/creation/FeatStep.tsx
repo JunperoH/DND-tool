@@ -124,12 +124,16 @@ function featAcquisition(
 
 export default function FeatStep() {
   const store = useWizardStore()
+  const setStepValidation = useWizardStore((state) => state.setStepValidation)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [childLoadAttempt, setChildLoadAttempt] = useState(0)
   const loadKey = [
     store.raceId,
     store.subraceId,
     ...store.classes.map(
       (item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`,
     ),
+    loadAttempt,
   ].join('|')
   const [loadResult, setLoadResult] = useState<FeatLoadResult | null>(null)
   const [childResult, setChildResult] = useState<{
@@ -299,7 +303,7 @@ export default function FeatStep() {
       })
 
     return () => { cancelled = true }
-  }, [chosenFeatKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosenFeatKey, childLoadAttempt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const racialChoiceKey = selectedOptionIdsByType(
     store.featureChoices,
@@ -430,6 +434,55 @@ export default function FeatStep() {
   }
 
   const loading = store.classes.length > 0 && current === null
+  const childGroups = childResult?.key === chosenFeatKey
+    ? childResult.groups.filter((group) => group.choice.choice_type !== 'Spell')
+    : []
+  const childLoading = Boolean(chosenFeatKey)
+    && childResult?.key !== chosenFeatKey
+  const raceFeatSelections = current?.raceFeatChoice
+    ? store.featureChoices[current.raceFeatChoice.id] ?? []
+    : []
+  const raceFeatComplete = !current?.raceFeatChoice || (
+    raceFeatSelections.length === current.raceFeatChoice.choose_count
+    && raceFeatSelections.every(
+      (choice) => prerequisiteMap.get(choice.id)?.met ?? false,
+    )
+  )
+  const opportunitiesComplete = (current?.opportunities ?? []).every(
+    (opportunity) => {
+      const choice = levelChoiceFor(store.levelChoices, opportunity)
+      if (choice?.type === 'asi') return totalAsiPoints(choice) === 2
+      if (choice?.type === 'feat' && choice.featId) {
+        return prerequisiteMap.get(choice.featId)?.met ?? false
+      }
+      return false
+    },
+  )
+  const childChoicesComplete = !chosenFeatKey || (
+    childResult?.key === chosenFeatKey
+    && childResult.error === null
+    && childGroups.every((group) =>
+      (store.featureChoices[group.choice.id] ?? []).length
+        === group.choice.choose_count)
+  )
+  const stepValidation = (() => {
+    if (store.classes.length === 0) return { valid: false, message: '请先选择职业' }
+    if (loading) return { valid: false, message: '正在加载属性提升与专长…' }
+    if (current?.error) return { valid: false, message: '属性提升与专长加载失败，请重新加载' }
+    if (!raceFeatComplete) return { valid: false, message: '请选择种族赠予的专长' }
+    if (!opportunitiesComplete) return { valid: false, message: '请完成全部属性提升或专长选择' }
+    if (childLoading) return { valid: false, message: '正在加载专长附带选择…' }
+    if (childResult?.key === chosenFeatKey && childResult.error) {
+      return { valid: false, message: '专长附带选择加载失败，请重新加载' }
+    }
+    if (!childChoicesComplete) return { valid: false, message: '请完成全部专长附带选择' }
+    return { valid: true }
+  })()
+
+  useEffect(() => {
+    setStepValidation(6, stepValidation)
+  }, [setStepValidation, stepValidation])
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
@@ -440,15 +493,21 @@ export default function FeatStep() {
 
   if (current?.error) {
     return (
-      <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-        属性提升与专长加载失败：{current.error}
+      <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-center text-sm text-destructive">
+        <p>属性提升与专长加载失败：{current.error}</p>
+        <Button
+          className="mt-3"
+          variant="outline"
+          onClick={() => {
+            setLoadResult(null)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}
+        >
+          重新加载
+        </Button>
       </div>
     )
   }
-
-  const childGroups = childResult?.key === chosenFeatKey
-    ? childResult.groups.filter((group) => group.choice.choice_type !== 'Spell')
-    : []
 
   if (
     (current?.opportunities.length ?? 0) === 0
@@ -669,7 +728,18 @@ export default function FeatStep() {
 
       {childResult?.key === chosenFeatKey && childResult.error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          专长附带选择加载失败：{childResult.error}
+          <p>专长附带选择加载失败：{childResult.error}</p>
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setChildResult(null)
+              setChildLoadAttempt((attempt) => attempt + 1)
+            }}
+          >
+            重新加载
+          </Button>
         </div>
       )}
 

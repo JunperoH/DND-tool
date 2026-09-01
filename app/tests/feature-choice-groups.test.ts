@@ -52,6 +52,25 @@ function features(
   ) as unknown as FeatureSummary[]
 }
 
+function resolveFeatureChoice(
+  featureRows: FeatureSummary[],
+  choiceId: string,
+): {
+  optionMap: Map<string, RuleChoiceOptionSummary[]>
+  status: string
+} {
+  const choice = featureRows
+    .flatMap((feature) => feature.choices ?? [])
+    .find((item) => item.id === choiceId)
+  assert.ok(choice, `missing feature choice ${choiceId}`)
+  const resolved = resolveChoiceOptions(db, choiceId)
+  assert.ok(resolved, `resolver did not recognize ${choiceId}`)
+  return {
+    optionMap: new Map([[choiceId, resolved.options]]),
+    status: resolved.resolution.status,
+  }
+}
+
 console.log('\n=== Structured Feature Choice Groups ===')
 
 await test('Fighter level 1 uses one structured six-option fighting style choice', () => {
@@ -145,6 +164,87 @@ await test('Battle Master level 7 keeps level-based pick counts', () => {
     maneuvers.map((choice) => [choice.level, choice.maxPicks]),
     [[3, 3], [7, 2]],
   )
+})
+
+await test('Lore Bard level 3 exposes all three bonus skill picks', () => {
+  const rows = features('bard', 3, 'lore')
+  const choiceId = 'choice--class-feature--bonus-proficiencies--3--1'
+  const resolved = resolveFeatureChoice(rows, choiceId)
+  assert.equal(resolved.status, 'resolved')
+  const result = buildStructuredFeatureResult(
+    rows,
+    'bard',
+    '吟游诗人',
+    3,
+    resolved.optionMap,
+  )
+  const group = result.choiceGroups.find((choice) => choice.choiceId === choiceId)
+  assert.ok(group)
+  assert.equal(group.choiceType, 'Proficiency')
+  assert.equal(group.maxPicks, 3)
+  assert.equal(group.options.length, 18)
+  assert.ok(group.options.every((option) => option.optionType === 'skill'))
+})
+
+await test('Knowledge Cleric level 1 exposes two language picks', () => {
+  const rows = features('cleric', 1, 'knowledge')
+  const choiceId =
+    'choice--class-feature--knowledge-blessings-of-knowledge-lvl1--1--1'
+  const resolved = resolveFeatureChoice(rows, choiceId)
+  assert.equal(resolved.status, 'resolved')
+  const result = buildStructuredFeatureResult(
+    rows,
+    'cleric',
+    '牧师',
+    1,
+    resolved.optionMap,
+  )
+  const group = result.choiceGroups.find((choice) => choice.choiceId === choiceId)
+  assert.ok(group)
+  assert.equal(group.maxPicks, 2)
+  assert.ok(group.options.length >= 2)
+  assert.ok(group.options.every((option) => option.optionType === 'language'))
+})
+
+await test('Battle Master level 3 exposes Student of War tool proficiency', () => {
+  const rows = features('fighter', 3, 'battle-master')
+  const choiceId =
+    'choice--class-feature--battle-master-student-of-war-lvl3--3--1'
+  const resolved = resolveFeatureChoice(rows, choiceId)
+  assert.equal(resolved.status, 'resolved')
+  const result = buildStructuredFeatureResult(
+    rows,
+    'fighter',
+    '战士',
+    3,
+    resolved.optionMap,
+  )
+  const group = result.choiceGroups.find((choice) => choice.choiceId === choiceId)
+  assert.ok(group)
+  assert.equal(group.maxPicks, 1)
+  assert.ok(group.options.length > 0)
+  assert.ok(group.options.every((option) => option.optionType === 'equipment'))
+})
+
+await test('Beast Master level 3 supports a custom companion when data is unavailable', () => {
+  const rows = features('ranger', 3, 'beast-master')
+  const choiceId =
+    'choice--class-feature--beast-master-ranger-companion-lvl3--3--1'
+  const resolved = resolveFeatureChoice(rows, choiceId)
+  assert.equal(resolved.status, 'missing_data')
+  const result = buildStructuredFeatureResult(
+    rows,
+    'ranger',
+    '游侠',
+    3,
+    resolved.optionMap,
+    new Set([choiceId]),
+  )
+  const group = result.choiceGroups.find((choice) => choice.choiceId === choiceId)
+  assert.ok(group)
+  assert.equal(group.maxPicks, 1)
+  assert.equal(group.options.length, 0)
+  assert.equal(group.allowCustom, true)
 })
 
 await test('Champion additional fighting style hydrates from dynamic resolver', () => {

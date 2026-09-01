@@ -10,6 +10,25 @@ let dnd5eDb: Database;
 let charactersDb: Database;
 let SQL: Awaited<ReturnType<typeof initSqlJs>>;
 
+const CHARACTER_COLUMNS: Array<[string, string]> = [
+  ['data_version', 'INTEGER NOT NULL DEFAULT 1'],
+  ['input_json', 'TEXT'],
+  ['computed_snapshot_json', 'TEXT'],
+  ['custom_overrides_json', 'TEXT'],
+];
+
+function migrateCharactersSchema() {
+  const columns = new Set(
+    queryAll(charactersDb, 'PRAGMA table_info(characters)')
+      .map((column) => String(column.name)),
+  );
+  for (const [name, definition] of CHARACTER_COLUMNS) {
+    if (!columns.has(name)) {
+      charactersDb.run(`ALTER TABLE characters ADD COLUMN ${name} ${definition}`);
+    }
+  }
+}
+
 const CHARACTERS_DB_PATH = process.env.CHARACTERS_DB_PATH
   ? resolve(process.env.CHARACTERS_DB_PATH)
   : resolve(APP_DIR, 'data', 'characters.db');
@@ -43,6 +62,7 @@ export async function initDatabases() {
   const schemaPath = resolve(APP_DIR, 'schema', 'characters_schema.sql');
   const schema = readFileSync(schemaPath, 'utf-8');
   charactersDb.run(schema);
+  migrateCharactersSchema();
   saveCharactersDb();
   console.log(`[DB] Characters schema initialized`);
 

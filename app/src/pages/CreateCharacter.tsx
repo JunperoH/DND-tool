@@ -1,5 +1,50 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import WizardShell from '@/components/creation/WizardShell'
+import { api } from '@/lib/api'
+import { restoreCharacterDocument } from '@/lib/character-document'
+import { useWizardStore } from '@/stores/character-creation'
 
 export default function CreateCharacter() {
+  const { id } = useParams<{ id: string }>()
+  const numericId = Number(id)
+  const validEditId = Boolean(id) && Number.isInteger(numericId) && numericId > 0
+  const [loading, setLoading] = useState(validEditId)
+  const [error, setError] = useState<string | null>(
+    id && !validEditId ? '无效的角色编号' : null,
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    const store = useWizardStore.getState()
+    if (!id) {
+      store.reset()
+      return () => { cancelled = true }
+    }
+    if (!validEditId) return () => { cancelled = true }
+    api.getCharacter(numericId)
+      .then((character) => {
+        if (cancelled) return
+        store.hydrate(restoreCharacterDocument(character))
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError('无法读取角色数据')
+          setLoading(false)
+        }
+      })
+    return () => { cancelled = true }
+  }, [id, numericId, validEditId])
+
+  if (loading) return <div className="py-12 text-center text-muted-foreground">正在载入角色...</div>
+  if (error) {
+    return (
+      <div className="py-12 text-center">
+        <p className="mb-4 text-destructive">{error}</p>
+        <Link to="/characters" className="text-primary hover:underline">返回角色列表</Link>
+      </div>
+    )
+  }
   return <WizardShell />
 }

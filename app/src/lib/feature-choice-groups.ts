@@ -20,6 +20,7 @@ export interface FeatureChoiceOptionView {
 
 export interface StructuredFeatureChoiceGroup {
   choiceId: string
+  choiceType: string
   ownerId: string
   classId: string
   className: string
@@ -29,6 +30,7 @@ export interface StructuredFeatureChoiceGroup {
   maxPicks: number
   replaceCount: number
   options: FeatureChoiceOptionView[]
+  allowCustom: boolean
 }
 
 export interface StructuredFeatureResult {
@@ -45,6 +47,10 @@ export function isStructuredFeatureChoice(choice: RuleChoiceSummary): boolean {
   )
 }
 
+export function isFeatureStepChoice(choice: RuleChoiceSummary): boolean {
+  return choice.choice_type !== 'Spell'
+}
+
 function optionsForChoice(
   choice: RuleChoiceSummary,
   resolvedOptions: ResolvedOptionMap,
@@ -52,7 +58,9 @@ function optionsForChoice(
   const options = (choice.options?.length ?? 0) > 0
     ? choice.options ?? []
     : resolvedOptions.get(choice.id) ?? []
-  return options.filter((option) => option.option_type === 'class_feature')
+  return isStructuredFeatureChoice(choice)
+    ? options.filter((option) => option.option_type === 'class_feature')
+    : options.filter((option) => option.option_type !== 'spell')
 }
 
 function optionMinimumLevel(
@@ -82,6 +90,7 @@ export function buildStructuredFeatureResult(
   className: string,
   classLevel: number,
   resolvedOptions: ResolvedOptionMap = new Map(),
+  customChoiceIds: ReadonlySet<string> = new Set(),
 ): StructuredFeatureResult {
   const featureById = new Map(features.map((feature) => [feature.id, feature]))
   const optionFeatureIds = new Set<string>()
@@ -89,18 +98,27 @@ export function buildStructuredFeatureResult(
 
   for (const owner of features) {
     for (const choice of owner.choices ?? []) {
-      if (!isStructuredFeatureChoice(choice)) continue
+      if (!isFeatureStepChoice(choice)) continue
       const options = optionsForChoice(choice, resolvedOptions)
-      for (const option of options) optionFeatureIds.add(option.option_id)
+      for (const option of options) {
+        if (option.option_type === 'class_feature') {
+          optionFeatureIds.add(option.option_id)
+        }
+      }
 
       const eligibleOptions = options.filter((option) =>
         optionMinimumLevel(
           option,
           featureById.get(option.option_id),
         ) <= choice.level)
-      if (choice.level > classLevel || eligibleOptions.length === 0) continue
+      const allowCustom = customChoiceIds.has(choice.id)
+      if (
+        choice.level > classLevel
+        || (eligibleOptions.length === 0 && !allowCustom)
+      ) continue
       choiceGroups.push({
         choiceId: choice.id,
+        choiceType: choice.choice_type,
         ownerId: choice.owner_id,
         classId,
         className,
@@ -109,6 +127,7 @@ export function buildStructuredFeatureResult(
         level: choice.level,
         maxPicks: choice.choose_count,
         replaceCount: choice.replace_count,
+        allowCustom,
         options: eligibleOptions.map((option) => {
           const feature = featureById.get(option.option_id)
           return {

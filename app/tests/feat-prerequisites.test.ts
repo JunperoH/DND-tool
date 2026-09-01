@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import initSqlJs from 'sql.js'
 import {
   checkFeatPrerequisites,
   computeFeatAwareAbilityScores,
@@ -8,6 +12,10 @@ import type { FeatSummary } from '../src/lib/api.js'
 
 let passed = 0
 let failed = 0
+const here = dirname(fileURLToPath(import.meta.url))
+const databasePath = resolve(here, '../../data/generated/dnd5e.db')
+const SQL = await initSqlJs()
+const db = new SQL.Database(readFileSync(databasePath))
 
 function test(name: string, fn: () => void) {
   try {
@@ -124,6 +132,43 @@ test('final scores combine racial, ASI, fixed feat and feat-choice bonuses', () 
     cha: 16,
   })
 })
+
+test('all 42 PHB feats load and every prerequisite is recognized', () => {
+  const result = db.exec(`
+    SELECT id, index_key, name_en, name_zh, prerequisite_en,
+           prerequisite_zh, description_zh, ability_increase_json
+    FROM feats
+    ORDER BY id
+  `)[0]
+  const feats = result.values.map((values) => Object.fromEntries(
+    result.columns.map((column, index) => [column, values[index]]),
+  )) as unknown as FeatSummary[]
+  assert.equal(feats.length, 42)
+  const prerequisiteFeats = feats.filter(
+    (item) => Boolean(item.prerequisite_en?.trim()),
+  )
+  assert.equal(prerequisiteFeats.length, 12)
+
+  const permissiveContext = {
+    abilityScores: { str: 20, dex: 20, con: 20, int: 20, wis: 20, cha: 20 },
+    armorProficiencies: new Set(['light', 'medium', 'heavy']),
+    canCastSpell: true,
+  }
+  for (const item of prerequisiteFeats) {
+    const checked = checkFeatPrerequisites(item, permissiveContext)
+    assert.equal(
+      checked.met,
+      true,
+      `${item.id}: ${checked.reasons.join('；')}`,
+    )
+    assert.ok(
+      !checked.reasons.some((reason) => reason.includes('暂时无法自动验证')),
+      item.id,
+    )
+  }
+})
+
+db.close()
 
 console.log(`\nFeat prerequisite results: ${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)

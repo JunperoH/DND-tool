@@ -53,6 +53,9 @@ export default function SkillStep() {
   const pruneRuleChoices = useWizardStore(
     (state) => state.pruneRuleChoices,
   )
+  const setStepValidation = useWizardStore(
+    (state) => state.setStepValidation,
+  )
 
   const [classDataMap, setClassDataMap] =
     useState<Record<string, ClassSummary>>({})
@@ -65,11 +68,13 @@ export default function SkillStep() {
     key: string
     message: string
   } | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   const loadKey = [
     wizardClasses.map((item) => item.classId).join(','),
     backgroundId,
     raceId,
+    loadAttempt,
   ].join('|')
 
   useEffect(() => {
@@ -197,6 +202,19 @@ export default function SkillStep() {
     (sum, group) => sum + group.maxPicks,
     0,
   )
+  const choicesComplete = classGroups.every(
+    (group) => (featureChoices[group.choiceId] ?? []).length === group.maxPicks,
+  )
+  const stepValidation = useMemo(() => {
+    if (loading) return { valid: false, message: '正在加载技能与熟练项…' }
+    if (error) return { valid: false, message: '技能与熟练项加载失败，请重新加载' }
+    if (!choicesComplete) return { valid: false, message: '请完成全部职业技能与工具选择' }
+    return { valid: true }
+  }, [choicesComplete, error, loading])
+
+  useEffect(() => {
+    setStepValidation(4, stepValidation)
+  }, [setStepValidation, stepValidation])
 
   if (loading) {
     return (
@@ -214,7 +232,14 @@ export default function SkillStep() {
       <Card>
         <CardHeader><CardTitle>技能与熟练项</CardTitle></CardHeader>
         <CardContent className="py-12 text-center text-sm text-destructive">
-          加载失败：{error}
+          <p>加载失败：{error}</p>
+          <Button
+            className="mt-4"
+            variant="outline"
+            onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+          >
+            重新加载
+          </Button>
         </CardContent>
       </Card>
     )

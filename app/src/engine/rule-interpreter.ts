@@ -532,10 +532,13 @@ function equipmentConditionMet(
   for (const requirement of requirements) {
     const negated = requirement.startsWith('!');
     const tag = negated ? requirement.slice(1) : requirement;
-    const isWildcard = tag.includes(':any');
-    const prefix = isWildcard ? tag.replace(':any', ':') : tag;
+    const wildcardIndex = tag.indexOf(':any');
+    const isWildcard = wildcardIndex >= 0;
+    const prefix = isWildcard ? tag.slice(0, wildcardIndex + 1) : tag;
     const present = isWildcard
-      ? [...equippedTags].some((active) => active.startsWith(prefix))
+      ? [...equippedTags].some((active) =>
+          active === tag
+          || (active.startsWith(prefix) && !active.endsWith(':none]')))
       : equippedTags.has(tag);
     if ((!negated && !present) || (negated && present)) {
       return { met: false, reason: `装备条件不满足：${requirement}` };

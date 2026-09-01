@@ -166,5 +166,19 @@ await test('Single-class Warlock keeps pact and regular slot pools separate', as
   assert.equal(result.pactLevel, 3);
 });
 
+await test('Legacy settled ability scores are not bonused a second time', async () => {
+  const result = await buildCharacter({
+    ...baseInput,
+    name: 'Legacy Fighter',
+    raceId: 'human',
+    classes: [{ classId: 'fighter', level: 1, hitDieRolls: [] }],
+    baseAbilityScores: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 8 },
+    racialAbilityBonuses: [{ ability: 'str', bonus: 1 }],
+    abilityScoresAreFinal: true,
+  }, provider);
+
+  assert.equal(result.abilityScores.str, 16);
+});
+
 console.log(`\nCharacter builder results: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

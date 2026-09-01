@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS characters (
     silver          INTEGER DEFAULT 0,
     copper          INTEGER DEFAULT 0,
     notes           TEXT,
+    data_version    INTEGER NOT NULL DEFAULT 2,
+    input_json      TEXT,
+    computed_snapshot_json TEXT,
+    custom_overrides_json TEXT,
     created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP
 );

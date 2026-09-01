@@ -184,10 +184,18 @@ interface RaceChoiceLoadResult {
 export default function RaceStep() {
   const [races, setRaces] = useState<RaceSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [detailLoadAttempt, setDetailLoadAttempt] = useState(0);
+  const [choiceLoadAttempt, setChoiceLoadAttempt] = useState(0);
 
   const [raceDetailResult, setRaceDetailResult] = useState<{
     raceId: string;
     data: RaceDetail;
+  } | null>(null);
+  const [raceDetailError, setRaceDetailError] = useState<{
+    raceId: string;
+    message: string;
   } | null>(null);
   const [choiceLoadResult, setChoiceLoadResult] =
     useState<RaceChoiceLoadResult | null>(null);
@@ -199,6 +207,7 @@ export default function RaceStep() {
   const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice);
   const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup);
   const pruneRuleChoices = useWizardStore((s) => s.pruneRuleChoices);
+  const setStepValidation = useWizardStore((s) => s.setStepValidation);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,11 +216,14 @@ export default function RaceStep() {
         setRaces(data);
         setLoading(false);
       }
-    }).catch(() => {
-      if (!cancelled) setLoading(false);
+    }).catch((error) => {
+      if (!cancelled) {
+        setLoadError(error instanceof Error ? error.message : String(error));
+        setLoading(false);
+      }
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [loadAttempt]);
 
   // Fetch full race detail (with expanded traits) when selected race changes
   useEffect(() => {
@@ -220,9 +232,17 @@ export default function RaceStep() {
     api.getRace(raceId).then((data) => {
       if (cancelled) return;
       setRaceDetailResult({ raceId, data });
-    }).catch(() => {});
+      setRaceDetailError(null);
+    }).catch((error) => {
+      if (!cancelled) {
+        setRaceDetailError({
+          raceId,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
     return () => { cancelled = true; };
-  }, [raceId]);
+  }, [detailLoadAttempt, raceId]);
 
   const raceDetail = raceDetailResult?.raceId === raceId
     ? raceDetailResult.data
@@ -294,12 +314,62 @@ export default function RaceStep() {
       });
 
     return () => { cancelled = true; };
-  }, [pruneRuleChoices, raceChoiceKey, raceDetail, subraceId]);
+  }, [choiceLoadAttempt, pruneRuleChoices, raceChoiceKey, raceDetail, subraceId]);
 
   const currentChoiceResult = choiceLoadResult?.key === raceChoiceKey
     ? choiceLoadResult
     : null;
   const raceChoiceLoading = Boolean(raceDetail) && currentChoiceResult === null;
+  const selectedRace = races.find((race) => race.id === raceId);
+  const hasSubraces = Boolean(selectedRace && selectedRace.subraces.length > 0);
+  const subraceValid = Boolean(
+    selectedRace?.subraces.some((subrace) => subrace.id === subraceId),
+  );
+  const subraceRequired = Boolean(
+    hasSubraces && selectedRace?.id !== 'human',
+  );
+  const detailError = raceDetailError?.raceId === raceId
+    ? raceDetailError.message
+    : null;
+  const choicesComplete = Boolean(
+    currentChoiceResult
+    && currentChoiceResult.error === null
+    && currentChoiceResult.groups.every((group) =>
+      (featureChoices[group.choiceId] ?? []).length === group.maxPicks),
+  );
+
+  const stepValidation = useMemo(() => {
+    if (loading) return { valid: false, message: '正在加载种族数据…' };
+    if (loadError) return { valid: false, message: '种族数据加载失败，请重新加载' };
+    if (!selectedRace) return { valid: false, message: '请选择一个种族' };
+    if (subraceRequired && !subraceValid) {
+      return { valid: false, message: '请选择该种族的一个子种族' };
+    }
+    if (detailError) return { valid: false, message: '种族详细规则加载失败' };
+    if (!raceDetail || raceChoiceLoading) {
+      return { valid: false, message: '正在加载种族规则选择…' };
+    }
+    if (currentChoiceResult?.error) {
+      return { valid: false, message: '种族规则选择加载失败' };
+    }
+    if (!choicesComplete) return { valid: false, message: '请完成全部种族规则选择' };
+    return { valid: true };
+  }, [
+    choicesComplete,
+    currentChoiceResult?.error,
+    detailError,
+    loadError,
+    loading,
+    raceChoiceLoading,
+    raceDetail,
+    selectedRace,
+    subraceRequired,
+    subraceValid,
+  ]);
+
+  useEffect(() => {
+    setStepValidation(0, stepValidation);
+  }, [setStepValidation, stepValidation]);
 
   if (loading) {
     return (
@@ -309,10 +379,28 @@ export default function RaceStep() {
     );
   }
 
-  const selectedRace = races.find((r) => r.id === raceId);
-  const hasSubraces = selectedRace && selectedRace.subraces.length > 0;
-  // Validate stored subraceId actually belongs to the selected race (B-20)
-  const subraceValid = hasSubraces && selectedRace!.subraces.some((s) => s.id === subraceId);
+  if (loadError) {
+    return (
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <h2 className="text-lg font-semibold text-destructive">种族数据加载失败</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          无法连接规则数据库，请确认本地规则服务正在运行后重试。
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
+        <button
+          type="button"
+          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
+          onClick={() => {
+            setLoading(true);
+            setLoadError(null);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          重新加载
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -326,16 +414,21 @@ export default function RaceStep() {
           const traits = formatTraits(race.traits_json, traitNameCache);
 
           return (
-            <Card
+            <button
               key={race.id}
-              className={[
-                'cursor-pointer transition-colors',
-                isSelected
-                  ? 'ring-2 ring-primary'
-                  : 'hover:ring-foreground/25',
-              ].join(' ')}
+              type="button"
+              aria-pressed={isSelected}
               onClick={() => setRace(race.id, undefined)}
+              className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
+              <Card
+                className={[
+                  'h-full cursor-pointer transition-colors',
+                  isSelected
+                    ? 'ring-2 ring-primary'
+                    : 'hover:ring-foreground/25',
+                ].join(' ')}
+              >
               <CardHeader>
                 <CardTitle>{race.name_zh || race.name_en}</CardTitle>
                 <CardDescription>{race.name_en}</CardDescription>
@@ -372,35 +465,44 @@ export default function RaceStep() {
                   </div>
                 )}
               </CardContent>
-            </Card>
+              </Card>
+            </button>
           );
         })}
       </div>
 
       {/* Subrace selection */}
-      {hasSubraces && (
+      {hasSubraces && selectedRace && (
         <div className="flex flex-col gap-3">
           <h3 className="text-lg font-medium">
-            选择{selectedRace!.name_zh || selectedRace!.name_en}的子种族
+            选择{selectedRace.name_zh || selectedRace.name_en}的子种族
+            {!subraceRequired && (
+              <span className="ml-2 text-sm font-normal text-muted-foreground">（可选）</span>
+            )}
           </h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {selectedRace!.subraces.map((sub) => {
+            {selectedRace.subraces.map((sub) => {
               const isSubSelected = sub.id === subraceId && subraceValid;
               const subBonuses = formatAbilityBonuses(sub.ability_bonuses_json);
               const subTraits = formatTraits(sub.traits_json, traitNameCache);
 
               return (
-                <Card
+                <button
                   key={sub.id}
-                  className={[
-                    'cursor-pointer transition-colors',
-                    isSubSelected
-                      ? 'ring-2 ring-primary'
-                      : 'hover:ring-foreground/25',
-                  ].join(' ')}
-                  size="sm"
+                  type="button"
+                  aria-pressed={isSubSelected}
                   onClick={() => setRace(raceId, sub.id)}
+                  className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
+                  <Card
+                    className={[
+                      'h-full cursor-pointer transition-colors',
+                      isSubSelected
+                        ? 'ring-2 ring-primary'
+                        : 'hover:ring-foreground/25',
+                    ].join(' ')}
+                    size="sm"
+                  >
                   <CardHeader>
                     <CardTitle>{sub.name_zh || sub.name_en}</CardTitle>
                     <CardDescription>{sub.name_en}</CardDescription>
@@ -421,7 +523,8 @@ export default function RaceStep() {
                       </div>
                     )}
                   </CardContent>
-                </Card>
+                  </Card>
+                </button>
               );
             })}
           </div>
@@ -434,9 +537,35 @@ export default function RaceStep() {
         </div>
       )}
 
+      {detailError && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <p>种族详细规则加载失败：{detailError}</p>
+          <button
+            type="button"
+            className="mt-3 rounded-md border border-destructive/40 px-3 py-1.5 text-xs hover:bg-destructive/10"
+            onClick={() => {
+              setRaceDetailError(null);
+              setDetailLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            重新加载
+          </button>
+        </div>
+      )}
+
       {currentChoiceResult?.error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          种族规则选择加载失败：{currentChoiceResult.error}
+          <p>种族规则选择加载失败：{currentChoiceResult.error}</p>
+          <button
+            type="button"
+            className="mt-3 rounded-md border border-destructive/40 px-3 py-1.5 text-xs hover:bg-destructive/10"
+            onClick={() => {
+              setChoiceLoadResult(null);
+              setChoiceLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            重新加载
+          </button>
         </div>
       )}
 

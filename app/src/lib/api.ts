@@ -1,6 +1,13 @@
 // ============================================================
 // API Client — thin wrapper over fetch for rule data
 // ============================================================
+import type {
+  CharacterExportDocument,
+  CharacterPatchDocument,
+  CharacterRecord,
+} from '../../shared/character-document';
+
+export type { CharacterExportDocument, CharacterRecord } from '../../shared/character-document';
 
 const BASE = '/api';
 
@@ -23,6 +30,16 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 async function del<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { method: 'DELETE' });
   if (!res.ok) throw new Error(`API DELETE ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+async function put<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`API PUT ${path}: ${res.status}`);
   return res.json() as Promise<T>;
 }
 
@@ -263,6 +280,82 @@ export interface EquipmentSummary {
   str_minimum: number;
 }
 
+export interface CharacterClassRecord {
+  class_id: string;
+  subclass_id: string | null;
+  level: number;
+  hit_die_rolls: string | null;
+  spellcasting_ability: string | null;
+}
+
+export interface CharacterSpellRecord {
+  id: number;
+  spell_id: string;
+  is_prepared: number;
+  is_always_prepared: number;
+  name_en?: string;
+  name_zh?: string | null;
+  level?: number;
+  school_id?: string | null;
+}
+
+export interface CharacterInventoryRecord {
+  id: number;
+  equipment_id: string | null;
+  custom_name: string | null;
+  quantity: number;
+  is_equipped: number;
+  notes: string | null;
+  name_en?: string;
+  name_zh?: string | null;
+  category?: string;
+  subcategory?: string | null;
+  weight?: number;
+  armor_class?: number | null;
+  dex_bonus_max?: number | null;
+}
+
+export interface CharacterFeatureRecord {
+  feature_id: string | null;
+  name: string;
+  description: string | null;
+  source_type: string | null;
+  is_custom: number;
+  level_gained: number | null;
+}
+
+export interface CharacterComputedSnapshot {
+  version: 1 | 2;
+  generatedAt: string;
+  totalLevel: number;
+  abilityScores: Record<string, number>;
+  abilityModifiers: Record<string, number>;
+  maxHp: number;
+  proficiencyBonus: number;
+  speed: number;
+  armorClass: number;
+  initiative: number;
+  savingThrowProficiencies: string[];
+  skillProficiencies: string[];
+  skillExpertise: string[];
+  skillBonuses: Record<string, number>;
+  armorProficiencies: string[];
+  weaponProficiencies: string[];
+  toolProficiencies: string[];
+  languages: string[];
+  resistances: string[];
+  visions: string[];
+  capabilities: string[];
+  spellcastingAbility: string | null;
+  effectiveCasterLevel: number;
+  spellSlots: number[];
+  pactSlots: number;
+  pactLevel: number;
+  totalWeight: number;
+  carryingCapacity: number;
+  warnings: string[];
+}
+
 // ---- API functions ----
 
 export const api = {
@@ -325,16 +418,16 @@ export const api = {
     get<RuleDiagnosticsResponse>('/rules/diagnostics'),
 
   // Characters
-  getCharacters: () => get<unknown[]>('/characters'),
-  getCharacter: (id: number) => get<unknown>(`/characters/${id}`),
-  createCharacter: (data: unknown) => post<unknown>('/characters', data),
-  updateCharacter: (id: number, data: unknown) => {
-    const res = fetch(`${BASE}/characters/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return res.then(r => r.json());
-  },
-  deleteCharacter: (id: number) => del<unknown>(`/characters/${id}`),
+  getCharacters: () => get<CharacterRecord[]>('/characters'),
+  getCharacter: (id: number) => get<CharacterRecord>(`/characters/${id}`),
+  createCharacter: (data: CharacterPatchDocument) => post<CharacterRecord>('/characters', data),
+  updateCharacter: (id: number, data: CharacterPatchDocument) =>
+    put<CharacterRecord>(`/characters/${id}`, data),
+  copyCharacter: (id: number) =>
+    post<CharacterRecord>(`/characters/${id}/copy`, {}),
+  exportCharacter: (id: number) =>
+    get<CharacterExportDocument>(`/characters/${id}/export`),
+  importCharacter: (document: CharacterExportDocument) =>
+    post<CharacterRecord>('/characters/import', document),
+  deleteCharacter: (id: number) => del<{ success: boolean }>(`/characters/${id}`),
 };

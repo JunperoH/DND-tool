@@ -1,0 +1,368 @@
+import type { ComputedCharacter } from '@/engine/types';
+import type { AbilityScores, LevelChoice } from '@/engine/types';
+import type { FeatureChoice, WizardSnapshot } from '@/stores/character-creation';
+import {
+  CHARACTER_DATA_VERSION,
+  type CharacterSaveDocument,
+} from '../../shared/character-document';
+
+export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
+  | 'current_hp'
+  | 'temp_hp'
+  | 'hit_dice_used'
+  | 'spell_slots_used_json'
+  | 'custom_overrides_json'
+  | 'custom_ability_scores_json'
+  | 'custom_proficiency_bonus'
+  | 'notes'>>;
+
+export interface BuildCharacterDocumentOptions {
+  snapshot: WizardSnapshot;
+  computed: ComputedCharacter;
+  selectedSpells: string[];
+  existing?: RuntimeCharacterState | null;
+  generatedAt?: string;
+}
+
+interface StoredClassRecord {
+  class_id: string;
+  subclass_id?: string | null;
+  level: number;
+  hit_die_rolls?: string | null;
+}
+
+interface StoredLevelChoiceRecord {
+  class_id?: string;
+  level?: number;
+  choice_type?: string;
+  ability_scores_json?: string | null;
+  feat_id?: string | null;
+}
+
+interface StoredRuleChoiceRecord {
+  choice_id?: string;
+  option_id?: string;
+  option_type?: string;
+  owner_type?: string | null;
+  owner_id?: string | null;
+  class_id?: string | null;
+  level?: number;
+  name?: string | null;
+  metadata_json?: string | null;
+}
+
+interface StoredSpellRecord {
+  spell_id: string;
+  is_always_prepared?: number;
+}
+
+interface StoredInventoryRecord {
+  equipment_id?: string | null;
+  quantity: number;
+  is_equipped: number;
+}
+
+export interface StoredCharacterDocument {
+  name: string;
+  player_name?: string | null;
+  race_id?: string | null;
+  subrace_id?: string | null;
+  background_id?: string | null;
+  ability_scores_json: string;
+  skill_prof_json?: string | null;
+  input_json?: string | null;
+  gold: number;
+  silver: number;
+  copper: number;
+  classes: StoredClassRecord[];
+  levelChoices: StoredLevelChoiceRecord[];
+  ruleChoices: StoredRuleChoiceRecord[];
+  spells: StoredSpellRecord[];
+  inventory: StoredInventoryRecord[];
+}
+
+function parseJson<T>(value: string | null | undefined, fallback: T): T {
+  try {
+    return value ? JSON.parse(value) as T : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function savedHitDice(character: StoredCharacterDocument, classId: string): number[] {
+  const row = character.classes.find((item) => item.class_id === classId);
+  return parseJson<number[]>(row?.hit_die_rolls, []);
+}
+
+function migrateStoredSnapshot(
+  raw: Record<string, unknown>,
+  character: StoredCharacterDocument,
+): WizardSnapshot | null {
+  if ((raw.version !== 1 && raw.version !== 2)
+      || typeof raw.raceId !== 'string'
+      || !Array.isArray(raw.classes)
+      || typeof raw.backgroundId !== 'string'
+      || typeof raw.baseAbilityScores !== 'object'
+      || raw.baseAbilityScores === null
+      || typeof raw.featureChoices !== 'object'
+      || raw.featureChoices === null) {
+    return null;
+  }
+  const stored = raw as unknown as Omit<WizardSnapshot, 'version' | 'abilityScoresAreFinal'> & {
+    version: 1 | 2;
+    abilityScoresAreFinal?: boolean;
+  };
+  return {
+    ...stored,
+    version: 2,
+    abilityScoresAreFinal: raw.version === 2
+      ? Boolean(stored.abilityScoresAreFinal)
+      : false,
+    classes: stored.classes.map((item) => ({
+      ...item,
+      hitDieRolls: item.hitDieRolls
+        ? [...item.hitDieRolls]
+        : savedHitDice(character, item.classId),
+    })),
+  };
+}
+
+export function restoreCharacterDocument(
+  character: StoredCharacterDocument,
+): WizardSnapshot {
+  const stored = parseJson<Record<string, unknown> | null>(character.input_json, null);
+  if (stored) {
+    const migrated = migrateStoredSnapshot(stored, character);
+    if (migrated) return migrated;
+  }
+
+  const finalScores = parseJson<AbilityScores>(character.ability_scores_json, {
+    str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10,
+  });
+  const levelChoices: LevelChoice[] = character.levelChoices.map((row) => ({
+    classId: String(row.class_id ?? ''),
+    level: Number(row.level ?? 1),
+    type: row.choice_type === 'feat' ? 'feat' : 'asi',
+    abilityIncreases: parseJson(
+      typeof row.ability_scores_json === 'string' ? row.ability_scores_json : null,
+      undefined,
+    ),
+    featId: typeof row.feat_id === 'string' ? row.feat_id : undefined,
+  }));
+  const featureChoices: Record<string, FeatureChoice[]> = {};
+  for (const row of character.ruleChoices) {
+    const choiceId = String(row.choice_id ?? '');
+    if (!choiceId) continue;
+    const option: FeatureChoice = {
+      id: String(row.option_id ?? ''),
+      choiceId,
+      ownerType: String(row.owner_type ?? ''),
+      ownerId: String(row.owner_id ?? ''),
+      optionType: String(row.option_type ?? ''),
+      classId: typeof row.class_id === 'string' ? row.class_id : undefined,
+      level: Number(row.level ?? 0),
+      name_zh: typeof row.name === 'string' ? row.name : null,
+      name_en: typeof row.name === 'string' ? row.name : String(row.option_id ?? ''),
+      metadata_json: typeof row.metadata_json === 'string' ? row.metadata_json : null,
+    };
+    featureChoices[choiceId] = [...(featureChoices[choiceId] ?? []), option];
+  }
+  return {
+    version: 2,
+    raceId: character.race_id ?? '',
+    subraceId: character.subrace_id ?? '',
+    classes: character.classes.map((item) => ({
+      classId: item.class_id,
+      subclassId: item.subclass_id ?? undefined,
+      level: item.level,
+      hitDieRolls: parseJson<number[]>(item.hit_die_rolls, []),
+    })),
+    backgroundId: character.background_id ?? '',
+    abilityMode: 'manual',
+    baseAbilityScores: finalScores,
+    abilityScoresAreFinal: true,
+    racialBonusMode: 'tasha',
+    customRacialBonuses: [],
+    skillProficiencies: parseJson(character.skill_prof_json, []),
+    selectedSpells: character.spells
+      .filter((spell) => spell.is_always_prepared !== 1)
+      .map((spell) => spell.spell_id),
+    levelChoices,
+    featureChoices,
+    inventory: character.inventory.map((item) => ({
+      equipmentId: item.equipment_id ?? '',
+      quantity: item.quantity,
+      isEquipped: item.is_equipped === 1,
+    })).filter((item) => item.equipmentId !== ''),
+    equipmentMode: character.inventory.length > 0 ? 'free' : 'package',
+    equipmentPackageChoices: {},
+    equipmentCategoryChoices: {},
+    gold: character.gold,
+    silver: character.silver,
+    copper: character.copper,
+    characterName: character.name,
+    playerName: character.player_name ?? '',
+  };
+}
+
+export function buildCharacterDocument({
+  snapshot,
+  computed,
+  selectedSpells,
+  existing,
+  generatedAt = new Date().toISOString(),
+}: BuildCharacterDocumentOptions): CharacterSaveDocument {
+  const primaryClass = snapshot.classes[0];
+  const totalLevel = snapshot.classes.reduce((sum, item) => sum + item.level, 0);
+  const persistedSpells = new Map(
+    selectedSpells.map((spellId) => [
+      spellId,
+      { spell_id: spellId, is_prepared: 0, is_always_prepared: 0 },
+    ]),
+  );
+  for (const spell of computed.grantedSpells) {
+    persistedSpells.set(spell.id, {
+      spell_id: spell.id,
+      is_prepared: spell.prepared ? 1 : 0,
+      is_always_prepared: spell.prepared ? 1 : 0,
+    });
+  }
+  const baseFeatures = computed.features.map((feature) => ({
+    feature_id: feature.id,
+    name: feature.name,
+    description: feature.description,
+    source_type: feature.source,
+    level_gained: feature.level,
+  }));
+  const companionFeatures = Object.values(snapshot.featureChoices).flatMap(
+    (choices) => choices
+      .filter((choice) => choice.optionType === 'companion')
+      .map((choice) => ({
+        feature_id: choice.id,
+        name: choice.name_zh || choice.name_en || choice.id,
+        description: '职业特性选择的野兽伙伴',
+        source_type: 'choice',
+        level_gained: choice.level,
+      })),
+  );
+  const features = [
+    ...new Map(
+      [...baseFeatures, ...companionFeatures].map((feature) => [
+        feature.feature_id,
+        feature,
+      ]),
+    ).values(),
+  ];
+  const computedSnapshot = {
+    version: 2,
+    generatedAt,
+    totalLevel,
+    abilityScores: computed.abilityScores,
+    abilityModifiers: computed.abilityModifiers,
+    maxHp: computed.maxHp,
+    proficiencyBonus: computed.proficiencyBonus,
+    speed: computed.speed,
+    armorClass: computed.armorClass,
+    initiative: computed.initiative,
+    savingThrowProficiencies: [...computed.savingThrowProfs],
+    skillProficiencies: [...computed.skillProfs],
+    skillExpertise: [...computed.skillExpertise],
+    skillBonuses: computed.skillBonuses,
+    armorProficiencies: computed.armorProfs,
+    weaponProficiencies: computed.weaponProfs,
+    toolProficiencies: computed.toolProfs,
+    languages: computed.languages,
+    resistances: computed.resistances,
+    visions: computed.visions,
+    capabilities: computed.capabilities,
+    spellcastingAbility: computed.spellcastingAbility,
+    effectiveCasterLevel: computed.effectiveCasterLevel,
+    spellSlots: computed.spellSlots,
+    pactSlots: computed.pactSlots,
+    pactLevel: computed.pactLevel,
+    totalWeight: computed.totalWeight,
+    carryingCapacity: computed.carryingCapacity,
+    warnings: computed.warnings,
+  };
+  return {
+    name: snapshot.characterName,
+    player_name: snapshot.playerName.trim() || null,
+    race_id: snapshot.raceId,
+    subrace_id: snapshot.subraceId || null,
+    background_id: snapshot.backgroundId,
+    class_id: primaryClass?.classId ?? '',
+    subclass_id: primaryClass?.subclassId || null,
+    level: totalLevel,
+    rule_version: 'phb2014',
+    data_version: CHARACTER_DATA_VERSION,
+    input_json: JSON.stringify(snapshot),
+    computed_snapshot_json: JSON.stringify(computedSnapshot),
+    ability_scores_json: JSON.stringify(computed.abilityScores),
+    custom_ability_scores_json: existing?.custom_ability_scores_json ?? null,
+    skill_prof_json: JSON.stringify([...computed.skillProfs]),
+    saving_throw_prof_json: JSON.stringify([...computed.savingThrowProfs]),
+    armor_prof_json: JSON.stringify(computed.armorProfs),
+    weapon_prof_json: JSON.stringify(computed.weaponProfs),
+    tool_prof_json: JSON.stringify(computed.toolProfs),
+    language_json: JSON.stringify(computed.languages),
+    custom_traits_json: JSON.stringify({
+      resistances: computed.resistances,
+      visions: computed.visions,
+      capabilities: computed.capabilities,
+      stats: computed.ruleInterpretation.stats,
+      diagnostics: computed.ruleInterpretation.diagnostics,
+    }),
+    gold: snapshot.gold,
+    silver: snapshot.silver,
+    copper: snapshot.copper,
+    max_hp: computed.maxHp,
+    current_hp: existing?.current_hp ?? computed.maxHp,
+    temp_hp: existing?.temp_hp ?? 0,
+    hit_dice_used: existing?.hit_dice_used ?? 0,
+    custom_proficiency_bonus: existing?.custom_proficiency_bonus ?? null,
+    spell_slots_used_json: existing?.spell_slots_used_json ?? null,
+    custom_overrides_json: existing?.custom_overrides_json ?? '{}',
+    notes: existing?.notes ?? null,
+    proficiency_bonus: computed.proficiencyBonus,
+    spellcasting_ability_id: computed.spellcastingAbility,
+    spell_slots_total_json: computed.spellSlots.length > 0
+      ? JSON.stringify(computed.spellSlots)
+      : null,
+    _classes: snapshot.classes.map((item) => ({
+      class_id: item.classId,
+      subclass_id: item.subclassId || null,
+      level: item.level,
+      hit_die_rolls: JSON.stringify(item.hitDieRolls ?? []),
+      spellcasting_ability: null,
+    })),
+    _level_choices: snapshot.levelChoices.map((choice) => ({
+      class_id: choice.classId,
+      level: choice.level,
+      choice_type: choice.type,
+      ability_scores_json: choice.abilityIncreases
+        ? JSON.stringify(choice.abilityIncreases)
+        : null,
+      feat_id: choice.featId || null,
+    })),
+    _spells: [...persistedSpells.values()],
+    _inventory: snapshot.inventory.map((item) => ({
+      equipment_id: item.equipmentId,
+      quantity: item.quantity,
+      is_equipped: item.isEquipped ? 1 : 0,
+    })),
+    _features: features,
+    _rule_choices: Object.values(snapshot.featureChoices).flatMap((choices) =>
+      choices.map((choice) => ({
+        choice_id: choice.choiceId,
+        option_type: choice.optionType,
+        option_id: choice.id,
+        owner_type: choice.ownerType,
+        owner_id: choice.ownerId,
+        class_id: choice.classId || null,
+        level: choice.level,
+        name: choice.name_zh || choice.name_en,
+        metadata_json: choice.metadata_json,
+      })),
+    ),
+  };
+}

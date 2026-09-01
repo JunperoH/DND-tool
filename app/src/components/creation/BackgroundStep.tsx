@@ -70,11 +70,14 @@ export default function BackgroundStep() {
   const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice)
   const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup)
   const pruneRuleChoices = useWizardStore((s) => s.pruneRuleChoices)
+  const setStepValidation = useWizardStore((s) => s.setStepValidation)
 
   // ---- local state ----
   const [backgrounds, setBackgrounds] = useState<BackgroundSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [choiceLoadAttempt, setChoiceLoadAttempt] = useState(0)
   const [choiceResult, setChoiceResult] = useState<{
     backgroundId: string
     groups: BackgroundChoiceGroup[]
@@ -101,7 +104,7 @@ export default function BackgroundStep() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loadAttempt])
 
   // ---- derived data ----
   const selectedBg = useMemo(
@@ -110,6 +113,7 @@ export default function BackgroundStep() {
   )
 
   useEffect(() => {
+    if (loading || error) return
     if (!selectedBg) {
       pruneRuleChoices(['background'], [])
       return
@@ -161,11 +165,32 @@ export default function BackgroundStep() {
         }
       })
     return () => { cancelled = true }
-  }, [pruneRuleChoices, selectedBg])
+  }, [choiceLoadAttempt, error, loading, pruneRuleChoices, selectedBg])
 
   const currentChoiceResult = choiceResult?.backgroundId === backgroundId
     ? choiceResult
     : null
+  const choicesComplete = Boolean(
+    currentChoiceResult
+    && currentChoiceResult.error === null
+    && currentChoiceResult.groups.every((group) =>
+      (featureChoices[group.choiceId] ?? []).length === group.maxPicks),
+  )
+  const stepValidation = useMemo(() => {
+    if (loading) return { valid: false, message: '正在加载背景数据…' }
+    if (error) return { valid: false, message: '背景数据加载失败，请重新加载' }
+    if (!selectedBg) return { valid: false, message: '请选择一个背景' }
+    if (!currentChoiceResult) return { valid: false, message: '正在加载背景规则选择…' }
+    if (currentChoiceResult.error) {
+      return { valid: false, message: '背景规则选择加载失败' }
+    }
+    if (!choicesComplete) return { valid: false, message: '请完成全部背景规则选择' }
+    return { valid: true }
+  }, [choicesComplete, currentChoiceResult, error, loading, selectedBg])
+
+  useEffect(() => {
+    setStepValidation(2, stepValidation)
+  }, [setStepValidation, stepValidation])
 
   // ---- loading / error states ----
   if (loading) {
@@ -178,8 +203,19 @@ export default function BackgroundStep() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center py-16 text-destructive">
-        加载失败: {error}
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <p className="text-destructive">背景数据加载失败：{error}</p>
+        <button
+          type="button"
+          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
+          onClick={() => {
+            setLoading(true)
+            setError(null)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}
+        >
+          重新加载
+        </button>
       </div>
     )
   }
@@ -204,12 +240,21 @@ export default function BackgroundStep() {
           return (
             <Card
               key={bg.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isSelected}
               className={`cursor-pointer transition-colors ${
                 isSelected
                   ? 'ring-2 ring-primary'
                   : 'hover:ring-1 hover:ring-ring/50'
               }`}
               onClick={() => setBackground(bg.id)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  setBackground(bg.id)
+                }
+              }}
             >
               <CardHeader>
                 <CardTitle className="flex items-center justify-between gap-2">
@@ -290,7 +335,17 @@ export default function BackgroundStep() {
 
           {currentChoiceResult?.error && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              背景选择加载失败：{currentChoiceResult.error}
+              <p>背景选择加载失败：{currentChoiceResult.error}</p>
+              <button
+                type="button"
+                className="mt-3 rounded-md border border-destructive/40 px-3 py-1.5 text-xs hover:bg-destructive/10"
+                onClick={() => {
+                  setChoiceResult(null)
+                  setChoiceLoadAttempt((attempt) => attempt + 1)
+                }}
+              >
+                重新加载
+              </button>
             </div>
           )}
 

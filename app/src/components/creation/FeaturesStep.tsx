@@ -1,7 +1,8 @@
 // ============================================================
 // FeaturesStep — database-driven subclass and feature choices
 // ============================================================
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -11,6 +12,7 @@ import {
 } from '@/lib/api'
 import {
   buildStructuredFeatureResult,
+  isFeatureStepChoice,
   isStructuredFeatureChoice,
   selectedOptionIdsOutsideChoice,
   type StructuredFeatureChoiceGroup,
@@ -55,40 +57,57 @@ async function resolveMissingFeatureOptions(
   features: FeatureSummary[],
 ): Promise<{
   options: Map<string, RuleChoiceOptionSummary[]>
+  customChoiceIds: Set<string>
   warnings: string[]
 }> {
   const choices = features.flatMap((feature) => feature.choices ?? [])
   const missing = choices.filter((choice) =>
-    isStructuredFeatureChoice(choice)
-    && !(choice.options ?? []).some(
-      (option) => option.option_type === 'class_feature',
-    ))
+    isFeatureStepChoice(choice)
+    && (choice.options?.length ?? 0) === 0)
 
   const options = new Map<string, RuleChoiceOptionSummary[]>()
+  const customChoiceIds = new Set<string>()
   const warnings: string[] = []
   await Promise.all(missing.map(async (choice) => {
+    let result: Awaited<ReturnType<typeof api.resolveRuleChoice>>
     try {
-      const result = await api.resolveRuleChoice(choice.id)
-      if (result.resolution.status === 'resolved') {
-        options.set(
-          choice.id,
-          result.options.filter(
-            (option) => option.option_type === 'class_feature',
-          ),
-        )
-      } else {
-        warnings.push(...result.resolution.warnings)
-      }
+      result = await api.resolveRuleChoice(choice.id)
     } catch (error) {
-      warnings.push(
+      throw new Error(
         `${choice.name_zh ?? choice.name_en}：${
           error instanceof Error ? error.message : String(error)
         }`,
+        { cause: error },
       )
     }
+
+    if (result.resolution.status === 'resolved') {
+      options.set(choice.id, isStructuredFeatureChoice(choice)
+        ? result.options.filter(
+            (option) => option.option_type === 'class_feature',
+          )
+        : result.options)
+      return
+    }
+
+    if (
+      choice.choice_type === 'Companion'
+      && result.resolution.status === 'missing_data'
+    ) {
+      customChoiceIds.add(choice.id)
+      warnings.push(...result.resolution.warnings)
+      return
+    }
+
+    throw new Error(
+      `${choice.name_zh ?? choice.name_en}：${
+        result.resolution.warnings.join('；')
+        || `候选解析状态为 ${result.resolution.status}`
+      }`,
+    )
   }))
 
-  return { options, warnings }
+  return { options, customChoiceIds, warnings }
 }
 
 export default function FeaturesStep() {
@@ -104,10 +123,15 @@ export default function FeaturesStep() {
     (state) => state.pruneFeatureChoices,
   )
   const setSubclass = useWizardStore((state) => state.setSubclass)
+  const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({})
+  const setStepValidation = useWizardStore(
+    (state) => state.setStepValidation,
+  )
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
-  const classLoadKey = classes
+  const classLoadKey = `${classes
     .map((item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`)
-    .join('|')
+    .join('|')}|${loadAttempt}`
   const [loadResult, setLoadResult] = useState<FeatureLoadResult | null>(null)
   const currentResult = loadResult?.key === classLoadKey ? loadResult : null
   const passiveFeatures = currentResult?.passiveFeatures ?? []
@@ -135,6 +159,7 @@ export default function FeaturesStep() {
         className,
         wizardClass.level,
         resolved.options,
+        resolved.customChoiceIds,
       )
       return {
         classId: wizardClass.classId,
@@ -209,6 +234,29 @@ export default function FeaturesStep() {
     choicesByClass.set(group.classId, values)
   }
 
+  const subclassesComplete = classes.every((wizardClass) => {
+    const eligible = (subclassMap[wizardClass.classId] ?? []).filter(
+      (subclass) => subclass.unlock_level <= wizardClass.level,
+    )
+    return eligible.length === 0
+      || eligible.some((subclass) => subclass.id === wizardClass.subclassId)
+  })
+  const choicesComplete = choiceGroups.every(
+    (group) => (featureChoices[group.choiceId] ?? []).length === group.maxPicks,
+  )
+  const stepValidation = useMemo(() => {
+    if (classes.length === 0) return { valid: false, message: '请先选择职业' }
+    if (loading) return { valid: false, message: '正在加载职业特性…' }
+    if (error) return { valid: false, message: '职业特性加载失败，请重新加载' }
+    if (!subclassesComplete) return { valid: false, message: '请为已解锁的职业选择子职业' }
+    if (!choicesComplete) return { valid: false, message: '请完成全部职业特性选择' }
+    return { valid: true }
+  }, [choicesComplete, classes.length, error, loading, subclassesComplete])
+
+  useEffect(() => {
+    setStepValidation(5, stepValidation)
+  }, [setStepValidation, stepValidation])
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
@@ -219,8 +267,15 @@ export default function FeaturesStep() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center py-16 text-destructive">
-        加载失败: {error}
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <p className="text-destructive">职业特性加载失败：{error}</p>
+        <Button
+          className="mt-4"
+          variant="outline"
+          onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+        >
+          重新加载
+        </Button>
       </div>
     )
   }
@@ -343,6 +398,11 @@ export default function FeaturesStep() {
                 </p>
                 {groups.map((group) => {
                   const selected = featureChoices[group.choiceId] ?? []
+                  const customSelected = selected.filter(
+                    (choice) => choice.optionType === 'companion'
+                      || choice.optionType === 'custom',
+                  )
+                  const customDraft = customDrafts[group.choiceId] ?? ''
                   const selectedElsewhere = selectedOptionIdsOutsideChoice(
                     featureChoices,
                     group.choiceId,
@@ -381,8 +441,9 @@ export default function FeaturesStep() {
                           )}
                         </div>
                       </CardHeader>
-                      <CardContent className="px-4 pb-3">
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      <CardContent className="space-y-3 px-4 pb-3">
+                        {group.options.length > 0 && (
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                           {group.options.map((option) => {
                             const isSelected = selected.some(
                               (choice) => choice.id === option.id,
@@ -464,7 +525,84 @@ export default function FeaturesStep() {
                               </button>
                             )
                           })}
-                        </div>
+                          </div>
+                        )}
+
+                        {customSelected.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {customSelected.map((choice) => (
+                              <Button
+                                key={choice.id}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  toggleFeatureChoice(group.choiceId, choice)}
+                              >
+                                {choice.name_zh ?? choice.name_en ?? choice.id}
+                                <span aria-hidden="true"> ×</span>
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+
+                        {group.allowCustom && (
+                          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
+                            <p className="mb-2 text-xs text-amber-700">
+                              当前规则库缺少完整候选表，请手动填写你的选择；该名称会随角色保存。
+                            </p>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <input
+                                type="text"
+                                value={customDraft}
+                                disabled={selected.length >= group.maxPicks}
+                                aria-label={`${group.name_zh ?? group.name_en} 自定义选项`}
+                                placeholder="输入自定义选项名称"
+                                onChange={(event) => setCustomDrafts((drafts) => ({
+                                  ...drafts,
+                                  [group.choiceId]: event.target.value,
+                                }))}
+                                className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={
+                                  !customDraft.trim()
+                                  || selected.length >= group.maxPicks
+                                }
+                                onClick={() => {
+                                  const name = customDraft.trim()
+                                  if (!name) return
+                                  const optionType = group.choiceType === 'Companion'
+                                    ? 'companion'
+                                    : 'custom'
+                                  toggleFeatureChoice(group.choiceId, {
+                                    id: `custom:${group.choiceId}:${encodeURIComponent(name.toLowerCase())}`,
+                                    choiceId: group.choiceId,
+                                    ownerType: 'class_feature',
+                                    ownerId: group.ownerId,
+                                    optionType,
+                                    classId: group.classId,
+                                    level: group.level,
+                                    name_zh: name,
+                                    name_en: name,
+                                    metadata_json: JSON.stringify({
+                                      custom: true,
+                                      choice_type: group.choiceType,
+                                    }),
+                                  })
+                                  setCustomDrafts((drafts) => ({
+                                    ...drafts,
+                                    [group.choiceId]: '',
+                                  }))
+                                }}
+                              >
+                                添加自定义选项
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   )

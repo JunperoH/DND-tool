@@ -135,15 +135,57 @@ await test('level, condition, duplicate, reference and prepared spell rules reso
   assert.deepEqual(result.resistances, []);
 });
 
-await test('all 732 grants and 172 effects have valid database coverage', async () => {
+await test('equipment wildcard conditions match equipped items but not none tags', () => {
+  const sources: RuleSourceData[] = [{
+    ownerType: 'class_feature',
+    ownerId: 'fighter-fighting-style-defense',
+    ownerLevel: 1,
+    effects: [{
+      id: 999,
+      owner_type: 'class_feature',
+      owner_id: 'fighter-fighting-style-defense',
+      effect_type: 'stat',
+      target: 'ac:misc',
+      operation: 'add',
+      value_json: '{"equipped":"[armor:any]","value":1}',
+      condition_json: null,
+      level: 1,
+      priority: 10,
+    }],
+  }];
+  const context = {
+    totalLevel: 1,
+    classLevels: { fighter: 1 },
+    abilityScores: {
+      str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10,
+    },
+    proficiencyBonus: 2,
+  };
+
+  const armored = interpretRuleSources(sources, {
+    ...context,
+    equippedTags: ['[armor:any]'],
+  });
+  const unarmored = interpretRuleSources(sources, {
+    ...context,
+    equippedTags: ['[armor:none]'],
+  });
+
+  assert.equal(armored.stats['ac:misc']?.numeric, 1);
+  assert.equal(armored.effects[0]?.status, 'applied');
+  assert.equal(unarmored.stats['ac:misc'], undefined);
+  assert.equal(unarmored.effects[0]?.status, 'skipped');
+});
+
+await test('all 732 grants and 175 effects have valid database coverage', async () => {
   const SQL = await initSqlJs();
   const dbPath = resolve(process.cwd(), '..', 'data', 'generated', 'dnd5e.db');
   const db = new SQL.Database(readFileSync(dbPath));
   try {
     const audit = auditRuleDatabase(db);
     assert.equal(audit.totals.grants, 732);
-    assert.equal(audit.totals.effects, 172);
-    assert.equal(audit.totals.classifiedEffects, 172);
+    assert.equal(audit.totals.effects, 175);
+    assert.equal(audit.totals.classifiedEffects, 175);
     assert.deepEqual(audit.invalidGrantTargets, []);
     assert.deepEqual(audit.unsupportedEffects, []);
     assert.deepEqual(audit.malformedPayloads, []);

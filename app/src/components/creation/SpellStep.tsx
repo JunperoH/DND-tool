@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
@@ -131,6 +132,7 @@ export default function SpellStep() {
     classes,
     selectedSpells,
     toggleSpell,
+    setSpells,
     baseAbilityScores,
     customRacialBonuses,
     racialBonusMode,
@@ -142,12 +144,20 @@ export default function SpellStep() {
     setFeatureGroup,
     clearFeatureGroup,
     pruneChoicesByOptionType,
+    setStepValidation,
   } = useWizardStore();
 
   const [allClasses, setAllClasses] = useState<ClassSummary[]>([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const [classesError, setClassesError] = useState<string | null>(null);
+  const [classesLoadAttempt, setClassesLoadAttempt] = useState(0);
+  const [spellLoadAttempt, setSpellLoadAttempt] = useState(0);
+  const [databaseLoadAttempt, setDatabaseLoadAttempt] = useState(0);
   const [spellResult, setSpellResult] = useState<{
     key: string;
     spells: SpellSummary[];
+    classSpellIds: Record<string, string[]>;
+    error: string | null;
   } | null>(null);
   const [databaseChoiceResult, setDatabaseChoiceResult] = useState<{
     key: string;
@@ -199,8 +209,22 @@ export default function SpellStep() {
   // ---- Fetch all classes once ----
 
   useEffect(() => {
-    api.getClasses().then(setAllClasses).catch(console.error);
-  }, []);
+    let cancelled = false;
+    api.getClasses()
+      .then((data) => {
+        if (!cancelled) {
+          setAllClasses(data);
+          setClassesLoaded(true);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setClassesError(error instanceof Error ? error.message : String(error));
+          setClassesLoaded(true);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [classesLoadAttempt]);
 
   // ---- Identify spellcasting classes and compute their info ----
 
@@ -267,13 +291,17 @@ export default function SpellStep() {
   }, [allClasses, classes, finalScores]);
 
   const casterClassIds = useMemo(
-    () => casterInfos.map((c) => c.classId).join(','),
+    () => casterInfos.map((c) => c.classId).sort().join(','),
     [casterInfos],
   );
-  const spells = spellResult?.key === casterClassIds
+  const spellLoadKey = `${casterClassIds}|${spellLoadAttempt}`;
+  const spells = spellResult?.key === spellLoadKey
     ? spellResult.spells
     : EMPTY_SPELLS;
-  const loading = casterClassIds.length > 0 && spellResult?.key !== casterClassIds;
+  const spellError = spellResult?.key === spellLoadKey
+    ? spellResult.error
+    : null;
+  const loading = casterClassIds.length > 0 && spellResult?.key !== spellLoadKey;
 
   useEffect(() => {
     if (!casterClassIds) return;
@@ -281,9 +309,7 @@ export default function SpellStep() {
     let cancelled = false;
 
     Promise.all(
-      ids.map((id) =>
-        api.getSpells({ class: id }).catch(() => [] as SpellSummary[]),
-      ),
+      ids.map((id) => api.getSpells({ class: id })),
     )
       .then((results) => {
         if (cancelled) return;
@@ -297,12 +323,28 @@ export default function SpellStep() {
             }
           }
         }
-        setSpellResult({ key: casterClassIds, spells: unique });
+        setSpellResult({
+          key: spellLoadKey,
+          spells: unique,
+          classSpellIds: Object.fromEntries(
+            ids.map((id, index) => [id, results[index].map((spell) => spell.id)]),
+          ),
+          error: null,
+        });
       })
-      .catch(console.error);
+      .catch((error) => {
+        if (!cancelled) {
+          setSpellResult({
+            key: spellLoadKey,
+            spells: [],
+            classSpellIds: {},
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      });
 
     return () => { cancelled = true; };
-  }, [casterClassIds]);
+  }, [casterClassIds, spellLoadAttempt, spellLoadKey]);
 
   const selectedFeatIds = useMemo(
     () => [...new Set([
@@ -320,6 +362,7 @@ export default function SpellStep() {
       (item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`,
     ),
     ...selectedFeatIds,
+    databaseLoadAttempt,
   ].join('|');
 
   useEffect(() => {
@@ -473,12 +516,6 @@ export default function SpellStep() {
     return '已知/准备法术';
   }, [casterInfos]);
 
-  // ---- Global max spell level across all casters ----
-  const globalMaxSpellLevel = useMemo(
-    () => casterInfos.reduce((max, c) => Math.max(max, c.maxSpellLevel), 0),
-    [casterInfos],
-  );
-
   // ---- Total spell budget (sum across classes) ----
   const totalBudget = useMemo(
     () => casterInfos.reduce((sum, c) => sum + c.spellsBudget, 0),
@@ -530,16 +567,53 @@ export default function SpellStep() {
   const hasRegularSlots = slotPools.regular.some((s) => s > 0);
   const hasPactSlots = slotPools.pact != null && slotPools.pact.slots > 0;
 
+  // A multiclass character may only choose a spell when the specific class
+  // offering that spell can cast that level. A shared global slot ceiling is
+  // not sufficient (for example, Wizard 1 / Cleric 5 cannot learn a 3rd-level
+  // wizard spell just because the cleric levels provide 3rd-level slots).
+  const availableSpells = useMemo(() => {
+    const classSpellIds = spellResult?.key === spellLoadKey
+      ? spellResult.classSpellIds
+      : {};
+    return spells.filter((spell) => casterInfos.some((caster) =>
+      (classSpellIds[caster.classId] ?? []).includes(spell.id)
+      && (spell.level === 0 || spell.level <= caster.maxSpellLevel)));
+  }, [casterInfos, spellLoadKey, spellResult, spells]);
+  const availableSpellMap = useMemo(
+    () => new Map(availableSpells.map((spell) => [spell.id, spell])),
+    [availableSpells],
+  );
+
+  useEffect(() => {
+    if (!classesLoaded || loading || spellError) return;
+    const next = selectedSpells.filter((id) => availableSpellMap.has(id));
+    if (
+      next.length !== selectedSpells.length
+      || next.some((id, index) => id !== selectedSpells[index])
+    ) {
+      setSpells(next);
+    }
+  }, [
+    availableSpellMap,
+    classesLoaded,
+    loading,
+    selectedSpells,
+    setSpells,
+    spellError,
+  ]);
+
   // ---- Cantrip budget enforcement ----
   const selectedCantrips = selectedSpells.filter((id) => {
-    const s = spells.find((sp) => sp.id === id);
+    const s = availableSpellMap.get(id);
     return s && s.level === 0;
   }).length;
-  const selectedLeveled = selectedSpells.length - selectedCantrips;
+  const selectedLeveled = selectedSpells.filter(
+    (id) => (availableSpellMap.get(id)?.level ?? 0) > 0,
+  ).length;
   const cantripFull = selectedCantrips >= totalCantripBudget;
 
   const handleToggleSpell = (spellId: string) => {
-      const spell = spells.find((s) => s.id === spellId);
+      const spell = availableSpellMap.get(spellId);
       if (!spell) return;
 
       const isSelected = selectedSpells.includes(spellId);
@@ -564,10 +638,6 @@ export default function SpellStep() {
 
   // ---- Filter spells: only show levels the character can access (plus cantrips) ----
 
-  const availableSpells = useMemo(() => {
-    return spells.filter((s) => s.level === 0 || s.level <= globalMaxSpellLevel);
-  }, [spells, globalMaxSpellLevel]);
-
   // ---- Group by spell level (cantrips first, then 1-maxLevel) ----
 
   const grouped = useMemo(() => {
@@ -580,12 +650,99 @@ export default function SpellStep() {
     return [...map.entries()].sort((a, b) => a[0] - b[0]);
   }, [availableSpells]);
 
+  const databaseChoicesComplete = Boolean(
+    currentDatabaseChoices
+    && currentDatabaseChoices.error === null
+    && databaseGroups.every((group) =>
+      (featureChoices[group.choice.id] ?? []).length
+        === group.choice.choose_count),
+  );
+  const spellBudgetsComplete = casterInfos.length === 0 || (
+    selectedCantrips === totalCantripBudget
+    && selectedLeveled === totalBudget
+  );
+  const stepValidation = useMemo(() => {
+    if (!classesLoaded) return { valid: false, message: '正在加载职业施法数据…' };
+    if (classesError) return { valid: false, message: '职业施法数据加载失败，请重新加载' };
+    if (databaseChoiceLoading) return { valid: false, message: '正在加载数据库法术选择…' };
+    if (currentDatabaseChoices?.error) {
+      return { valid: false, message: '数据库法术选择加载失败，请重新加载' };
+    }
+    if (!databaseChoicesComplete) return { valid: false, message: '请完成全部数据库法术选择' };
+    if (loading) return { valid: false, message: '正在加载职业法术列表…' };
+    if (spellError) return { valid: false, message: '职业法术列表加载失败，请重新加载' };
+    if (!spellBudgetsComplete) {
+      return { valid: false, message: '请按额度选满戏法与已知/准备法术' };
+    }
+    return { valid: true };
+  }, [
+    classesError,
+    classesLoaded,
+    currentDatabaseChoices?.error,
+    databaseChoiceLoading,
+    databaseChoicesComplete,
+    loading,
+    spellBudgetsComplete,
+    spellError,
+  ]);
+
+  useEffect(() => {
+    setStepValidation(7, stepValidation);
+  }, [setStepValidation, stepValidation]);
+
   // ---- Skip view for non-spellcasters ----
+
+  if (!classesLoaded) {
+    return (
+      <div className="flex items-center justify-center py-16 text-muted-foreground">
+        正在加载职业施法数据...
+      </div>
+    );
+  }
+
+  if (classesError) {
+    return (
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <p className="text-sm text-destructive">职业施法数据加载失败：{classesError}</p>
+        <Button
+          className="mt-4"
+          variant="outline"
+          onClick={() => {
+            setClassesLoaded(false);
+            setClassesError(null);
+            setClassesLoadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          重新加载
+        </Button>
+      </div>
+    );
+  }
 
   if (databaseChoiceLoading && casterInfos.length === 0) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
         正在加载数据库法术选择...
+      </div>
+    );
+  }
+
+  if (currentDatabaseChoices?.error && casterInfos.length === 0) {
+    return (
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <p className="text-sm text-destructive">
+          数据库法术选择加载失败：{currentDatabaseChoices.error}
+        </p>
+        <Button
+          className="mt-4"
+          variant="outline"
+          onClick={() => {
+            setDatabaseChoiceResult(null);
+            setDatabaseLoadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          重新加载
+        </Button>
       </div>
     );
   }
@@ -696,7 +853,18 @@ export default function SpellStep() {
 
       {currentDatabaseChoices?.error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          数据库法术选择加载失败：{currentDatabaseChoices.error}
+          <p>数据库法术选择加载失败：{currentDatabaseChoices.error}</p>
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setDatabaseChoiceResult(null);
+              setDatabaseLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            重新加载
+          </Button>
         </div>
       )}
 
@@ -884,6 +1052,20 @@ export default function SpellStep() {
           <div className="flex items-center justify-center py-16 text-muted-foreground">
             加载法术列表中...
           </div>
+        ) : spellError ? (
+          <div className="py-16 text-center text-sm text-destructive">
+            <p>职业法术列表加载失败：{spellError}</p>
+            <Button
+              className="mt-4"
+              variant="outline"
+              onClick={() => {
+                setSpellResult(null);
+                setSpellLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              重新加载
+            </Button>
+          </div>
         ) : grouped.length === 0 ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
             没有可选择的法术（请确认已选择施法职业且等级足够）
@@ -908,6 +1090,11 @@ export default function SpellStep() {
                     return (
                       <Card
                         key={spell.id}
+                        role="button"
+                        tabIndex={canSelect ? 0 : -1}
+                        aria-label={`${spell.name_zh || spell.name_en} · ${levelLabel(spell.level)}`}
+                        aria-pressed={isSelected}
+                        aria-disabled={!canSelect}
                         className={[
                           'cursor-pointer transition-colors hover:bg-accent/50',
                           isSelected ? 'ring-2 ring-primary' : 'ring-1 ring-border',
@@ -915,6 +1102,13 @@ export default function SpellStep() {
                         ].filter(Boolean).join(' ')}
                         size="sm"
                         onClick={() => canSelect && handleToggleSpell(spell.id)}
+                        onKeyDown={(event) => {
+                          if (!canSelect || (event.key !== 'Enter' && event.key !== ' ')) {
+                            return;
+                          }
+                          event.preventDefault();
+                          handleToggleSpell(spell.id);
+                        }}
                       >
                         <CardHeader className="pb-1">
                           <CardTitle className="flex items-start justify-between gap-2">

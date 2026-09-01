@@ -21,6 +21,7 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="characters" element={<Characters />} />
           <Route path="characters/new" element={<CreateCharacter />} />
+          <Route path="characters/:id/edit" element={<CreateCharacter />} />
           <Route path="characters/:id" element={<CharacterView />} />
         </Route>
       </Routes>

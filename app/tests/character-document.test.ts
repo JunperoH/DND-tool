@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import type { ComputedCharacter } from '../src/engine/types.ts';
+import type { WizardSnapshot } from '../src/stores/character-creation.ts';
+import {
+  buildCharacterDocument,
+  restoreCharacterDocument,
+} from '../src/lib/character-document.ts';
+
+const snapshot: WizardSnapshot = {
+  version: 2,
+  raceId: 'human',
+  subraceId: '',
+  classes: [{ classId: 'fighter', level: 2, hitDieRolls: [7] }],
+  backgroundId: 'soldier',
+  abilityMode: 'manual',
+  baseAbilityScores: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+  abilityScoresAreFinal: false,
+  racialBonusMode: 'default',
+  customRacialBonuses: [],
+  skillProficiencies: ['athletics'],
+  selectedSpells: [],
+  levelChoices: [],
+  featureChoices: {},
+  inventory: [],
+  equipmentMode: 'free',
+  equipmentPackageChoices: {},
+  equipmentCategoryChoices: {},
+  gold: 10,
+  silver: 0,
+  copper: 0,
+  characterName: '受伤的战士',
+  playerName: '',
+};
+
+const computed: ComputedCharacter = {
+  input: {
+    name: snapshot.characterName,
+    raceId: snapshot.raceId,
+    backgroundId: snapshot.backgroundId,
+    classes: snapshot.classes,
+    baseAbilityScores: snapshot.baseAbilityScores,
+    levelChoices: [],
+    skillProficiencies: ['athletics'],
+  },
+  abilityScores: snapshot.baseAbilityScores,
+  abilityModifiers: { str: 3, dex: 1, con: 2, int: 0, wis: 0, cha: -1 },
+  maxHp: 20,
+  proficiencyBonus: 2,
+  speed: 30,
+  armorClass: 16,
+  initiative: 1,
+  savingThrowProfs: new Set(['str', 'con']),
+  skillProfs: new Set(['athletics']),
+  armorProfs: ['light', 'medium', 'heavy', 'shield'],
+  weaponProfs: ['simple', 'martial'],
+  toolProfs: [],
+  languages: ['common'],
+  skillExpertise: new Set(),
+  skillBonuses: { athletics: 5 },
+  features: [],
+  ruleInterpretation: {
+    grants: [], effects: [], stats: {}, features: [], spells: [],
+    skillProficiencies: [], armorProficiencies: [], weaponProficiencies: [],
+    toolProficiencies: [], languages: [], conditions: [], resistances: [],
+    visions: [], sizes: [], capabilities: [], diagnostics: [],
+  },
+  resistances: [],
+  visions: [],
+  capabilities: [],
+  grantedSpells: [],
+  spellcastingAbility: null,
+  effectiveCasterLevel: 0,
+  spellSlots: [],
+  pactSlots: 0,
+  pactLevel: 0,
+  totalWeight: 0,
+  carryingCapacity: 240,
+  warnings: [],
+};
+
+const document = buildCharacterDocument({
+  snapshot,
+  computed,
+  selectedSpells: [],
+  existing: {
+    current_hp: 7,
+    temp_hp: 3,
+    hit_dice_used: 1,
+    spell_slots_used_json: '[1,0,0,0,0,0,0,0,0]',
+    custom_overrides_json: '{"armorClass":18}',
+  },
+  generatedAt: '2026-09-01T00:00:00.000Z',
+});
+
+assert.equal(document.max_hp, 20);
+assert.equal(document.current_hp, 7);
+assert.equal(document.temp_hp, 3);
+assert.equal(document.hit_dice_used, 1);
+assert.equal(document.spell_slots_used_json, '[1,0,0,0,0,0,0,0,0]');
+assert.equal(document.custom_overrides_json, '{"armorClass":18}');
+
+console.log('PASS editing preserves character runtime state');
+
+const cleared = buildCharacterDocument({
+  snapshot,
+  computed,
+  selectedSpells: [],
+  generatedAt: '2026-09-01T00:00:00.000Z',
+});
+
+assert.equal(cleared.player_name, null);
+assert.equal(cleared.subrace_id, null);
+assert.equal(cleared.subclass_id, null);
+assert.equal(cleared.spellcasting_ability_id, null);
+assert.equal(cleared.spell_slots_total_json, null);
+
+console.log('PASS optional character fields use explicit null clearing semantics');
+
+assert.deepEqual(cleared._classes, [{
+  class_id: 'fighter',
+  subclass_id: null,
+  level: 2,
+  hit_die_rolls: '[7]',
+  spellcasting_ability: null,
+}]);
+assert.equal(Object.hasOwn(cleared, 'hit_die_rolls_json'), false);
+
+console.log('PASS hit die rolls are stored on each class relation');
+
+const restored = restoreCharacterDocument({
+  name: '旧版运动员',
+  player_name: null,
+  race_id: 'human',
+  subrace_id: null,
+  background_id: 'soldier',
+  ability_scores_json: '{"str":16,"dex":14,"con":14,"int":10,"wis":10,"cha":8}',
+  skill_prof_json: '["athletics"]',
+  input_json: null,
+  gold: 0,
+  silver: 0,
+  copper: 0,
+  classes: [{
+    class_id: 'fighter', subclass_id: null, level: 4, hit_die_rolls: '[7,6,8]',
+  }],
+  levelChoices: [{
+    class_id: 'fighter', level: 4, choice_type: 'feat',
+    ability_scores_json: null, feat_id: 'athlete',
+  }],
+  ruleChoices: [],
+  spells: [],
+  inventory: [],
+});
+
+assert.equal(restored.version, 2);
+assert.equal(restored.abilityScoresAreFinal, true);
+assert.deepEqual(restored.baseAbilityScores, {
+  str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 8,
+});
+assert.deepEqual(restored.classes[0]?.hitDieRolls, [7, 6, 8]);
+assert.equal(restored.levelChoices[0]?.featId, 'athlete');
+
+console.log('PASS legacy documents preserve settled ability scores without reapplying bonuses');
+
+assert.equal(cleared.rule_version, 'phb2014');
+assert.equal(cleared.data_version, 2);
+assert.equal(cleared.level, 2);
+assert.deepEqual(JSON.parse(cleared.input_json), snapshot);
+assert.deepEqual(JSON.parse(cleared.ability_scores_json), computed.abilityScores);
+assert.deepEqual(JSON.parse(cleared.skill_prof_json), ['athletics']);
+assert.deepEqual(JSON.parse(cleared.saving_throw_prof_json), ['str', 'con']);
+assert.deepEqual(JSON.parse(cleared.computed_snapshot_json), {
+  version: 2,
+  generatedAt: '2026-09-01T00:00:00.000Z',
+  totalLevel: 2,
+  abilityScores: computed.abilityScores,
+  abilityModifiers: computed.abilityModifiers,
+  maxHp: 20,
+  proficiencyBonus: 2,
+  speed: 30,
+  armorClass: 16,
+  initiative: 1,
+  savingThrowProficiencies: ['str', 'con'],
+  skillProficiencies: ['athletics'],
+  skillExpertise: [],
+  skillBonuses: { athletics: 5 },
+  armorProficiencies: computed.armorProfs,
+  weaponProficiencies: computed.weaponProfs,
+  toolProficiencies: [],
+  languages: ['common'],
+  resistances: [],
+  visions: [],
+  capabilities: [],
+  spellcastingAbility: null,
+  effectiveCasterLevel: 0,
+  spellSlots: [],
+  pactSlots: 0,
+  pactLevel: 0,
+  totalWeight: 0,
+  carryingCapacity: 240,
+  warnings: [],
+});
+assert.deepEqual(cleared._level_choices, []);
+assert.deepEqual(cleared._spells, []);
+assert.deepEqual(cleared._inventory, []);
+assert.deepEqual(cleared._features, []);
+assert.deepEqual(cleared._rule_choices, []);
+
+console.log('PASS character document serializes the complete persistence contract');

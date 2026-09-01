@@ -147,12 +147,14 @@ export async function buildCharacter(
     }
   }
 
-  const finalAbilityScores = computeFinalAbilityScores(
-    input.baseAbilityScores,
-    allRacialBonuses,
-    input.levelChoices,
-    featAbilityJsons
-  );
+  const finalAbilityScores = input.abilityScoresAreFinal
+    ? { ...input.baseAbilityScores }
+    : computeFinalAbilityScores(
+        input.baseAbilityScores,
+        allRacialBonuses,
+        input.levelChoices,
+        featAbilityJsons
+      );
   const mods = computeModifiers(finalAbilityScores);
 
   // ---- 2. Total Level & Proficiency ----

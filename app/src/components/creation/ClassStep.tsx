@@ -88,11 +88,13 @@ export default function ClassStep() {
   const removeClass = useWizardStore((s) => s.removeClass)
   const setClassLevel = useWizardStore((s) => s.setClassLevel)
   const getTotalLevel = useWizardStore((s) => s.getTotalLevel)
+  const setStepValidation = useWizardStore((s) => s.setStepValidation)
 
   // ---- local state ----
   const [classList, setClassList] = useState<ClassSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   // ---- data fetching ----
   useEffect(() => {
@@ -113,20 +115,36 @@ export default function ClassStep() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loadAttempt])
 
   // ---- derived data ----
   const addedIds = useMemo(
     () => new Set(classes.map((c) => c.classId)),
     [classes],
   )
+  const totalLevel = classes.reduce((sum, item) => sum + item.level, 0)
+  const classesValid = classes.length > 0
+    && classes.every((item) => item.level >= 1 && item.level <= 20)
+    && totalLevel <= 20
+
+  const stepValidation = useMemo(() => {
+    if (loading) return { valid: false, message: '正在加载职业数据…' }
+    if (error) return { valid: false, message: '职业数据加载失败，请重新加载' }
+    if (classes.length === 0) return { valid: false, message: '请至少选择一个职业' }
+    if (!classesValid) return { valid: false, message: '角色总等级必须在 1–20 级之间' }
+    return { valid: true }
+  }, [classes.length, classesValid, error, loading])
+
+  useEffect(() => {
+    setStepValidation(1, stepValidation)
+  }, [setStepValidation, stepValidation])
 
   // ---- handlers ----
   const handleToggleClass = (classId: string) => {
     const idx = classes.findIndex((c) => c.classId === classId)
     if (idx >= 0) {
       removeClass(idx)
-    } else {
+    } else if (totalLevel < 20) {
       addClass(classId)
     }
   }
@@ -142,8 +160,19 @@ export default function ClassStep() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center py-16 text-destructive">
-        加载失败: {error}
+      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+        <p className="text-destructive">职业数据加载失败：{error}</p>
+        <button
+          type="button"
+          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
+          onClick={() => {
+            setLoading(true)
+            setError(null)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}
+        >
+          重新加载
+        </button>
       </div>
     )
   }
@@ -177,12 +206,22 @@ export default function ClassStep() {
           return (
             <Card
               key={cls.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isAdded}
               className={`cursor-pointer transition-colors ${
                 isAdded
                   ? 'ring-2 ring-primary'
                   : 'hover:ring-1 hover:ring-ring/50'
               }`}
               onClick={() => handleToggleClass(cls.id)}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  handleToggleClass(cls.id)
+                }
+              }}
             >
               <CardHeader>
                 <CardTitle className="flex items-center justify-between gap-2">
@@ -274,7 +313,10 @@ export default function ClassStep() {
                       }}
                       className="h-7 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      {Array.from({ length: 20 }, (_, i) => i + 1).map(
+                      {Array.from(
+                        { length: 20 - (totalLevel - classes[addedIndex].level) },
+                        (_, i) => i + 1,
+                      ).map(
                         (lvl) => (
                           <option key={lvl} value={lvl}>
                             {lvl}

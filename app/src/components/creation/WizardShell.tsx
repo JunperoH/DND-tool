@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { useWizardStore, isWizardStateDirty } from '@/stores/character-creation';
+import {
+  useWizardStore,
+  isWizardStateDirty,
+  type StepValidation,
+} from '@/stores/character-creation';
 import { validatePointBuy } from '@/engine/ability-scores';
 import { Button } from '@/components/ui/button';
 import RaceStep from './RaceStep';
@@ -32,40 +36,47 @@ function StepComponent({ step }: { step: number }) {
   }
 }
 
-function isStepValid(step: number, store: ReturnType<typeof useWizardStore.getState>): boolean {
+function getStepValidation(
+  step: number,
+  store: ReturnType<typeof useWizardStore.getState>,
+): StepValidation {
   switch (step) {
-    case 0: return !!store.raceId;
-    case 1: return store.classes.length > 0;
-    case 2: return !!store.backgroundId;
     case 3: {
       const scores = store.baseAbilityScores;
-      if (!scores || Object.values(scores).some((v) => v == null || v <= 0)) return false;
+      if (!scores || Object.values(scores).some((v) => v == null || v <= 0)) {
+        return { valid: false, message: '请为六项属性填写有效数值' };
+      }
       // Point-buy: must pass full validation (all 27 points allocated)
       if (store.abilityMode === 'pointbuy') {
-        return validatePointBuy(scores).valid;
+        const validation = validatePointBuy(scores);
+        return validation.valid
+          ? { valid: true }
+          : { valid: false, message: validation.errors[0] ?? '请用完全部 27 点购点额度' };
       }
       // Dice/manual: just need values > 0 (already checked above)
-      return true;
+      return { valid: true };
     }
-    case 4: return true;
-    case 5: return true;
-    case 6: return true;
-    case 7: return true;
-    case 8: return true;
-    case 9: return true;
-    default: return false;
+    case 9:
+      return { valid: true };
+    default:
+      return store.stepValidation[step] ?? {
+        valid: false,
+        message: '正在检查本步骤的必选项…',
+      };
   }
 }
 
 export default function WizardShell() {
   const currentStep = useWizardStore((s) => s.currentStep);
   const totalSteps = useWizardStore((s) => s.totalSteps);
+  const furthestStep = useWizardStore((s) => s.furthestStep);
   const setStep = useWizardStore((s) => s.setStep);
   const nextStep = useWizardStore((s) => s.nextStep);
   const prevStep = useWizardStore((s) => s.prevStep);
 
   const store = useWizardStore();
-  const canProceed = isStepValid(currentStep, store);
+  const validation = getStepValidation(currentStep, store);
+  const canProceed = validation.valid;
   const isLastStep = currentStep === totalSteps - 1;
 
   // ── Unsaved-changes guard ──────────────────────────────────────────
@@ -116,19 +127,25 @@ export default function WizardShell() {
         {STEP_LABELS.map((label, index) => {
           const isCurrent = index === currentStep;
           const isCompleted = index < currentStep;
+          const isLocked = index > furthestStep || (index > currentStep && !canProceed);
 
           return (
             <button
               key={index}
               type="button"
               onClick={() => setStep(index)}
+              disabled={isLocked}
+              aria-current={isCurrent ? 'step' : undefined}
+              title={isLocked ? '请先完成当前步骤' : undefined}
               className={[
                 'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
                 isCurrent
                   ? 'bg-primary text-primary-foreground'
                   : isCompleted
                     ? 'bg-primary/15 text-primary'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    : isLocked
+                      ? 'cursor-not-allowed text-muted-foreground/40'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               ].join(' ')}
             >
               <span className="flex size-5 items-center justify-center rounded-full text-xs">
@@ -153,7 +170,7 @@ export default function WizardShell() {
 
       {/* Bottom navigation — hidden on last step (ConfirmStep has its own buttons) */}
       {!isLastStep && (
-        <div className="flex items-center justify-between border-t border-border pt-4">
+        <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
           <Button
             variant="outline"
             size="lg"
@@ -162,9 +179,16 @@ export default function WizardShell() {
           >
             上一步
           </Button>
-          <Button size="lg" onClick={nextStep} disabled={!canProceed}>
-            下一步
-          </Button>
+          <div className="flex items-center gap-3">
+            {!canProceed && validation.message && (
+              <p className="max-w-md text-right text-sm text-amber-700" role="status">
+                {validation.message}
+              </p>
+            )}
+            <Button size="lg" onClick={nextStep} disabled={!canProceed}>
+              下一步
+            </Button>
+          </div>
         </div>
       )}
     </div>
