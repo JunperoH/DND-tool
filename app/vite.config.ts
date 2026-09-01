@@ -12,7 +12,9 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': process.env.VITE_API_TARGET || 'http://localhost:3001',
+      // Use IPv4 explicitly. On Windows, `localhost` can resolve to ::1 and
+      // accidentally hit another IPv6-only development service on port 3001.
+      '/api': process.env.VITE_API_TARGET || 'http://127.0.0.1:3001',
     },
   },
 })

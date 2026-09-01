@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.12 <25"
+  },
   "imports": {
     "@/*": "./src/*"
   },
@@ -12,9 +15,19 @@
     "dev:client": "vite",
     "build": "tsc -b && vite build",
     "typecheck:server": "tsc -p server/tsconfig.json --noEmit",
-    "test": "npm run test:engine && npm run test:rules",
-    "test:engine": "tsx tests/engine.test.ts && tsx tests/character-builder.test.ts",
-    "test:rules": "tsx tests/choice-resolver.test.ts && tsx tests/feature-choice-groups.test.ts && tsx tests/race-choice-groups.test.ts && tsx tests/creation-proficiency-groups.test.ts && tsx tests/feat-prerequisites.test.ts && tsx tests/rule-interpreter.test.ts",
+    "tsx:test": "node --import ./tests/node-user-shim.mjs --import tsx",
+    "test": "npm run test:engine && npm run test:rules && npm run test:persistence",
+    "test:engine": "npm run tsx:test -- tests/engine.test.ts && npm run tsx:test -- tests/character-builder.test.ts",
+    "test:rules": "npm run tsx:test -- tests/choice-resolver.test.ts && npm run tsx:test -- tests/feature-choice-groups.test.ts && npm run tsx:test -- tests/race-choice-groups.test.ts && npm run tsx:test -- tests/creation-proficiency-groups.test.ts && npm run tsx:test -- tests/feat-prerequisites.test.ts && npm run tsx:test -- tests/rule-interpreter.test.ts",
+    "test:persistence": "npm run tsx:test -- tests/character-document.test.ts && npm run tsx:test -- tests/character-store.test.ts",
+    "test:api": "node tests/run-api-e2e.mjs",
+    "test:ui:matrix": "node tests/run-ui-matrix.mjs",
+    "test:ui:subclasses": "node tests/run-ui-matrix.mjs --mode all-subclasses",
+    "test:ui:subraces": "node tests/run-ui-matrix.mjs --mode all-subraces",
+    "verify:data": "python ../scripts/verify_database.py",
+    "verify:data:rebuild": "python ../scripts/verify_database.py --rebuild",
+    "verify": "npm run verify:data && npm run lint && npm run typecheck:server && npm test && npm run test:api && npm run build && npm run test:ui:matrix",
+    "verify:release": "npm run verify:data:rebuild && npm run verify && npm run test:ui:subclasses && npm run test:ui:subraces",
     "lint": "eslint .",
     "preview": "vite preview"
   },

@@ -10,8 +10,13 @@
 
 ## 本地运行
 
+运行时基线：Node.js 22.12.0（见 `.nvmrc`）和 Python 3.11+。
+
 ```bash
 npm install
+python -m venv .venv
+# Windows
+.venv\Scripts\python -m pip install -r requirements-dev.txt
 npm run dev
 ```
 
@@ -20,16 +25,25 @@ npm run dev
 ## 验证
 
 ```bash
-npm run typecheck:server
-npm test
-npm run build
+npm run verify
 ```
 
-需要 API 服务运行时，可另行执行：
+该命令依次执行数据库/来源报告/外键校验、lint、服务端类型检查、119 项函数测试、
+60 项真实 HTTP/临时 SQLite API 回归、生产构建，以及 13 条真实浏览器建卡矩阵。
+API、Vite 和临时角色库由测试 runner 自动管理，不依赖已有开发服务。
+
+发布前的穷举门禁为：
 
 ```bash
-npx tsx tests/e2e_wizard.test.ts
+npm run verify:release
 ```
+
+它会额外从固定提交重建临时规则库，并运行 40 个子职业和 10 个亚种/变体矩阵。
+重建源默认读取已忽略的 `../data/cache/verification-sources/aurora-fixed` 和
+`fightclub-fixed`；也可通过 `AURORA_PATH`、`FIGHTCLUB_PATH` 指向同版本检出。
+
+- AuroraLegacy/elements：`4fc7b24e762599f45d2836f3fc7814658d407315`
+- ogre-project/FightClub5eXML：`4b52afa535370f14759e420687c8cb46dc7fc6a0`
 
 ## 数据位置
 

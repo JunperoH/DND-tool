@@ -12,6 +12,7 @@ Thumbs.db
 
 # Python caches
 __pycache__/
+.venv/
 *.py[cod]
 *.bak*
 
