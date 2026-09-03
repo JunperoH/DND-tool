@@ -2,7 +2,7 @@
 // Ability Score Allocation Step
 // Supports three modes: Point Buy, Dice Roll, Manual Entry
 // ============================================================
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,11 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useWizardStore } from '@/stores/character-creation'
 import { api, type RaceSummary } from '@/lib/api'
-import { getDefaultRacialBonuses } from '@/lib/racial'
+import {
+  getDefaultRacialBonuses,
+  getRacialBonusAmounts,
+  validateCustomRacialBonuses,
+} from '@/lib/racial'
 import {
   validatePointBuy,
   rollAbilityScores,
@@ -680,14 +684,18 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
   const racialBonusMode = useWizardStore((s) => s.racialBonusMode)
   const setRacialBonusMode = useWizardStore((s) => s.setRacialBonusMode)
   const customRacialBonuses = useWizardStore((s) => s.customRacialBonuses)
-  const setCustomRacialBonus = useWizardStore((s) => s.setCustomRacialBonus)
-  const resetCustomRacialBonuses = useWizardStore((s) => s.resetCustomRacialBonuses)
+  const setCustomRacialBonuses = useWizardStore((s) => s.setCustomRacialBonuses)
   const featureChoices = useWizardStore((s) => s.featureChoices)
+  const setStepValidation = useWizardStore((s) => s.setStepValidation)
+  const tashaRulesEnabled = useWizardStore(
+    (s) => s.enabledExpansionSources.includes('tcoe2020'),
+  )
 
   const [raceResult, setRaceResult] = useState<{
     raceId: string
     data: RaceSummary
   } | null>(null)
+  const initializedCustomRaceKey = useRef('')
 
   useEffect(() => {
     if (!raceId) return
@@ -708,8 +716,31 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
     if (!raceData) return [] as AbilityBonus[]
     return getDefaultRacialBonuses(raceData, subraceId, featureChoices)
   }, [featureChoices, raceData, subraceId])
+  const tashaAmounts = useMemo(() => {
+    if (!raceData) return [] as number[]
+    return getRacialBonusAmounts(raceData, subraceId, featureChoices)
+  }, [featureChoices, raceData, subraceId])
 
   const raceName = raceData?.name_zh || raceData?.name_en || ''
+  const requiresSourceAllocation = raceData?.is_customizable === 1
+  const customRaceKey = requiresSourceAllocation
+    ? `${raceData.id}:${subraceId ?? ''}`
+    : ''
+
+  useEffect(() => {
+    if (!requiresSourceAllocation || customRaceKey === initializedCustomRaceKey.current) {
+      return
+    }
+    setRacialBonusMode('tasha')
+    setCustomRacialBonuses(defaultBonuses)
+    initializedCustomRaceKey.current = customRaceKey
+  }, [
+    customRaceKey,
+    defaultBonuses,
+    requiresSourceAllocation,
+    setCustomRacialBonuses,
+    setRacialBonusMode,
+  ])
 
   // Active bonuses based on mode
   const activeBonuses = useMemo(() => {
@@ -725,10 +756,41 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
     [baseScores, activeBonuses],
   )
 
-  // Tasha validation: 3 points total, max +2 per ability
-  const tashaTotal = customRacialBonuses.reduce((s, b) => s + b.bonus, 0)
-  const tashaMaxBonus = customRacialBonuses.every((b) => b.bonus <= 2)
-  const tashaValid = tashaTotal === 3 && tashaMaxBonus
+  const tashaAssignments = useMemo(() => {
+    const remaining = customRacialBonuses.map((entry) => ({ ...entry }))
+    return tashaAmounts.map((amount) => {
+      const index = remaining.findIndex((entry) => entry.bonus === amount)
+      if (index < 0) return '' as AbilityKey | ''
+      return remaining.splice(index, 1)[0].ability
+    })
+  }, [customRacialBonuses, tashaAmounts])
+  const tashaValidation = useMemo(
+    () => validateCustomRacialBonuses(
+      tashaAmounts,
+      customRacialBonuses,
+      baseScores,
+    ),
+    [baseScores, customRacialBonuses, tashaAmounts],
+  )
+
+  useEffect(() => {
+    if (loading) {
+      setStepValidation(4, { valid: false, message: '正在加载种族属性加值…' })
+      return
+    }
+    setStepValidation(
+      4,
+      racialBonusMode === 'default' ? { valid: true } : tashaValidation,
+    )
+  }, [loading, racialBonusMode, setStepValidation, tashaValidation])
+
+  const setTashaAssignment = (slotIndex: number, ability: AbilityKey | '') => {
+    const next = tashaAmounts.flatMap((bonus, index) => {
+      const target = index === slotIndex ? ability : tashaAssignments[index]
+      return target ? [{ ability: target, bonus }] : []
+    })
+    setCustomRacialBonuses(next)
+  }
 
   if (loading) {
     return (
@@ -750,23 +812,27 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
         <div className="space-y-2">
           <Label className="text-sm font-medium">加值方式</Label>
           <div className="flex flex-wrap gap-2">
-            <Badge
-              variant={racialBonusMode === 'default' ? 'default' : 'outline'}
-              className="cursor-pointer"
-              onClick={() => setRacialBonusMode('default')}
-            >
-              {raceName}默认加值
-            </Badge>
-            <Badge
-              variant={racialBonusMode === 'tasha' ? 'default' : 'outline'}
-              className="cursor-pointer"
-              onClick={() => {
-                resetCustomRacialBonuses()
-                setRacialBonusMode('tasha')
-              }}
-            >
-              自定义分配（塔莎规则）
-            </Badge>
+            {!requiresSourceAllocation && (
+              <Badge
+                variant={racialBonusMode === 'default' ? 'default' : 'outline'}
+                className="cursor-pointer"
+                onClick={() => setRacialBonusMode('default')}
+              >
+                {raceName}默认加值
+              </Badge>
+            )}
+            {(tashaRulesEnabled || requiresSourceAllocation) && (
+              <Badge
+                variant={racialBonusMode === 'tasha' ? 'default' : 'outline'}
+                className="cursor-pointer"
+                onClick={() => {
+                  setRacialBonusMode('tasha')
+                  setCustomRacialBonuses(defaultBonuses)
+                }}
+              >
+                {requiresSourceAllocation ? '来源规则自定义分配' : '自定义分配（塔莎规则）'}
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -792,69 +858,60 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
         {racialBonusMode === 'tasha' && (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              自由分配 3 点给属性，单项最多 +2。例如 +2/+1 或 +1/+1/+1。
+              {requiresSourceAllocation
+                ? `${raceName}使用来源规则规定的自定义属性加值包；每笔加值必须分配到不同属性。`
+                : `保留${raceName}原有的每一笔加值，并把它们改分配到不同属性；加值后属性不能超过 20。`}
             </p>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">已分配:</span>
-              <Badge
-                variant={tashaTotal === 3 ? 'default' : tashaTotal > 3 ? 'destructive' : 'secondary'}
-                className="tabular-nums"
-              >
-                {tashaTotal}/3 点
+              <span className="text-muted-foreground">原始加值包:</span>
+              <Badge variant="secondary" className="tabular-nums">
+                {tashaAmounts.map((amount) => `+${amount}`).join(' / ') || '无'}
               </Badge>
-              {tashaValid && (
+              {tashaValidation.valid && (
                 <Badge variant="default">分配完成</Badge>
               )}
             </div>
             <div className="grid gap-2">
-              {ABILITY_KEYS.map((key) => {
-                const current = customRacialBonuses.find((b) => b.ability === key)?.bonus ?? 0
-                const canInc = current < 2 && tashaTotal < 3
-                const canDec = current > 0
-
+              {tashaAmounts.map((amount, index) => {
+                const current = tashaAssignments[index]
+                const selectedElsewhere = new Set(
+                  tashaAssignments.filter((_, otherIndex) => otherIndex !== index),
+                )
                 return (
-                  <div key={key} className="flex items-center gap-3 rounded-lg border border-border/50 p-2.5">
-                    <div className="w-16 shrink-0">
-                      <Label className="text-sm font-medium">{ABILITY_LABELS[key]}</Label>
-                      <span className="ml-1 text-[10px] uppercase tracking-wider text-muted-foreground">
-                        {ABILITY_EN_LABELS[key]}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        disabled={!canDec}
-                        onClick={() => setCustomRacialBonus(key, current - 1)}
-                      >
-                        −
-                      </Button>
-                      <div className="flex h-8 w-10 items-center justify-center rounded-md border border-border bg-background text-sm font-semibold tabular-nums">
-                        +{current}
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        disabled={!canInc}
-                        onClick={() => setCustomRacialBonus(key, current + 1)}
-                      >
-                        +
-                      </Button>
-                    </div>
-                    {current > 0 && (
-                      <Badge variant="secondary" className="ml-auto">
-                        +{current}
-                      </Badge>
-                    )}
+                  <div key={`${amount}:${index}`} className="flex items-center gap-3 rounded-lg border border-border/50 p-2.5">
+                    <Badge variant="secondary" className="w-12 justify-center tabular-nums">
+                      +{amount}
+                    </Badge>
+                    <select
+                      aria-label={`种族加值 +${amount} 的目标属性`}
+                      value={current}
+                      onChange={(event) => setTashaAssignment(
+                        index,
+                        event.target.value as AbilityKey | '',
+                      )}
+                      className="h-9 flex-1 rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                      <option value="">请选择属性</option>
+                      {ABILITY_KEYS.map((ability) => (
+                        <option
+                          key={ability}
+                          value={ability}
+                          disabled={
+                            selectedElsewhere.has(ability)
+                            || baseScores[ability] + amount > 20
+                          }
+                        >
+                          {ABILITY_LABELS[ability]}（{ABILITY_EN_LABELS[ability]}）
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )
               })}
             </div>
-            {!tashaValid && tashaTotal > 0 && (
+            {!tashaValidation.valid && (
               <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {tashaTotal > 3 && '已超出 3 点上限，请减少分配。'}
-                {tashaTotal < 3 && `还需分配 ${3 - tashaTotal} 点。`}
-                {!tashaMaxBonus && '单项加值不能超过 +2。'}
+                {tashaValidation.message}
               </div>
             )}
           </div>

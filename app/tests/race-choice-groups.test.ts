@@ -8,7 +8,12 @@ import {
   activeRaceChoices,
   buildRaceChoiceGroups,
 } from '../src/lib/race-choice-groups.js'
-import { getDefaultRacialBonuses } from '../src/lib/racial.js'
+import {
+  getDefaultRacialBonuses,
+  getRacialBonusAmounts,
+  raceRequiresSubrace,
+  validateCustomRacialBonuses,
+} from '../src/lib/racial.js'
 import {
   selectedOptionIdsByType,
 } from '../src/lib/rule-choice-selections.js'
@@ -187,6 +192,83 @@ await test('Variant Human replaces six fixed bonuses with two selected +1 bonuse
       { ability: 'str', bonus: 1 },
       { ability: 'wis', bonus: 1 },
     ],
+  )
+})
+
+await test('Tasha allocation preserves the race original bonus package', () => {
+  assert.deepEqual(
+    getRacialBonusAmounts(human, '', {}),
+    [1, 1, 1, 1, 1, 1],
+  )
+  const selections = {
+    [subraceAbility.id]: [selectedAbility('str'), selectedAbility('wis')],
+  }
+  assert.deepEqual(
+    getRacialBonusAmounts(human, 'variant-human', selections),
+    [1, 1],
+  )
+})
+
+await test('base race stays valid when expansion subraces are optional variants', () => {
+  assert.equal(raceRequiresSubrace({
+    id: 'tiefling',
+    traits_json: JSON.stringify(['darkvision', 'infernal-legacy']),
+    subraces: [{ id: 'mtof2018-tiefling-zariel' }],
+  }), false)
+  assert.equal(raceRequiresSubrace({
+    id: 'human',
+    traits_json: '[]',
+    subraces: [{ id: 'variant-human' }],
+  }), false)
+  assert.equal(raceRequiresSubrace({
+    id: 'dwarf',
+    traits_json: JSON.stringify(['darkvision', 'dwarven-subrace']),
+    subraces: [{ id: 'hill-dwarf' }],
+  }), true)
+  assert.equal(raceRequiresSubrace({
+    id: 'motm2022-genasi',
+    traits_json: '[]',
+    subraces: [{ id: 'motm2022-air-genasi' }, { id: 'motm2022-fire-genasi' }],
+  }), true)
+})
+
+await test('Tasha validation requires exact amounts, distinct abilities, and score cap', () => {
+  const scores = { str: 15, dex: 15, con: 15, int: 15, wis: 15, cha: 15 }
+  assert.equal(
+    validateCustomRacialBonuses(
+      [2, 1],
+      [{ ability: 'str', bonus: 2 }, { ability: 'wis', bonus: 1 }],
+      scores,
+    ).valid,
+    true,
+  )
+  assert.equal(
+    validateCustomRacialBonuses(
+      [2, 1],
+      [
+        { ability: 'str', bonus: 1 },
+        { ability: 'wis', bonus: 1 },
+        { ability: 'cha', bonus: 1 },
+      ],
+      scores,
+    ).valid,
+    false,
+  )
+  assert.equal(
+    validateCustomRacialBonuses(
+      [2, 1],
+      [{ ability: 'str', bonus: 2 }, { ability: 'str', bonus: 1 }],
+      scores,
+    ).valid,
+    false,
+  )
+  assert.equal(
+    validateCustomRacialBonuses(
+      [2, 1],
+      [{ ability: 'str', bonus: 2 }, { ability: 'wis', bonus: 1 }],
+      { ...scores, str: 19 },
+    ).valid,
+    false,
   )
 })
 

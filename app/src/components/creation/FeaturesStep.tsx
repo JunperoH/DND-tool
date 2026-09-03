@@ -12,6 +12,7 @@ import {
 } from '@/lib/api'
 import {
   buildStructuredFeatureResult,
+  deriveActiveFeatureIds,
   isFeatureStepChoice,
   isStructuredFeatureChoice,
   selectedOptionIdsOutsideChoice,
@@ -21,9 +22,11 @@ import {
   useWizardStore,
   type FeatureChoice,
 } from '@/stores/character-creation'
+import { ruleSourceLabel } from '@/lib/source-labels'
 
 interface SubclassInfo {
   id: string
+  source?: string
   name_en: string
   name_zh: string | null
   unlock_level: number
@@ -55,12 +58,15 @@ function visibleFeatures(
 
 async function resolveMissingFeatureOptions(
   features: FeatureSummary[],
+  activeFeatureIds: ReadonlySet<string>,
 ): Promise<{
   options: Map<string, RuleChoiceOptionSummary[]>
   customChoiceIds: Set<string>
   warnings: string[]
 }> {
-  const choices = features.flatMap((feature) => feature.choices ?? [])
+  const choices = features
+    .filter((feature) => activeFeatureIds.has(feature.id))
+    .flatMap((feature) => feature.choices ?? [])
   const missing = choices.filter((choice) =>
     isFeatureStepChoice(choice)
     && (choice.options?.length ?? 0) === 0)
@@ -129,9 +135,16 @@ export default function FeaturesStep() {
   )
   const [loadAttempt, setLoadAttempt] = useState(0)
 
+  const selectedFeatureIdsKey = [...new Set(
+    Object.values(featureChoices)
+      .flat()
+      .filter((choice) => choice.optionType === 'class_feature')
+      .map((choice) => choice.id),
+  )].sort().join(',')
+
   const classLoadKey = `${classes
     .map((item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`)
-    .join('|')}|${loadAttempt}`
+    .join('|')}|${selectedFeatureIdsKey}|${loadAttempt}`
   const [loadResult, setLoadResult] = useState<FeatureLoadResult | null>(null)
   const currentResult = loadResult?.key === classLoadKey ? loadResult : null
   const passiveFeatures = currentResult?.passiveFeatures ?? []
@@ -151,7 +164,18 @@ export default function FeaturesStep() {
         api.getClass(wizardClass.classId),
       ])
       const visible = visibleFeatures(features, wizardClass.subclassId)
-      const resolved = await resolveMissingFeatureOptions(visible)
+      const activeFeatureIds = deriveActiveFeatureIds(visible, {
+        selected: selectedFeatureIdsKey
+          ? selectedFeatureIdsKey.split(',').map((id) => ({
+              id,
+              optionType: 'class_feature',
+            }))
+          : [],
+      })
+      const resolved = await resolveMissingFeatureOptions(
+        visible,
+        activeFeatureIds,
+      )
       const className = classData.name_zh ?? classData.name_en
       const structured = buildStructuredFeatureResult(
         visible,
@@ -160,6 +184,7 @@ export default function FeaturesStep() {
         wizardClass.level,
         resolved.options,
         resolved.customChoiceIds,
+        activeFeatureIds,
       )
       return {
         classId: wizardClass.classId,
@@ -218,7 +243,7 @@ export default function FeaturesStep() {
       })
 
     return () => { cancelled = true }
-  }, [classes, classLoadKey, pruneFeatureChoices])
+  }, [classes, classLoadKey, pruneFeatureChoices, selectedFeatureIdsKey])
 
   const passiveByClass = new Map<string, PassiveItem[]>()
   for (const item of passiveFeatures) {
@@ -241,9 +266,10 @@ export default function FeaturesStep() {
     return eligible.length === 0
       || eligible.some((subclass) => subclass.id === wizardClass.subclassId)
   })
-  const choicesComplete = choiceGroups.every(
-    (group) => (featureChoices[group.choiceId] ?? []).length === group.maxPicks,
-  )
+  const choicesComplete = choiceGroups.every((group) => {
+    const selected = (featureChoices[group.choiceId] ?? []).length
+    return selected >= group.minPicks && selected <= group.maxPicks
+  })
   const stepValidation = useMemo(() => {
     if (classes.length === 0) return { valid: false, message: '请先选择职业' }
     if (loading) return { valid: false, message: '正在加载职业特性…' }
@@ -254,7 +280,7 @@ export default function FeaturesStep() {
   }, [choicesComplete, classes.length, error, loading, subclassesComplete])
 
   useEffect(() => {
-    setStepValidation(5, stepValidation)
+    setStepValidation(6, stepValidation)
   }, [setStepValidation, stepValidation])
 
   if (loading) {
@@ -293,7 +319,7 @@ export default function FeaturesStep() {
       <div>
         <h3 className="text-lg font-semibold">职业特性</h3>
         <p className="text-sm text-muted-foreground">
-          以下选择直接来自 PHB 2014 规则数据库，并按职业等级展开
+          以下选择来自已启用的 2014 规则内容包，并按职业等级展开
         </p>
       </div>
 
@@ -341,6 +367,7 @@ export default function FeaturesStep() {
                       <option key={subclass.id} value={subclass.id}>
                         {subclass.name_zh ?? subclass.name_en}
                         {subclass.name_zh ? ` (${subclass.name_en})` : ''}
+                        {` · ${ruleSourceLabel(subclass.source)}`}
                       </option>
                     ))}
                   </select>
@@ -382,7 +409,9 @@ export default function FeaturesStep() {
                       </CardHeader>
                       <CardContent className="px-4 pb-3">
                         <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                          {item.feature.description_zh ?? '暂无中文描述'}
+                          {item.feature.description_zh
+                            ?? item.feature.description_en
+                            ?? '暂无描述'}
                         </p>
                       </CardContent>
                     </Card>
@@ -424,6 +453,9 @@ export default function FeaturesStep() {
                           >
                             {selected.length}/{group.maxPicks}
                           </Badge>
+                          {group.minPicks === 0 && (
+                            <Badge variant="outline">可选</Badge>
+                          )}
                           {group.replaceCount > 0 && (
                             <Badge variant="outline">
                               可替换 {group.replaceCount}

@@ -31,6 +31,7 @@ import {
   type RuleEvaluationContext,
 } from './rule-interpreter.js';
 import { collectRuleSources } from './rule-sources.js';
+import { calculateSkillBonus } from './skill-proficiency.js';
 
 /**
  * Build a complete computed character from input data + rule data.
@@ -170,12 +171,24 @@ export async function buildCharacter(
   const racialSkills = extractRacialSkills(raceTraits);
 
   let backgroundSkills: string[] = [];
-  try {
-    const bg = await provider.getBackground(input.backgroundId);
-    backgroundSkills = extractBackgroundSkills(bg);
-  } catch {
-    warnings.push(`Background '${input.backgroundId}' not found`);
+  if (input.customBackground) {
+    backgroundSkills = input.customBackground.skillProficiencies;
+  } else {
+    try {
+      const bg = await provider.getBackground(input.backgroundId);
+      backgroundSkills = extractBackgroundSkills(bg);
+    } catch {
+      warnings.push(`Background '${input.backgroundId}' not found`);
+    }
   }
+  const knownSkillProficiencies = mergeSkillProficiencies(
+    input.skillProficiencies,
+    racialSkills,
+    backgroundSkills,
+  );
+  const skillProficiencyActiveIds = knownSkillProficiencies.map((skillId) =>
+    `ID_PROFICIENCY_SKILL_${skillId.replace(/[^a-z0-9]/gi, '').toUpperCase()}`,
+  );
 
   // ---- 5. Features ----
   const features = await collectFeatures(
@@ -186,6 +199,7 @@ export async function buildCharacter(
     provider,
     input.ruleChoices,
     selectedFeatIds,
+    input.customBackground,
   );
 
   // ---- 6. Spellcasting ----
@@ -266,6 +280,10 @@ export async function buildCharacter(
       ...preliminaryContext,
       abilityScores: finalAbilityScores,
       equippedTags,
+      activeIds: [
+        ...collectedRules.activeIds,
+        ...skillProficiencyActiveIds,
+      ],
     },
   );
   const statNumeric = (target: string) =>
@@ -365,8 +383,14 @@ export async function buildCharacter(
   if (input.toolProficiencies) {
     toolProfs.push(...input.toolProficiencies);
   }
+  if (input.customBackground) {
+    toolProfs.push(...input.customBackground.toolProficiencies);
+  }
   if (input.languages) {
     languages.push(...input.languages);
+  }
+  if (input.customBackground) {
+    languages.push(...input.customBackground.languages);
   }
   languages.push(...ruleInterpretation.languages);
   if (armorProfs.includes('all-armor')) {
@@ -387,23 +411,72 @@ export async function buildCharacter(
     effectSkills,
   );
   const skillExpertise = new Set(
-    ruleInterpretation.effects
+    [
+      ...ruleInterpretation.effects
       .filter((effect) =>
         effect.status === 'applied'
         && effect.category === 'skill'
         && effect.relation.target?.endsWith(':proficiency')
         && effect.bonusGroup === 'double')
       .map((effect) => effect.relation.target!.split(':')[0].replace(/ /g, '-')),
+      ...(input.ruleChoices ?? [])
+        .filter((choice) => choice.optionType === 'skill_expertise')
+        .map((choice) => choice.optionId),
+    ],
   );
-  const skillBonuses = Object.fromEntries(
-    Object.entries(ruleInterpretation.stats)
-      .filter(([target, value]) =>
-        target.endsWith(':misc') && value.numeric !== null)
-      .map(([target, value]) => [
-        target.slice(0, -':misc'.length).replace(/ /g, '-'),
-        value.numeric ?? 0,
-      ]),
+  const toolExpertise = new Set(
+    (input.ruleChoices ?? [])
+      .filter((choice) => choice.optionType === 'tool_expertise')
+      .map((choice) => choice.optionId),
   );
+  const skillMiscBonuses: Record<string, number> = {};
+  const halfUpSkills = new Set<string>();
+  for (const effect of ruleInterpretation.effects) {
+    if (effect.status !== 'applied' || effect.category !== 'skill') continue;
+    const target = effect.relation.target;
+    if (!target?.endsWith(':misc')) continue;
+    const skillId = target.slice(0, -':misc'.length).replace(/ /g, '-');
+    if (effect.rawValue === 'proficiency:half:up') {
+      halfUpSkills.add(skillId);
+      continue;
+    }
+    if (effect.rawValue === 'proficiency:half:down') continue;
+    if (typeof effect.resolvedValue === 'number') {
+      skillMiscBonuses[skillId] =
+        (skillMiscBonuses[skillId] ?? 0) + effect.resolvedValue;
+    }
+  }
+  const hasJackOfAllTrades = features.some(
+    (feature) => feature.id === 'jack-of-all-trades',
+  );
+  const skillHalfProficiency: Record<string, 'up' | 'down'> = {};
+  const skillData = await provider.getSkills();
+  const proficientSkillSet = new Set(allSkills);
+  for (const skill of skillData) {
+    if (proficientSkillSet.has(skill.id)) continue;
+    if (halfUpSkills.has(skill.id)) skillHalfProficiency[skill.id] = 'up';
+    else if (hasJackOfAllTrades) skillHalfProficiency[skill.id] = 'down';
+  }
+  const skillBonuses = Object.fromEntries(skillData.map((skill) => {
+    const state = skillExpertise.has(skill.id)
+      ? 'expertise'
+      : proficientSkillSet.has(skill.id)
+        ? 'proficient'
+        : skillHalfProficiency[skill.id] === 'up'
+          ? 'half-up'
+          : skillHalfProficiency[skill.id] === 'down'
+            ? 'half-down'
+            : 'none';
+    return [
+      skill.id,
+      calculateSkillBonus(
+        mods[skill.ability_id],
+        proficiencyBonus,
+        state,
+        skillMiscBonuses[skill.id] ?? 0,
+      ),
+    ];
+  }));
 
   for (const diagnostic of ruleInterpretation.diagnostics) {
     if (diagnostic.severity === 'info') continue;
@@ -427,8 +500,10 @@ export async function buildCharacter(
     armorProfs: [...new Set(armorProfs)],
     weaponProfs: [...new Set(weaponProfs)],
     toolProfs: [...new Set(toolProfs)],
+    toolExpertise,
     languages: [...new Set(languages)],
     skillExpertise,
+    skillHalfProficiency,
     skillBonuses,
     features,
     ruleInterpretation,

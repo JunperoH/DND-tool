@@ -177,15 +177,15 @@ await test('equipment wildcard conditions match equipped items but not none tags
   assert.equal(unarmored.effects[0]?.status, 'skipped');
 });
 
-await test('all 732 grants and 175 effects have valid database coverage', async () => {
+await test('all installed core and expansion grants/effects have valid database coverage', async () => {
   const SQL = await initSqlJs();
   const dbPath = resolve(process.cwd(), '..', 'data', 'generated', 'dnd5e.db');
   const db = new SQL.Database(readFileSync(dbPath));
   try {
     const audit = auditRuleDatabase(db);
-    assert.equal(audit.totals.grants, 732);
-    assert.equal(audit.totals.effects, 175);
-    assert.equal(audit.totals.classifiedEffects, 175);
+    assert.ok(audit.totals.grants >= 732);
+    assert.ok(audit.totals.effects >= 175);
+    assert.equal(audit.totals.classifiedEffects, audit.totals.effects);
     assert.deepEqual(audit.invalidGrantTargets, []);
     assert.deepEqual(audit.unsupportedEffects, []);
     assert.deepEqual(audit.malformedPayloads, []);

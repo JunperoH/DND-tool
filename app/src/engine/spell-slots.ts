@@ -133,6 +133,9 @@ export function calculateEffectiveCasterLevel(
       case 'half':
         effectiveLevel += Math.floor(cls.level / 2);
         break;
+      case 'artificer':
+        effectiveLevel += Math.ceil(cls.level / 2);
+        break;
       case 'tertiary':
         effectiveLevel += Math.floor(cls.level / 3);
         break;
@@ -210,6 +213,10 @@ export function getSingleClassSlots(
       return [...FULL_CASTER_SLOTS[levelIndex]];
     case 'half':
       return [...HALF_CASTER_SLOTS[levelIndex], 0, 0, 0, 0];
+    case 'artificer': {
+      const effectiveLevel = Math.ceil(Math.min(level, 20) / 2);
+      return [...FULL_CASTER_SLOTS[effectiveLevel - 1]];
+    }
     case 'pact': {
       const pact = PACT_MAGIC[levelIndex];
       const slots = [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -279,6 +286,8 @@ export function getCantripCount(
       return [3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5][lvl - 1] ?? 0;
     case 'warlock':
       return [2,2,2,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4][lvl - 1] ?? 0;
+    case 'artificer':
+      return [2,2,2,2,2,2,2,2,2,3,3,3,3,4,4,4,4,4,4,4][lvl - 1] ?? 0;
     // Half casters — no cantrips
     case 'paladin':
     case 'ranger':
@@ -325,6 +334,8 @@ export function getSpellsKnownCount(
     case 'wizard':
       // Wizard: 6 + level spells in spellbook, can prepare mod + level
       return Math.max(abilityMod + level, 1);
+    case 'artificer':
+      return Math.max(abilityMod + Math.floor(level / 2), 1);
 
     default:
       return 0;
@@ -345,6 +356,7 @@ export const SPELLCASTING_ABILITY_MAP: Record<string, AbilityKey> = {
   sorcerer: 'cha',
   warlock: 'cha',
   wizard: 'int',
+  artificer: 'int',
 };
 
 /**

@@ -190,7 +190,7 @@ function grantTargetExists(
       return lookups.skills.has(normalized.id);
     case 'weapon_proficiency':
       return lookups.equipment.has(normalized.id)
-        || ['martial-weapons', 'improvised-weapons'].includes(normalized.id);
+        || ['simple-weapons', 'martial-weapons', 'improvised-weapons'].includes(normalized.id);
     case 'tool_proficiency':
       return lookups.equipment.has(normalized.id);
     case 'armor_proficiency':

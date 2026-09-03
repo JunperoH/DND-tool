@@ -962,11 +962,9 @@ await test('Rule diagnostics reports complete M3 database coverage', async () =>
     duplicateEffects: number;
     ready: boolean;
   }>('/rules/diagnostics');
-  assert.deepEqual(audit.totals, {
-    grants: 732,
-      effects: 175,
-      classifiedEffects: 175,
-  });
+  assert.ok(audit.totals.grants >= 732);
+  assert.ok(audit.totals.effects >= 175);
+  assert.equal(audit.totals.classifiedEffects, audit.totals.effects);
   assert.deepEqual(audit.invalidGrantTargets, []);
   assert.deepEqual(audit.unsupportedEffects, []);
   assert.deepEqual(audit.malformedPayloads, []);

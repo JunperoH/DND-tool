@@ -20,16 +20,17 @@ router.get('/traits/:traitId', (req, res) => {
 router.get('/', (_req, res) => {
   const db = getDnd5eDb();
   const races = queryAll(db, `
-    SELECT id, index_key, name_en, name_zh, speed, size,
+    SELECT id, index_key, source, name_en, name_zh, speed, size,
            ability_bonuses_json, languages_json, traits_json, subraces_json,
-           size_desc_zh, age_desc_zh, alignment_desc_zh, language_desc_zh
+           size_desc_zh, age_desc_zh, alignment_desc_zh, language_desc_zh,
+           is_customizable
     FROM races ORDER BY name_en
   `);
 
   // Attach subraces to each race
   for (const race of races) {
     const subraces = queryAll(db,
-      `SELECT id, index_key, name_en, name_zh, ability_bonuses_json, traits_json
+      `SELECT id, index_key, source, name_en, name_zh, ability_bonuses_json, traits_json
        FROM subraces WHERE race_id = ?`,
       [race.id as string]
     );

@@ -7,11 +7,34 @@ import type {
   CharacterRecord,
 } from '../../shared/character-document';
 import type { CharacterAction } from '../../shared/character-action';
+import { useWizardStore } from '@/stores/character-creation';
+import { isExpansionRuleSource } from '@/lib/source-labels';
 
 export type { CharacterExportDocument, CharacterRecord } from '../../shared/character-document';
 export type { CharacterAction } from '../../shared/character-action';
 
 const BASE = '/api';
+
+interface SourcedRuleEntity {
+  source?: string | null;
+}
+
+function ruleSourceEnabled(source: string | null | undefined): boolean {
+  if (!isExpansionRuleSource(source)) return true;
+  return (useWizardStore.getState().enabledExpansionSources as readonly string[])
+    .includes(source!);
+}
+
+function filterRuleEntities<T extends SourcedRuleEntity>(items: T[]): T[] {
+  return items.filter((item) => ruleSourceEnabled(item.source));
+}
+
+function requireEnabledRuleEntity<T extends SourcedRuleEntity>(item: T): T {
+  if (!ruleSourceEnabled(item.source)) {
+    throw new Error('当前规则范围未启用扩展模组');
+  }
+  return item;
+}
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`);
@@ -50,6 +73,7 @@ async function put<T>(path: string, body: unknown): Promise<T> {
 export interface RaceSummary {
   id: string;
   index_key: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   speed: number;
@@ -59,6 +83,7 @@ export interface RaceSummary {
   traits_json: string | null;
   subraces_json: string | null;
   subraces: SubraceSummary[];
+  is_customizable?: number;
   choices?: RuleChoiceSummary[];
   grants?: RuleGrantSummary[];
   effects?: RuleEffectSummary[];
@@ -67,6 +92,7 @@ export interface RaceSummary {
 export interface SubraceSummary {
   id: string;
   index_key: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   ability_bonuses_json: string | null;
@@ -79,6 +105,7 @@ export interface SubraceSummary {
 
 export interface RaceTraitSummary {
   id: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   description_en: string | null;
@@ -95,6 +122,7 @@ export interface RaceDetail extends RaceSummary {
 export interface ClassSummary {
   id: string;
   index_key: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   hit_die: number;
@@ -116,6 +144,7 @@ export interface ClassSummary {
 export interface SpellSummary {
   id: string;
   index_key: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   level: number;
@@ -134,6 +163,7 @@ export interface FeatureSummary {
   index_key: string;
   class_id: string;
   subclass_id: string | null;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   level: number;
@@ -226,6 +256,7 @@ export interface RuleDiagnosticsResponse {
 export interface BackgroundSummary {
   id: string;
   index_key: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   skill_prof_json: string | null;
@@ -250,6 +281,7 @@ export interface SkillSummary {
 export interface FeatSummary {
   id: string;
   index_key: string;
+  source?: string;
   name_en: string;
   name_zh: string | null;
   prerequisite_en: string | null;
@@ -340,10 +372,12 @@ export interface CharacterComputedSnapshot {
   savingThrowProficiencies: string[];
   skillProficiencies: string[];
   skillExpertise: string[];
+  skillHalfProficiency?: Record<string, 'up' | 'down'>;
   skillBonuses: Record<string, number>;
   armorProficiencies: string[];
   weaponProficiencies: string[];
   toolProficiencies: string[];
+  toolExpertise?: string[];
   languages: string[];
   resistances: string[];
   visions: string[];
@@ -362,33 +396,78 @@ export interface CharacterComputedSnapshot {
 
 export const api = {
   // Races
-  getRaces: () => get<RaceSummary[]>('/races'),
-  getRace: (id: string) => get<RaceDetail>(`/races/${id}`),
-  getRaceTrait: (id: string) => get<RaceTraitSummary>(`/races/traits/${id}`),
+  getRaces: async () => {
+    const races = filterRuleEntities(await get<RaceSummary[]>('/races'));
+    return races.map((race) => ({
+      ...race,
+      subraces: filterRuleEntities(race.subraces),
+    }));
+  },
+  getRace: async (id: string) => {
+    const race = requireEnabledRuleEntity(
+      await get<RaceDetail>(`/races/${id}`),
+    );
+    return {
+      ...race,
+      subraces: filterRuleEntities(race.subraces),
+      traits: filterRuleEntities(race.traits),
+    };
+  },
+  getRaceTrait: async (id: string) => requireEnabledRuleEntity(
+    await get<RaceTraitSummary & SourcedRuleEntity>(`/races/traits/${id}`),
+  ),
 
   // Classes
-  getClasses: () => get<ClassSummary[]>('/classes'),
-  getClass: (id: string) => get<ClassSummary & { subclasses: unknown[]; features: FeatureSummary[] }>(`/classes/${id}`),
-  getFeatures: (classId: string, level?: number) => {
+  getClasses: async () => filterRuleEntities(
+    await get<ClassSummary[]>('/classes'),
+  ),
+  getClass: async (id: string) => {
+    const cls = requireEnabledRuleEntity(await get<ClassSummary & {
+      subclasses: Array<SourcedRuleEntity & Record<string, unknown> & {
+        id: string;
+        name_en: string;
+        name_zh: string | null;
+        unlock_level: number;
+      }>;
+      features: FeatureSummary[];
+    }>(`/classes/${id}`));
+    return {
+      ...cls,
+      subclasses: filterRuleEntities(cls.subclasses),
+      features: filterRuleEntities(cls.features),
+    };
+  },
+  getFeatures: async (classId: string, level?: number) => {
     const q = level != null ? `?level=${level}` : '';
-    return get<FeatureSummary[]>(`/classes/${classId}/features${q}`);
+    return filterRuleEntities(
+      await get<FeatureSummary[]>(`/classes/${classId}/features${q}`),
+    );
   },
 
   // Spells
-  getSpells: (params?: { level?: number; class?: string }) => {
+  getSpells: async (params?: { level?: number; class?: string; subclass?: string }) => {
     const qs = new URLSearchParams();
     if (params?.level !== undefined) qs.set('level', String(params.level));
     if (params?.class) qs.set('class', params.class);
+    if (params?.subclass) qs.set('subclass', params.subclass);
     const q = qs.toString();
-    return get<SpellSummary[]>(`/spells${q ? '?' + q : ''}`);
+    return filterRuleEntities(
+      await get<SpellSummary[]>(`/spells${q ? '?' + q : ''}`),
+    );
   },
 
   // Backgrounds
-  getBackgrounds: () => get<BackgroundSummary[]>('/backgrounds'),
+  getBackgrounds: async () => filterRuleEntities(
+    await get<BackgroundSummary[]>('/backgrounds'),
+  ),
 
   // Feats
-  getFeats: () => get<FeatSummary[]>('/feats'),
-  getFeat: (id: string) => get<FeatDetail>(`/feats/${id}`),
+  getFeats: async () => filterRuleEntities(
+    await get<FeatSummary[]>('/feats'),
+  ),
+  getFeat: async (id: string) => requireEnabledRuleEntity(
+    await get<FeatDetail>(`/feats/${id}`),
+  ),
 
   // Equipment
   getEquipment: (category?: string) => {
@@ -411,6 +490,10 @@ export const api = {
     if (params?.excludeOptionIds?.length) {
       qs.set('exclude', params.excludeOptionIds.join(','));
     }
+    qs.set('sources', [
+      'phb2014',
+      ...useWizardStore.getState().enabledExpansionSources,
+    ].join(','));
     const query = qs.toString();
     return get<RuleChoiceResolutionResponse>(
       `/rule-choices/${encodeURIComponent(id)}/options${query ? `?${query}` : ''}`,

@@ -207,6 +207,24 @@
       "description_zh": "当你需要追踪猎物、在野外狩猎、引导队伍穿越荒原、识别附近野兽的踪迹、预测天气或在恶劣环境中求生时，GM可能要求进行感知（生存）检定。"
     }
   ],
+  "languages": [
+    { "id": "abyssal", "name_en": "Abyssal", "name_zh": "深渊语" },
+    { "id": "celestial", "name_en": "Celestial", "name_zh": "天界语" },
+    { "id": "common", "name_en": "Common", "name_zh": "通用语" },
+    { "id": "deep-speech", "name_en": "Deep Speech", "name_zh": "深潜语" },
+    { "id": "draconic", "name_en": "Draconic", "name_zh": "龙语" },
+    { "id": "dwarvish", "name_en": "Dwarvish", "name_zh": "矮人语" },
+    { "id": "elvish", "name_en": "Elvish", "name_zh": "精灵语" },
+    { "id": "giant", "name_en": "Giant", "name_zh": "巨人语" },
+    { "id": "gnomish", "name_en": "Gnomish", "name_zh": "侏儒语" },
+    { "id": "goblin", "name_en": "Goblin", "name_zh": "地精语" },
+    { "id": "halfling", "name_en": "Halfling", "name_zh": "半身人语" },
+    { "id": "infernal", "name_en": "Infernal", "name_zh": "炼狱语" },
+    { "id": "orc", "name_en": "Orc", "name_zh": "兽人语" },
+    { "id": "primordial", "name_en": "Primordial", "name_zh": "原初语" },
+    { "id": "sylvan", "name_en": "Sylvan", "name_zh": "林地语" },
+    { "id": "undercommon", "name_en": "Undercommon", "name_zh": "地底通用语" }
+  ],
   "damage_types": [
     {
       "id": "acid",

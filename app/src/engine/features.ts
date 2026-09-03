@@ -2,7 +2,7 @@
 // Feature Collection — gather features from all sources
 // ============================================================
 import type {
-  CharacterClass, ResolvedFeatureData, RuleDataProvider,
+  CharacterClass, CustomBackgroundDefinition, ResolvedFeatureData, RuleDataProvider,
 } from './types.js';
 import { parseJson } from './types.js';
 import type { SelectedRuleOptionData } from './rule-interpreter.js';
@@ -19,6 +19,7 @@ export async function collectFeatures(
   provider: RuleDataProvider,
   selectedOptions: SelectedRuleOptionData[] = [],
   selectedFeatIds: string[] = [],
+  customBackground?: CustomBackgroundDefinition,
 ): Promise<ResolvedFeatureData[]> {
   const features: ResolvedFeatureData[] = [];
   const selectedFeatureIds = new Set(
@@ -121,15 +122,17 @@ export async function collectFeatures(
 
   // 4. Background feature
   try {
-    const bg = await provider.getBackground(backgroundId);
+    const featureBackgroundId = customBackground?.featureBackgroundId
+      || backgroundId;
+    const bg = await provider.getBackground(featureBackgroundId);
     if (bg.feature_name_zh || bg.feature_name_en) {
       features.push({
-        id: `bg-feature:${backgroundId}`,
+        id: `bg-feature:${featureBackgroundId}`,
         name: bg.feature_name_zh || bg.feature_name_en || '',
         nameEn: bg.feature_name_en || '',
         description: bg.feature_desc_zh || bg.feature_desc_en || '',
         descriptionEn: bg.feature_desc_en || '',
-        source: 'background',
+        source: customBackground ? 'custom-background' : 'background',
         level: 0,
       });
     }

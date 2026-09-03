@@ -6,10 +6,10 @@ const router = Router();
 // GET /api/spells — list spells with optional filters
 router.get('/', (req, res) => {
   const db = getDnd5eDb();
-  const { level, class: classId, school } = req.query;
+  const { level, class: classId, subclass: subclassId, school } = req.query;
 
   let sql = `
-    SELECT s.id, s.index_key, s.name_en, s.name_zh, s.level,
+    SELECT DISTINCT s.id, s.index_key, s.name_en, s.name_zh, s.level, s.source,
            s.school_id, s.casting_time, s.range, s.components,
            s.material, s.duration, s.concentration, s.ritual,
            s.attack_type, m.name_zh AS school_name_zh
@@ -27,7 +27,14 @@ router.get('/', (req, res) => {
     conditions.push('s.school_id = ?');
     params.push(school as string);
   }
-  if (classId) {
+  if (classId && subclassId) {
+    sql += ` INNER JOIN spell_lists sl ON s.id = sl.spell_id`;
+    conditions.push(`(
+      (sl.owner_type = 'class' AND sl.owner_id = ? AND sl.access_type = 'class_list')
+      OR (sl.owner_type = 'subclass' AND sl.owner_id = ?)
+    )`);
+    params.push(classId as string, subclassId as string);
+  } else if (classId) {
     sql += ` INNER JOIN spell_classes sc ON s.id = sc.spell_id`;
     conditions.push('sc.class_id = ?');
     params.push(classId as string);

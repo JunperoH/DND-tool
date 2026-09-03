@@ -110,6 +110,28 @@ test('spellcasting prerequisite uses actual casting capability', () => {
   )
 })
 
+test('deep gnome prerequisite accepts the legacy MToF subrace id', () => {
+  const context = {
+    abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    armorProficiencies: new Set<string>(),
+    canCastSpell: false,
+  }
+  assert.equal(
+    checkFeatPrerequisites(feat('Deep Gnome'), {
+      ...context,
+      raceIds: ['gnome', 'mtof2018-deep-gnome'],
+    }).met,
+    true,
+  )
+  assert.equal(
+    checkFeatPrerequisites(feat('Deep Gnome'), {
+      ...context,
+      raceIds: ['gnome', 'rock-gnome'],
+    }).met,
+    false,
+  )
+})
+
 test('final scores combine racial, ASI, fixed feat and feat-choice bonuses', () => {
   const scores = computeFeatAwareAbilityScores(
     { str: 15, dex: 10, con: 10, int: 10, wis: 10, cha: 15 },
@@ -133,11 +155,12 @@ test('final scores combine racial, ASI, fixed feat and feat-choice bonuses', () 
   })
 })
 
-test('all 42 PHB feats load and every prerequisite is recognized', () => {
+test('all 42 PHB feats load and every core prerequisite is recognized', () => {
   const result = db.exec(`
     SELECT id, index_key, name_en, name_zh, prerequisite_en,
            prerequisite_zh, description_zh, ability_increase_json
     FROM feats
+    WHERE source = 'phb2014'
     ORDER BY id
   `)[0]
   const feats = result.values.map((values) => Object.fromEntries(

@@ -45,6 +45,7 @@ import {
   fixedBackgroundToolIds,
   fixedClassToolIds,
 } from '@/lib/fixed-proficiencies';
+import { CUSTOM_BACKGROUND_ID } from '@/lib/custom-background';
 import {
   characterArmorProficiencies,
   checkFeatPrerequisites,
@@ -272,14 +273,19 @@ export default function ConfirmStep() {
     race ?? null,
     store.subraceId,
   );
-  const fixedBackgroundSkills = background
-    ? parseJson<string[]>(background.skill_prof_json, [])
-    : [];
+  const isCustomBackground = store.backgroundId === CUSTOM_BACKGROUND_ID;
+  const fixedBackgroundSkills = isCustomBackground
+    ? store.customBackground.skillProficiencies
+    : background
+      ? parseJson<string[]>(background.skill_prof_json, [])
+      : [];
   const fixedRaceLanguages = race
     ? parseJson<string[]>(race.languages_json, [])
     : [];
   const fixedTools = [
-    ...fixedBackgroundToolIds(store.backgroundId),
+    ...(isCustomBackground
+      ? store.customBackground.toolProficiencies
+      : fixedBackgroundToolIds(store.backgroundId)),
     ...fixedClassToolIds(store.classes.map((item) => item.classId)),
   ];
   const chosenSkillProficiencies = [
@@ -294,7 +300,11 @@ export default function ConfirmStep() {
     ...new Set([...store.selectedSpells, ...selectedChoiceSpells]),
   ];
   const chosenLanguages = [
-    ...new Set([...fixedRaceLanguages, ...selectedChoiceLanguages]),
+    ...new Set([
+      ...fixedRaceLanguages,
+      ...(isCustomBackground ? store.customBackground.languages : []),
+      ...selectedChoiceLanguages,
+    ]),
   ];
   const chosenTools = [
     ...new Set([...fixedTools, ...selectedChoiceTools]),
@@ -320,6 +330,7 @@ export default function ConfirmStep() {
         abilityScores: finalScores,
         armorProficiencies,
         canCastSpell,
+        raceIds: [store.raceId, store.subraceId],
       }),
     }))
     .filter((item) => !item.check.met);
@@ -339,7 +350,7 @@ export default function ConfirmStep() {
       setError(`规则摘要加载失败：${rulesLoadError}`);
       return;
     }
-    const incompleteSteps = [0, 1, 2, 4, 5, 6, 7, 8].filter(
+    const incompleteSteps = [1, 2, 3, 5, 6, 7, 8, 9].filter(
       (step) => store.stepValidation[step]?.valid !== true,
     );
     const abilitiesValid = store.abilityMode === 'pointbuy'
@@ -440,6 +451,9 @@ export default function ConfirmStep() {
           raceId: store.raceId,
           subraceId: store.subraceId || undefined,
           backgroundId: store.backgroundId,
+          customBackground: isCustomBackground
+            ? store.customBackground
+            : undefined,
           classes: store.classes.map((wc) => ({
             classId: wc.classId,
             subclassId: wc.subclassId || undefined,
@@ -603,7 +617,8 @@ export default function ConfirmStep() {
           {/* ---- Background ---- */}
           <Section title="背景">
             <p className="text-sm">
-              {background?.name_zh ||
+              {(isCustomBackground ? store.customBackground.name : '') ||
+                background?.name_zh ||
                 background?.name_en ||
                 store.backgroundId ||
                 '未选择'}

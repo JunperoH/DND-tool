@@ -7,6 +7,7 @@ import {
 } from '@/stores/character-creation';
 import { validatePointBuy } from '@/engine/ability-scores';
 import { Button } from '@/components/ui/button';
+import RulesSetupStep from './RulesSetupStep';
 import RaceStep from './RaceStep';
 import ClassStep from './ClassStep';
 import BackgroundStep from './BackgroundStep';
@@ -18,20 +19,21 @@ import SpellStep from './SpellStep';
 import EquipmentStep from './EquipmentStep';
 import ConfirmStep from './ConfirmStep';
 
-const STEP_LABELS = ['种族', '职业', '背景', '属性', '技能', '特性', '专长', '法术', '装备', '确认'] as const;
+const STEP_LABELS = ['规则设定', '种族', '职业', '背景', '属性', '技能', '特性', '专长', '法术', '装备', '确认'] as const;
 
 function StepComponent({ step }: { step: number }) {
   switch (step) {
-    case 0: return <RaceStep />;
-    case 1: return <ClassStep />;
-    case 2: return <BackgroundStep />;
-    case 3: return <AbilityStep />;
-    case 4: return <SkillStep />;
-    case 5: return <FeaturesStep />;
-    case 6: return <FeatStep />;
-    case 7: return <SpellStep />;
-    case 8: return <EquipmentStep />;
-    case 9: return <ConfirmStep />;
+    case 0: return <RulesSetupStep />;
+    case 1: return <RaceStep />;
+    case 2: return <ClassStep />;
+    case 3: return <BackgroundStep />;
+    case 4: return <AbilityStep />;
+    case 5: return <SkillStep />;
+    case 6: return <FeaturesStep />;
+    case 7: return <FeatStep />;
+    case 8: return <SpellStep />;
+    case 9: return <EquipmentStep />;
+    case 10: return <ConfirmStep />;
     default: return null;
   }
 }
@@ -41,7 +43,9 @@ function getStepValidation(
   store: ReturnType<typeof useWizardStore.getState>,
 ): StepValidation {
   switch (step) {
-    case 3: {
+    case 0:
+      return { valid: true };
+    case 4: {
       const scores = store.baseAbilityScores;
       if (!scores || Object.values(scores).some((v) => v == null || v <= 0)) {
         return { valid: false, message: '请为六项属性填写有效数值' };
@@ -49,14 +53,20 @@ function getStepValidation(
       // Point-buy: must pass full validation (all 27 points allocated)
       if (store.abilityMode === 'pointbuy') {
         const validation = validatePointBuy(scores);
-        return validation.valid
-          ? { valid: true }
-          : { valid: false, message: validation.errors[0] ?? '请用完全部 27 点购点额度' };
+        if (!validation.valid) {
+          return {
+            valid: false,
+            message: validation.errors[0] ?? '请用完全部 27 点购点额度',
+          };
+        }
       }
-      // Dice/manual: just need values > 0 (already checked above)
-      return { valid: true };
+      // Racial allocation loads asynchronously inside AbilityStep.
+      return store.stepValidation[4] ?? {
+        valid: false,
+        message: '正在校验种族属性加值…',
+      };
     }
-    case 9:
+    case 10:
       return { valid: true };
     default:
       return store.stepValidation[step] ?? {
@@ -154,7 +164,7 @@ export default function WizardShell() {
                     <path d="M3 8.5L6.5 12L13 4" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 ) : (
-                  index + 1
+                  index
                 )}
               </span>
               {label}

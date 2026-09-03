@@ -35,6 +35,14 @@ const classes = new Map<string, ClassData>([
     tool_prof_desc_zh: null, skill_count: 2, skill_options_json: '[]',
     multiclass_prereq_json: '{"cha":13}',
   }],
+  ['bard', {
+    id: 'bard', name_en: 'Bard', name_zh: '吟游诗人', hit_die: 8,
+    spellcasting_ability_id: 'cha', spellcasting_type: 'full',
+    saving_throws_json: '["dex","cha"]',
+    armor_prof_json: '["light"]', weapon_prof_json: '["simple-weapons"]',
+    tool_prof_desc_zh: null, skill_count: 3, skill_options_json: '[]',
+    multiclass_prereq_json: '{"cha":13}',
+  }],
 ]);
 
 const races = new Map<string, RaceData>([
@@ -87,7 +95,15 @@ const provider: RuleDataProvider = {
     return value;
   },
   async getSubclass(id) { throw new Error(`subclass ${id}`); },
-  async getClassFeatures() { return []; },
+  async getClassFeatures(classId, maxLevel) {
+    if (classId !== 'bard' || maxLevel < 2) return [];
+    return [{
+      id: 'jack-of-all-trades', class_id: 'bard', subclass_id: null,
+      name_en: 'Jack of All Trades', name_zh: '万事通', level: 2,
+      description_en: '', description_zh: '', choices_json: null,
+      feature_type: 'class',
+    }];
+  },
   async getSubclassFeatures() { return []; },
   async getSpell(id) { throw new Error(`spell ${id}`); },
   async getEquipment(id) {
@@ -97,7 +113,12 @@ const provider: RuleDataProvider = {
   },
   async getBackground() { return background; },
   async getFeat(id) { throw new Error(`feat ${id}`); },
-  async getSkills() { return []; },
+  async getSkills() {
+    return [
+      { id: 'athletics', name_en: 'Athletics', name_zh: '运动', ability_id: 'str' },
+      { id: 'arcana', name_en: 'Arcana', name_zh: '奥秘', ability_id: 'int' },
+    ];
+  },
 };
 
 const baseInput: Omit<CharacterInput, 'name' | 'raceId' | 'classes'> = {
@@ -178,6 +199,68 @@ await test('Legacy settled ability scores are not bonused a second time', async 
   }, provider);
 
   assert.equal(result.abilityScores.str, 16);
+});
+
+await test('skill totals distinguish no proficiency, proficiency, expertise and half proficiency', async () => {
+  const expertise = await buildCharacter({
+    ...baseInput,
+    name: 'Expert',
+    raceId: 'human',
+    classes: [{ classId: 'fighter', level: 1 }],
+    baseAbilityScores: { str: 14, dex: 10, con: 10, int: 12, wis: 10, cha: 10 },
+    skillProficiencies: ['athletics'],
+    ruleChoices: [{
+      choiceId: 'fighter-expertise', optionType: 'skill_expertise',
+      optionId: 'athletics', ownerType: 'class_feature', ownerId: 'expertise',
+    }],
+  }, provider);
+  assert.equal(expertise.skillBonuses.athletics, 6);
+  assert.equal(expertise.skillBonuses.arcana, 1);
+  assert.deepEqual([...expertise.skillExpertise], ['athletics']);
+
+  const rogueToolExpertise = await buildCharacter({
+    ...baseInput,
+    name: 'Tool Expert',
+    raceId: 'human',
+    classes: [{ classId: 'fighter', level: 1 }],
+    toolProficiencies: ['thieves-tools'],
+    ruleChoices: [{
+      choiceId: 'rogue-expertise', optionType: 'tool_expertise',
+      optionId: 'thieves-tools', ownerType: 'class_feature', ownerId: 'expertise',
+    }],
+  }, provider);
+  assert.deepEqual([...rogueToolExpertise.toolExpertise], ['thieves-tools']);
+
+  const bard = await buildCharacter({
+    ...baseInput,
+    name: 'Generalist',
+    raceId: 'human',
+    classes: [{ classId: 'bard', level: 3 }],
+  }, provider);
+  assert.equal(bard.skillHalfProficiency.arcana, 'down');
+  assert.equal(bard.skillBonuses.arcana, 2);
+});
+
+await test('custom background contributes skills, tools, languages and borrowed feature', async () => {
+  const result = await buildCharacter({
+    ...baseInput,
+    name: 'Custom',
+    raceId: 'human',
+    backgroundId: 'custom',
+    customBackground: {
+      name: '边境抄写员',
+      skillProficiencies: ['arcana', 'athletics'],
+      toolProficiencies: ['calligraphers-supplies'],
+      languages: ['elvish'],
+      featureBackgroundId: 'sage',
+      equipmentBackgroundId: 'outlander',
+    },
+    classes: [{ classId: 'fighter', level: 1 }],
+  }, provider);
+  assert.ok(result.skillProfs.has('arcana'));
+  assert.ok(result.toolProfs.includes('calligraphers-supplies'));
+  assert.ok(result.languages.includes('elvish'));
+  assert.ok(result.features.some((feature) => feature.source === 'custom-background'));
 });
 
 console.log(`\nCharacter builder results: ${passed} passed, ${failed} failed`);

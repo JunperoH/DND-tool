@@ -3,7 +3,12 @@
 // ============================================================
 import { api } from './api';
 import type { RaceSummary } from './api';
-import type { AbilityBonus, AbilityKey } from '@/engine/types';
+import {
+  ABILITY_KEYS,
+  type AbilityBonus,
+  type AbilityKey,
+  type AbilityScores,
+} from '@/engine/types';
 import type { ChoiceSelectionMap } from './rule-choice-selections';
 import { selectedOptionIdsByType } from './rule-choice-selections';
 import { RACE_CHOICE_OWNER_TYPES } from './race-choice-groups';
@@ -19,6 +24,30 @@ function parseBonuses(raw: string | null): AbilityBonus[] {
   return [];
 }
 
+export function raceRequiresSubrace(race: {
+  id: string;
+  traits_json: string | null;
+  subraces: ReadonlyArray<{ id: string }>;
+}): boolean {
+  if (race.subraces.length === 0 || race.id === 'human') return false;
+  let traitIds: string[] = [];
+  try {
+    const parsed = JSON.parse(race.traits_json ?? '[]') as unknown;
+    if (Array.isArray(parsed)) {
+      traitIds = parsed.filter((value): value is string => typeof value === 'string');
+    }
+  } catch {
+    traitIds = [];
+  }
+  if (traitIds.some((traitId) => /(?:^|-)subrace$/i.test(traitId))) {
+    return true;
+  }
+  // Umbrella races such as Gith and MotM Genasi carry their actual ancestry
+  // rules in the child entries. A complete base race such as PHB Tiefling has
+  // its own traits and treats later subraces as optional variants instead.
+  return traitIds.length === 0 && race.subraces.length > 1;
+}
+
 function mergeBonuses(bonuses: AbilityBonus[]): AbilityBonus[] {
   const merged: Partial<Record<AbilityKey, number>> = {};
   for (const { ability, bonus } of bonuses) {
@@ -31,6 +60,14 @@ function mergeBonuses(bonuses: AbilityBonus[]): AbilityBonus[] {
 }
 
 export function getDefaultRacialBonuses(
+  race: RaceSummary,
+  subraceId?: string,
+  selections: ChoiceSelectionMap = {},
+): AbilityBonus[] {
+  return mergeBonuses(getRacialBonusEntries(race, subraceId, selections));
+}
+
+function getRacialBonusEntries(
   race: RaceSummary,
   subraceId?: string,
   selections: ChoiceSelectionMap = {},
@@ -52,11 +89,62 @@ export function getDefaultRacialBonuses(
     bonus: 1,
   }));
 
-  return mergeBonuses([
+  return [
     ...raceBonuses,
     ...subraceBonuses,
     ...selectedBonuses,
-  ]);
+  ].filter((entry) => entry.bonus > 0);
+}
+
+/**
+ * Tasha's origin customization moves each racial increase as a whole. It does
+ * not replace every ancestry with a generic pool of three +1 points.
+ */
+export function getRacialBonusAmounts(
+  race: RaceSummary,
+  subraceId?: string,
+  selections: ChoiceSelectionMap = {},
+): number[] {
+  return getRacialBonusEntries(race, subraceId, selections)
+    .map((entry) => entry.bonus)
+    .sort((left, right) => right - left);
+}
+
+export interface RacialBonusValidation {
+  valid: boolean;
+  message?: string;
+}
+
+export function validateCustomRacialBonuses(
+  expectedAmounts: readonly number[],
+  bonuses: readonly AbilityBonus[],
+  baseScores: AbilityScores,
+): RacialBonusValidation {
+  const expected = [...expectedAmounts].sort((left, right) => right - left);
+  const actual = bonuses
+    .map((entry) => entry.bonus)
+    .sort((left, right) => right - left);
+
+  if (expected.length !== actual.length
+      || expected.some((amount, index) => amount !== actual[index])) {
+    const profile = expected.map((amount) => `+${amount}`).join('/');
+    return {
+      valid: false,
+      message: `请按原种族加值完整分配：${profile || '无加值'}`,
+    };
+  }
+
+  const abilities = bonuses.map((entry) => entry.ability);
+  if (abilities.some((ability) => !ABILITY_KEYS.includes(ability))
+      || new Set(abilities).size !== abilities.length) {
+    return { valid: false, message: '每一笔种族加值必须分配给不同属性' };
+  }
+
+  if (bonuses.some((entry) => baseScores[entry.ability] + entry.bonus > 20)) {
+    return { valid: false, message: '种族加值不能令属性超过 20' };
+  }
+
+  return { valid: true };
 }
 
 /**

@@ -42,6 +42,7 @@ export interface FeatPrerequisiteContext {
   abilityScores: AbilityScores
   armorProficiencies: ReadonlySet<string>
   canCastSpell: boolean
+  raceIds?: readonly string[]
 }
 
 export interface FeatPrerequisiteResult {
@@ -175,6 +176,16 @@ export function checkFeatPrerequisites(
     return {
       met: context.canCastSpell,
       reasons: context.canCastSpell ? [] : ['需要能够施展至少一个法术'],
+    }
+  }
+
+  if (/^(Deep Gnome|Svirfneblin)$/i.test(prerequisite)) {
+    const met = (context.raceIds ?? []).some((value) =>
+      value.toLowerCase().replace(/[^a-z]/g, '').endsWith('deepgnome')
+      || value.toLowerCase().replace(/[^a-z]/g, '').endsWith('svirfneblin'))
+    return {
+      met,
+      reasons: met ? [] : ['需要地底侏儒种族'],
     }
   }
 

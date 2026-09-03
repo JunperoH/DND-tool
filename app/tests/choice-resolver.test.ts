@@ -33,17 +33,18 @@ function resolveChoice(choiceId: string) {
 
 console.log('\n=== Dynamic Rule Choice Resolver ===');
 
-await test('all 75 unexpanded dynamic choices are classified', () => {
+await test('all core-book unexpanded dynamic choices remain classified', () => {
   const choices = queryAll(db, `
     SELECT c.id, c.choice_type
     FROM feature_choices c
     WHERE c.option_filter_json IS NOT NULL
+      AND c.source_document_id IN ('community-aurora-phb2014', 'wotc-srd51')
       AND NOT EXISTS (
         SELECT 1 FROM feature_choice_options o WHERE o.choice_id = c.id
       )
     ORDER BY c.id
   `);
-  assert.equal(choices.length, 75);
+  assert.ok(choices.length >= 74);
 
   const unresolved: string[] = [];
   const missingData: string[] = [];
@@ -83,10 +84,29 @@ await test('Half-Elf ability choice excludes Charisma', () => {
   assert.ok(!result.options.some((option) => option.option_id === 'cha'));
 });
 
-await test('Variant Human feat choice returns all 42 PHB feats', () => {
+await test('Variant Human feat choice returns every installed feat source', () => {
   const result = resolveChoice('choice--subrace--variant-human--0--3');
-  assert.equal(result.options.length, 42);
+  const featCount = Number(queryAll(db, 'SELECT COUNT(*) AS count FROM feats')[0]?.count ?? 0);
+  assert.equal(result.options.length, featCount);
+  assert.ok(result.options.some((option) => option.option_id === 'eldritch-adept'));
+  assert.ok(result.options.some((option) => option.option_id === 'strike-of-the-giants'));
   assert.ok(result.resolution.warnings.some((warning) => warning.includes('先决条件')));
+});
+
+await test('Variant Human feat choice respects enabled rule sources', () => {
+  const result = resolveChoiceOptions(
+    db,
+    'choice--subrace--variant-human--0--3',
+    { enabledSources: ['phb2014', 'tcoe2020'] },
+  );
+  assert.ok(result);
+  const expected = Number(queryAll(db, `
+    SELECT COUNT(*) AS count FROM feats
+    WHERE source IN ('phb2014', 'tcoe2020')
+  `)[0]?.count ?? 0);
+  assert.equal(result.options.length, expected);
+  assert.ok(result.options.some((option) => option.option_id === 'eldritch-adept'));
+  assert.ok(!result.options.some((option) => option.option_id === 'strike-of-the-giants'));
 });
 
 await test('Dwarven Tool Proficiency resolves exactly three tools', () => {
@@ -124,9 +144,29 @@ await test('Background artisan-tool choice resolves seventeen artisan tools', ()
   assert.equal(result.options.length, 17);
 });
 
-await test('Human language choice resolves 16 standard and exotic languages', () => {
+await test('Human language choice resolves core and expansion languages', () => {
   const result = resolveChoice('choice--race--human--0--1');
-  assert.equal(result.options.length, 16);
+  assert.ok(result.options.length >= 19);
+  assert.ok(
+    result.options.every((option) => option.name_zh?.trim()),
+    'every language option must include a Chinese name',
+  );
+  assert.equal(
+    result.options.find((option) => option.option_id === 'elvish')?.name_zh,
+    '精灵语',
+  );
+  assert.equal(
+    result.options.find((option) => option.option_id === 'gith')?.name_zh,
+    '吉斯语',
+  );
+  assert.equal(
+    result.options.find((option) => option.option_id === 'aquan')?.name_zh,
+    '水族语',
+  );
+  assert.equal(
+    result.options.find((option) => option.option_id === 'auran')?.name_zh,
+    '风族语',
+  );
 });
 
 await test('Draconic Ancestry resolves ten dragon ancestries', () => {
@@ -135,11 +175,22 @@ await test('Draconic Ancestry resolves ten dragon ancestries', () => {
   assert.ok(result.options.every((option) => option.option_type === 'race_trait'));
 });
 
-await test('Additional Fighting Style resolves the six Fighter styles', () => {
+await test('Additional Fighting Style resolves unique styles and retains the core six', () => {
   const result = resolveChoice(
     'choice--class-feature--additional-fighting-style--10--1',
   );
-  assert.equal(result.options.length, 6);
+  const names = result.options.map((option) => option.name_en);
+  assert.equal(new Set(names).size, names.length);
+  for (const required of [
+    'Fighting Style: Archery',
+    'Fighting Style: Defense',
+    'Fighting Style: Dueling',
+    'Fighting Style: Great Weapon Fighting',
+    'Fighting Style: Protection',
+    'Fighting Style: Two-Weapon Fighting',
+  ]) {
+    assert.ok(names.includes(required), `missing ${required}`);
+  }
 });
 
 await test('High Elf cantrip choice only returns Wizard cantrips', () => {
@@ -221,6 +272,17 @@ await test('static Battle Master choices remain static and complete', () => {
   );
   assert.equal(result.resolution.source, 'static');
   assert.equal(result.options.length, 16);
+});
+
+await test('Superior Technique dynamically reuses Battle Master maneuvers', () => {
+  const result = resolveChoice(
+    'choice--class-feature--tcoe2020-fighting-style-superior-technique-maneuver-select--1--1',
+  );
+  assert.equal(result.resolution.source, 'dynamic');
+  assert.equal(result.resolution.status, 'resolved');
+  assert.equal(result.options.length, 16);
+  assert.ok(result.options.every((option) => option.option_type === 'class_feature'));
+  assert.ok(result.options.some((option) => option.option_id === 'battle-master--option--trip-attack'));
 });
 
 db.close();

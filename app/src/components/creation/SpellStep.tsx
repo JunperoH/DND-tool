@@ -22,8 +22,10 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { SearchIcon, XIcon } from 'lucide-react';
 import {
   getSingleClassSlots,
   calculateMulticlassSpellSlots,
@@ -42,24 +44,18 @@ import { fetchDefaultRacialBonuses } from '@/lib/racial';
 import { selectedOptionIdsByType } from '@/lib/rule-choice-selections';
 import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 import { activeRaceChoices } from '@/lib/race-choice-groups';
+import {
+  matchesSpellSearch,
+  SPELL_SCHOOL_ZH,
+} from '@/lib/spell-search';
+import { ruleSourceLabel } from '@/lib/source-labels';
 
 // ---- Constants ----
-
-const SCHOOL_ZH: Record<string, string> = {
-  abjuration: '防护系',
-  conjuration: '咒法系',
-  divination: '预言系',
-  enchantment: '惑控系',
-  evocation: '塑能系',
-  illusion: '幻术系',
-  necromancy: '死灵系',
-  transmutation: '变化系',
-};
-
 
 const CASTER_LABEL: Record<string, string> = {
   full: '完整施法者',
   half: '半施法者',
+  artificer: '奇械师施法（向上取半）',
   third: '三分之一施法者',
   pact: '契约魔法',
 };
@@ -108,6 +104,7 @@ function spellOptionLevel(option: RuleChoiceOptionSummary): number | null {
 
 interface CasterInfo {
   classId: string;
+  subclassId?: string;
   className: string;
   level: number;
   spellcastingType: string;
@@ -164,6 +161,7 @@ export default function SpellStep() {
     groups: DatabaseSpellChoiceGroup[];
     error: string | null;
   } | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
   const racialAbilityChoiceKey = selectedOptionIdsByType(
@@ -273,6 +271,7 @@ export default function SpellStep() {
 
       results.push({
         classId: cls.id,
+        subclassId: wc.subclassId,
         className: cls.name_zh || cls.name_en,
         level: wc.level,
         spellcastingType,
@@ -291,7 +290,10 @@ export default function SpellStep() {
   }, [allClasses, classes, finalScores]);
 
   const casterClassIds = useMemo(
-    () => casterInfos.map((c) => c.classId).sort().join(','),
+    () => casterInfos
+      .map((c) => `${c.classId}:${c.subclassId ?? ''}`)
+      .sort()
+      .join(','),
     [casterInfos],
   );
   const spellLoadKey = `${casterClassIds}|${spellLoadAttempt}`;
@@ -305,11 +307,14 @@ export default function SpellStep() {
 
   useEffect(() => {
     if (!casterClassIds) return;
-    const ids = casterClassIds.split(',');
+    const casters = casterInfos;
     let cancelled = false;
 
     Promise.all(
-      ids.map((id) => api.getSpells({ class: id })),
+      casters.map((caster) => api.getSpells({
+        class: caster.classId,
+        subclass: caster.subclassId,
+      })),
     )
       .then((results) => {
         if (cancelled) return;
@@ -327,7 +332,10 @@ export default function SpellStep() {
           key: spellLoadKey,
           spells: unique,
           classSpellIds: Object.fromEntries(
-            ids.map((id, index) => [id, results[index].map((spell) => spell.id)]),
+            casters.map((caster, index) => [
+              caster.classId,
+              results[index].map((spell) => spell.id),
+            ]),
           ),
           error: null,
         });
@@ -344,7 +352,7 @@ export default function SpellStep() {
       });
 
     return () => { cancelled = true; };
-  }, [casterClassIds, spellLoadAttempt, spellLoadKey]);
+  }, [casterClassIds, casterInfos, spellLoadAttempt, spellLoadKey]);
 
   const selectedFeatIds = useMemo(
     () => [...new Set([
@@ -640,15 +648,21 @@ export default function SpellStep() {
 
   // ---- Group by spell level (cantrips first, then 1-maxLevel) ----
 
+  const filteredSpells = useMemo(
+    () => availableSpells.filter((spell) =>
+      matchesSpellSearch(spell, searchQuery)),
+    [availableSpells, searchQuery],
+  );
+
   const grouped = useMemo(() => {
     const map = new Map<number, SpellSummary[]>();
-    for (const spell of availableSpells) {
+    for (const spell of filteredSpells) {
       const arr = map.get(spell.level) || [];
       arr.push(spell);
       map.set(spell.level, arr);
     }
     return [...map.entries()].sort((a, b) => a[0] - b[0]);
-  }, [availableSpells]);
+  }, [filteredSpells]);
 
   const databaseChoicesComplete = Boolean(
     currentDatabaseChoices
@@ -687,7 +701,7 @@ export default function SpellStep() {
   ]);
 
   useEffect(() => {
-    setStepValidation(7, stepValidation);
+    setStepValidation(8, stepValidation);
   }, [setStepValidation, stepValidation]);
 
   // ---- Skip view for non-spellcasters ----
@@ -1047,6 +1061,41 @@ export default function SpellStep() {
       <Separator />
 
       {/* ===== Spell list ===== */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <label className="relative block w-full sm:max-w-md">
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="搜索法术"
+            placeholder="搜索中文名、英文名、法术 ID 或学派…"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setSearchQuery('');
+            }}
+            className="h-10 pl-9 pr-10 [&::-webkit-search-cancel-button]:appearance-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="清空法术搜索"
+              title="清空搜索"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <XIcon aria-hidden="true" className="size-4" />
+            </button>
+          )}
+        </label>
+        <p className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+          {searchQuery.trim()
+            ? `找到 ${filteredSpells.length} / ${availableSpells.length} 个法术`
+            : `共 ${availableSpells.length} 个可选法术`}
+        </p>
+      </div>
       <ScrollArea className="h-[500px]">
         {loading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
@@ -1065,6 +1114,18 @@ export default function SpellStep() {
             >
               重新加载
             </Button>
+          </div>
+        ) : grouped.length === 0 && searchQuery.trim() ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
+            <SearchIcon aria-hidden="true" className="size-7 opacity-40" />
+            <p className="text-sm">没有找到匹配“{searchQuery.trim()}”的法术</p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="text-xs text-primary hover:underline"
+            >
+              清空搜索
+            </button>
           </div>
         ) : grouped.length === 0 ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
@@ -1123,6 +1184,11 @@ export default function SpellStep() {
                               )}
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
+                              {spell.source && spell.source !== 'phb2014' && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  {ruleSourceLabel(spell.source)}
+                                </Badge>
+                              )}
                               {spell.concentration === 1 && (
                                 <Badge variant="outline" className="text-[10px]">
                                   专注
@@ -1154,7 +1220,7 @@ export default function SpellStep() {
                           <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                             <span>
                               学派:{' '}
-                              {SCHOOL_ZH[spell.school_id || ''] ||
+                              {SPELL_SCHOOL_ZH[spell.school_id || ''] ||
                                 spell.school_name_zh ||
                                 spell.school_id ||
                                 '未知'}

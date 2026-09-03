@@ -3,7 +3,13 @@
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
 import { useWizardStore } from '@/stores/character-creation';
-import { api, type ClassSummary, type EquipmentSummary } from '@/lib/api';
+import {
+  api,
+  type BackgroundSummary,
+  type ClassSummary,
+  type EquipmentSummary,
+} from '@/lib/api';
+import { CUSTOM_BACKGROUND_ID } from '@/lib/custom-background';
 import {
   Card,
   CardContent,
@@ -35,62 +41,23 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import {
+  equipmentCategoryLabel,
+  filterEquipmentByCategory,
+} from '@/lib/equipment-categories';
 
 // ---- Constants ----
-
-const CATEGORY_ZH: Record<string, string> = {
-  'adventuring-gear': '冒险装备',
-  armor: '护甲',
-  weapon: '武器',
-  'artisans-tools': '工匠工具',
-  'gaming-set': '游戏器具',
-  'musical-instrument': '乐器',
-  mount: '坐骑',
-  vehicle: '载具',
-  ammunition: '弹药',
-  // SRD starting-equipment category IDs (may not match equipment table):
-  'holy-symbols': '圣徽',
-  'druidic-foci': '德鲁伊法器',
-  'simple-weapons': '简易武器',
-  'martial-weapons': '军用武器',
-};
-
-/**
- * Map an SRD category id from starting-equipment JSON to the actual
- * equipment table rows available for the sub-picker. Returns [] if no
- * matching equipment exists (e.g. holy symbols / druidic foci are not
- * imported as separate items).
- */
-function filterEquipmentByCategory(
-  items: EquipmentSummary[],
-  srdCategory: string,
-): EquipmentSummary[] {
-  switch (srdCategory) {
-    case 'simple-weapons':
-      return items.filter(
-        (e) => e.category === 'weapon' && (e.subcategory ?? '').startsWith('Simple'),
-      );
-    case 'martial-weapons':
-      return items.filter(
-        (e) => e.category === 'weapon' && (e.subcategory ?? '').startsWith('Martial'),
-      );
-    case 'holy-symbols':
-    case 'druidic-foci':
-      return [];
-    default:
-      return items.filter((e) => e.category === srdCategory);
-  }
-}
 
 const CATEGORY_FILTERS = [
   { value: '', label: '全部' },
   { value: 'weapon', label: '武器' },
   { value: 'armor', label: '护甲' },
   { value: 'adventuring-gear', label: '冒险装备' },
-  { value: 'artisans-tools', label: '工具' },
-  { value: 'musical-instrument', label: '乐器' },
-  { value: 'mount', label: '坐骑' },
-  { value: 'vehicle', label: '载具' },
+  { value: 'tools', label: '全部工具' },
+  { value: 'artisans-tools', label: '工匠工具' },
+  { value: 'gaming-sets', label: '游戏器具' },
+  { value: 'musical-instruments', label: '乐器' },
+  { value: 'mounts-and-vehicles', label: '坐骑与载具' },
 ];
 
 const DEFAULT_STARTING_GOLD = 100;
@@ -151,7 +118,7 @@ function normalizeStartingEquip(raw: unknown): {
     if (opt.category) {
       items.push({
         id: `opt-${gi}-cat`,
-        label: `[${CATEGORY_ZH[opt.category] ?? opt.category}]`,
+        label: `[${equipmentCategoryLabel(opt.category)}]`,
         equipmentIds: [],
         category: opt.category,
         categoryCount: Math.max(1, opt.choose ?? 1),
@@ -181,7 +148,7 @@ function normalizeStartingEquip(raw: unknown): {
         const label = choice.group
           .map((item) => {
             if (isRawCategory(item)) {
-              const name = `[${CATEGORY_ZH[item.category] ?? item.category}]`;
+              const name = `[${equipmentCategoryLabel(item.category)}]`;
               return (item.quantity ?? 1) > 1
                 ? `${name} ×${item.quantity}`
                 : name;
@@ -204,7 +171,7 @@ function normalizeStartingEquip(raw: unknown): {
       if (isRawCategory(choice)) {
         items.push({
           id: `opt-${gi}-${ci}`,
-          label: `[${CATEGORY_ZH[choice.category] ?? choice.category}]`,
+          label: `[${equipmentCategoryLabel(choice.category)}]`,
           equipmentIds: [],
           category: choice.category,
           categoryCount: Math.max(1, choice.quantity ?? opt.choose ?? 1),
@@ -244,7 +211,7 @@ function relabelWithZh(
           return quantity > 1 ? `${name} ×${quantity}` : name;
         });
         if (item.category) {
-          const name = `[${CATEGORY_ZH[item.category] ?? item.category}]`;
+          const name = `[${equipmentCategoryLabel(item.category)}]`;
           newParts.unshift(
             (item.categoryCount ?? 1) > 1
               ? `${name} ×${item.categoryCount}`
@@ -285,6 +252,8 @@ export default function EquipmentStep() {
   const store = useWizardStore();
   const {
     classes,
+    backgroundId,
+    customBackground,
     inventory,
     gold,
     silver,
@@ -304,6 +273,7 @@ export default function EquipmentStep() {
   } = store;
 
   const [allClasses, setAllClasses] = useState<ClassSummary[]>([]);
+  const [allBackgrounds, setAllBackgrounds] = useState<BackgroundSummary[]>([]);
   const [allEquipment, setAllEquipment] = useState<EquipmentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -320,10 +290,11 @@ export default function EquipmentStep() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.getClasses(), api.getEquipment()])
-      .then(([classData, equipmentData]) => {
+    Promise.all([api.getClasses(), api.getBackgrounds(), api.getEquipment()])
+      .then(([classData, backgroundData, equipmentData]) => {
         if (cancelled) return;
         setAllClasses(classData);
+        setAllBackgrounds(backgroundData);
         setAllEquipment(equipmentData);
         setLoading(false);
       })
@@ -358,6 +329,26 @@ export default function EquipmentStep() {
     }
   }, [firstClass]);
   const startingEquip = startingEquipResult.data;
+  const backgroundEquipment = useMemo(() => {
+    const effectiveBackgroundId = backgroundId === CUSTOM_BACKGROUND_ID
+      ? customBackground.equipmentBackgroundId
+      : backgroundId;
+    const background = allBackgrounds.find(
+      (item) => item.id === effectiveBackgroundId,
+    );
+    try {
+      const parsed = JSON.parse(background?.equipment_json ?? '[]') as Array<{
+        equipment?: string;
+        quantity?: number;
+      }>;
+      return parsed.flatMap((item) => Array.from(
+        { length: Math.max(0, item.quantity ?? 1) },
+        () => item.equipment ?? '',
+      )).filter(Boolean);
+    } catch {
+      return [];
+    }
+  }, [allBackgrounds, backgroundId, customBackground.equipmentBackgroundId]);
 
   const equipmentMap = useMemo(() => {
     const map = new Map<string, EquipmentSummary>();
@@ -391,7 +382,7 @@ export default function EquipmentStep() {
 
   const packageItems = useMemo(() => {
     // Collect equipment IDs from fixed items
-    const ids: string[] = [];
+    const ids: string[] = [...backgroundEquipment];
     for (const item of startingEquip.fixed) {
       for (let index = 0; index < item.qty; index += 1) {
         ids.push(item.equipId);
@@ -415,7 +406,7 @@ export default function EquipmentStep() {
       ids.push(...chosen.equipmentIds);
     }
     return ids;
-  }, [startingEquip, packageChoices, categoryChoices]);
+  }, [backgroundEquipment, startingEquip, packageChoices, categoryChoices]);
 
   // Package mode owns the inventory exactly. Replacing the normalized list
   // avoids duplicate quantities when this step unmounts and is revisited.
@@ -495,7 +486,7 @@ export default function EquipmentStep() {
   const filteredEquipment = useMemo(() => {
     let items = allEquipment;
     if (categoryFilter) {
-      items = items.filter((e) => e.category === categoryFilter);
+      items = filterEquipmentByCategory(items, categoryFilter);
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -516,10 +507,8 @@ export default function EquipmentStep() {
     if (!choice) return false;
     if (!choice.category) return true;
     const candidates = filterEquipmentByCategory(allEquipment, choice.category);
-    // Some PHB categories (holy symbols and druidic foci) are abstract in the
-    // imported equipment table. Choosing the category itself is sufficient.
-    return candidates.length === 0
-      || (categoryChoices[groupIdx]?.length ?? 0)
+    return candidates.length > 0
+      && (categoryChoices[groupIdx]?.length ?? 0)
         === (choice.categoryCount ?? 1);
   });
   const stepValidation = useMemo(() => {
@@ -546,7 +535,7 @@ export default function EquipmentStep() {
   ]);
 
   useEffect(() => {
-    setStepValidation(8, stepValidation);
+    setStepValidation(9, stepValidation);
   }, [setStepValidation, stepValidation]);
 
   // ---- Render ----
@@ -681,10 +670,9 @@ export default function EquipmentStep() {
                         : 0;
                       const categorySelected = isCat
                         && isSelected
-                        && (
-                          categoryOptionCount === 0
-                          || (categoryChoices[groupIdx]?.length ?? 0) > 0
-                        );
+                        && categoryOptionCount > 0
+                        && (categoryChoices[groupIdx]?.length ?? 0)
+                          === (choice.categoryCount ?? 1);
                       return (
                         <label
                           key={choice.id}
@@ -697,9 +685,7 @@ export default function EquipmentStep() {
                           <span className="flex-1">{choice.label}</span>
                           {isCat && categorySelected && (
                             <span className="text-xs text-muted-foreground">
-                              {categoryOptionCount === 0
-                                ? '已记录（由 DM 决定）'
-                                : `已选 ${categoryChoices[groupIdx]?.length ?? 0} / ${choice.categoryCount ?? 1}`}
+                              已选 {categoryChoices[groupIdx]?.length ?? 0} / {choice.categoryCount ?? 1}
                             </span>
                           )}
                           {isCat && (
@@ -709,6 +695,10 @@ export default function EquipmentStep() {
                               size="sm"
                               onClick={(e) => {
                                 e.preventDefault();
+                                if (packageChoices[groupIdx] !== choice.id) {
+                                  setEquipmentCategoryChoice(groupIdx, []);
+                                  setEquipmentPackageChoice(groupIdx, choice.id);
+                                }
                                 setActiveCategoryGroupIdx(groupIdx);
                                 setCategorySelectionDraft(
                                   categoryChoices[groupIdx]
@@ -842,7 +832,7 @@ export default function EquipmentStep() {
                               <span>{formatCost(eq.cost_cp)}</span>
                               <span>{eq.weight} lb</span>
                               <span>
-                                {CATEGORY_ZH[eq.category] || eq.category}
+                                {equipmentCategoryLabel(eq.category)}
                               </span>
                               {eq.damage_dice && (
                                 <span>伤害: {eq.damage_dice}</span>
@@ -923,7 +913,10 @@ export default function EquipmentStep() {
       {/* ====================================================== */}
       {activeCategoryGroupIdx !== null && (() => {
         const group = startingEquip.options[activeCategoryGroupIdx];
-        const catChoice = group?.items.find((i) => i.category);
+        const selectedChoiceId = packageChoices[activeCategoryGroupIdx];
+        const catChoice = group?.items.find(
+          (item) => item.id === selectedChoiceId,
+        );
         if (!group || !catChoice?.category) return null;
         const itemsInCategory = filterEquipmentByCategory(
           allEquipment,
@@ -950,7 +943,7 @@ export default function EquipmentStep() {
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>
-                  从「{CATEGORY_ZH[catChoice.category] ?? catChoice.category}」中选择 {categoryTarget} 项
+                  从「{equipmentCategoryLabel(catChoice.category)}」中选择 {categoryTarget} 项
                 </DialogTitle>
               </DialogHeader>
               <ScrollArea className="h-[360px] pr-3">
@@ -958,7 +951,7 @@ export default function EquipmentStep() {
                   <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground">
                     <p>该分类下当前没有可选装备</p>
                     <p className="text-xs">
-                      （圣徽 / 德鲁伊法器等抽象类别不在装备表中，由 DM 自行决定）
+                      此分类映射异常，请返回并选择其他装备，或联系维护者。
                     </p>
                   </div>
                 ) : (
@@ -1036,8 +1029,8 @@ export default function EquipmentStep() {
                 </Button>
                 <Button
                   disabled={
-                    itemsInCategory.length > 0
-                    && categorySelectionDraft.length !== categoryTarget
+                    itemsInCategory.length === 0
+                    || categorySelectionDraft.length !== categoryTarget
                   }
                   onClick={() => {
                     setEquipmentCategoryChoice(

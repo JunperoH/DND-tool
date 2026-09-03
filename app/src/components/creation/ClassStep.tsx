@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
+import { ruleSourceLabel } from '@/lib/source-labels'
 import { api, type ClassSummary } from '@/lib/api'
 import { getCantripCount, getSingleClassSlots } from '@/engine/spell-slots'
 import type { ClassData } from '@/engine/types'
@@ -26,6 +27,8 @@ function spellcastingLabel(type: string | null): string {
       return '完整施法者'
     case 'half':
       return '半施法者'
+    case 'artificer':
+      return '奇械师施法（向上取半）'
     case 'tertiary':
       return '三分之一施法者'
     case 'pact':
@@ -136,7 +139,7 @@ export default function ClassStep() {
   }, [classes.length, classesValid, error, loading])
 
   useEffect(() => {
-    setStepValidation(1, stepValidation)
+    setStepValidation(2, stepValidation)
   }, [setStepValidation, stepValidation])
 
   // ---- handlers ----
@@ -241,6 +244,9 @@ export default function ClassStep() {
                 {/* Hit die + spellcasting */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge variant="outline">d{cls.hit_die}</Badge>
+                  {cls.source && cls.source !== 'phb2014' && (
+                    <Badge variant="outline">{ruleSourceLabel(cls.source)}</Badge>
+                  )}
                   <Badge
                     variant={
                       cls.spellcasting_type && cls.spellcasting_type !== 'none'

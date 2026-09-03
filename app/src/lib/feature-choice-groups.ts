@@ -28,6 +28,7 @@ export interface StructuredFeatureChoiceGroup {
   name_zh: string | null
   level: number
   maxPicks: number
+  minPicks: number
   replaceCount: number
   options: FeatureChoiceOptionView[]
   allowCustom: boolean
@@ -39,6 +40,46 @@ export interface StructuredFeatureResult {
 }
 
 export type ResolvedOptionMap = ReadonlyMap<string, RuleChoiceOptionSummary[]>
+
+export function deriveActiveFeatureIds(
+  features: FeatureSummary[],
+  selections: Record<string, Array<{ id: string; optionType?: string }>>,
+): Set<string> {
+  const featureById = new Map(features.map((feature) => [feature.id, feature]))
+  const active = new Set(
+    features
+      .filter((feature) =>
+        feature.feature_type !== 'class_option'
+        && feature.feature_type !== 'subclass_option')
+      .map((feature) => feature.id),
+  )
+  for (const choices of Object.values(selections)) {
+    for (const choice of choices) {
+      if (
+        featureById.has(choice.id)
+        && (choice.optionType === undefined || choice.optionType === 'class_feature')
+      ) {
+        active.add(choice.id)
+      }
+    }
+  }
+
+  const pending = [...active]
+  while (pending.length > 0) {
+    const featureId = pending.pop()!
+    const feature = featureById.get(featureId)
+    for (const grant of feature?.grants ?? []) {
+      if (
+        grant.granted_type !== 'class_feature'
+        || !featureById.has(grant.granted_id)
+        || active.has(grant.granted_id)
+      ) continue
+      active.add(grant.granted_id)
+      pending.push(grant.granted_id)
+    }
+  }
+  return active
+}
 
 export function isStructuredFeatureChoice(choice: RuleChoiceSummary): boolean {
   if (STRUCTURED_FEATURE_CHOICE_TYPES.has(choice.choice_type)) return true
@@ -61,6 +102,17 @@ function optionsForChoice(
   return isStructuredFeatureChoice(choice)
     ? options.filter((option) => option.option_type === 'class_feature')
     : options.filter((option) => option.option_type !== 'spell')
+}
+
+function isOptionalChoice(choice: RuleChoiceSummary): boolean {
+  try {
+    const condition = JSON.parse(choice.condition_json ?? '{}') as {
+      optional?: unknown
+    }
+    return condition.optional === true || condition.optional === 'true'
+  } catch {
+    return false
+  }
 }
 
 function optionMinimumLevel(
@@ -91,12 +143,14 @@ export function buildStructuredFeatureResult(
   classLevel: number,
   resolvedOptions: ResolvedOptionMap = new Map(),
   customChoiceIds: ReadonlySet<string> = new Set(),
+  activeFeatureIds: ReadonlySet<string> = deriveActiveFeatureIds(features, {}),
 ): StructuredFeatureResult {
   const featureById = new Map(features.map((feature) => [feature.id, feature]))
   const optionFeatureIds = new Set<string>()
   const choiceGroups: StructuredFeatureChoiceGroup[] = []
 
   for (const owner of features) {
+    if (!activeFeatureIds.has(owner.id)) continue
     for (const choice of owner.choices ?? []) {
       if (!isFeatureStepChoice(choice)) continue
       const options = optionsForChoice(choice, resolvedOptions)
@@ -126,6 +180,7 @@ export function buildStructuredFeatureResult(
         name_zh: choice.name_zh ?? owner.name_zh,
         level: choice.level,
         maxPicks: choice.choose_count,
+        minPicks: isOptionalChoice(choice) ? 0 : choice.choose_count,
         replaceCount: choice.replace_count,
         allowCustom,
         options: eligibleOptions.map((option) => {
@@ -145,6 +200,7 @@ export function buildStructuredFeatureResult(
 
   const passiveFeatures = features.filter((feature) =>
     !optionFeatureIds.has(feature.id)
+    && feature.feature_type !== 'class_option'
     && feature.feature_type !== 'subclass_option'
     && !feature.name_en.includes('Ability Score Improvement'))
 

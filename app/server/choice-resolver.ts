@@ -4,6 +4,7 @@ import { queryAll, queryOne } from './db.js';
 export interface ChoiceResolutionContext {
   maxSpellLevel?: number;
   excludeOptionIds?: string[];
+  enabledSources?: string[];
 }
 
 export interface ResolvedChoiceOption {
@@ -54,6 +55,7 @@ const CLASS_NAMES: Record<string, string> = {
   Sorcerer: 'sorcerer',
   Warlock: 'warlock',
   Wizard: 'wizard',
+  Artificer: 'artificer',
 };
 
 function parseObject(value: unknown): Record<string, unknown> {
@@ -155,22 +157,92 @@ function resolveAbilityScoreChoice(
 function resolveClassFeatureChoice(
   db: Database,
   choice: EntityRow,
+  filter: Record<string, unknown>,
 ): ResolvedChoiceOption[] {
   const choiceId = String(choice.id);
-  if (choice.owner_id !== 'additional-fighting-style') return [];
+  const supports = String(filter.supports ?? '');
+  const group = supports.includes('Eldritch Invocation')
+    ? 'Eldritch Invocation'
+    : supports.includes('Metamagic')
+      ? 'Metamagic'
+      : supports.includes('Fighting Style')
+        ? 'Fighting Style'
+        : choice.owner_id === 'additional-fighting-style'
+          ? 'Fighting Style'
+          : null;
+  if (!group) return [];
+  const supportTokens = supports.split(',').map((token) => token.trim());
+  const supportedClassId = Object.entries(CLASS_NAMES)
+    .find(([name]) => supportTokens.includes(name))?.[1];
+  const owner = queryOne(
+    db,
+    `SELECT class_id FROM class_features WHERE id = ?`,
+    [choice.owner_id],
+  );
+  const classId = supportedClassId
+    ?? (owner?.class_id == null ? null : String(owner.class_id));
   return entityOptions(
     db,
     choiceId,
     'class_feature',
-    `SELECT id, name_en, name_zh
+    `SELECT MIN(id) AS id, name_en, MAX(name_zh) AS name_zh
      FROM class_features
-     WHERE class_id = 'fighter'
-       AND level = 1
-       AND name_en LIKE 'Fighting Style:%'
+     WHERE name_en LIKE ?
+       AND (? IS NULL OR class_id = ?)
+     GROUP BY name_en
      ORDER BY name_en`,
-    [],
-    () => ({ group: 'Fighting Style', class_id: 'fighter' }),
+    [`${group}:%`, classId, classId],
+    () => ({ group }),
   );
+}
+
+function supportTokens(value: unknown): string[] {
+  return String(value ?? '')
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function resolveArchetypeFeatureChoice(
+  db: Database,
+  choice: EntityRow,
+  filter: Record<string, unknown>,
+): ResolvedChoiceOption[] {
+  const requiredSupports = supportTokens(filter.supports);
+  if (requiredSupports.length === 0) return [];
+
+  const candidates = queryAll(db, `
+    SELECT o.option_id AS id,
+           COALESCE(o.name_en, f.name_en) AS name_en,
+           COALESCE(o.name_zh, f.name_zh) AS name_zh,
+           o.metadata_json
+    FROM feature_choice_options o
+    JOIN class_features f ON f.id = o.option_id
+    WHERE o.option_type = 'class_feature'
+    ORDER BY o.option_id
+  `);
+  const unique = new Map<string, EntityRow>();
+  for (const candidate of candidates) {
+    const optionMetadata = parseObject(candidate.metadata_json);
+    const availableSupports = Array.isArray(optionMetadata.supports)
+      ? optionMetadata.supports.map((token) => String(token).trim().toLowerCase())
+      : supportTokens(optionMetadata.supports);
+    if (!requiredSupports.every((token) => availableSupports.includes(token))) {
+      continue;
+    }
+    unique.set(String(candidate.id), candidate);
+  }
+
+  return sortAndNumber([...unique.values()].map((row, index) =>
+    toOption(
+      String(choice.id),
+      'class_feature',
+      row,
+      index,
+      {
+        supports: requiredSupports,
+      },
+    )));
 }
 
 function resolveFeatFeatureChoice(
@@ -482,12 +554,20 @@ function resolveSpellChoice(
     conditions.push(`s.school_id IN (${restrictedSchools.map(() => '?').join(', ')})`);
     params.push(...restrictedSchools);
   }
+  const supportedSchools = [
+    'abjuration', 'conjuration', 'divination', 'enchantment',
+    'evocation', 'illusion', 'necromancy', 'transmutation',
+  ].filter((school) => new RegExp(`\\b${school}\\b`, 'i').test(supports));
+  if (supportedSchools.length > 0) {
+    conditions.push(`s.school_id IN (${supportedSchools.map(() => '?').join(', ')})`);
+    params.push(...supportedSchools);
+  }
   if (supports.includes('Spell Attack')) {
     conditions.push('s.attack_type IS NOT NULL');
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-  return entityOptions(
+  const options = entityOptions(
     db,
     choiceId,
     'spell',
@@ -505,6 +585,13 @@ function resolveSpellChoice(
       spellcasting,
     }),
   );
+  const defaultRef = normalized(filter.default);
+  if (!defaultRef) return options;
+  return options.map((option) => {
+    const isDefault = [option.option_id, option.name_en]
+      .some((value) => defaultRef.endsWith(normalized(value)));
+    return isDefault ? { ...option, is_default: 1 } : option;
+  });
 }
 
 function resolveDynamicOptions(
@@ -523,7 +610,10 @@ function resolveDynamicOptions(
       options = resolveAbilityScoreChoice(choice, filter);
       break;
     case 'Class Feature':
-      options = resolveClassFeatureChoice(db, choice);
+      options = resolveClassFeatureChoice(db, choice, filter);
+      break;
+    case 'Archetype Feature':
+      options = resolveArchetypeFeatureChoice(db, choice, filter);
       break;
     case 'Companion':
       return {
@@ -537,7 +627,7 @@ function resolveDynamicOptions(
         String(choice.id),
         'feat',
         `SELECT id, name_en, name_zh, prerequisite_en, prerequisite_zh
-         FROM feats WHERE source = 'phb2014' ORDER BY name_en`,
+         FROM feats ORDER BY name_en`,
         [],
         (row) => ({
           prerequisite_en: row.prerequisite_en,
@@ -600,6 +690,41 @@ function staticOptions(db: Database, choiceId: string): ResolvedChoiceOption[] {
   }));
 }
 
+const SOURCE_TABLE_BY_OPTION_TYPE: Record<string, string> = {
+  background: 'backgrounds',
+  class: 'classes',
+  class_feature: 'class_features',
+  feat: 'feats',
+  race: 'races',
+  race_trait: 'race_traits',
+  spell: 'spells',
+  subclass: 'subclasses',
+  subrace: 'subraces',
+};
+
+function filterOptionsBySource(
+  db: Database,
+  options: ResolvedChoiceOption[],
+  enabledSources: readonly string[],
+): ResolvedChoiceOption[] {
+  const enabled = new Set(enabledSources);
+  const idsByTable = new Map<string, Set<string>>();
+  return options.filter((option) => {
+    const table = SOURCE_TABLE_BY_OPTION_TYPE[option.option_type.toLowerCase()];
+    if (!table) return true;
+    let ids = idsByTable.get(table);
+    if (!ids) {
+      ids = new Set(
+        queryAll(db, `SELECT id, source FROM ${table}`)
+          .filter((row) => enabled.has(String(row.source)))
+          .map((row) => String(row.id)),
+      );
+      idsByTable.set(table, ids);
+    }
+    return ids.has(option.option_id);
+  });
+}
+
 export function resolveChoiceOptions(
   db: Database,
   choiceId: string,
@@ -624,6 +749,17 @@ export function resolveChoiceOptions(
     options = dynamic.options;
     status = dynamic.status;
     warnings = dynamic.warnings;
+  } else if (String(choice.choice_type) === 'Class Feature') {
+    const dynamic = resolveDynamicOptions(db, choice, context);
+    if (dynamic.status === 'resolved') {
+      const merged = new Map(options.map((option) => [option.option_id, option]));
+      for (const option of dynamic.options) merged.set(option.option_id, option);
+      options = sortAndNumber([...merged.values()]);
+    }
+  }
+
+  if (context.enabledSources) {
+    options = filterOptionsBySource(db, options, context.enabledSources);
   }
 
   const excluded = new Set(context.excludeOptionIds ?? []);

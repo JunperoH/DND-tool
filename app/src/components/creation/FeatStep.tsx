@@ -386,6 +386,7 @@ export default function FeatStep() {
         abilityScores: currentScores,
         armorProficiencies,
         canCastSpell,
+        raceIds: [store.raceId, store.subraceId],
       }),
     ]),
   )
@@ -480,7 +481,7 @@ export default function FeatStep() {
   })()
 
   useEffect(() => {
-    setStepValidation(6, stepValidation)
+    setStepValidation(7, stepValidation)
   }, [setStepValidation, stepValidation])
 
   if (loading) {

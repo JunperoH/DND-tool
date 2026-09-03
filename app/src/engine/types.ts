@@ -245,12 +245,22 @@ export interface CharacterClass {
   hitDieRolls?: number[];  // actual rolls per level, e.g. [8, 5, 6]
 }
 
+export interface CustomBackgroundDefinition {
+  name: string;
+  skillProficiencies: string[];
+  toolProficiencies: string[];
+  languages: string[];
+  featureBackgroundId: string;
+  equipmentBackgroundId: string;
+}
+
 export interface CharacterInput {
   name: string;
   playerName?: string;
   raceId: string;
   subraceId?: string;
   backgroundId: string;
+  customBackground?: CustomBackgroundDefinition;
   classes: CharacterClass[];
   /** Base ability scores BEFORE racial/ASI bonuses */
   baseAbilityScores: AbilityScores;
@@ -326,8 +336,10 @@ export interface ComputedCharacter {
   armorProfs: string[];
   weaponProfs: string[];
   toolProfs: string[];
+  toolExpertise: Set<string>;
   languages: string[];
   skillExpertise: Set<string>;
+  skillHalfProficiency: Record<string, 'up' | 'down'>;
   skillBonuses: Record<string, number>;
 
   // Features

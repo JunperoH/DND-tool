@@ -16,6 +16,9 @@ router.get('/:id/options', (req, res) => {
   const exclude = typeof req.query.exclude === 'string'
     ? req.query.exclude.split(',').map((value) => value.trim()).filter(Boolean)
     : [];
+  const enabledSources = typeof req.query.sources === 'string'
+    ? req.query.sources.split(',').map((value) => value.trim()).filter(Boolean)
+    : undefined;
 
   const result = resolveChoiceOptions(
     getDnd5eDb(),
@@ -25,6 +28,7 @@ router.get('/:id/options', (req, res) => {
         ? parsedMaxSpellLevel
         : undefined,
       excludeOptionIds: exclude,
+      enabledSources,
     },
   );
 

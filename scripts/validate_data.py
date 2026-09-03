@@ -40,19 +40,19 @@ class Validator:
             'damage_types': (10, 30),
             'magic_schools': 8,
             'weapon_properties': (5, 20),
-            'races': (5, 20),
-            'subraces': (0, 20),
-            'race_traits': (10, 100),
+            'races': (5, 70),
+            'subraces': (0, 50),
+            'race_traits': (10, 300),
             'classes': (10, 20),
-            'subclasses': (5, 50),
-            'class_features': (100, 1000),
+            'subclasses': (5, 120),
+            'class_features': (100, 1500),
             'spell_slots': 60,
             'spells': (200, 500),
             'spell_classes': (500, 2000),
             'spell_subclasses': (100, 1000),
             'equipment': (100, 500),
             'backgrounds': (0, 20),
-            'feats': (0, 50),
+            'feats': (0, 100),
         }
         
         cursor = self.conn.cursor()
@@ -184,14 +184,28 @@ class Validator:
 
         cursor.execute("""
             SELECT COUNT(*) FROM class_features
-            WHERE description_zh IS NULL OR TRIM(description_zh) = ''
+            WHERE source = 'phb2014'
+              AND (description_zh IS NULL OR TRIM(description_zh) = '')
         """)
         missing_feature_desc = cursor.fetchone()[0]
         if missing_feature_desc == 0:
             self.log_ok("class_features.description_zh: complete")
         else:
             self.log_error(
-                f"class_features.description_zh: {missing_feature_desc} missing"
+                "PHB class_features.description_zh: "
+                f"{missing_feature_desc} missing"
+            )
+
+        cursor.execute("""
+            SELECT COUNT(*) FROM class_features
+            WHERE source != 'phb2014'
+              AND (description_zh IS NULL OR TRIM(description_zh) = '')
+        """)
+        untranslated_expansion_features = cursor.fetchone()[0]
+        if untranslated_expansion_features:
+            self.log_warning(
+                "expansion class features use English fallback: "
+                f"{untranslated_expansion_features}"
             )
 
         cursor.execute("""
@@ -275,8 +289,11 @@ class Validator:
             WHERE c.id LIKE 'choice--core--%'
         """)
         core_choice_count, core_option_count = cursor.fetchone()
-        if (core_choice_count, core_option_count) == (14, 219):
-            self.log_ok("core class choices: 14 groups / 219 options")
+        if core_choice_count == 14 and core_option_count >= 219:
+            self.log_ok(
+                "core class choices: "
+                f"{core_choice_count} groups / {core_option_count} options"
+            )
         else:
             self.log_error(
                 "core class choices incomplete: "

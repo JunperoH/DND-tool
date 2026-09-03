@@ -10,7 +10,14 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { api, type BackgroundSummary } from '@/lib/api'
+import { Input } from '@/components/ui/input'
+import {
+  api,
+  type BackgroundSummary,
+  type EquipmentSummary,
+  type RuleChoiceOptionSummary,
+  type SkillSummary,
+} from '@/lib/api'
 import {
   useWizardStore,
   type FeatureChoice,
@@ -19,6 +26,11 @@ import {
   buildBackgroundChoiceGroups,
   type BackgroundChoiceGroup,
 } from '@/lib/background-choice-groups'
+import {
+  CUSTOM_BACKGROUND_ID,
+  validateCustomBackground,
+} from '@/lib/custom-background'
+import type { CustomBackgroundDefinition } from '@/engine/types'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,6 +78,8 @@ export default function BackgroundStep() {
   // ---- store selectors ----
   const backgroundId = useWizardStore((s) => s.backgroundId)
   const setBackground = useWizardStore((s) => s.setBackground)
+  const customBackground = useWizardStore((s) => s.customBackground)
+  const setCustomBackground = useWizardStore((s) => s.setCustomBackground)
   const featureChoices = useWizardStore((s) => s.featureChoices)
   const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice)
   const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup)
@@ -74,6 +88,9 @@ export default function BackgroundStep() {
 
   // ---- local state ----
   const [backgrounds, setBackgrounds] = useState<BackgroundSummary[]>([])
+  const [skills, setSkills] = useState<SkillSummary[]>([])
+  const [tools, setTools] = useState<EquipmentSummary[]>([])
+  const [languages, setLanguages] = useState<RuleChoiceOptionSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -89,10 +106,19 @@ export default function BackgroundStep() {
   useEffect(() => {
     let cancelled = false
 
-    api
-      .getBackgrounds()
-      .then((data) => {
-        if (!cancelled) setBackgrounds(data)
+    Promise.all([
+      api.getBackgrounds(),
+      api.getSkills(),
+      api.getEquipment('tools'),
+      api.resolveRuleChoice('choice--race--human--0--1'),
+    ])
+      .then(([backgroundData, skillData, toolData, languageResult]) => {
+        if (!cancelled) {
+          setBackgrounds(backgroundData)
+          setSkills(skillData)
+          setTools(toolData)
+          setLanguages(languageResult.options)
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(String(err))
@@ -111,10 +137,11 @@ export default function BackgroundStep() {
     () => backgrounds.find((b) => b.id === backgroundId) ?? null,
     [backgrounds, backgroundId],
   )
+  const isCustom = backgroundId === CUSTOM_BACKGROUND_ID
 
   useEffect(() => {
     if (loading || error) return
-    if (!selectedBg) {
+    if (isCustom || !selectedBg) {
       pruneRuleChoices(['background'], [])
       return
     }
@@ -165,7 +192,7 @@ export default function BackgroundStep() {
         }
       })
     return () => { cancelled = true }
-  }, [choiceLoadAttempt, error, loading, pruneRuleChoices, selectedBg])
+  }, [choiceLoadAttempt, error, isCustom, loading, pruneRuleChoices, selectedBg])
 
   const currentChoiceResult = choiceResult?.backgroundId === backgroundId
     ? choiceResult
@@ -179,6 +206,7 @@ export default function BackgroundStep() {
   const stepValidation = useMemo(() => {
     if (loading) return { valid: false, message: '正在加载背景数据…' }
     if (error) return { valid: false, message: '背景数据加载失败，请重新加载' }
+    if (isCustom) return validateCustomBackground(customBackground)
     if (!selectedBg) return { valid: false, message: '请选择一个背景' }
     if (!currentChoiceResult) return { valid: false, message: '正在加载背景规则选择…' }
     if (currentChoiceResult.error) {
@@ -186,10 +214,10 @@ export default function BackgroundStep() {
     }
     if (!choicesComplete) return { valid: false, message: '请完成全部背景规则选择' }
     return { valid: true }
-  }, [choicesComplete, currentChoiceResult, error, loading, selectedBg])
+  }, [choicesComplete, currentChoiceResult, customBackground, error, isCustom, loading, selectedBg])
 
   useEffect(() => {
-    setStepValidation(2, stepValidation)
+    setStepValidation(3, stepValidation)
   }, [setStepValidation, stepValidation])
 
   // ---- loading / error states ----
@@ -233,6 +261,32 @@ export default function BackgroundStep() {
 
       {/* ===== Background cards grid ===== */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card
+          role="button"
+          tabIndex={0}
+          aria-pressed={isCustom}
+          className={`cursor-pointer transition-colors ${
+            isCustom ? 'ring-2 ring-primary' : 'hover:ring-1 hover:ring-ring/50'
+          }`}
+          onClick={() => setBackground(CUSTOM_BACKGROUND_ID)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setBackground(CUSTOM_BACKGROUND_ID)
+            }
+          }}
+        >
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between gap-2">
+              <span>自设背景 <span className="text-xs font-normal text-muted-foreground">Custom Background</span></span>
+              {isCustom && <Badge>已选择</Badge>}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
+            <p>任选两项技能熟练，工具熟练与额外语言合计任选两项。</p>
+            <p>特性和初始装备分别借用一个既有背景。</p>
+          </CardContent>
+        </Card>
         {backgrounds.map((bg) => {
           const isSelected = bg.id === backgroundId
           const skills: string[] = tryParse(bg.skill_prof_json, [])
@@ -312,6 +366,17 @@ export default function BackgroundStep() {
           )
         })}
       </div>
+
+      {isCustom && (
+        <CustomBackgroundEditor
+          backgrounds={backgrounds}
+          skills={skills}
+          tools={tools}
+          languages={languages}
+          value={customBackground}
+          onChange={setCustomBackground}
+        />
+      )}
 
       {/* ===== Selected background detail ===== */}
       {selectedBg && (
@@ -449,5 +514,183 @@ export default function BackgroundStep() {
         </>
       )}
     </div>
+  )
+}
+
+function CustomBackgroundEditor({
+  backgrounds,
+  skills,
+  tools,
+  languages,
+  value,
+  onChange,
+}: {
+  backgrounds: BackgroundSummary[]
+  skills: SkillSummary[]
+  tools: EquipmentSummary[]
+  languages: RuleChoiceOptionSummary[]
+  value: CustomBackgroundDefinition
+  onChange: (value: CustomBackgroundDefinition) => void
+}) {
+  const update = (patch: Partial<CustomBackgroundDefinition>) =>
+    onChange({ ...value, ...patch })
+  const toggle = (field: 'skillProficiencies' | 'toolProficiencies' | 'languages', id: string) => {
+    const current = value[field]
+    const selected = current.includes(id)
+    const limit = field === 'skillProficiencies'
+      ? 2
+      : 2 - (field === 'toolProficiencies'
+        ? value.languages.length
+        : value.toolProficiencies.length)
+    if (!selected && current.length >= limit) return
+    update({
+      [field]: selected
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    })
+  }
+  const validation = validateCustomBackground(value)
+  const backgroundName = (background: BackgroundSummary) =>
+    background.name_zh ?? background.name_en
+
+  return (
+    <Card className="border-primary/30">
+      <CardHeader>
+        <CardTitle>配置自设背景</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <label className="block space-y-1.5">
+          <span className="text-sm font-medium">背景名称</span>
+          <Input
+            value={value.name}
+            placeholder="例如：边境抄写员"
+            onChange={(event) => update({ name: event.target.value })}
+          />
+        </label>
+
+        <OptionGrid
+          title="技能熟练（选 2 项）"
+          selected={value.skillProficiencies}
+          options={skills.map((skill) => ({
+            id: skill.id,
+            name: skill.name_zh ?? skill.name_en,
+          }))}
+          max={2}
+          onToggle={(id) => toggle('skillProficiencies', id)}
+        />
+
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">工具与额外语言（合计选 2 项）</span>
+            <Badge variant="secondary">
+              {value.toolProficiencies.length + value.languages.length}/2
+            </Badge>
+          </div>
+          <OptionGrid
+            title="工具熟练"
+            selected={value.toolProficiencies}
+            options={tools.map((tool) => ({
+              id: tool.id,
+              name: tool.name_zh ?? tool.name_en,
+            }))}
+            max={2 - value.languages.length}
+            onToggle={(id) => toggle('toolProficiencies', id)}
+          />
+          <OptionGrid
+            title="额外语言"
+            selected={value.languages}
+            options={languages.map((language) => ({
+              id: language.option_id,
+              name: language.name_zh ?? language.name_en ?? language.option_id,
+            }))}
+            max={2 - value.toolProficiencies.length}
+            onToggle={(id) => toggle('languages', id)}
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5 text-sm">
+            <span className="font-medium">借用背景特性</span>
+            <select
+              className="h-9 w-full rounded-md border border-input bg-background px-3"
+              value={value.featureBackgroundId}
+              onChange={(event) => update({ featureBackgroundId: event.target.value })}
+            >
+              <option value="">请选择</option>
+              {backgrounds.map((background) => (
+                <option key={background.id} value={background.id}>
+                  {backgroundName(background)} — {background.feature_name_zh ?? background.feature_name_en}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="font-medium">借用背景装备包</span>
+            <select
+              className="h-9 w-full rounded-md border border-input bg-background px-3"
+              value={value.equipmentBackgroundId}
+              onChange={(event) => update({ equipmentBackgroundId: event.target.value })}
+            >
+              <option value="">请选择</option>
+              {backgrounds.map((background) => (
+                <option key={background.id} value={background.id}>
+                  {backgroundName(background)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {!validation.valid && (
+          <p className="text-sm text-amber-700">{validation.message}</p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function OptionGrid({
+  title,
+  selected,
+  options,
+  max,
+  onToggle,
+}: {
+  title: string
+  selected: string[]
+  options: Array<{ id: string; name: string }>
+  max: number
+  onToggle: (id: string) => void
+}) {
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        <span>{title}</span>
+        <Badge variant="outline">{selected.length}/{Math.max(max, selected.length)}</Badge>
+      </div>
+      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-md border p-2">
+        {options.map((option) => {
+          const active = selected.includes(option.id)
+          const disabled = !active && selected.length >= max
+          return (
+            <button
+              key={option.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onToggle(option.id)}
+              className={`rounded-md border px-2 py-1 text-xs ${
+                active
+                  ? 'border-primary bg-primary/10'
+                  : disabled
+                    ? 'cursor-not-allowed opacity-35'
+                    : 'hover:border-primary/50'
+              }`}
+            >
+              {option.name}
+            </button>
+          )
+        })}
+      </div>
+    </section>
   )
 }

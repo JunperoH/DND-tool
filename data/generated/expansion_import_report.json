@@ -1,0 +1,132 @@
+{
+  "status": "ok",
+  "errors": [],
+  "warnings": [],
+  "counts": {
+    "xgte2017": {
+      "classes": 0,
+      "subclasses": 31,
+      "races": 0,
+      "subraces": 0,
+      "race_traits": 0,
+      "backgrounds": 0,
+      "feats": 15,
+      "spells": 95,
+      "class_features": 230
+    },
+    "tcoe2020": {
+      "classes": 1,
+      "subclasses": 30,
+      "races": 1,
+      "subraces": 0,
+      "race_traits": 0,
+      "backgrounds": 0,
+      "feats": 15,
+      "spells": 21,
+      "class_features": 281
+    },
+    "mtof2018": {
+      "classes": 0,
+      "subclasses": 0,
+      "races": 1,
+      "subraces": 16,
+      "race_traits": 26,
+      "backgrounds": 0,
+      "feats": 1,
+      "spells": 0,
+      "class_features": 0
+    },
+    "vgm2016": {
+      "classes": 0,
+      "subclasses": 0,
+      "races": 13,
+      "subraces": 3,
+      "race_traits": 45,
+      "backgrounds": 0,
+      "feats": 0,
+      "spells": 0,
+      "class_features": 0
+    },
+    "motm2022": {
+      "classes": 0,
+      "subclasses": 0,
+      "races": 30,
+      "subraces": 4,
+      "race_traits": 93,
+      "backgrounds": 0,
+      "feats": 0,
+      "spells": 0,
+      "class_features": 0
+    },
+    "ftod2021": {
+      "classes": 0,
+      "subclasses": 2,
+      "races": 3,
+      "subraces": 0,
+      "race_traits": 9,
+      "backgrounds": 0,
+      "feats": 3,
+      "spells": 7,
+      "class_features": 10
+    },
+    "gotg2023": {
+      "classes": 0,
+      "subclasses": 1,
+      "races": 0,
+      "subraces": 0,
+      "race_traits": 0,
+      "backgrounds": 2,
+      "feats": 8,
+      "spells": 0,
+      "class_features": 5
+    },
+    "totals": {
+      "classes": 13,
+      "subclasses": 104,
+      "races": 57,
+      "subraces": 33,
+      "backgrounds": 15,
+      "feats": 84,
+      "spells": 484,
+      "class_features": 1158
+    }
+  },
+  "sources": [
+    {
+      "code": "xgte2017",
+      "title": "Xanathar's Guide to Everything",
+      "title_zh": "珊娜萨的万事指南"
+    },
+    {
+      "code": "tcoe2020",
+      "title": "Tasha's Cauldron of Everything",
+      "title_zh": "塔莎的万事坩埚"
+    },
+    {
+      "code": "mtof2018",
+      "title": "Mordenkainen's Tome of Foes",
+      "title_zh": "魔邓肯的众敌卷册"
+    },
+    {
+      "code": "vgm2016",
+      "title": "Volo's Guide to Monsters",
+      "title_zh": "瓦罗的怪物指南"
+    },
+    {
+      "code": "motm2022",
+      "title": "Mordenkainen Presents: Monsters of the Multiverse",
+      "title_zh": "魔邓肯巨献：多元宇宙的怪物"
+    },
+    {
+      "code": "ftod2021",
+      "title": "Fizban's Treasury of Dragons",
+      "title_zh": "费资本的巨龙宝库"
+    },
+    {
+      "code": "gotg2023",
+      "title": "Bigby Presents: Glory of the Giants",
+      "title_zh": "毕格比巨献：巨人之荣耀"
+    }
+  ],
+  "backup": null
+}

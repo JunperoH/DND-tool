@@ -56,7 +56,7 @@ function attachAbilityIncrease(
 router.get('/', (_req, res) => {
   const db = getDnd5eDb();
   const feats = queryAll(db, `
-    SELECT id, index_key, name_en, name_zh,
+    SELECT id, index_key, source, name_en, name_zh,
            prerequisite_en, prerequisite_zh,
            description_zh, ability_increase_json
     FROM feats ORDER BY name_en

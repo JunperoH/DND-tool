@@ -13,7 +13,7 @@ router.get('/', (_req, res) => {
   const backgrounds = attachRuleRelationsToAll(
     db,
     queryAll(db, `
-      SELECT id, index_key, name_en, name_zh,
+      SELECT id, index_key, source, name_en, name_zh,
              skill_prof_json, tool_prof_desc_en, tool_prof_desc_zh,
              language_count, equipment_json,
              feature_name_en, feature_name_zh,

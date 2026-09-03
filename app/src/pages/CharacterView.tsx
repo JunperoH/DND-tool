@@ -22,6 +22,13 @@ const CLASS_TRANSLATION_KEYS: Record<string, string> = {
   rogue: 'wizard.classRogue', sorcerer: 'wizard.classSorcerer',
   warlock: 'wizard.classWarlock', wizard: 'wizard.classWizard',
 }
+const SKILL_LABELS: Record<string, string> = {
+  acrobatics: '杂技', 'animal-handling': '驯兽', arcana: '奥秘',
+  athletics: '运动', deception: '欺瞒', history: '历史', insight: '洞察',
+  intimidation: '威吓', investigation: '调查', medicine: '医疗', nature: '自然',
+  perception: '察觉', performance: '表演', persuasion: '说服', religion: '宗教',
+  'sleight-of-hand': '巧手', stealth: '隐匿', survival: '求生',
+}
 
 function formatId(id: string): string {
   return id.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -151,6 +158,9 @@ export default function CharacterView() {
   const languages = snapshot?.languages
     ?? parseJson<string[]>(character.language_json, [])
   const expertise = snapshot?.skillExpertise ?? []
+  const toolExpertise = snapshot?.toolExpertise ?? []
+  const skillHalfProficiency = snapshot?.skillHalfProficiency ?? {}
+  const skillBonusEntries = Object.entries(snapshot?.skillBonuses ?? {})
   const spellSlots = parseJson<number[]>(
     character.spell_slots_total_json,
     snapshot?.spellSlots ?? [],
@@ -373,15 +383,46 @@ export default function CharacterView() {
       </Section>
 
       <Section title={t('charView.proficiencies')}>
+        {skillBonusEntries.length > 0 && (
+          <div className="mb-4 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+            {skillBonusEntries.map(([skillId, bonus]) => {
+              const state = expertise.includes(skillId)
+                ? '双倍熟练'
+                : skills.includes(skillId)
+                  ? '有熟练'
+                  : skillHalfProficiency[skillId]
+                    ? '熟练加值的一半'
+                    : '无熟练'
+              return (
+                <div
+                  key={skillId}
+                  className="flex items-center justify-between rounded border border-border px-2.5 py-1.5 text-sm"
+                >
+                  <span>{SKILL_LABELS[skillId] ?? formatId(skillId)}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">{state}</span>
+                    <strong className="font-mono">{signed(bonus)}</strong>
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <LabeledTags label={t('charView.skills')} values={skills} empty={t('charView.none')} />
+          {skillBonusEntries.length === 0 && (
+            <LabeledTags label={t('charView.skills')} values={skills} empty={t('charView.none')} />
+          )}
           <LabeledTags label={t('charView.savingThrows')} values={savingThrows} empty={t('charView.none')} />
           <LabeledTags label={t('charView.armor')} values={armor} empty={t('charView.none')} />
           <LabeledTags label={t('charView.weapons')} values={weapons} empty={t('charView.none')} />
-          <LabeledTags label={t('charView.tools')} values={tools} empty={t('charView.none')} />
+          <LabeledToolTags
+            label={t('charView.tools')}
+            values={tools}
+            expertise={toolExpertise}
+            empty={t('charView.none')}
+          />
           <LabeledTags label={t('charView.languages')} values={languages} empty={t('charView.none')} />
         </div>
-        {expertise.length > 0 && <LabeledTags label={t('charView.expertise')} values={expertise} empty={t('charView.none')} />}
       </Section>
 
       {(resistances.length > 0 || visions.length > 0 || capabilities.length > 0) && (
@@ -560,6 +601,44 @@ function TagList({ values, empty }: { values: string[]; empty: string }) {
 
 function LabeledTags({ label, values, empty }: { label: string; values: string[]; empty: string }) {
   return <div><p className="mb-1.5 text-xs text-muted-foreground">{label}</p><TagList values={values} empty={empty} /></div>
+}
+
+function LabeledToolTags({
+  label,
+  values,
+  expertise,
+  empty,
+}: {
+  label: string
+  values: string[]
+  expertise: string[]
+  empty: string
+}) {
+  const expertiseSet = new Set(expertise)
+  return (
+    <div>
+      <p className="mb-1.5 text-xs text-muted-foreground">{label}</p>
+      {values.length === 0
+        ? <span className="text-sm text-muted-foreground">{empty}</span>
+        : (
+          <div className="flex flex-wrap gap-1.5">
+            {values.map((value) => (
+              <span
+                key={value}
+                className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-0.5 text-xs"
+              >
+                {formatId(value)}
+                {expertiseSet.has(value) && (
+                  <strong className="text-[10px] font-medium text-primary">
+                    双倍熟练
+                  </strong>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+    </div>
+  )
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

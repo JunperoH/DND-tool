@@ -11,7 +11,7 @@ const router = Router();
 router.get('/', (_req, res) => {
   const db = getDnd5eDb();
   const classes = queryAll(db, `
-    SELECT id, index_key, name_en, name_zh, hit_die,
+    SELECT id, index_key, source, name_en, name_zh, hit_die,
            spellcasting_ability_id, spellcasting_type,
            saving_throws_json, armor_prof_json, weapon_prof_json,
            tool_prof_desc_zh, skill_count, skill_options_json,

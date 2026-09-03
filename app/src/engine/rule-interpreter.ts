@@ -502,6 +502,9 @@ function resolveEffectValue(
   if (trimmed === 'proficiency:half:up') {
     return Math.ceil(context.proficiencyBonus / 2);
   }
+  if (trimmed === 'proficiency:half:down') {
+    return Math.floor(context.proficiencyBonus / 2);
+  }
   if (trimmed === 'level') return context.totalLevel;
   if (trimmed.startsWith('level:')) {
     return context.classLevels[ruleSlug(trimmed.slice('level:'.length))] ?? 0;

@@ -14,10 +14,20 @@ import {
   Card,
   CardHeader,
   CardTitle,
-  CardDescription,
   CardContent,
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { ruleSourceLabel } from '@/lib/source-labels';
+import { raceRequiresSubrace } from '@/lib/racial';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const ABILITY_ZH: Record<string, string> = {
   str: '力量',
@@ -97,7 +107,53 @@ const TRAIT_ZH: Record<string, string> = {
   'draconic-ancestry-white': '龙脉血统（白龙）',
   'high-elf-cantrip': '高等精灵戏法',
   'naturally-stealthy': '天生隐匿',
+  'flight': '飞行',
+  'talons': '利爪',
+  'wind-caller': '唤风者',
+  'light-bearer': '光明使者',
+  'celestial-revelation': '天界启示',
+  'long-limbed': '长臂',
+  'sneaky': '潜行好手',
+  'surprise-attack': '突袭',
 };
+
+const LANGUAGE_ZH: Record<string, string> = {
+  abyssal: '深渊语',
+  aquan: '水族语',
+  auran: '风族语',
+  celestial: '天界语',
+  common: '通用语',
+  'deep-speech': '深潜语',
+  draconic: '龙语',
+  dwarvish: '矮人语',
+  elvish: '精灵语',
+  giant: '巨人语',
+  gith: '吉斯语',
+  gnomish: '侏儒语',
+  goblin: '地精语',
+  halfling: '半身人语',
+  infernal: '炼狱语',
+  orc: '兽人语',
+  primordial: '原初语',
+  sylvan: '木族语',
+  undercommon: '地底通用语',
+};
+
+const SOURCE_PREFIX = /^(?:phb2014|xgte2017|tcoe2020|mtof2018|vgm2016|motm2022|ftod2021|gotg2023)-/;
+
+function readableTraitName(
+  id: string,
+  nameEn?: string | null,
+  nameZh?: string | null,
+): string {
+  const baseId = id.replace(SOURCE_PREFIX, '');
+  return nameZh
+    ?? TRAIT_ZH[id]
+    ?? TRAIT_ZH[baseId]
+    ?? nameEn
+    ?? baseId.split('-').map((part) =>
+      part ? `${part[0].toUpperCase()}${part.slice(1)}` : part).join(' ');
+}
 
 function parseJson<T>(raw: string | null): T | null {
   if (!raw) return null;
@@ -133,7 +189,7 @@ function formatAbilityBonuses(raw: string | null): string[] {
 
 function formatLanguages(raw: string | null): string[] {
   const langs = parseJson<string[]>(raw);
-  return langs ?? [];
+  return (langs ?? []).map((language) => LANGUAGE_ZH[language] ?? language);
 }
 
 function formatTraits(
@@ -147,14 +203,22 @@ function formatTraits(
     if (!Array.isArray(traits)) return [];
     return traits.map((t: unknown) => {
       if (typeof t === 'string') {
-        // Priority: API cache > hardcoded map > raw ID fallback
-        return nameCache?.[t] ?? TRAIT_ZH[t] ?? t;
+        return nameCache?.[t] ?? readableTraitName(t);
       }
       if (typeof t === 'object' && t !== null) {
         const obj = t as Record<string, unknown>;
         const id = obj.id as string | undefined;
-        return (obj.name_zh as string)
-          ?? (id ? nameCache?.[id] ?? TRAIT_ZH[id] : null)
+        return (id ? nameCache?.[id] : null)
+          ?? (id
+            ? readableTraitName(
+                id,
+                (obj.name_en as string | undefined)
+                  ?? (obj.name as string | undefined),
+                obj.name_zh as string | undefined,
+              )
+            : null)
+          ?? (obj.name_zh as string)
+          ?? (obj.name_en as string)
           ?? (obj.name as string)
           ?? '未知特性';
       }
@@ -208,6 +272,9 @@ export default function RaceStep() {
   const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup);
   const pruneRuleChoices = useWizardStore((s) => s.pruneRuleChoices);
   const setStepValidation = useWizardStore((s) => s.setStepValidation);
+  const enabledSourcesKey = useWizardStore(
+    (s) => s.enabledExpansionSources.join(','),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -223,7 +290,7 @@ export default function RaceStep() {
       }
     });
     return () => { cancelled = true; };
-  }, [loadAttempt]);
+  }, [enabledSourcesKey, loadAttempt]);
 
   // Fetch full race detail (with expanded traits) when selected race changes
   useEffect(() => {
@@ -255,7 +322,13 @@ export default function RaceStep() {
       ...raceDetail.subraces.flatMap((subrace) => subrace.traits ?? []),
     ];
     for (const trait of traits) {
-      if (trait.id && trait.name_zh) cache[trait.id] = trait.name_zh;
+      if (trait.id) {
+        cache[trait.id] = readableTraitName(
+          trait.id,
+          trait.name_en,
+          trait.name_zh,
+        );
+      }
     }
     return cache;
   }, [raceDetail]);
@@ -321,12 +394,28 @@ export default function RaceStep() {
     : null;
   const raceChoiceLoading = Boolean(raceDetail) && currentChoiceResult === null;
   const selectedRace = races.find((race) => race.id === raceId);
+  const hasSelectedRace = Boolean(selectedRace);
+  const selectedSubrace = selectedRace?.subraces.find(
+    (subrace) => subrace.id === subraceId,
+  );
+  const racesBySource = useMemo(() => {
+    const groups = new Map<string, RaceSummary[]>();
+    for (const race of races) {
+      const source = race.source ?? 'unknown';
+      groups.set(source, [...(groups.get(source) ?? []), race]);
+    }
+    return [...groups.entries()].sort(([left], [right]) => {
+      if (left === 'phb2014') return -1;
+      if (right === 'phb2014') return 1;
+      return ruleSourceLabel(left).localeCompare(ruleSourceLabel(right), 'zh-CN');
+    });
+  }, [races]);
   const hasSubraces = Boolean(selectedRace && selectedRace.subraces.length > 0);
   const subraceValid = Boolean(
     selectedRace?.subraces.some((subrace) => subrace.id === subraceId),
   );
   const subraceRequired = Boolean(
-    hasSubraces && selectedRace?.id !== 'human',
+    selectedRace && raceRequiresSubrace(selectedRace),
   );
   const detailError = raceDetailError?.raceId === raceId
     ? raceDetailError.message
@@ -341,7 +430,7 @@ export default function RaceStep() {
   const stepValidation = useMemo(() => {
     if (loading) return { valid: false, message: '正在加载种族数据…' };
     if (loadError) return { valid: false, message: '种族数据加载失败，请重新加载' };
-    if (!selectedRace) return { valid: false, message: '请选择一个种族' };
+    if (!hasSelectedRace) return { valid: false, message: '请选择一个种族' };
     if (subraceRequired && !subraceValid) {
       return { valid: false, message: '请选择该种族的一个子种族' };
     }
@@ -362,13 +451,13 @@ export default function RaceStep() {
     loading,
     raceChoiceLoading,
     raceDetail,
-    selectedRace,
+    hasSelectedRace,
     subraceRequired,
     subraceValid,
   ]);
 
   useEffect(() => {
-    setStepValidation(0, stepValidation);
+    setStepValidation(1, stepValidation);
   }, [setStepValidation, stepValidation]);
 
   if (loading) {
@@ -402,132 +491,203 @@ export default function RaceStep() {
     );
   }
 
+  const selectedBonuses = selectedRace
+    ? [
+        ...formatAbilityBonuses(selectedRace.ability_bonuses_json),
+        ...formatAbilityBonuses(selectedSubrace?.ability_bonuses_json ?? null),
+      ]
+    : [];
+  const selectedLanguages = selectedRace
+    ? formatLanguages(selectedRace.languages_json)
+    : [];
+  const selectedTraits = selectedRace
+    ? [...new Set([
+        ...formatTraits(selectedRace.traits_json, traitNameCache),
+        ...formatTraits(selectedSubrace?.traits_json ?? null, traitNameCache),
+      ])]
+    : [];
+
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-xl font-semibold">选择种族</h2>
-
-      {/* Race card grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {races.map((race) => {
-          const isSelected = race.id === raceId;
-          const bonuses = formatAbilityBonuses(race.ability_bonuses_json);
-          const traits = formatTraits(race.traits_json, traitNameCache);
-
-          return (
-            <button
-              key={race.id}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => setRace(race.id, undefined)}
-              className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Card
-                className={[
-                  'h-full cursor-pointer transition-colors',
-                  isSelected
-                    ? 'ring-2 ring-primary'
-                    : 'hover:ring-foreground/25',
-                ].join(' ')}
-              >
-              <CardHeader>
-                <CardTitle>{race.name_zh || race.name_en}</CardTitle>
-                <CardDescription>{race.name_en}</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {/* Speed & Size */}
-                <div className="flex gap-3 text-sm text-muted-foreground">
-                  <span>速度: {race.speed}尺</span>
-                  <span>体型: {SIZE_ZH[race.size] ?? race.size}</span>
-                </div>
-
-                {/* Ability bonuses */}
-                {bonuses.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {bonuses.map((b) => (
-                      <Badge key={b} variant="secondary">{b}</Badge>
-                    ))}
-                  </div>
-                )}
-
-                {/* Languages */}
-                {formatLanguages(race.languages_json).length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    语言: {formatLanguages(race.languages_json).join(', ')}
-                  </p>
-                )}
-
-                {/* Traits */}
-                {traits.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {traits.map((t) => (
-                      <Badge key={t} variant="outline">{t}</Badge>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-              </Card>
-            </button>
-          );
-        })}
+      <div>
+        <h2 className="text-xl font-semibold">选择种族</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          从规则来源分组的菜单中选择，详细能力只显示当前种族。
+        </p>
       </div>
 
-      {/* Subrace selection */}
-      {hasSubraces && selectedRace && (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-lg font-medium">
-            选择{selectedRace.name_zh || selectedRace.name_en}的子种族
-            {!subraceRequired && (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">（可选）</span>
-            )}
-          </h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {selectedRace.subraces.map((sub) => {
-              const isSubSelected = sub.id === subraceId && subraceValid;
-              const subBonuses = formatAbilityBonuses(sub.ability_bonuses_json);
-              const subTraits = formatTraits(sub.traits_json, traitNameCache);
+      <div className="grid gap-4 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            种族
+          </label>
+          <Select
+            value={raceId || null}
+            onValueChange={(value: string | null) => {
+              if (value) setRace(value, undefined);
+            }}
+          >
+            <SelectTrigger className="h-11 w-full bg-background/70 px-3">
+              <SelectValue placeholder={`选择种族（${races.length} 项）`}>
+                {selectedRace
+                  ? selectedRace.name_zh || selectedRace.name_en
+                  : null}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className="max-h-96">
+              {racesBySource.map(([source, sourceRaces]) => (
+                <SelectGroup key={source}>
+                  <SelectLabel>{ruleSourceLabel(source)}</SelectLabel>
+                  {sourceRaces.map((race) => (
+                    <SelectItem key={race.id} value={race.id}>
+                      <span className="font-medium">
+                        {race.name_zh || race.name_en}
+                      </span>
+                      {race.name_zh && (
+                        <span className="text-xs text-muted-foreground">
+                          {race.name_en}
+                        </span>
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  aria-pressed={isSubSelected}
-                  onClick={() => setRace(raceId, sub.id)}
-                  className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Card
-                    className={[
-                      'h-full cursor-pointer transition-colors',
-                      isSubSelected
-                        ? 'ring-2 ring-primary'
-                        : 'hover:ring-foreground/25',
-                    ].join(' ')}
-                    size="sm"
-                  >
-                  <CardHeader>
-                    <CardTitle>{sub.name_zh || sub.name_en}</CardTitle>
-                    <CardDescription>{sub.name_en}</CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-2">
-                    {subBonuses.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {subBonuses.map((b) => (
-                          <Badge key={b} variant="secondary">{b}</Badge>
-                        ))}
-                      </div>
-                    )}
-                    {subTraits.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {subTraits.map((t) => (
-                          <Badge key={t} variant="outline">{t}</Badge>
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                  </Card>
-                </button>
-              );
-            })}
-          </div>
+        <div className="space-y-2">
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            子种族 / 变体
+          </label>
+          <Select
+            disabled={!selectedRace || !hasSubraces}
+            value={subraceValid
+              ? subraceId
+              : selectedRace && !subraceRequired
+                ? '__base__'
+                : null}
+            onValueChange={(value: string | null) => {
+              if (!selectedRace || !value) return;
+              setRace(selectedRace.id, value === '__base__' ? undefined : value);
+            }}
+          >
+            <SelectTrigger className="h-11 w-full bg-background/70 px-3">
+              <SelectValue placeholder={
+                selectedRace
+                  ? hasSubraces ? '请选择子种族' : '该种族没有子种族'
+                  : '请先选择种族'
+              }>
+                {selectedSubrace
+                  ? selectedSubrace.name_zh || selectedSubrace.name_en
+                  : selectedRace && !subraceRequired
+                    ? '基础种族（不使用变体）'
+                    : null}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className="max-h-80">
+              {!subraceRequired && (
+                <SelectItem value="__base__">基础种族（不使用变体）</SelectItem>
+              )}
+              {selectedRace?.subraces.map((subrace) => (
+                <SelectItem key={subrace.id} value={subrace.id}>
+                  <span className="font-medium">
+                    {subrace.name_zh || subrace.name_en}
+                  </span>
+                  {subrace.name_zh && (
+                    <span className="text-xs text-muted-foreground">
+                      {subrace.name_en}
+                    </span>
+                  )}
+                  <span className="text-xs text-muted-foreground">
+                    {ruleSourceLabel(subrace.source)}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {selectedRace ? (
+        <Card className="overflow-hidden border-border/80 bg-card/80">
+          <CardHeader className="border-b border-border/70 bg-muted/20">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle className="text-xl">
+                  {selectedSubrace?.name_zh
+                    || selectedSubrace?.name_en
+                    || selectedRace.name_zh
+                    || selectedRace.name_en}
+                </CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {selectedSubrace
+                    ? `${selectedRace.name_zh || selectedRace.name_en} · ${selectedSubrace.name_en}`
+                    : selectedRace.name_en}
+                </p>
+              </div>
+              <Badge variant="outline">
+                {ruleSourceLabel(selectedSubrace?.source ?? selectedRace.source)}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5 pt-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border border-border/70 bg-background/40 p-3">
+                <p className="text-xs text-muted-foreground">速度</p>
+                <p className="mt-1 font-semibold">{selectedRace.speed} 尺</p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-background/40 p-3">
+                <p className="text-xs text-muted-foreground">体型</p>
+                <p className="mt-1 font-semibold">
+                  {SIZE_ZH[selectedRace.size] ?? selectedRace.size}
+                </p>
+              </div>
+              <div className="col-span-2 rounded-lg border border-border/70 bg-background/40 p-3">
+                <p className="text-xs text-muted-foreground">属性加值</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {selectedBonuses.length > 0
+                    ? selectedBonuses.map((bonus, index) => (
+                        <Badge key={`${bonus}-${index}`} variant="secondary">
+                          {bonus}
+                        </Badge>
+                      ))
+                    : <span className="text-sm text-muted-foreground">无固定加值</span>}
+                </div>
+              </div>
+            </div>
+
+            {selectedLanguages.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  语言
+                </p>
+                <p className="mt-2 text-sm">{selectedLanguages.join('、')}</p>
+              </div>
+            )}
+
+            {selectedTraits.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  种族特性
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {selectedTraits.map((trait, index) => (
+                    <Badge key={`${trait}-${index}`} variant="outline">
+                      {trait}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-12 text-center">
+          <p className="text-sm font-medium">尚未选择种族</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            选择后将在这里显示属性、语言与种族特性。
+          </p>
         </div>
       )}
 

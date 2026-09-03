@@ -291,14 +291,20 @@ def complete_until_next(
 
 def select_race(page: Page, case: CreationCase) -> None:
     content = current_content(page)
-    race = content.locator("button.rounded-xl").filter(
+    race_select = content.get_by_role("combobox").nth(0)
+    expect(race_select).to_be_visible(timeout=15_000)
+    race_select.click()
+    race = page.get_by_role("option").filter(
         has_text=re.compile(re.escape(case.race_name), re.I),
     ).first
     expect(race).to_be_visible(timeout=15_000)
     race.click()
 
     if case.subrace_name:
-        subrace = content.locator("button.rounded-xl").filter(
+        subrace_select = content.get_by_role("combobox").nth(1)
+        expect(subrace_select).to_be_enabled(timeout=15_000)
+        subrace_select.click()
+        subrace = page.get_by_role("option").filter(
             has_text=re.compile(re.escape(case.subrace_name), re.I),
         ).first
         expect(subrace).to_be_visible(timeout=15_000)
@@ -369,7 +375,10 @@ def select_feats(page: Page, case: CreationCase) -> None:
         feat_cards = current_content(page).locator(
             "button.rounded-lg.text-left",
         )
-        expect(feat_cards).to_have_count(42, timeout=15_000)
+        expect(feat_cards).to_have_count(
+            len(request_json("/feats")),
+            timeout=15_000,
+        )
         enabled = current_content(page).locator(
             "button.rounded-lg.text-left:not([disabled])",
         ).count()
@@ -509,7 +518,8 @@ def assert_persisted(case: CreationCase, character: dict[str, Any]) -> None:
 
 def run_case(page: Page, case: CreationCase, created_ids: list[int]) -> None:
     page.goto(f"{UI_BASE_URL}/characters/new", wait_until="networkidle")
-    wait_for_step(page, "种族")
+    wait_for_step(page, "规则设定")
+    go_next(page, "种族")
 
     select_race(page, case)
     go_next(page, "职业")
