@@ -1294,9 +1294,14 @@ const resources = {
   },
 };
 
+let preferredLanguage = 'zh';
+try { preferredLanguage = localStorage.getItem('dnd-language') === 'en' ? 'en' : 'zh'; } catch { /* Storage may be disabled. */ }
+i18n.on('languageChanged', (language) => {
+  try { localStorage.setItem('dnd-language', language.startsWith('en') ? 'en' : 'zh'); } catch { /* Keep the in-memory preference. */ }
+});
 i18n.use(initReactI18next).init({
   resources,
-  lng: 'zh',
+  lng: preferredLanguage,
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
 });

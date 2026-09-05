@@ -17,6 +17,7 @@ export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
   | 'death_save_successes'
   | 'death_save_failures'
   | 'hit_dice_used'
+  | 'hit_dice_pools_json'
   | 'spell_slots_used_json'
   | 'pact_slots_used'
   | 'feature_resources_json'
@@ -425,6 +426,7 @@ export function buildCharacterDocument({
     death_save_successes: persistedCurrentHp === 0 ? existing?.death_save_successes ?? 0 : 0,
     death_save_failures: persistedCurrentHp === 0 ? existing?.death_save_failures ?? 0 : 0,
     hit_dice_used: Math.min(totalLevel, existing?.hit_dice_used ?? 0),
+    hit_dice_pools_json: existing?.hit_dice_pools_json ?? null,
     custom_proficiency_bonus: existing?.custom_proficiency_bonus ?? null,
     spell_slots_used_json: persistedSpellSlotsUsed,
     pact_slots_used: Math.min(computed.pactSlots, existing?.pact_slots_used ?? 0),

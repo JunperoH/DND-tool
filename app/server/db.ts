@@ -20,6 +20,7 @@ const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['death_save_failures', 'INTEGER NOT NULL DEFAULT 0'],
   ['pact_slots_used', 'INTEGER NOT NULL DEFAULT 0'],
   ['feature_resources_json', 'TEXT'],
+  ['hit_dice_pools_json', 'TEXT'],
   ['life_status', "TEXT NOT NULL DEFAULT 'alive'"],
 ];
 

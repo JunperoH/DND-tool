@@ -77,6 +77,7 @@ export interface CharacterSaveDocument {
   death_save_successes: number;
   death_save_failures: number;
   hit_dice_used: number;
+  hit_dice_pools_json?: string | null;
   proficiency_bonus: number | null;
   custom_proficiency_bonus: number | null;
   skill_prof_json: string | null;
@@ -113,6 +114,7 @@ export const CHARACTER_MAIN_FIELDS = [
   'ability_scores_json', 'custom_ability_scores_json',
   'max_hp', 'current_hp', 'temp_hp', 'life_status',
   'death_save_successes', 'death_save_failures', 'hit_dice_used',
+  'hit_dice_pools_json',
   'proficiency_bonus', 'custom_proficiency_bonus',
   'skill_prof_json', 'saving_throw_prof_json',
   'armor_prof_json', 'weapon_prof_json', 'tool_prof_json', 'language_json',
@@ -149,6 +151,7 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
     id?: number;
     character_id?: number;
     class_name_en?: string;
+    hit_die?: number;
     class_name_zh?: string | null;
     subclass_name_en?: string;
     subclass_name_zh?: string | null;

@@ -40,6 +40,7 @@ import {
   type SpellCastingMethod,
 } from '@/lib/spell-presentation'
 import { parseFeatureDescription } from '@/lib/feature-description'
+import { CharacterRestControls } from '@/components/CharacterRestControls'
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 const OVERRIDE_KEYS: CharacterOverrideKey[] = [
@@ -222,13 +223,14 @@ export default function CharacterView() {
   const [hpAmount, setHpAmount] = useState('1')
   const [criticalDamage, setCriticalDamage] = useState(false)
   const [replaceTempHp, setReplaceTempHp] = useState(false)
-  const [hitDieHealing, setHitDieHealing] = useState('1')
   const [currency, setCurrency] = useState({ gold: '0', silver: '0', copper: '0' })
   const [inventoryName, setInventoryName] = useState('')
   const [inventoryQuantity, setInventoryQuantity] = useState('1')
   const [resourceName, setResourceName] = useState('')
   const [resourceMax, setResourceMax] = useState('1')
   const [resourceReset, setResourceReset] = useState<'short' | 'long'>('short')
+  const [editingResource, setEditingResource] = useState<string | null>(null)
+  const [resourceAmounts, setResourceAmounts] = useState<Record<string, string>>({})
   const [activeTab, setActiveTab] = useState<CharacterTab>('combat')
   const actionInFlight = useRef(false)
   const portraitInputRef = useRef<HTMLInputElement>(null)
@@ -372,7 +374,6 @@ export default function CharacterView() {
   }
   const hpValue = asPositiveInteger(hpAmount)
   const lifeStatus = characterLifeStatus(character.current_hp ?? character.max_hp ?? 0, character.death_save_failures, character.life_status)
-  const hitDieHealingValue = asNonNegativeInteger(hitDieHealing)
   const pactSlotsTotal = snapshot?.pactSlots ?? 0
   const raceLabel = isZh
     ? character.race_name_zh || character.race_name_en
@@ -576,13 +577,14 @@ export default function CharacterView() {
   const addResource = () => {
     const max = asPositiveInteger(resourceMax)
     if (!resourceName.trim() || max === null) return
-    const resourceId = `custom-${crypto.randomUUID()}`
+    const resourceId = editingResource ?? `custom-${crypto.randomUUID()}`
     void runAction({
       type: 'configureResource', resourceId, name: resourceName.trim(), max, reset: resourceReset,
     }).then((saved) => {
       if (!saved) return
       setResourceName('')
       setResourceMax('1')
+      setEditingResource(null)
     })
   }
 
@@ -821,19 +823,8 @@ export default function CharacterView() {
             </div>
             <p className="mt-2 text-xs text-muted-foreground">{t('charView.lifeHint')}</p>
           </div>
-          <div className="rounded border border-border p-3">
-            <h3 className="mb-2 text-sm font-medium">{t('charView.hitDice')}</h3>
-            <p className="mb-2 text-sm text-muted-foreground">{t('charView.remaining')}: {Math.max(0, character.level - character.hit_dice_used)} / {character.level}</p>
-            <div className="flex gap-2">
-              <input className="w-24 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="0" value={hitDieHealing} onChange={(event) => setHitDieHealing(event.target.value)} aria-label={t('charView.healingRoll')} />
-              <ActionButton disabled={hitDieHealingValue === null || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hitDieHealingValue !== null && void runAction({ type: 'spendHitDie', healing: hitDieHealingValue })}>{t('charView.spendHitDie')}</ActionButton>
-            </div>
-          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ActionButton testId="short-rest" disabled={lifeStatus === 'dead' || Boolean(pending)} onClick={() => void runAction({ type: 'shortRest' })}>{t('charView.shortRest')}</ActionButton>
-          <ActionButton testId="long-rest" disabled={lifeStatus !== 'alive' || Boolean(pending)} onClick={() => void runAction({ type: 'longRest' })}>{t('charView.longRest')}</ActionButton>
-        </div>
+        <CharacterRestControls character={character} busy={Boolean(pending)} onAction={runAction} />
         <p className="text-xs text-muted-foreground">{t('charView.restEligibility')}</p>
         <p className="text-xs text-muted-foreground">{t('charView.autoCombatHint')}</p>
       </Section>}
@@ -952,6 +943,7 @@ export default function CharacterView() {
               <span className="flex items-center gap-2">
                 <strong data-testid={`regular-remaining-${index + 1}`}>{Math.max(0, total - (spellSlotsUsed[index] ?? 0))} / {total}</strong>
                 <ActionButton testId={`spend-regular-${index + 1}`} disabled={(spellSlotsUsed[index] ?? 0) >= total || Boolean(pending)} onClick={() => void runAction({ type: 'spendSpellSlot', pool: 'regular', level: index + 1 })}>{t('charView.use')}</ActionButton>
+                <ActionButton testId={`return-regular-${index + 1}`} disabled={!(spellSlotsUsed[index] ?? 0) || Boolean(pending) || lifeStatus === 'dead'} onClick={() => void runAction({ type: 'returnSpellSlot', pool: 'regular', level: index + 1 })}>{isZh ? '返还' : 'Return'}</ActionButton>
               </span>
             </div>
           ))}
@@ -961,6 +953,7 @@ export default function CharacterView() {
               <span className="flex items-center gap-2">
                 <strong data-testid="pact-remaining">{pactSlotsRemaining} / {pactSlotsTotal}</strong>
                 <ActionButton testId="spend-pact" disabled={pactSlotsRemaining === 0 || Boolean(pending)} onClick={() => void runAction({ type: 'spendSpellSlot', pool: 'pact' })}>{t('charView.use')}</ActionButton>
+                <ActionButton testId="return-pact" disabled={!character.pact_slots_used || Boolean(pending) || lifeStatus === 'dead'} onClick={() => void runAction({ type: 'returnSpellSlot', pool: 'pact' })}>{isZh ? '返还' : 'Return'}</ActionButton>
               </span>
             </div>
           )}
@@ -971,11 +964,16 @@ export default function CharacterView() {
       {activeTab === 'combat' && <Section title={t('charView.resources')} icon={<BedDouble />}>
         <div className="grid gap-2 sm:grid-cols-2">
           {Object.entries(resources).map(([resourceId, resource]) => (
-            <div key={resourceId} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
-              <span>{resource.name || formatId(resourceId)} · {resource.max - resource.used} / {resource.max} · {resource.reset === 'short' ? t('charView.shortRest') : t('charView.longRest')}</span>
-              <span className="flex gap-2">
-                <ActionButton disabled={resource.used >= resource.max || Boolean(pending)} onClick={() => void runAction({ type: 'useFeatureResource', resourceId })}>{t('charView.use')}</ActionButton>
-                <ActionButton onClick={() => void runAction({ type: 'removeResource', resourceId })}>{t('charView.remove')}</ActionButton>
+            <div key={resourceId} data-testid={`resource-${resourceId}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-3 py-2 text-sm">
+              <span>{(!isZh && resource.sourceId ? resource.nameEn : resource.name) || formatId(resourceId)} · {resource.max - resource.used} / {resource.max} · {resource.reset === 'short' ? t('charView.shortRest') : t('charView.longRest')} · {resource.sourceId ? (isZh ? '规则资源' : 'Rule resource') : (isZh ? '自定义' : 'Custom')}</span>
+              <span className="flex flex-wrap gap-2">
+                <input className="w-16 rounded border border-border bg-background px-2" type="number" min="1" value={resourceAmounts[resourceId] ?? '1'} onChange={(e) => setResourceAmounts({ ...resourceAmounts, [resourceId]: e.target.value })} aria-label={isZh ? '资源数量' : 'Resource amount'} />
+                <ActionButton disabled={Boolean(pending) || lifeStatus === 'dead' || !asPositiveInteger(resourceAmounts[resourceId] ?? '1') || Number(resourceAmounts[resourceId] ?? '1') > resource.max - resource.used} onClick={() => void runAction({ type: 'useFeatureResource', resourceId, amount: Number(resourceAmounts[resourceId] ?? '1') })}>{t('charView.use')}</ActionButton>
+                <ActionButton disabled={Boolean(pending) || lifeStatus === 'dead' || !asPositiveInteger(resourceAmounts[resourceId] ?? '1') || Number(resourceAmounts[resourceId] ?? '1') > resource.used} onClick={() => void runAction({ type: 'returnFeatureResource', resourceId, amount: Number(resourceAmounts[resourceId] ?? '1') })}>{isZh ? '返还' : 'Return'}</ActionButton>
+                {!resource.sourceId && <>
+                  <ActionButton disabled={Boolean(pending)} onClick={() => { setEditingResource(resourceId); setResourceName(resource.name ?? resourceId); setResourceMax(String(resource.max)); setResourceReset(resource.reset) }}>{isZh ? '修改' : 'Edit'}</ActionButton>
+                  <ActionButton disabled={Boolean(pending)} onClick={() => void runAction({ type: 'removeResource', resourceId })}>{t('charView.remove')}</ActionButton>
+                </>}
               </span>
             </div>
           ))}
@@ -988,7 +986,8 @@ export default function CharacterView() {
             <option value="short">{t('charView.shortRest')}</option>
             <option value="long">{t('charView.longRest')}</option>
           </select>
-          <ActionButton onClick={addResource}>{t('charView.addResource')}</ActionButton>
+          <ActionButton disabled={Boolean(pending) || !resourceName.trim() || !asPositiveInteger(resourceMax)} onClick={addResource}>{editingResource ? (isZh ? '保存修改' : 'Save changes') : t('charView.addResource')}</ActionButton>
+          {editingResource && <ActionButton disabled={Boolean(pending)} onClick={() => { setEditingResource(null); setResourceName(''); setResourceMax('1') }}>{isZh ? '取消' : 'Cancel'}</ActionButton>}
         </div>
       </Section>}
 

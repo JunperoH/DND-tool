@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reconcileFeatureResources } from '../shared/character-resources.js';
 import {
   applyCharacterRuntimeAction,
   type CharacterRuntimeState,
@@ -30,6 +31,57 @@ function apply(
 }
 
 console.log('\n=== Character Runtime State Machine ===');
+
+{
+  const features = ['second-wind', 'action-surge-1-use', 'ki'];
+  const resources = reconcileFeatureResources([{ class_id: 'fighter', level: 3 }, { class_id: 'monk', level: 2 }], features, 0, {});
+  assert.equal(resources['rule:fighter:second-wind'].max, 1);
+  assert.equal(resources['rule:monk:ki'].max, 2);
+  resources['rule:monk:ki'].used = 1;
+  resources.custom = { name: 'Session', max: 2, used: 1, reset: 'long' };
+  const upgraded = reconcileFeatureResources([{ class_id: 'fighter', level: 3 }, { class_id: 'monk', level: 5 }], features, 0, resources);
+  assert.equal(upgraded['rule:monk:ki'].max, 5);
+  assert.equal(upgraded['rule:monk:ki'].used, 1);
+  assert.deepEqual(upgraded.custom, resources.custom);
+  assert.equal(reconcileFeatureResources([], [], 0, upgraded)['rule:monk:ki'], undefined);
+  const shared = reconcileFeatureResources([{ class_id: 'paladin', level: 3 }, { class_id: 'cleric', level: 1 }], ['channel-divinity'], 0, {});
+  shared['rule:channel-divinity'].used = 1;
+  const multiclass = reconcileFeatureResources([{ class_id: 'paladin', level: 3 }, { class_id: 'cleric', level: 2 }], ['channel-divinity', 'channel-divinity-1-rest'], 0, shared);
+  assert.equal(multiclass['rule:channel-divinity'].used, 1, 'shared Channel Divinity keeps its identity on multiclass level up');
+}
+
+{
+  const mixed = { ...baseState, constitutionModifier: -2, hitDiceUsed: 3, hitDicePools: {
+    fighter: { die: 10, total: 3, used: 2 }, wizard: { die: 6, total: 2, used: 1 },
+  } };
+  const spent = apply({ type: 'spendHitDie', classId: 'wizard', roll: 1 }, mixed);
+  assert.equal(spent.currentHp, mixed.currentHp, 'negative CON cannot produce negative healing');
+  assert.equal(spent.hitDicePools?.wizard.used, 2);
+  assert.equal(spent.hitDiceUsed, 4);
+  assert.throws(() => apply({ type: 'spendHitDie', classId: 'wizard', roll: 7 }, mixed));
+  assert.throws(() => apply({ type: 'longRest' }, mixed), 'mixed used dice require a recovery choice');
+  const rested = apply({ type: 'longRest', recoverHitDice: { fighter: 1, wizard: 1 } }, mixed);
+  assert.equal(rested.hitDiceUsed, 1);
+  assert.equal(rested.hitDicePools?.fighter.used, 1);
+  assert.throws(() => apply({ type: 'longRest', recoverHitDice: { fighter: 2, wizard: 1 } }, mixed));
+  const old = { ...mixed, hitDicePools: { fighter: { die: 10, total: 3, used: 0 }, wizard: { die: 6, total: 2, used: 0 } } };
+  assert.throws(() => apply({ type: 'spendHitDie', classId: 'fighter', roll: 5 }, old));
+  assert.deepEqual(apply({ type: 'allocateHitDice', used: { fighter: 2, wizard: 1 } }, old).hitDicePools, mixed.hitDicePools);
+  assert.throws(() => apply({ type: 'allocateHitDice', used: { fighter: 1, wizard: 1 } }, old));
+}
+
+{
+  const returned = apply({ type: 'returnSpellSlot', pool: 'regular', level: 1 });
+  assert.equal(returned.spellSlotsUsed[0], 0);
+  assert.throws(() => apply({ type: 'returnSpellSlot', pool: 'regular', level: 1 }, returned));
+  assert.equal(apply({ type: 'returnSpellSlot', pool: 'pact' }).pactSlotsUsed, 0);
+  const points = { ...baseState, featureResources: { ki: { max: 5, used: 1, reset: 'short' as const } } };
+  const spent = apply({ type: 'useFeatureResource', resourceId: 'ki', amount: 3 }, points);
+  assert.equal(spent.featureResources.ki.used, 4);
+  assert.equal(apply({ type: 'returnFeatureResource', resourceId: 'ki', amount: 2 }, spent).featureResources.ki.used, 2);
+  assert.throws(() => apply({ type: 'useFeatureResource', resourceId: 'ki', amount: 5 }, points));
+  assert.throws(() => apply({ type: 'returnFeatureResource', resourceId: 'ki', amount: 2 }, points));
+}
 
 {
   const result = apply({ type: 'takeDamage', amount: 8 });

@@ -9,9 +9,25 @@ export function characterLifeStatus(currentHp: number, failures = 0, stored?: Ch
 
 export interface CharacterResourceState {
   name?: string;
+  nameEn?: string;
+  sourceId?: string;
   max: number;
   used: number;
   reset: ResourceReset;
+}
+
+export interface HitDiePool { die: number; total: number; used: number }
+export type HitDicePools = Record<string, HitDiePool>;
+
+export function reconcileHitDicePools(
+  classes: Array<{ id: string; level: number; hitDie: number }>,
+  previous: HitDicePools | null,
+  aggregateUsed: number,
+): HitDicePools {
+  return Object.fromEntries(classes.map((cls) => [cls.id, {
+    die: cls.hitDie, total: cls.level,
+    used: Math.min(cls.level, previous?.[cls.id]?.used ?? (classes.length === 1 ? aggregateUsed : 0)),
+  }]));
 }
 
 export interface CharacterRuntimeState {
@@ -23,6 +39,8 @@ export interface CharacterRuntimeState {
   deathSaveFailures: number;
   hitDiceTotal: number;
   hitDiceUsed: number;
+  hitDicePools?: HitDicePools;
+  constitutionModifier?: number;
   spellSlotsTotal: number[];
   spellSlotsUsed: number[];
   pactSlotsTotal: number;
@@ -44,10 +62,15 @@ export type CharacterRuntimeAction =
   | { type: 'resetDeathSaves' }
   | { type: 'spendSpellSlot'; pool: 'regular'; level: number }
   | { type: 'spendSpellSlot'; pool: 'pact' }
+  | { type: 'returnSpellSlot'; pool: 'regular'; level: number }
+  | { type: 'returnSpellSlot'; pool: 'pact' }
   | { type: 'spendHitDie'; healing: number }
-  | { type: 'useFeatureResource'; resourceId: string }
+  | { type: 'spendHitDie'; classId: string; roll: number }
+  | { type: 'allocateHitDice'; used: Record<string, number> }
+  | { type: 'useFeatureResource'; resourceId: string; amount?: number }
+  | { type: 'returnFeatureResource'; resourceId: string; amount?: number }
   | { type: 'shortRest' }
-  | { type: 'longRest' };
+  | { type: 'longRest'; recoverHitDice?: Record<string, number> };
 
 export class CharacterRuntimeError extends Error {
   constructor(message: string) {
@@ -65,6 +88,7 @@ function positiveInteger(value: number, label: string) {
 function cloneState(state: CharacterRuntimeState): CharacterRuntimeState {
   return {
     ...state,
+    hitDicePools: state.hitDicePools && Object.fromEntries(Object.entries(state.hitDicePools).map(([id, pool]) => [id, { ...pool }])),
     spellSlotsTotal: [...state.spellSlotsTotal],
     spellSlotsUsed: [...state.spellSlotsUsed],
     featureResources: Object.fromEntries(
@@ -172,12 +196,15 @@ export function applyCharacterRuntimeAction(
       clearDeathSaves(state);
       if (state.currentHp === 0) state.lifeStatus = 'dying';
       return state;
-    case 'spendSpellSlot': {
+    case 'spendSpellSlot':
+    case 'returnSpellSlot': {
+      const returning = action.type === 'returnSpellSlot';
       if (action.pool === 'pact') {
-        if (state.pactSlotsUsed >= state.pactSlotsTotal) {
+        if (returning && state.pactSlotsUsed === 0) throw new CharacterRuntimeError('No spent pact slots to return');
+        if (!returning && state.pactSlotsUsed >= state.pactSlotsTotal) {
           throw new CharacterRuntimeError('No pact spell slots remaining');
         }
-        state.pactSlotsUsed += 1;
+        state.pactSlotsUsed += returning ? -1 : 1;
         return state;
       }
       positiveInteger(action.level, 'Spell slot level');
@@ -187,32 +214,71 @@ export function applyCharacterRuntimeAction(
         throw new CharacterRuntimeError('Invalid spell slot level');
       }
       const used = state.spellSlotsUsed[index] ?? 0;
-      if (used >= total) throw new CharacterRuntimeError('No spell slots remaining at that level');
+      if (returning && used === 0) throw new CharacterRuntimeError('No spent spell slots to return');
+      if (!returning && used >= total) throw new CharacterRuntimeError('No spell slots remaining at that level');
       while (state.spellSlotsUsed.length <= index) state.spellSlotsUsed.push(0);
-      state.spellSlotsUsed[index] = used + 1;
+      state.spellSlotsUsed[index] = used + (returning ? -1 : 1);
       return state;
     }
-    case 'spendHitDie':
-      if (!Number.isInteger(action.healing) || action.healing < 0) {
+    case 'allocateHitDice': {
+      const pools = state.hitDicePools ?? {};
+      const allocated = Object.values(pools).reduce((sum, pool) => sum + pool.used, 0);
+      if (allocated === state.hitDiceUsed) throw new CharacterRuntimeError('Hit dice are already allocated');
+      if (Object.keys(action.used).some((id) => !Object.hasOwn(pools, id))) throw new CharacterRuntimeError('Unknown hit-die pool');
+      let total = 0;
+      for (const [id, pool] of Object.entries(pools)) {
+        const used = action.used[id] ?? 0;
+        if (!Number.isInteger(used) || used < 0 || used > pool.total) throw new CharacterRuntimeError('Invalid hit-die allocation');
+        pool.used = used;
+        total += used;
+      }
+      if (total !== state.hitDiceUsed) throw new CharacterRuntimeError('Allocation must preserve the recorded spent hit dice');
+      return state;
+    }
+    case 'spendHitDie': {
+      const pools = state.hitDicePools ?? {};
+      const poolEntries = Object.entries(pools);
+      if (poolEntries.length && poolEntries.reduce((sum, [, pool]) => sum + pool.used, 0) !== state.hitDiceUsed) {
+        throw new CharacterRuntimeError('Allocate legacy hit dice before spending or recovering them');
+      }
+      let healing: number;
+      if ('classId' in action) {
+        const pool = Object.hasOwn(pools, action.classId) ? pools[action.classId] : undefined;
+        if (!pool || !Number.isInteger(action.roll) || action.roll < 1 || action.roll > pool.die) throw new CharacterRuntimeError('Invalid hit-die roll');
+        if (pool.used >= pool.total) throw new CharacterRuntimeError('No hit dice remaining in this class');
+        pool.used += 1;
+        healing = Math.max(0, action.roll + (state.constitutionModifier ?? 0));
+      } else {
+        if (poolEntries.length > 1) throw new CharacterRuntimeError('Choose a class hit-die pool');
+        if (poolEntries.length === 1) poolEntries[0][1].used += 1;
+        healing = action.healing;
+      }
+      if (!Number.isInteger(healing) || healing < 0) {
         throw new CharacterRuntimeError('Hit-die healing must be a non-negative integer');
       }
       if (state.hitDiceUsed >= state.hitDiceTotal) {
         throw new CharacterRuntimeError('No hit dice remaining');
       }
       state.hitDiceUsed += 1;
-      state.currentHp = Math.min(state.maxHp, state.currentHp + action.healing);
+      state.currentHp = Math.min(state.maxHp, state.currentHp + healing);
       if (state.currentHp > 0) {
         clearDeathSaves(state);
         state.lifeStatus = 'alive';
       }
       return state;
-    case 'useFeatureResource': {
-      const resource = state.featureResources[action.resourceId];
+    }
+    case 'useFeatureResource':
+    case 'returnFeatureResource': {
+      const resource = Object.hasOwn(state.featureResources, action.resourceId) ? state.featureResources[action.resourceId] : undefined;
       if (!resource) throw new CharacterRuntimeError('Unknown feature resource');
-      if (resource.used >= resource.max) {
+      const amount = action.amount ?? 1;
+      positiveInteger(amount, 'Resource amount');
+      const returning = action.type === 'returnFeatureResource';
+      if (returning && amount > resource.used) throw new CharacterRuntimeError('Cannot return more than spent');
+      if (!returning && resource.used + amount > resource.max) {
         throw new CharacterRuntimeError('No feature resource uses remaining');
       }
-      resource.used += 1;
+      resource.used += returning ? -amount : amount;
       return state;
     }
     case 'shortRest':
@@ -228,7 +294,28 @@ export function applyCharacterRuntimeAction(
       state.spellSlotsUsed = state.spellSlotsTotal.map(() => 0);
       state.pactSlotsUsed = 0;
       const restoredHitDice = Math.max(1, Math.floor(state.hitDiceTotal / 2));
-      state.hitDiceUsed = Math.max(0, state.hitDiceUsed - restoredHitDice);
+      const pools = state.hitDicePools ?? {};
+      const entries = Object.entries(pools);
+      if (entries.length) {
+        if (entries.reduce((sum, [, pool]) => sum + pool.used, 0) !== state.hitDiceUsed) throw new CharacterRuntimeError('Allocate legacy hit dice before spending or recovering them');
+        let recovery = action.recoverHitDice;
+        if (!recovery && state.hitDiceUsed > 0) {
+          if (entries.length > 1) throw new CharacterRuntimeError('Choose which hit dice to recover');
+          recovery = { [entries[0][0]]: Math.min(restoredHitDice, entries[0][1].used) };
+        }
+        if (Object.keys(recovery ?? {}).some((id) => !Object.hasOwn(pools, id))) throw new CharacterRuntimeError('Unknown hit-die pool');
+        let count = 0;
+        for (const [id, pool] of entries) {
+          const amount = recovery?.[id] ?? 0;
+          if (!Number.isInteger(amount) || amount < 0 || amount > pool.used) throw new CharacterRuntimeError('Invalid hit-die recovery');
+          count += amount;
+          pool.used -= amount;
+        }
+        if (count > restoredHitDice) throw new CharacterRuntimeError('Too many hit dice recovered');
+        state.hitDiceUsed -= count;
+      } else {
+        state.hitDiceUsed = Math.max(0, state.hitDiceUsed - restoredHitDice);
+      }
       restoreResources(state, 'long');
       return state;
     }

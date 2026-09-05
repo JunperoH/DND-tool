@@ -25,6 +25,8 @@ const names = z.array(z.string());
 const scores = z.object({ str: z.number(), dex: z.number(), con: z.number(), int: z.number(), wis: z.number(), cha: z.number() });
 const jsonObject = z.record(z.string(), z.unknown());
 const resources = z.record(z.string(), z.object({
+  nameEn: z.string().optional(),
+  sourceId: z.string().optional(),
   name: z.string().optional(), max: z.number().int().min(0), used: z.number().int().min(0), reset: z.enum(['short', 'long']),
 }).refine((resource) => resource.used <= resource.max));
 const computedSnapshot = z.object({
@@ -164,6 +166,9 @@ const characterPayloadShape = {
   death_save_successes: z.number().int().min(0).max(3).optional(),
   death_save_failures: z.number().int().min(0).max(3).optional(),
   hit_dice_used: z.number().int().min(0).nullable().optional(),
+  hit_dice_pools_json: encodedJson(z.record(z.string(), z.object({
+    die: z.number().int().min(1).max(100), total: z.number().int().min(0).max(20), used: z.number().int().min(0).max(20),
+  }).refine((pool) => pool.used <= pool.total))).nullable().optional(),
   proficiency_bonus: z.number().int().nullable().optional(),
   custom_proficiency_bonus: z.number().int().nullable().optional(),
   skill_prof_json: encodedJson(names).nullable().optional(),
@@ -224,7 +229,7 @@ export const characterExportDocumentSchema = z.object({
 });
 
 const positiveInteger = z.number().int().positive();
-const resourceId = z.string().trim().min(1).max(120);
+const resourceId = z.string().trim().min(1).max(120).refine((id) => !['__proto__', 'constructor', 'prototype'].includes(id));
 const runtimeActionSchemas = [
   z.object({ type: z.literal('takeDamage'), amount: positiveInteger, critical: z.boolean().optional() }),
   z.object({ type: z.literal('heal'), amount: positiveInteger }),
@@ -239,10 +244,15 @@ const runtimeActionSchemas = [
   z.object({ type: z.literal('resetDeathSaves') }),
   z.object({ type: z.literal('spendSpellSlot'), pool: z.literal('regular'), level: positiveInteger.max(9) }),
   z.object({ type: z.literal('spendSpellSlot'), pool: z.literal('pact') }),
+  z.object({ type: z.literal('returnSpellSlot'), pool: z.literal('regular'), level: positiveInteger.max(9) }),
+  z.object({ type: z.literal('returnSpellSlot'), pool: z.literal('pact') }),
   z.object({ type: z.literal('spendHitDie'), healing: z.number().int().min(0) }),
-  z.object({ type: z.literal('useFeatureResource'), resourceId }),
+  z.object({ type: z.literal('spendHitDie'), classId: resourceId, roll: positiveInteger.max(100) }),
+  z.object({ type: z.literal('allocateHitDice'), used: z.record(z.string(), z.number().int().min(0).max(20)) }),
+  z.object({ type: z.literal('useFeatureResource'), resourceId, amount: positiveInteger.optional() }),
+  z.object({ type: z.literal('returnFeatureResource'), resourceId, amount: positiveInteger.optional() }),
   z.object({ type: z.literal('shortRest') }),
-  z.object({ type: z.literal('longRest') }),
+  z.object({ type: z.literal('longRest'), recoverHitDice: z.record(z.string(), z.number().int().min(0).max(20)).optional() }),
 ] as const;
 
 export const characterActionSchema = z.union([

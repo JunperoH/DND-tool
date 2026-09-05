@@ -10,9 +10,12 @@ import {
   type CharacterRecord,
 } from '../shared/character-document.js';
 import type { CharacterAction } from '../shared/character-action.js';
+import { reconcileFeatureResources } from '../shared/character-resources.js';
 import {
   applyCharacterRuntimeAction,
   characterLifeStatus,
+  reconcileHitDicePools,
+  type HitDicePools,
   CharacterRuntimeError,
   type CharacterResourceState,
   type CharacterRuntimeAction,
@@ -164,6 +167,7 @@ export function createCharacterRecord(
     `, [...values, now, now]);
     const id = Number(queryOne(db, 'SELECT last_insert_rowid() AS id')?.id);
     insertRelations(db, id, payload);
+    persistConstructionResources(db, id);
     db.run('COMMIT');
     return id;
   } catch (error) {
@@ -179,6 +183,14 @@ export class CharacterActionError extends Error {
   }
 }
 
+function persistConstructionResources(db: Database, characterId: number) {
+  const character = loadCharacterRecord(db, characterId, false);
+  if (!character) return;
+  db.run('UPDATE characters SET hit_dice_used = ?, hit_dice_pools_json = ?, feature_resources_json = ? WHERE id = ?', [
+    character.hit_dice_used, character.hit_dice_pools_json ?? null, character.feature_resources_json, characterId,
+  ]);
+}
+
 function parseJson<T>(value: string | null | undefined, fallback: T): T {
   try {
     return value ? JSON.parse(value) as T : fallback;
@@ -192,6 +204,8 @@ function runtimeAction(action: CharacterAction): action is CharacterRuntimeActio
     'takeDamage', 'heal', 'gainTempHp', 'recordDeathSave', 'resetDeathSaves',
     'spendSpellSlot', 'spendHitDie', 'useFeatureResource', 'shortRest', 'longRest',
     'stabilize', 'revive', 'clearTempHp',
+    'returnSpellSlot', 'returnFeatureResource',
+    'allocateHitDice',
   ].includes(action.type);
 }
 
@@ -207,6 +221,7 @@ function runtimeStateFromRecord(character: CharacterRecord): CharacterRuntimeSta
   const spellSlotsUsed = parseJson<number[]>(character.spell_slots_used_json, []);
   while (spellSlotsUsed.length < spellSlotsTotal.length) spellSlotsUsed.push(0);
   const maxHp = Math.max(0, character.max_hp ?? 0);
+  const abilities = parseJson<Record<string, number>>(character.ability_scores_json, {});
   return {
     maxHp,
     currentHp: Math.min(maxHp, Math.max(0, character.current_hp ?? maxHp)),
@@ -216,6 +231,8 @@ function runtimeStateFromRecord(character: CharacterRecord): CharacterRuntimeSta
     deathSaveFailures: Math.max(0, character.death_save_failures ?? 0),
     hitDiceTotal: Math.max(1, character.level),
     hitDiceUsed: Math.max(0, character.hit_dice_used ?? 0),
+    hitDicePools: parseJson<HitDicePools | undefined>(character.hit_dice_pools_json, undefined),
+    constitutionModifier: Math.floor(((abilities.con ?? 10) - 10) / 2),
     spellSlotsTotal,
     spellSlotsUsed,
     pactSlotsTotal: Math.max(0, snapshot.pactSlots ?? 0),
@@ -232,12 +249,12 @@ function persistRuntimeState(db: Database, id: number, state: CharacterRuntimeSt
     UPDATE characters SET
       current_hp = ?, temp_hp = ?, death_save_successes = ?, death_save_failures = ?, life_status = ?,
       hit_dice_used = ?, spell_slots_used_json = ?, pact_slots_used = ?,
-      feature_resources_json = ?, updated_at = ?
+      feature_resources_json = ?, hit_dice_pools_json = ?, updated_at = ?
     WHERE id = ?
   `, [
     state.currentHp, state.tempHp, state.deathSaveSuccesses, state.deathSaveFailures, state.lifeStatus ?? 'alive',
     state.hitDiceUsed, JSON.stringify(state.spellSlotsUsed), state.pactSlotsUsed,
-    JSON.stringify(state.featureResources), new Date().toISOString(), id,
+    JSON.stringify(state.featureResources), state.hitDicePools ? JSON.stringify(state.hitDicePools) : null, new Date().toISOString(), id,
   ]);
 }
 
@@ -262,6 +279,7 @@ function applyNonRuntimeAction(
         {},
       );
       const existing = resources[action.resourceId];
+      if (existing?.sourceId || action.resourceId.startsWith('rule:')) throw new CharacterActionError('Automatic resources follow their class rules');
       resources[action.resourceId] = {
         name: action.name,
         max: action.max,
@@ -278,6 +296,7 @@ function applyNonRuntimeAction(
         character.feature_resources_json,
         {},
       );
+      if (resources[action.resourceId]?.sourceId) throw new CharacterActionError('Automatic resources follow their class rules');
       delete resources[action.resourceId];
       db.run('UPDATE characters SET feature_resources_json = ?, updated_at = ? WHERE id = ?', [
         JSON.stringify(resources), new Date().toISOString(), character.id,
@@ -428,6 +447,7 @@ export function updateCharacterRecord(
       );
     }
     replaceRelations(db, characterId, payload);
+    persistConstructionResources(db, characterId);
     db.run('COMMIT');
   } catch (error) {
     db.run('ROLLBACK');
@@ -478,8 +498,32 @@ export function loadCharacterRecord(
     [characterId],
   ) as unknown as CharacterRecord['inventory'];
 
-  if (!enrich) return character;
+  const abilities = parseJson<Record<string, number>>(character.ability_scores_json, {});
+  character.feature_resources_json = JSON.stringify(reconcileFeatureResources(
+    character.classes, character.features.flatMap((feature) => feature.feature_id && !feature.is_custom ? [feature.feature_id] : []),
+    Math.floor(((abilities.cha ?? 10) - 10) / 2),
+    parseJson<Record<string, CharacterResourceState>>(character.feature_resources_json, {}),
+  ));
+
   const ruleDb = getDnd5eDb();
+  if (ruleDb) {
+    const diceClasses = character.classes.flatMap((cls) => {
+      const data = queryOne(ruleDb, 'SELECT hit_die FROM classes WHERE id = ?', [cls.class_id]);
+      if (!data) return [];
+      cls.hit_die = Number(data.hit_die);
+      return [{ id: cls.class_id, level: cls.level, hitDie: cls.hit_die }];
+    });
+    if (diceClasses.length === character.classes.length && diceClasses.length) {
+      const previous = parseJson<HitDicePools | null>(character.hit_dice_pools_json, null);
+      const pools = reconcileHitDicePools(diceClasses, previous, character.hit_dice_used);
+      if (previous) {
+        const unassigned = Math.max(0, character.hit_dice_used - Object.values(previous).reduce((sum, pool) => sum + pool.used, 0));
+        character.hit_dice_used = Math.min(character.level, unassigned + Object.values(pools).reduce((sum, pool) => sum + pool.used, 0));
+      }
+      character.hit_dice_pools_json = JSON.stringify(pools);
+    }
+  }
+  if (!enrich) return character;
   if (character.race_id) {
     const race = queryOne(ruleDb, 'SELECT name_en, name_zh FROM races WHERE id = ?', [character.race_id]);
     if (race) {

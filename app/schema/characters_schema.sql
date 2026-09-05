@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS characters (
     death_save_successes INTEGER NOT NULL DEFAULT 0,
     death_save_failures INTEGER NOT NULL DEFAULT 0,
     hit_dice_used   INTEGER DEFAULT 0,
+    hit_dice_pools_json TEXT,
     proficiency_bonus INTEGER,
     custom_proficiency_bonus INTEGER,
     skill_prof_json TEXT,

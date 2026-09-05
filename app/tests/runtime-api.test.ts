@@ -190,5 +190,52 @@ await test('malformed nested JSON and unknown future versions are rejected on im
     assert.equal(rejected.status, 400, JSON.stringify(fields));
   }
 });
+await test('mixed Hit Dice, automatic resources, refunds and rest allocations persist atomically', async () => {
+  const created = await request<CharacterRecord>('/characters', {
+    name: 'Mixed rest', level: 5, max_hp: 30, current_hp: 10, hit_dice_used: 2,
+    ability_scores_json: '{"str":10,"dex":10,"con":8,"int":10,"wis":10,"cha":10}',
+    spell_slots_total_json: '[3]', spell_slots_used_json: '[1]',
+    _classes: [{ class_id: 'fighter', level: 3 }, { class_id: 'wizard', level: 2 }],
+    _features: [{ feature_id: 'second-wind', name: 'Second Wind', source_type: 'class' }],
+  });
+  assert.equal(created.status, 201);
+  const mixedId = created.data.id;
+  const cleanup = [mixedId];
+  const action = (body: unknown) => request<CharacterRecord>(`/characters/${mixedId}/actions`, body);
+  try {
+    assert.equal(JSON.parse(created.data.feature_resources_json ?? '{}')['rule:fighter:second-wind'].max, 1);
+    assert.equal((await action({ type: 'spendHitDie', classId: 'wizard', roll: 1 })).status, 400);
+    assert.equal((await action({ type: 'allocateHitDice', used: { fighter: 1, wizard: 1 } })).status, 200);
+    const spent = await action({ type: 'spendHitDie', classId: 'wizard', roll: 1 });
+    assert.equal(spent.status, 200);
+    assert.equal(spent.data.current_hp, 10);
+    assert.equal(JSON.parse(spent.data.hit_dice_pools_json ?? '{}').wizard.used, 2);
+    assert.equal((await action({ type: 'returnSpellSlot', pool: 'regular', level: 1 })).status, 200);
+    assert.equal((await action({ type: 'returnSpellSlot', pool: 'regular', level: 1 })).status, 400);
+    assert.equal((await action({ type: 'useFeatureResource', resourceId: 'rule:fighter:second-wind' })).status, 200);
+    assert.equal((await action({ type: 'returnFeatureResource', resourceId: 'rule:fighter:second-wind' })).status, 200);
+    const before = (await request<CharacterRecord>(`/characters/${mixedId}`)).data;
+    assert.equal((await action({ type: 'longRest', recoverHitDice: { fighter: 1, wizard: 2 } })).status, 400);
+    const unchanged = (await request<CharacterRecord>(`/characters/${mixedId}`)).data;
+    assert.equal(unchanged.current_hp, before.current_hp);
+    assert.equal(unchanged.hit_dice_pools_json, before.hit_dice_pools_json);
+    const rested = await action({ type: 'longRest', recoverHitDice: { wizard: 2 } });
+    assert.equal(rested.status, 200);
+    assert.equal(rested.data.hit_dice_used, 1);
+    assert.equal(JSON.parse(rested.data.hit_dice_pools_json ?? '{}').fighter.used, 1);
+    const exported = await request(`/characters/${mixedId}/export`);
+    const imported = await request<CharacterRecord>('/characters/import', exported.data);
+    assert.equal(imported.status, 201);
+    cleanup.push(imported.data.id);
+    assert.equal(imported.data.hit_dice_pools_json, rested.data.hit_dice_pools_json);
+    const downgrade = await fetch(`${BASE}/characters/${mixedId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: 2, _classes: [{ class_id: 'wizard', level: 2 }] }) });
+    assert.equal(downgrade.status, 200);
+    const lower = await downgrade.json() as CharacterRecord;
+    assert.equal(lower.hit_dice_used, 0, 'removing a class removes its assigned spent dice');
+    assert.equal((await action({ type: 'spendHitDie', classId: 'wizard', roll: 2 })).status, 200);
+  } finally {
+    for (const cleanupId of cleanup) await fetch(`${BASE}/characters/${cleanupId}`, { method: 'DELETE' });
+  }
+});
 console.log(`\nRuntime API results: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -127,7 +127,12 @@ try:
         page.get_by_test_id("spend-pact").click()
         expect(page.get_by_test_id("pact-remaining")).to_have_text("1 / 2")
         page.get_by_test_id("short-rest").click()
+        expect(page.get_by_test_id("rest-preview")).to_be_visible()
+        expect(page.get_by_test_id("pact-remaining")).to_have_text("1 / 2")
+        page.get_by_test_id("confirm-rest").click()
         expect(page.get_by_test_id("pact-remaining")).to_have_text("2 / 2")
+        page.get_by_test_id("return-regular-1").click()
+        expect(page.get_by_test_id("regular-remaining-1")).to_have_text("2 / 2")
 
         page.get_by_test_id("hp-amount").fill("9")
         page.get_by_test_id("take-damage").click()
@@ -180,6 +185,39 @@ try:
         expect(page.get_by_test_id("life-status")).to_have_text("Alive")
         page.get_by_test_id("character-tab-equipment").click()
         expect(page.get_by_role("heading", name="Equipment (4)", exact=True)).to_be_visible()
+        mixed = api('/characters', 'POST', {
+            'name': 'Mixed Rest Browser', 'level': 5, 'max_hp': 30, 'current_hp': 10, 'hit_dice_used': 2,
+            'ability_scores_json': json.dumps({'str': 10, 'dex': 10, 'con': 8, 'int': 10, 'wis': 10, 'cha': 10}),
+            '_classes': [{'class_id': 'fighter', 'level': 3}, {'class_id': 'wizard', 'level': 2}],
+            '_features': [{'feature_id': 'second-wind', 'name': 'Second Wind', 'source_type': 'class'}],
+        })
+        try:
+            page.goto(f"{UI_BASE}/characters/{mixed['id']}", wait_until='networkidle')
+            assignment = page.get_by_test_id('hit-dice-allocation')
+            assignment.get_by_role('spinbutton').nth(0).fill('1')
+            assignment.get_by_role('spinbutton').nth(1).fill('1')
+            assignment.get_by_role('button', name='Save allocation').click()
+            expect(assignment).not_to_be_visible()
+            page.get_by_test_id('hit-dice-wizard').get_by_role('button').click()
+            expect(page.get_by_test_id('hp-current')).to_have_text('10')
+            expect(page.get_by_test_id('hit-dice-wizard')).to_contain_text('0/2')
+            resource = page.get_by_test_id('resource-rule:fighter:second-wind')
+            resource.get_by_role('button', name='Use', exact=True).click()
+            expect(resource).to_contain_text('0 / 1')
+            page.get_by_test_id('long-rest').click()
+            page.get_by_test_id('recover-hit-dice-fighter').fill('0')
+            page.get_by_test_id('recover-hit-dice-wizard').fill('2')
+            page.get_by_test_id('confirm-rest').click()
+            expect(page.get_by_test_id('hp-current')).to_have_text('30')
+            expect(resource).to_contain_text('1 / 1')
+            page.reload(wait_until='networkidle')
+            expect(page.get_by_test_id('hit-dice-fighter')).to_contain_text('2/3')
+            expect(page.get_by_test_id('hit-dice-wizard')).to_contain_text('2/2')
+            page.set_viewport_size({'width': 390, 'height': 844})
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            print('PASS mixed Hit Dice allocation, resource use, rest preview and persistence in English')
+        finally:
+            api(f"/characters/{mixed['id']}", 'DELETE')
         # Exercise the actual edit wizard, including its equipment step. Use a
         # legacy document to catch both racial rebasing and live property loss.
         from ui_creation_matrix import CASES, run_case, go_next, current_content
@@ -218,6 +256,6 @@ try:
                 api(f"/characters/{edit_id}", "DELETE")
             edit_page.close()
         browser.close()
-    print("Runtime UI results: 2 passed, 0 failed")
+    print("Runtime UI results: 3 passed, 0 failed")
 finally:
     api(f"/characters/{character_id}", "DELETE")
