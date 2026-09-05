@@ -47,6 +47,14 @@ export interface FeatureChoice {
   metadata_json: string | null;
 }
 
+export interface WizardInventoryItem {
+  equipmentId: string;
+  customName?: string;
+  quantity: number;
+  isEquipped: boolean;
+  notes?: string | null;
+}
+
 export interface WizardSnapshot {
   version: 2;
   enabledExpansionSources?: ExpansionRuleSource[];
@@ -65,7 +73,7 @@ export interface WizardSnapshot {
   selectedSpells: string[];
   levelChoices: LevelChoice[];
   featureChoices: Record<string, FeatureChoice[]>;
-  inventory: { equipmentId: string; quantity: number; isEquipped: boolean }[];
+  inventory: WizardInventoryItem[];
   equipmentMode?: EquipmentMode;
   equipmentPackageChoices?: Record<number, string>;
   equipmentCategoryChoices?: Record<number, string[]>;
@@ -117,7 +125,7 @@ export interface WizardState {
   levelChoices: LevelChoice[];
 
   // Step 7: Equipment
-  inventory: { equipmentId: string; quantity: number; isEquipped: boolean }[];
+  inventory: WizardInventoryItem[];
   equipmentMode: EquipmentMode;
   equipmentPackageChoices: Record<number, string>;
   equipmentCategoryChoices: Record<number, string[]>;

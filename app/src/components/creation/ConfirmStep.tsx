@@ -7,7 +7,7 @@ import {
   createWizardSnapshot,
   useWizardStore,
 } from '@/stores/character-creation';
-import { buildCharacterDocument } from '@/lib/character-document';
+import { buildCharacterDocument, restoreCharacterDocument } from '@/lib/character-document';
 import {
   api,
   type RaceSummary,
@@ -573,6 +573,20 @@ export default function ConfirmStep() {
         characterName,
         playerName,
       };
+      if (existingCharacter) {
+        // Inventory is managed on the sheet while this wizard edits the build.
+        // Refresh it at save too, in case another tab changed it during editing.
+        const live = restoreCharacterDocument(existingCharacter);
+        snapshot.inventory = live.inventory;
+        snapshot.gold = live.gold;
+        snapshot.silver = live.silver;
+        snapshot.copper = live.copper;
+        computedResult = await buildCharacter({
+          ...makeCharacterInput(validatedChosenSpells),
+          inventory: live.inventory,
+          gold: live.gold, silver: live.silver, copper: live.copper,
+        }, new ApiRuleDataProvider());
+      }
       const payload = buildCharacterDocument({
         snapshot,
         computed: computedResult,

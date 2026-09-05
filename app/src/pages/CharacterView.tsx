@@ -26,6 +26,7 @@ import {
   type CharacterRecord,
 } from '@/lib/api'
 import type { CharacterResourceState } from '../../shared/character-runtime'
+import { characterLifeStatus } from '../../shared/character-runtime'
 import type { CharacterOverrideKey } from '../../shared/character-action'
 import { calculateArmorClass, calculateWeaponAttackProfile } from '@/engine/equipment'
 import type { AbilityKey, EquipmentData } from '@/engine/types'
@@ -219,6 +220,8 @@ export default function CharacterView() {
   const [pending, setPending] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [hpAmount, setHpAmount] = useState('1')
+  const [criticalDamage, setCriticalDamage] = useState(false)
+  const [replaceTempHp, setReplaceTempHp] = useState(false)
   const [hitDieHealing, setHitDieHealing] = useState('1')
   const [currency, setCurrency] = useState({ gold: '0', silver: '0', copper: '0' })
   const [inventoryName, setInventoryName] = useState('')
@@ -227,6 +230,7 @@ export default function CharacterView() {
   const [resourceMax, setResourceMax] = useState('1')
   const [resourceReset, setResourceReset] = useState<'short' | 'long'>('short')
   const [activeTab, setActiveTab] = useState<CharacterTab>('combat')
+  const actionInFlight = useRef(false)
   const portraitInputRef = useRef<HTMLInputElement>(null)
   const [overrideValues, setOverrideValues] = useState<Record<CharacterOverrideKey, string>>({
     armorClass: '', speed: '', initiative: '', maxHp: '', proficiencyBonus: '',
@@ -264,7 +268,8 @@ export default function CharacterView() {
   )
 
   const runAction = async (action: CharacterAction) => {
-    if (!character || pending) return
+    if (!character || actionInFlight.current) return false
+    actionInFlight.current = true
     setActionError(null)
     setPending(action.type)
     try {
@@ -275,9 +280,12 @@ export default function CharacterView() {
         silver: String(updated.silver),
         copper: String(updated.copper),
       })
+      return true
     } catch {
       setActionError(t('charView.actionFailed'))
+      return false
     } finally {
+      actionInFlight.current = false
       setPending(null)
     }
   }
@@ -363,7 +371,8 @@ export default function CharacterView() {
     spellsByLevel.set(level, [...(spellsByLevel.get(level) ?? []), spell])
   }
   const hpValue = asPositiveInteger(hpAmount)
-  const hitDieHealingValue = asPositiveInteger(hitDieHealing)
+  const lifeStatus = characterLifeStatus(character.current_hp ?? character.max_hp ?? 0, character.death_save_failures, character.life_status)
+  const hitDieHealingValue = asNonNegativeInteger(hitDieHealing)
   const pactSlotsTotal = snapshot?.pactSlots ?? 0
   const raceLabel = isZh
     ? character.race_name_zh || character.race_name_en
@@ -557,7 +566,8 @@ export default function CharacterView() {
     if (!inventoryName.trim() || quantity === null) return
     void runAction({
       type: 'addInventory', customName: inventoryName.trim(), quantity,
-    }).then(() => {
+    }).then((saved) => {
+      if (!saved) return
       setInventoryName('')
       setInventoryQuantity('1')
     })
@@ -566,11 +576,11 @@ export default function CharacterView() {
   const addResource = () => {
     const max = asPositiveInteger(resourceMax)
     if (!resourceName.trim() || max === null) return
-    const resourceId = resourceName.trim().toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `resource-${Date.now()}`
+    const resourceId = `custom-${crypto.randomUUID()}`
     void runAction({
       type: 'configureResource', resourceId, name: resourceName.trim(), max, reset: resourceReset,
-    }).then(() => {
+    }).then((saved) => {
+      if (!saved) return
       setResourceName('')
       setResourceMax('1')
     })
@@ -781,38 +791,50 @@ export default function CharacterView() {
           </div>
           <div className="flex flex-wrap gap-2">
             <input data-testid="hp-amount" className="w-20 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={hpAmount} onChange={(event) => setHpAmount(event.target.value)} aria-label={t('charView.amount')} />
-            <ActionButton testId="take-damage" disabled={!hpValue || Boolean(pending)} onClick={() => hpValue && void runAction({ type: 'takeDamage', amount: hpValue })}>{t('charView.takeDamage')}</ActionButton>
-            <ActionButton disabled={!hpValue || Boolean(pending)} onClick={() => hpValue && void runAction({ type: 'heal', amount: hpValue })}>{t('charView.heal')}</ActionButton>
-            <ActionButton disabled={!hpValue || Boolean(pending)} onClick={() => hpValue && void runAction({ type: 'gainTempHp', amount: hpValue })}>{t('charView.gainTempHp')}</ActionButton>
+            <ActionButton testId="take-damage" disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'takeDamage', amount: hpValue, critical: criticalDamage })}>{t('charView.takeDamage')}</ActionButton>
+            <ActionButton testId="heal" disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'heal', amount: hpValue })}>{t('charView.heal')}</ActionButton>
+            <ActionButton disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'gainTempHp', amount: hpValue, replace: replaceTempHp })}>{t('charView.gainTempHp')}</ActionButton>
+            <ActionButton disabled={Boolean(pending) || character.temp_hp === 0} onClick={() => void runAction({ type: 'clearTempHp' })}>{t('charView.clearTempHp')}</ActionButton>
+          </div>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label><input data-testid="critical-damage" type="checkbox" checked={criticalDamage} onChange={(event) => setCriticalDamage(event.target.checked)} /> {t('charView.criticalDamage')}</label>
+            <label><input type="checkbox" checked={replaceTempHp} onChange={(event) => setReplaceTempHp(event.target.checked)} /> {t('charView.replaceTempHp')}</label>
           </div>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded border border-border p-3">
             <h3 className="mb-2 text-sm font-medium">{t('charView.deathSaves')}</h3>
+            <p data-testid="life-status" aria-live="polite" className="mb-2 font-semibold">{t(`charView.life.${lifeStatus}`)}</p>
             <p className="mb-2 text-sm text-muted-foreground">
               {t('charView.successes')}: {character.death_save_successes}/3 · {t('charView.failures')}: {character.death_save_failures}/3
             </p>
             <div className="flex flex-wrap gap-2">
-              <ActionButton disabled={(character.current_hp ?? 0) !== 0 || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'success' })}>{t('charView.saveSuccess')}</ActionButton>
-              <ActionButton disabled={(character.current_hp ?? 0) !== 0 || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'failure' })}>{t('charView.saveFailure')}</ActionButton>
-              <ActionButton disabled={(character.current_hp ?? 0) !== 0 || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalSuccess' })}>{t('charView.criticalSuccess')}</ActionButton>
-              <ActionButton disabled={(character.current_hp ?? 0) !== 0 || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalFailure' })}>{t('charView.criticalFailure')}</ActionButton>
-              <ActionButton onClick={() => void runAction({ type: 'resetDeathSaves' })}>{t('charView.reset')}</ActionButton>
+              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'success' })}>{t('charView.saveSuccess')}</ActionButton>
+              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'failure' })}>{t('charView.saveFailure')}</ActionButton>
+              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalSuccess' })}>{t('charView.criticalSuccess')}</ActionButton>
+              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending)} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalFailure' })}>{t('charView.criticalFailure')}</ActionButton>
+              <ActionButton disabled={lifeStatus === 'dead' || Boolean(pending)} onClick={() => void runAction({ type: 'resetDeathSaves' })}>{t('charView.reset')}</ActionButton>
+              <ActionButton testId="stabilize" disabled={lifeStatus !== 'dying' || Boolean(pending)} onClick={() => void runAction({ type: 'stabilize' })}>{t('charView.stabilize')}</ActionButton>
+              {lifeStatus === 'dead' && <ActionButton testId="revive" disabled={!hpValue || hpValue > (character.max_hp ?? 0) || Boolean(pending)} onClick={() => {
+                if (hpValue && window.confirm(t('charView.reviveConfirm'))) void runAction({ type: 'revive', hitPoints: hpValue })
+              }}>{t('charView.revive')}</ActionButton>}
             </div>
+            <p className="mt-2 text-xs text-muted-foreground">{t('charView.lifeHint')}</p>
           </div>
           <div className="rounded border border-border p-3">
             <h3 className="mb-2 text-sm font-medium">{t('charView.hitDice')}</h3>
             <p className="mb-2 text-sm text-muted-foreground">{t('charView.remaining')}: {Math.max(0, character.level - character.hit_dice_used)} / {character.level}</p>
             <div className="flex gap-2">
-              <input className="w-24 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={hitDieHealing} onChange={(event) => setHitDieHealing(event.target.value)} aria-label={t('charView.healingRoll')} />
-              <ActionButton disabled={!hitDieHealingValue || Boolean(pending)} onClick={() => hitDieHealingValue && void runAction({ type: 'spendHitDie', healing: hitDieHealingValue })}>{t('charView.spendHitDie')}</ActionButton>
+              <input className="w-24 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="0" value={hitDieHealing} onChange={(event) => setHitDieHealing(event.target.value)} aria-label={t('charView.healingRoll')} />
+              <ActionButton disabled={hitDieHealingValue === null || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hitDieHealingValue !== null && void runAction({ type: 'spendHitDie', healing: hitDieHealingValue })}>{t('charView.spendHitDie')}</ActionButton>
             </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ActionButton testId="short-rest" onClick={() => void runAction({ type: 'shortRest' })}>{t('charView.shortRest')}</ActionButton>
-          <ActionButton onClick={() => void runAction({ type: 'longRest' })}>{t('charView.longRest')}</ActionButton>
+          <ActionButton testId="short-rest" disabled={lifeStatus === 'dead' || Boolean(pending)} onClick={() => void runAction({ type: 'shortRest' })}>{t('charView.shortRest')}</ActionButton>
+          <ActionButton testId="long-rest" disabled={lifeStatus !== 'alive' || Boolean(pending)} onClick={() => void runAction({ type: 'longRest' })}>{t('charView.longRest')}</ActionButton>
         </div>
+        <p className="text-xs text-muted-foreground">{t('charView.restEligibility')}</p>
         <p className="text-xs text-muted-foreground">{t('charView.autoCombatHint')}</p>
       </Section>}
 

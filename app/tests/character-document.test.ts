@@ -4,7 +4,9 @@ import type { WizardSnapshot } from '../src/stores/character-creation.ts';
 import {
   buildCharacterDocument,
   restoreCharacterDocument,
+  prepareLegacyCharacterForEditing,
 } from '../src/lib/character-document.ts';
+import { computeFinalAbilityScores } from '../src/engine/ability-scores.ts';
 
 const snapshot: WizardSnapshot = {
   version: 2,
@@ -271,3 +273,45 @@ assert.deepEqual(grantedSpellDocument._spells, [{
 console.log('PASS granted spells retain their feature casting origin');
 
 console.log('PASS character document serializes the complete persistence contract');
+
+const liveCharacter = {
+  ...cleared,
+  classes: cleared._classes,
+  levelChoices: cleared._level_choices,
+  ruleChoices: cleared._rule_choices,
+  spells: cleared._spells,
+  gold: 37, silver: 3, copper: 4,
+  inventory: [
+    { equipment_id: 'chain-mail', quantity: 1, is_equipped: 0, notes: 'Repaired' },
+    { equipment_id: null, custom_name: 'Session loot', quantity: 2, is_equipped: 0, notes: 'Keep this' },
+  ],
+};
+const liveInput = restoreCharacterDocument(liveCharacter);
+assert.deepEqual([liveInput.gold, liveInput.silver, liveInput.copper], [37, 3, 4]);
+const resavedLive = buildCharacterDocument({ snapshot: liveInput, computed, selectedSpells: [] });
+assert.deepEqual(resavedLive._inventory, liveCharacter.inventory);
+console.log('PASS edit roundtrip retains live currency, custom loot, notes and equipped state');
+
+const editableLegacy = await prepareLegacyCharacterForEditing({
+  ...restored,
+  levelChoices: [{ classId: 'fighter', level: 4, type: 'asi', abilityIncreases: { str: 2 } }],
+}, async () => { throw new Error('No feat should be fetched'); });
+assert.equal(editableLegacy.abilityScoresAreFinal, false);
+assert.equal(editableLegacy.baseAbilityScores.str, 14);
+assert.equal(computeFinalAbilityScores(editableLegacy.baseAbilityScores, [], editableLegacy.levelChoices, []).str, 16);
+assert.equal(computeFinalAbilityScores(editableLegacy.baseAbilityScores, [], [], []).str, 14);
+assert.equal(computeFinalAbilityScores(editableLegacy.baseAbilityScores, [], [
+  ...editableLegacy.levelChoices,
+  { classId: 'fighter', level: 6, type: 'asi', abilityIncreases: { str: 2 } },
+], []).str, 18);
+assert.strictEqual(await prepareLegacyCharacterForEditing(editableLegacy, async () => null), editableLegacy);
+console.log('PASS legacy migration preserves settled scores and enables subsequent ASI gains/removal');
+
+const legacyWithRace = await prepareLegacyCharacterForEditing({
+  ...restored,
+  levelChoices: [{ classId: 'fighter', level: 4, type: 'asi', abilityIncreases: { str: 2 } }],
+}, async () => null, [{ ability: 'str', bonus: 1 }]);
+assert.equal(legacyWithRace.racialBonusMode, 'default');
+assert.equal(legacyWithRace.baseAbilityScores.str, 13);
+assert.equal(computeFinalAbilityScores(legacyWithRace.baseAbilityScores, [{ ability: 'str', bonus: 1 }], legacyWithRace.levelChoices, []).str, 16);
+console.log('PASS legacy racial rebase uses a valid allocation without double-applying its bonus');

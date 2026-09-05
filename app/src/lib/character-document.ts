@@ -1,5 +1,8 @@
 import type { ComputedCharacter } from '@/engine/types';
-import type { AbilityScores, LevelChoice } from '@/engine/types';
+import type { AbilityBonus, AbilityScores, LevelChoice } from '@/engine/types';
+import { ABILITY_KEYS } from '@/engine/types';
+import { computeFinalAbilityScores } from '@/engine/ability-scores';
+import { characterLifeStatus } from '../../shared/character-runtime';
 import type { FeatureChoice, WizardSnapshot } from '@/stores/character-creation';
 import {
   CHARACTER_DATA_VERSION,
@@ -9,6 +12,7 @@ import {
 
 export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
   | 'current_hp'
+  | 'life_status'
   | 'temp_hp'
   | 'death_save_successes'
   | 'death_save_failures'
@@ -64,8 +68,10 @@ interface StoredSpellRecord {
 
 interface StoredInventoryRecord {
   equipment_id?: string | null;
+  custom_name?: string | null;
   quantity: number;
   is_equipped: number;
+  notes?: string | null;
 }
 
 export interface StoredCharacterDocument {
@@ -107,6 +113,10 @@ function migrateStoredSnapshot(
   if ((raw.version !== 1 && raw.version !== 2)
       || typeof raw.raceId !== 'string'
       || !Array.isArray(raw.classes)
+      || !Array.isArray(raw.levelChoices)
+      || !Array.isArray(raw.customRacialBonuses)
+      || !Array.isArray(raw.selectedSpells)
+      || !Array.isArray(raw.skillProficiencies)
       || typeof raw.backgroundId !== 'string'
       || typeof raw.baseAbilityScores !== 'object'
       || raw.baseAbilityScores === null
@@ -136,10 +146,25 @@ function migrateStoredSnapshot(
 export function restoreCharacterDocument(
   character: StoredCharacterDocument,
 ): WizardSnapshot {
+  const liveInventory = character.inventory.map((item) => ({
+    equipmentId: item.equipment_id ?? '',
+    ...(item.custom_name ? { customName: item.custom_name } : {}),
+    quantity: item.quantity,
+    isEquipped: item.is_equipped === 1,
+    ...(item.notes != null ? { notes: item.notes } : {}),
+  }));
   const stored = parseJson<Record<string, unknown> | null>(character.input_json, null);
   if (stored) {
     const migrated = migrateStoredSnapshot(stored, character);
-    if (migrated) return migrated;
+    if (migrated) return {
+      ...migrated,
+      characterName: character.name,
+      playerName: character.player_name ?? '',
+      inventory: liveInventory,
+      gold: character.gold,
+      silver: character.silver,
+      copper: character.copper,
+    };
   }
 
   const finalScores = parseJson<AbilityScores>(character.ability_scores_json, {
@@ -195,11 +220,7 @@ export function restoreCharacterDocument(
       .map((spell) => spell.spell_id),
     levelChoices,
     featureChoices,
-    inventory: character.inventory.map((item) => ({
-      equipmentId: item.equipment_id ?? '',
-      quantity: item.quantity,
-      isEquipped: item.is_equipped === 1,
-    })).filter((item) => item.equipmentId !== ''),
+    inventory: liveInventory,
     equipmentMode: character.inventory.length > 0 ? 'free' : 'package',
     equipmentPackageChoices: {},
     equipmentCategoryChoices: {},
@@ -208,6 +229,44 @@ export function restoreCharacterDocument(
     copper: character.copper,
     characterName: character.name,
     playerName: character.player_name ?? '',
+  };
+}
+
+/** Rebase settled scores against the same racial/ASI/feat contributions that
+ * the editor will apply. Unknown historical/manual adjustments remain in the
+ * residual base scores. Re-running this migration is a no-op.
+ */
+export async function prepareLegacyCharacterForEditing(
+  snapshot: WizardSnapshot,
+  loadFeatAbilityIncrease: (featId: string) => Promise<string | null>,
+  racialBonuses: AbilityBonus[] = [],
+): Promise<WizardSnapshot> {
+  if (!snapshot.abilityScoresAreFinal) return snapshot;
+  const choices = Object.values(snapshot.featureChoices).flat();
+  const featIds = [...new Set([
+    ...snapshot.levelChoices.flatMap((choice) => choice.type === 'feat' && choice.featId ? [choice.featId] : []),
+    ...choices.filter((choice) => choice.optionType === 'feat').map((choice) => choice.id),
+  ])];
+  // Failed rule lookup must block editing, otherwise an unknown bonus could be
+  // silently applied for a second time on the next save.
+  const featBonuses = await Promise.all(featIds.map(loadFeatAbilityIncrease));
+  for (const choice of choices) {
+    if (choice.ownerType === 'feat' && choice.optionType === 'ability_score'
+        && ABILITY_KEYS.includes(choice.id as keyof AbilityScores)) {
+      featBonuses.push(JSON.stringify({ [choice.id]: 1 }));
+    }
+  }
+  const contributions = computeFinalAbilityScores(
+    { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+    racialBonuses, snapshot.levelChoices, featBonuses,
+  );
+  const baseAbilityScores = { ...snapshot.baseAbilityScores };
+  for (const ability of ABILITY_KEYS) baseAbilityScores[ability] -= contributions[ability];
+  return {
+    ...snapshot,
+    baseAbilityScores,
+    abilityScoresAreFinal: false,
+    racialBonusMode: snapshot.racialBonusMode === 'tasha' && snapshot.customRacialBonuses.length > 0 ? 'tasha' : 'default',
   };
 }
 
@@ -361,6 +420,7 @@ export function buildCharacterDocument({
     copper: snapshot.copper,
     max_hp: persistedMaxHp,
     current_hp: persistedCurrentHp,
+    life_status: characterLifeStatus(persistedCurrentHp, existing?.death_save_failures, existing?.life_status),
     temp_hp: existing?.temp_hp ?? 0,
     death_save_successes: persistedCurrentHp === 0 ? existing?.death_save_successes ?? 0 : 0,
     death_save_failures: persistedCurrentHp === 0 ? existing?.death_save_failures ?? 0 : 0,
@@ -394,9 +454,11 @@ export function buildCharacterDocument({
     })),
     _spells: [...persistedSpells.values()],
     _inventory: snapshot.inventory.map((item) => ({
-      equipment_id: item.equipmentId,
+      equipment_id: item.equipmentId || null,
+      ...(item.customName ? { custom_name: item.customName } : {}),
       quantity: item.quantity,
       is_equipped: item.isEquipped ? 1 : 0,
+      ...(item.notes != null ? { notes: item.notes } : {}),
     })),
     _features: features,
     _rule_choices: Object.values(snapshot.featureChoices).flatMap((choices) =>

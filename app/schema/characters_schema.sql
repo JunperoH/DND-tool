@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS characters (
     custom_ability_scores_json TEXT,
     max_hp          INTEGER,
     current_hp      INTEGER,
+    life_status     TEXT NOT NULL DEFAULT 'alive',
     temp_hp         INTEGER DEFAULT 0,
     death_save_successes INTEGER NOT NULL DEFAULT 0,
     death_save_failures INTEGER NOT NULL DEFAULT 0,

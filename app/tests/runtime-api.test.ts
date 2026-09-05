@@ -50,7 +50,7 @@ await test('HP and death-save commands persist through the single action endpoin
   assert.equal(damaged.data.temp_hp, 0);
   assert.equal(damaged.data.current_hp, 9);
 
-  await request(`/characters/${id}/actions`, { type: 'takeDamage', amount: 99 });
+  await request(`/characters/${id}/actions`, { type: 'takeDamage', amount: 9 });
   const failedSave = await request<CharacterRecord>(`/characters/${id}/actions`, {
     type: 'recordDeathSave', outcome: 'criticalFailure',
   });
@@ -129,5 +129,66 @@ await test('invalid actions return 400 without partially mutating the character'
 });
 
 await fetch(`${BASE}/characters/${id}`, { method: 'DELETE' });
+
+await test('stable/dead states survive reload, copy and portable import, with explicit revival', async () => {
+  const created = await request<CharacterRecord>('/characters', { name: 'Life state', max_hp: 12, current_hp: 6 });
+  const lifeId = created.data.id;
+  const cleanup = [lifeId];
+  try {
+    let result = await request<CharacterRecord>(`/characters/${lifeId}/actions`, { type: 'takeDamage', amount: 6 });
+    assert.equal(result.data.life_status, 'dying');
+    for (let count = 0; count < 3; count++) result = await request<CharacterRecord>(`/characters/${lifeId}/actions`, { type: 'recordDeathSave', outcome: 'success' });
+    assert.equal(result.data.life_status, 'stable');
+    assert.equal(result.data.death_save_successes, 0);
+    const invalid = await request(`/characters/${lifeId}/actions`, { type: 'recordDeathSave', outcome: 'success' });
+    assert.equal(invalid.status, 400);
+    assert.equal((await request<CharacterRecord>(`/characters/${lifeId}`)).data.life_status, 'stable');
+    const copy = await request<CharacterRecord>(`/characters/${lifeId}/copy`, {});
+    cleanup.push(copy.data.id);
+    assert.equal(copy.data.life_status, 'stable');
+    const exported = await request(`/characters/${lifeId}/export`);
+    const imported = await request<CharacterRecord>('/characters/import', exported.data);
+    assert.equal(imported.status, 201);
+    cleanup.push(imported.data.id);
+    assert.equal(imported.data.life_status, 'stable');
+    result = await request<CharacterRecord>(`/characters/${lifeId}/actions`, { type: 'takeDamage', amount: 1, critical: true });
+    assert.equal(result.data.death_save_failures, 2);
+    result = await request<CharacterRecord>(`/characters/${lifeId}/actions`, { type: 'recordDeathSave', outcome: 'failure' });
+    assert.equal(result.data.life_status, 'dead');
+    assert.equal((await request(`/characters/${lifeId}/actions`, { type: 'heal', amount: 10 })).status, 400);
+    assert.equal((await request(`/characters/${lifeId}/actions`, { type: 'longRest' })).status, 400);
+    result = await request<CharacterRecord>(`/characters/${lifeId}/actions`, { type: 'revive', hitPoints: 1 });
+    assert.equal(result.data.life_status, 'alive');
+    assert.equal(result.data.current_hp, 1);
+    assert.equal(result.data.death_save_failures, 0);
+    result = await request<CharacterRecord>(`/characters/${lifeId}/actions`, { type: 'spendHitDie', healing: 0 });
+    assert.equal(result.status, 200);
+    assert.equal(result.data.current_hp, 1);
+    assert.equal(result.data.hit_dice_used, 1);
+  } finally {
+    for (const cleanupId of cleanup) await fetch(`${BASE}/characters/${cleanupId}`, { method: 'DELETE' });
+  }
+});
+
+await test('malformed nested JSON and unknown future versions are rejected on import', async () => {
+  for (const fields of [
+    { spell_slots_total_json: '{}' },
+    { spell_slots_used_json: '[1,-1]' },
+    { feature_resources_json: '{"bad":{"max":1,"used":2,"reset":"long"}}' },
+    { input_json: '{"version":2,"classes":{}}' },
+    { input_json: '{"version":2,"classes":[{"classId":"fighter","level":3,"hitDieRolls":{}}]}' },
+    { input_json: '{"version":2,"customBackground":{"skillProficiencies":{}}}' },
+    { computed_snapshot_json: '{"spellSlots":{}}' },
+    { computed_snapshot_json: '{"weaponAttacks":{"length":1}}' },
+    { skill_prof_json: '{}' },
+    { custom_overrides_json: '{"armorClass":"twenty"}' },
+    { data_version: 3 },
+  ]) {
+    const rejected = await request('/characters/import', {
+      format: 'dnd5e-character', version: 2, character: { name: 'Invalid', ...fields },
+    });
+    assert.equal(rejected.status, 400, JSON.stringify(fields));
+  }
+});
 console.log(`\nRuntime API results: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -72,6 +72,7 @@ export interface CharacterSaveDocument {
   custom_ability_scores_json: string | null;
   max_hp: number | null;
   current_hp: number | null;
+  life_status?: CharacterLifeStatus;
   temp_hp: number;
   death_save_successes: number;
   death_save_failures: number;
@@ -110,7 +111,7 @@ export const CHARACTER_MAIN_FIELDS = [
   'name', 'portrait_data_url', 'player_name', 'rule_version', 'race_id', 'subrace_id',
   'background_id', 'class_id', 'subclass_id', 'level',
   'ability_scores_json', 'custom_ability_scores_json',
-  'max_hp', 'current_hp', 'temp_hp',
+  'max_hp', 'current_hp', 'temp_hp', 'life_status',
   'death_save_successes', 'death_save_failures', 'hit_dice_used',
   'proficiency_bonus', 'custom_proficiency_bonus',
   'skill_prof_json', 'saving_throw_prof_json',
@@ -201,3 +202,4 @@ export interface CharacterExportDocument {
   exportedAt: string;
   character: CharacterPatchDocument;
 }
+import type { CharacterLifeStatus } from './character-runtime.js';

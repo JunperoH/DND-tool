@@ -2,6 +2,8 @@
 // EquipmentStep — Equipment package & free purchase
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useWizardStore } from '@/stores/character-creation';
 import {
   api,
@@ -249,6 +251,10 @@ function formatCurrency(gold: number, silver: number, copper: number): string {
 // ---- Component ----
 
 export default function EquipmentStep() {
+  const { id: editingId } = useParams<{ id: string }>();
+  const isEditing = Boolean(editingId);
+  const { i18n } = useTranslation();
+  const isZh = i18n.resolvedLanguage?.startsWith('zh') ?? true;
   const store = useWizardStore();
   const {
     classes,
@@ -411,7 +417,7 @@ export default function EquipmentStep() {
   // Package mode owns the inventory exactly. Replacing the normalized list
   // avoids duplicate quantities when this step unmounts and is revisited.
   useEffect(() => {
-    if (equipmentMode !== 'package') return;
+    if (isEditing || equipmentMode !== 'package') return;
     const currentIds = inventory.flatMap((item) => Array.from(
       { length: item.quantity },
       () => item.equipmentId,
@@ -435,7 +441,7 @@ export default function EquipmentStep() {
         equippedIds,
       );
     }
-  }, [equipmentMap, equipmentMode, inventory, packageItems, setInventoryItems]);
+  }, [isEditing, equipmentMap, equipmentMode, inventory, packageItems, setInventoryItems]);
 
   // ---- Free purchase: spending calculations ----
 
@@ -455,6 +461,7 @@ export default function EquipmentStep() {
   const remainingCopper = remainingCp % 10;
 
   useEffect(() => {
+    if (isEditing) return;
     const target = equipmentMode === 'free'
       ? [remainingGold, remainingSilver, remainingCopper]
       : [0, 0, 0];
@@ -462,6 +469,7 @@ export default function EquipmentStep() {
       setCurrency(target[0], target[1], target[2]);
     }
   }, [
+    isEditing,
     copper,
     equipmentMode,
     gold,
@@ -512,6 +520,7 @@ export default function EquipmentStep() {
         === (choice.categoryCount ?? 1);
   });
   const stepValidation = useMemo(() => {
+    if (isEditing) return { valid: true };
     if (loading) return { valid: false, message: '正在加载起始装备数据…' };
     if (loadError) return { valid: false, message: '起始装备数据加载失败，请重新加载' };
     if (!firstClass) return { valid: false, message: '无法找到首个职业的起始装备规则' };
@@ -524,6 +533,7 @@ export default function EquipmentStep() {
     }
     return { valid: true };
   }, [
+    isEditing,
     equipmentMode,
     firstClass,
     loadError,
@@ -539,6 +549,21 @@ export default function EquipmentStep() {
   }, [setStepValidation, stepValidation]);
 
   // ---- Render ----
+
+  if (isEditing) {
+    return <Card data-testid="edit-inventory-preserved"><CardContent className="space-y-4 pt-6">
+      <h2 className="font-semibold">{isZh ? '保留当前装备与货币' : 'Current inventory and currency'}</h2>
+      <p className="text-sm text-muted-foreground">{isZh
+        ? '升级保留跑团中获得的物品、穿戴状态和金币。物品变更请在角色卡的装备页操作。'
+        : 'Upgrades preserve your loot, equipped items and currency. Manage items on the character sheet Equipment tab.'}</p>
+      <p>{gold} gp · {silver} sp · {copper} cp</p>
+      <ul className="space-y-2">{inventory.map((item, index) => <li key={index}>
+        {item.customName || (isZh ? eqName(item.equipmentId) : equipmentMap.get(item.equipmentId)?.name_en || item.equipmentId)} ×{item.quantity}
+        {item.isEquipped ? (isZh ? ' · 已装备' : ' · Equipped') : ''}
+        {item.notes && <p className="text-sm text-muted-foreground">{item.notes}</p>}
+      </li>)}</ul>
+    </CardContent></Card>;
+  }
 
   if (loading) {
     return (

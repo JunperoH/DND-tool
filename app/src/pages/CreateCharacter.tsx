@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WizardShell from '@/components/creation/WizardShell'
 import { api } from '@/lib/api'
-import { restoreCharacterDocument } from '@/lib/character-document'
+import { restoreCharacterDocument, prepareLegacyCharacterForEditing } from '@/lib/character-document'
 import { useWizardStore } from '@/stores/character-creation'
+import { fetchDefaultRacialBonuses } from '@/lib/racial'
 
 export default function CreateCharacter() {
   const { id } = useParams<{ id: string }>()
@@ -23,9 +24,20 @@ export default function CreateCharacter() {
     }
     if (!validEditId) return () => { cancelled = true }
     api.getCharacter(numericId)
-      .then((character) => {
+      .then(async (character) => {
         if (cancelled) return
-        store.hydrate(restoreCharacterDocument(character))
+        const restored = restoreCharacterDocument(character)
+        // Hydrate source selection before looking up legacy feats.
+        store.hydrate(restored)
+        const racialBonuses = !restored.abilityScoresAreFinal ? []
+          : restored.racialBonusMode === 'tasha' && restored.customRacialBonuses.length > 0
+            ? restored.customRacialBonuses
+            : await fetchDefaultRacialBonuses(restored.raceId, restored.subraceId, restored.featureChoices)
+        const editable = await prepareLegacyCharacterForEditing(restored, async (featId) => (
+          (await api.getFeat(featId)).ability_increase_json
+        ), racialBonuses)
+        if (cancelled) return
+        store.hydrate(editable)
         setLoading(false)
       })
       .catch(() => {

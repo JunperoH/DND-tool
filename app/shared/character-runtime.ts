@@ -1,4 +1,11 @@
 export type ResourceReset = 'short' | 'long';
+export type CharacterLifeStatus = 'alive' | 'dying' | 'stable' | 'dead';
+
+export function characterLifeStatus(currentHp: number, failures = 0, stored?: CharacterLifeStatus): CharacterLifeStatus {
+  if (currentHp > 0) return 'alive';
+  if (stored === 'dead' || failures >= 3) return 'dead';
+  return stored === 'stable' ? 'stable' : 'dying';
+}
 
 export interface CharacterResourceState {
   name?: string;
@@ -10,6 +17,7 @@ export interface CharacterResourceState {
 export interface CharacterRuntimeState {
   maxHp: number;
   currentHp: number;
+  lifeStatus?: CharacterLifeStatus;
   tempHp: number;
   deathSaveSuccesses: number;
   deathSaveFailures: number;
@@ -23,9 +31,12 @@ export interface CharacterRuntimeState {
 }
 
 export type CharacterRuntimeAction =
-  | { type: 'takeDamage'; amount: number }
+  | { type: 'takeDamage'; amount: number; critical?: boolean }
   | { type: 'heal'; amount: number }
-  | { type: 'gainTempHp'; amount: number }
+  | { type: 'gainTempHp'; amount: number; replace?: boolean }
+  | { type: 'clearTempHp' }
+  | { type: 'stabilize' }
+  | { type: 'revive'; hitPoints: number }
   | {
     type: 'recordDeathSave';
     outcome: 'success' | 'failure' | 'criticalSuccess' | 'criticalFailure';
@@ -78,6 +89,10 @@ export function applyCharacterRuntimeAction(
   action: CharacterRuntimeAction,
 ): CharacterRuntimeState {
   const state = cloneState(current);
+  state.lifeStatus = characterLifeStatus(state.currentHp, state.deathSaveFailures, state.lifeStatus);
+  if (state.lifeStatus === 'dead' && !['revive', 'clearTempHp'].includes(action.type)) {
+    throw new CharacterRuntimeError('A dead character requires explicit revival');
+  }
 
   switch (action.type) {
     case 'takeDamage': {
@@ -85,41 +100,77 @@ export function applyCharacterRuntimeAction(
       const absorbed = Math.min(state.tempHp, action.amount);
       state.tempHp -= absorbed;
       const remainingDamage = action.amount - absorbed;
-      if (remainingDamage === 0) return state;
       if (state.currentHp === 0) {
-        state.deathSaveFailures = Math.min(3, state.deathSaveFailures + 1);
+        // Temporary HP absorbs HP loss, but damage at 0 HP still breaks
+        // stability and causes death-save failures (2014 combat rules).
+        state.deathSaveFailures = action.amount >= state.maxHp
+          ? 3 : Math.min(3, state.deathSaveFailures + (action.critical ? 2 : 1));
+        state.lifeStatus = state.deathSaveFailures >= 3 ? 'dead' : 'dying';
         return state;
       }
+      if (remainingDamage === 0) return state;
+      const excess = remainingDamage - state.currentHp;
       state.currentHp = Math.max(0, state.currentHp - remainingDamage);
+      if (state.currentHp === 0) {
+        clearDeathSaves(state);
+        state.lifeStatus = excess >= state.maxHp ? 'dead' : 'dying';
+        if (state.lifeStatus === 'dead') state.deathSaveFailures = 3;
+      }
       return state;
     }
     case 'heal':
       positiveInteger(action.amount, 'Healing');
       state.currentHp = Math.min(state.maxHp, state.currentHp + action.amount);
-      if (state.currentHp > 0) clearDeathSaves(state);
+      if (state.currentHp > 0) {
+        clearDeathSaves(state);
+        state.lifeStatus = 'alive';
+      }
       return state;
     case 'gainTempHp':
       positiveInteger(action.amount, 'Temporary HP');
-      state.tempHp = Math.max(state.tempHp, action.amount);
+      state.tempHp = action.replace ? action.amount : Math.max(state.tempHp, action.amount);
+      return state;
+    case 'clearTempHp':
+      state.tempHp = 0;
+      return state;
+    case 'stabilize':
+      if (state.currentHp !== 0) throw new CharacterRuntimeError('Stabilization requires 0 HP');
+      clearDeathSaves(state);
+      state.lifeStatus = 'stable';
+      return state;
+    case 'revive':
+      positiveInteger(action.hitPoints, 'Revival HP');
+      if (state.lifeStatus !== 'dead') throw new CharacterRuntimeError('Only a dead character can be revived');
+      if (action.hitPoints > state.maxHp) throw new CharacterRuntimeError('Revival HP exceeds maximum HP');
+      state.currentHp = action.hitPoints;
+      state.lifeStatus = 'alive';
+      clearDeathSaves(state);
       return state;
     case 'recordDeathSave':
       if (state.currentHp !== 0) {
         throw new CharacterRuntimeError('Death saves can only be recorded at 0 HP');
       }
+      if (state.lifeStatus !== 'dying') throw new CharacterRuntimeError('Only a dying character makes death saves');
       if (action.outcome === 'criticalSuccess') {
         state.currentHp = Math.max(1, state.currentHp);
         clearDeathSaves(state);
+        state.lifeStatus = 'alive';
       } else if (action.outcome === 'criticalFailure') {
         state.deathSaveFailures = Math.min(3, state.deathSaveFailures + 2);
       } else if (action.outcome === 'success') {
         state.deathSaveSuccesses = Math.min(3, state.deathSaveSuccesses + 1);
-        if (state.deathSaveSuccesses === 3) clearDeathSaves(state);
+        if (state.deathSaveSuccesses === 3) {
+          clearDeathSaves(state);
+          state.lifeStatus = 'stable';
+        }
       } else {
         state.deathSaveFailures = Math.min(3, state.deathSaveFailures + 1);
       }
+      if (state.deathSaveFailures >= 3) state.lifeStatus = 'dead';
       return state;
     case 'resetDeathSaves':
       clearDeathSaves(state);
+      if (state.currentHp === 0) state.lifeStatus = 'dying';
       return state;
     case 'spendSpellSlot': {
       if (action.pool === 'pact') {
@@ -142,13 +193,18 @@ export function applyCharacterRuntimeAction(
       return state;
     }
     case 'spendHitDie':
-      positiveInteger(action.healing, 'Hit-die healing');
+      if (!Number.isInteger(action.healing) || action.healing < 0) {
+        throw new CharacterRuntimeError('Hit-die healing must be a non-negative integer');
+      }
       if (state.hitDiceUsed >= state.hitDiceTotal) {
         throw new CharacterRuntimeError('No hit dice remaining');
       }
       state.hitDiceUsed += 1;
       state.currentHp = Math.min(state.maxHp, state.currentHp + action.healing);
-      if (state.currentHp > 0) clearDeathSaves(state);
+      if (state.currentHp > 0) {
+        clearDeathSaves(state);
+        state.lifeStatus = 'alive';
+      }
       return state;
     case 'useFeatureResource': {
       const resource = state.featureResources[action.resourceId];
@@ -164,7 +220,9 @@ export function applyCharacterRuntimeAction(
       restoreResources(state, 'short');
       return state;
     case 'longRest': {
+      if (state.currentHp === 0) throw new CharacterRuntimeError('Long rest requires at least 1 HP at its start');
       state.currentHp = state.maxHp;
+      state.lifeStatus = 'alive';
       state.tempHp = 0;
       clearDeathSaves(state);
       state.spellSlotsUsed = state.spellSlotsTotal.map(() => 0);

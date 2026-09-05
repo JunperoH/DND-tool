@@ -12,6 +12,7 @@ import {
 import type { CharacterAction } from '../shared/character-action.js';
 import {
   applyCharacterRuntimeAction,
+  characterLifeStatus,
   CharacterRuntimeError,
   type CharacterResourceState,
   type CharacterRuntimeAction,
@@ -145,6 +146,7 @@ export function createCharacterRecord(
     temp_hp: 0,
     death_save_successes: 0,
     death_save_failures: 0,
+    life_status: characterLifeStatus(payload.current_hp ?? payload.max_hp ?? 0, payload.death_save_failures ?? 0),
     hit_dice_used: 0,
     pact_slots_used: 0,
     feature_resources_json: '{}',
@@ -189,6 +191,7 @@ function runtimeAction(action: CharacterAction): action is CharacterRuntimeActio
   return [
     'takeDamage', 'heal', 'gainTempHp', 'recordDeathSave', 'resetDeathSaves',
     'spendSpellSlot', 'spendHitDie', 'useFeatureResource', 'shortRest', 'longRest',
+    'stabilize', 'revive', 'clearTempHp',
   ].includes(action.type);
 }
 
@@ -207,6 +210,7 @@ function runtimeStateFromRecord(character: CharacterRecord): CharacterRuntimeSta
   return {
     maxHp,
     currentHp: Math.min(maxHp, Math.max(0, character.current_hp ?? maxHp)),
+    lifeStatus: character.life_status,
     tempHp: Math.max(0, character.temp_hp ?? 0),
     deathSaveSuccesses: Math.max(0, character.death_save_successes ?? 0),
     deathSaveFailures: Math.max(0, character.death_save_failures ?? 0),
@@ -226,12 +230,12 @@ function runtimeStateFromRecord(character: CharacterRecord): CharacterRuntimeSta
 function persistRuntimeState(db: Database, id: number, state: CharacterRuntimeState) {
   db.run(`
     UPDATE characters SET
-      current_hp = ?, temp_hp = ?, death_save_successes = ?, death_save_failures = ?,
+      current_hp = ?, temp_hp = ?, death_save_successes = ?, death_save_failures = ?, life_status = ?,
       hit_dice_used = ?, spell_slots_used_json = ?, pact_slots_used = ?,
       feature_resources_json = ?, updated_at = ?
     WHERE id = ?
   `, [
-    state.currentHp, state.tempHp, state.deathSaveSuccesses, state.deathSaveFailures,
+    state.currentHp, state.tempHp, state.deathSaveSuccesses, state.deathSaveFailures, state.lifeStatus ?? 'alive',
     state.hitDiceUsed, JSON.stringify(state.spellSlotsUsed), state.pactSlotsUsed,
     JSON.stringify(state.featureResources), new Date().toISOString(), id,
   ]);

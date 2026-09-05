@@ -129,6 +129,25 @@ try:
         page.get_by_test_id("short-rest").click()
         expect(page.get_by_test_id("pact-remaining")).to_have_text("2 / 2")
 
+        page.get_by_test_id("hp-amount").fill("9")
+        page.get_by_test_id("take-damage").click()
+        expect(page.get_by_test_id("life-status")).to_have_text("濒死")
+        page.get_by_test_id("stabilize").click()
+        expect(page.get_by_test_id("life-status")).to_have_text("稳定（昏迷）")
+        page.reload(wait_until="networkidle")
+        expect(page.get_by_test_id("life-status")).to_have_text("稳定（昏迷）")
+        expect(page.get_by_role("button", name="成功一次", exact=True)).to_be_disabled()
+        expect(page.get_by_test_id("long-rest")).to_be_disabled()
+        page.get_by_test_id("hp-amount").fill("20")
+        page.get_by_test_id("take-damage").click()
+        expect(page.get_by_test_id("life-status")).to_have_text("死亡")
+        expect(page.get_by_test_id("heal")).to_be_disabled()
+        page.get_by_test_id("hp-amount").fill("1")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_test_id("revive").click()
+        expect(page.get_by_test_id("hp-current")).to_have_text("1")
+        expect(page.get_by_test_id("life-status")).to_have_text("有生命值")
+
         page.get_by_test_id("character-tab-equipment").click()
         page.get_by_test_id("currency-gold").fill("12")
         page.get_by_test_id("currency-silver").fill("3")
@@ -158,9 +177,47 @@ try:
         page.get_by_test_id("character-tab-combat").click()
         expect(page.get_by_role("heading", name="Combat & Movement", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Take Damage", exact=True)).to_be_visible()
+        expect(page.get_by_test_id("life-status")).to_have_text("Alive")
         page.get_by_test_id("character-tab-equipment").click()
         expect(page.get_by_role("heading", name="Equipment (4)", exact=True)).to_be_visible()
+        # Exercise the actual edit wizard, including its equipment step. Use a
+        # legacy document to catch both racial rebasing and live property loss.
+        from ui_creation_matrix import CASES, run_case, go_next, current_content
+        edit_page = browser.new_page()
+        edit_ids: list[int] = []
+        try:
+            run_case(edit_page, next(case for case in CASES if case.class_id == "fighter"), edit_ids)
+            edit_id = edit_ids[0]
+            before = api(f"/characters/{edit_id}")
+            scores_before = json.loads(before["ability_scores_json"])
+            api(f"/characters/{edit_id}", "PUT", {"input_json": None})
+            api(f"/characters/{edit_id}/actions", "POST", {"type": "setCurrency", "gold": 137, "silver": 3, "copper": 4})
+            api(f"/characters/{edit_id}/actions", "POST", {"type": "addInventory", "customName": "Session loot", "quantity": 2, "notes": "Keep this"})
+            api(f"/characters/{edit_id}/actions", "POST", {"type": "takeDamage", "amount": before["current_hp"]})
+            api(f"/characters/{edit_id}/actions", "POST", {"type": "stabilize"})
+            edit_page.goto(f"{UI_BASE}/characters/{edit_id}/edit", wait_until="networkidle")
+            for step in ["种族", "职业", "背景", "属性", "技能", "特性", "专长", "法术", "装备"]:
+                go_next(edit_page, step)
+            expect(edit_page.get_by_test_id("edit-inventory-preserved")).to_contain_text("137 gp")
+            expect(edit_page.get_by_test_id("edit-inventory-preserved")).to_contain_text("Session loot")
+            go_next(edit_page, "确认")
+            # Changes in another tab while the wizard is open must also survive.
+            api(f"/characters/{edit_id}/actions", "POST", {"type": "setCurrency", "gold": 200, "silver": 3, "copper": 4})
+            content = current_content(edit_page)
+            content.get_by_role("button", name="保存角色", exact=True).click()
+            edit_page.wait_for_url(f"{UI_BASE}/characters/{edit_id}", timeout=30_000)
+            saved = api(f"/characters/{edit_id}")
+            assert saved["gold"] == 200, saved["gold"]
+            assert saved["life_status"] == "stable", saved["life_status"]
+            assert json.loads(saved["ability_scores_json"]) == scores_before
+            loot = next(item for item in saved["inventory"] if item.get("custom_name") == "Session loot")
+            assert loot["quantity"] == 2 and loot["notes"] == "Keep this"
+            print("PASS legacy edit preserves attributes, loot, concurrent currency and stable state")
+        finally:
+            for edit_id in edit_ids:
+                api(f"/characters/{edit_id}", "DELETE")
+            edit_page.close()
         browser.close()
-    print("Runtime UI results: 1 passed, 0 failed")
+    print("Runtime UI results: 2 passed, 0 failed")
 finally:
     api(f"/characters/{character_id}", "DELETE")

@@ -41,7 +41,7 @@ console.log('\n=== Character Runtime State Machine ===');
     { ...baseState, currentHp: 0 },
   );
   assert.equal(unconscious.tempHp, 2);
-  assert.equal(unconscious.deathSaveFailures, 0);
+  assert.equal(unconscious.deathSaveFailures, 1, 'temporary HP does not prevent a death-save failure at 0 HP');
   const overflow = apply(
     { type: 'takeDamage', amount: 8 },
     { ...baseState, currentHp: 0 },
@@ -151,3 +151,55 @@ assert.throws(
   /only be recorded at 0 hp/i,
 );
 console.log('  PASS invalid commands fail before producing state');
+
+{
+  let state = apply({ type: 'recordDeathSave', outcome: 'success' }, {
+    ...baseState, currentHp: 0, tempHp: 0, deathSaveSuccesses: 2,
+  });
+  assert.equal(state.lifeStatus, 'stable');
+  assert.equal(state.deathSaveSuccesses, 0);
+  assert.throws(() => apply({ type: 'recordDeathSave', outcome: 'success' }, state), /dying/i);
+  state = apply({ type: 'takeDamage', amount: 1, critical: true }, state);
+  assert.equal(state.lifeStatus, 'dying');
+  assert.equal(state.deathSaveFailures, 2);
+  state = apply({ type: 'recordDeathSave', outcome: 'failure' }, state);
+  assert.equal(state.lifeStatus, 'dead');
+  assert.throws(() => apply({ type: 'heal', amount: 5 }, state), /dead/i);
+  assert.throws(() => apply({ type: 'longRest' }, state), /dead/i);
+  state = apply({ type: 'revive', hitPoints: 1 }, state);
+  assert.equal(state.lifeStatus, 'alive');
+  assert.equal(state.currentHp, 1);
+  assert.equal(state.deathSaveFailures, 0);
+  console.log('  PASS stable and dead states persist and require legal transitions');
+}
+{
+  const dead = apply({ type: 'takeDamage', amount: 32 }, { ...baseState, tempHp: 0 });
+  assert.equal(dead.lifeStatus, 'dead', '12 HP + 20 max HP is the exact instant-death threshold');
+  assert.equal(apply({ type: 'takeDamage', amount: 31 }, { ...baseState, tempHp: 0 }).lifeStatus, 'dying');
+  assert.throws(() => apply({ type: 'longRest' }, { ...baseState, currentHp: 0 }), /1 hp/i);
+  assert.equal(apply({ type: 'gainTempHp', amount: 2, replace: true }).tempHp, 2);
+  assert.equal(apply({ type: 'clearTempHp' }).tempHp, 0);
+  console.log('  PASS massive damage, rest eligibility and temporary HP replacement');
+}
+
+{
+  const result = apply({ type: 'takeDamage', amount: 1, critical: true }, {
+    ...baseState, currentHp: 0, lifeStatus: 'stable',
+  });
+  assert.equal(result.tempHp, 4);
+  assert.equal(result.deathSaveFailures, 2);
+  assert.equal(result.lifeStatus, 'dying');
+  console.log('  PASS damage at 0 HP breaks stability even when temporary HP absorbs it');
+}
+
+{
+  const stable = { ...baseState, currentHp: 0, lifeStatus: 'stable' as const };
+  const noHealing = apply({ type: 'spendHitDie', healing: 0 }, stable);
+  assert.equal(noHealing.currentHp, 0);
+  assert.equal(noHealing.hitDiceUsed, 3);
+  assert.equal(noHealing.lifeStatus, 'stable');
+  const healed = apply({ type: 'spendHitDie', healing: 2 }, stable);
+  assert.equal(healed.currentHp, 2);
+  assert.equal(healed.lifeStatus, 'alive');
+  console.log('  PASS eligible short-rest hit dice allow 0 HP and zero healing; only long rest requires positive HP');
+}

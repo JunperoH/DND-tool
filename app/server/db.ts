@@ -20,6 +20,7 @@ const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['death_save_failures', 'INTEGER NOT NULL DEFAULT 0'],
   ['pact_slots_used', 'INTEGER NOT NULL DEFAULT 0'],
   ['feature_resources_json', 'TEXT'],
+  ['life_status', "TEXT NOT NULL DEFAULT 'alive'"],
 ];
 
 const CHARACTER_SPELL_COLUMNS: Array<[string, string]> = [
@@ -37,6 +38,11 @@ function migrateCharactersSchema() {
   for (const [name, definition] of CHARACTER_COLUMNS) {
     if (!columns.has(name)) {
       charactersDb.run(`ALTER TABLE characters ADD COLUMN ${name} ${definition}`);
+      if (name === 'life_status') {
+        charactersDb.run(`UPDATE characters SET life_status = CASE
+          WHEN COALESCE(current_hp, max_hp, 0) > 0 THEN 'alive'
+          WHEN death_save_failures >= 3 THEN 'dead' ELSE 'dying' END`);
+      }
     }
   }
 
