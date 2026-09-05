@@ -23,6 +23,7 @@ import {
   type FeatureChoice,
 } from '@/stores/character-creation'
 import { ruleSourceLabel } from '@/lib/source-labels'
+import { localizeFeature } from '@/lib/feature-localization'
 
 interface SubclassInfo {
   id: string
@@ -395,27 +396,28 @@ export default function FeaturesStep() {
                   已获特性
                 </p>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {passive.map((item) => (
-                    <Card key={item.feature.id}>
-                      <CardHeader className="px-4 pb-1 pt-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <CardTitle className="text-sm">
-                            {item.feature.name_zh ?? item.feature.name_en}
-                          </CardTitle>
-                          <Badge variant="outline" className="shrink-0">
-                            Lv.{item.feature.level}
-                          </Badge>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="px-4 pb-3">
-                        <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                          {item.feature.description_zh
-                            ?? item.feature.description_en
-                            ?? '暂无描述'}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  ))}
+                  {passive.map((item) => {
+                    const localized = localizeFeature(item.feature, 'zh')
+                    return (
+                      <Card key={item.feature.id}>
+                        <CardHeader className="px-4 pb-1 pt-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="text-sm">
+                              {localized.name}
+                            </CardTitle>
+                            <Badge variant="outline" className="shrink-0">
+                              Lv.{item.feature.level}
+                            </Badge>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="px-4 pb-3">
+                          <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                            {localized.description || '暂无描述'}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    )
+                  })}
                 </div>
               </div>
             )}

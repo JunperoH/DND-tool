@@ -89,6 +89,18 @@ await test('currency and custom inventory entries are validated and returned enr
   assert.equal(added.data.inventory.at(-1)?.quantity, 2);
 });
 
+await test('custom portraits persist beyond the default JSON body limit', async () => {
+  const portrait = `data:image/png;base64,${'A'.repeat(150_000)}`;
+  const response = await fetch(`${BASE}/characters/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ portrait_data_url: portrait }),
+  });
+  assert.equal(response.status, 200);
+  const updated = await response.json() as CharacterRecord;
+  assert.equal(updated.portrait_data_url, portrait);
+});
+
 await test('supported overrides apply and reset to the computed default', async () => {
   const overridden = await request<CharacterRecord>(`/characters/${id}/actions`, {
     type: 'setOverride', key: 'armorClass', value: 19,

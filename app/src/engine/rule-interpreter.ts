@@ -113,6 +113,8 @@ export interface RuleInterpretation {
     id: string;
     prepared: boolean;
     spellcastingSource: string | null;
+    grantOwnerType: string;
+    grantOwnerId: string;
   }>;
   skillProficiencies: string[];
   armorProficiencies: string[];
@@ -904,6 +906,8 @@ export function interpretRuleSources(
         id: grant.canonicalId,
         prepared: grant.prepared,
         spellcastingSource: grant.spellcastingSource,
+        grantOwnerType: grant.relation.owner_type,
+        grantOwnerId: grant.relation.owner_id,
       })),
     skillProficiencies: idsByCategory('skill_proficiency'),
     armorProficiencies: idsByCategory('armor_proficiency'),

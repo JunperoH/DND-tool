@@ -71,6 +71,13 @@ const equipment = new Map<string, EquipmentData>([
     damage_dice: null, damage_type_id: null, properties_json: null,
     armor_class: 2, dex_bonus_max: 0, stealth_disadvantage: 0, str_minimum: 0,
   }],
+  ['longsword', {
+    id: 'longsword', name_en: 'Longsword', name_zh: '长剑',
+    category: 'weapon', subcategory: 'Martial Melee', cost_cp: 1500, weight: 3,
+    damage_dice: '1d8', damage_type_id: 'slashing',
+    properties_json: '["versatile"]', weapon_range_json: '{"normal":5}',
+    armor_class: null, dex_bonus_max: null, stealth_disadvantage: 0, str_minimum: 0,
+  }],
 ]);
 
 const background: BackgroundData = {
@@ -154,6 +161,7 @@ await test('Fighter 1 / Wizard 1 uses one max hit die and first-class saves', as
     inventory: [
       { equipmentId: 'chain-mail', quantity: 1, isEquipped: true },
       { equipmentId: 'shield', quantity: 1, isEquipped: true },
+      { equipmentId: 'longsword', quantity: 1, isEquipped: true },
     ],
   }, provider);
 
@@ -162,6 +170,12 @@ await test('Fighter 1 / Wizard 1 uses one max hit die and first-class saves', as
   assert.equal(result.armorClass, 18);
   assert.deepEqual(result.spellSlots, [2, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.ok(result.armorProfs.includes('heavy'));
+  assert.deepEqual(result.weaponAttacks[0], {
+    equipmentId: 'longsword', name: '长剑', nameEn: 'Longsword',
+    ability: 'str', proficient: true, attackBonus: 2, damageDice: '1d8',
+    damageBonus: 0, damageType: 'slashing', properties: ['versatile'],
+    range: { normal: 5 }, isEquipped: true,
+  });
 });
 
 await test('Dwarf ignores heavy-armor Strength speed penalty', async () => {

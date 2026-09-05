@@ -35,6 +35,7 @@ console.log('\n=== Character Persistence ===');
 
 const basePayload = {
   name: 'Persistence Test',
+  portrait_data_url: 'data:image/png;base64,iVBORw0KGgo=',
   race_id: 'human',
   class_id: 'fighter',
   background_id: 'soldier',
@@ -52,7 +53,15 @@ const basePayload = {
     choice_id: 'fighter-feat-6', option_type: 'feat', option_id: 'alert',
     class_id: 'fighter', level: 6,
   }],
-  _spells: [{ spell_id: 'magic-missile', is_prepared: 0, is_always_prepared: 0 }],
+  _spells: [{
+    spell_id: 'magic-missile',
+    is_prepared: 0,
+    is_always_prepared: 0,
+    casting_origin: 'class' as const,
+    spellcasting_source: 'Wizard',
+    grant_owner_type: null,
+    grant_owner_id: null,
+  }],
   _inventory: [{ equipment_id: 'chain-mail', quantity: 1, is_equipped: 1 }],
 };
 
@@ -61,12 +70,15 @@ await test('create and load preserve the complete versioned document', () => {
   const character = loadCharacterRecord(db, id, false);
   assert.ok(character);
   assert.equal(character.data_version, 1);
+  assert.equal(character.portrait_data_url, basePayload.portrait_data_url);
   assert.equal(character.input_json, basePayload.input_json);
   assert.equal((character.classes as unknown[]).length, 1);
   assert.equal((character.levelChoices as unknown[]).length, 1);
   assert.equal((character.features as unknown[]).length, 1);
   assert.equal((character.ruleChoices as unknown[]).length, 1);
   assert.equal((character.spells as unknown[]).length, 1);
+  assert.equal(character.spells[0].casting_origin, 'class');
+  assert.equal(character.spells[0].spellcasting_source, 'Wizard');
   assert.equal((character.inventory as unknown[]).length, 1);
 });
 
@@ -116,6 +128,8 @@ await test('portable export can create an independent complete copy', () => {
   assert.ok(copy);
   assert.notEqual(copyId, sourceId);
   assert.equal(copy.name, source.name);
+  assert.equal(document.character.portrait_data_url, basePayload.portrait_data_url);
+  assert.equal(copy.portrait_data_url, source.portrait_data_url);
   assert.deepEqual(
     (copy.classes as Array<{ class_id: string; level: number }>).map((row) => [row.class_id, row.level]),
     (source.classes as Array<{ class_id: string; level: number }>).map((row) => [row.class_id, row.level]),

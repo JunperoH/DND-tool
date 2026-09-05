@@ -15,6 +15,9 @@ const jsonString = z.string().refine((value) => {
 }, 'must be valid JSON');
 
 const nullableJson = jsonString.nullable();
+const portraitDataUrl = z.string()
+  .max(1_500_000)
+  .regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/);
 
 export const characterClassDocumentSchema = z.object({
   class_id: z.string().min(1),
@@ -58,6 +61,10 @@ export const characterSpellDocumentSchema = z.object({
   spell_id: z.string().min(1),
   is_prepared: z.number().int().min(0).max(1).optional(),
   is_always_prepared: z.number().int().min(0).max(1).optional(),
+  casting_origin: z.enum(['class', 'feature']).nullable().optional(),
+  spellcasting_source: z.string().nullable().optional(),
+  grant_owner_type: z.string().nullable().optional(),
+  grant_owner_id: z.string().nullable().optional(),
 });
 
 export const characterInventoryDocumentSchema = z.object({
@@ -70,6 +77,7 @@ export const characterInventoryDocumentSchema = z.object({
 
 const characterPayloadShape = {
   name: z.string().trim().min(1).max(200).optional(),
+  portrait_data_url: portraitDataUrl.nullable().optional(),
   player_name: z.string().max(200).nullable().optional(),
   rule_version: z.string().min(1).optional(),
   race_id: z.string().min(1).nullable().optional(),

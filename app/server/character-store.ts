@@ -58,11 +58,14 @@ function insertRelations(db: Database, characterId: number, payload: CharacterPa
     for (const spell of spells) {
       db.run(`
         INSERT INTO character_spells (
-          character_id, spell_id, is_prepared, is_always_prepared
-        ) VALUES (?, ?, ?, ?)
+          character_id, spell_id, is_prepared, is_always_prepared,
+          casting_origin, spellcasting_source, grant_owner_type, grant_owner_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         characterId, spell.spell_id, spell.is_prepared ?? 0,
         spell.is_always_prepared ?? 0,
+        spell.casting_origin ?? null, spell.spellcasting_source ?? null,
+        spell.grant_owner_type ?? null, spell.grant_owner_id ?? null,
       ]);
     }
   }
@@ -473,6 +476,53 @@ export function loadCharacterRecord(
 
   if (!enrich) return character;
   const ruleDb = getDnd5eDb();
+  if (character.race_id) {
+    const race = queryOne(ruleDb, 'SELECT name_en, name_zh FROM races WHERE id = ?', [character.race_id]);
+    if (race) {
+      character.race_name_en = String(race.name_en ?? '');
+      character.race_name_zh = race.name_zh ? String(race.name_zh) : null;
+    }
+  }
+  if (character.subrace_id) {
+    const subrace = queryOne(ruleDb, 'SELECT name_en, name_zh FROM subraces WHERE id = ?', [character.subrace_id]);
+    if (subrace) {
+      character.subrace_name_en = String(subrace.name_en ?? '');
+      character.subrace_name_zh = subrace.name_zh ? String(subrace.name_zh) : null;
+    }
+  }
+  if (character.background_id) {
+    const background = queryOne(ruleDb, 'SELECT name_en, name_zh FROM backgrounds WHERE id = ?', [character.background_id]);
+    if (background) {
+      character.background_name_en = String(background.name_en ?? '');
+      character.background_name_zh = background.name_zh ? String(background.name_zh) : null;
+    }
+  }
+  for (const cls of character.classes) {
+    const classRule = queryOne(ruleDb, 'SELECT name_en, name_zh FROM classes WHERE id = ?', [cls.class_id]);
+    if (classRule) {
+      cls.class_name_en = String(classRule.name_en ?? '');
+      cls.class_name_zh = classRule.name_zh ? String(classRule.name_zh) : null;
+    }
+    if (cls.subclass_id) {
+      const subclassRule = queryOne(ruleDb, 'SELECT name_en, name_zh FROM subclasses WHERE id = ?', [cls.subclass_id]);
+      if (subclassRule) {
+        cls.subclass_name_en = String(subclassRule.name_en ?? '');
+        cls.subclass_name_zh = subclassRule.name_zh ? String(subclassRule.name_zh) : null;
+      }
+    }
+  }
+  for (const feature of character.features) {
+    if (!feature.feature_id || feature.is_custom === 1) continue;
+    const rule = queryOne(ruleDb, `
+      SELECT name_en, name_zh, description_en, description_zh
+      FROM class_features WHERE id = ?
+      UNION ALL
+      SELECT name_en, name_zh, description_en, description_zh
+      FROM feats WHERE id = ?
+      LIMIT 1
+    `, [feature.feature_id, feature.feature_id]);
+    if (rule) Object.assign(feature, rule);
+  }
   for (const spell of character.spells) {
     const rule = queryOne(ruleDb, `
       SELECT name_en, name_zh, level, school_id, casting_time, range,
@@ -486,7 +536,7 @@ export function loadCharacterRecord(
     const rule = queryOne(ruleDb, `
       SELECT name_en, name_zh, category, subcategory, weight, cost_cp,
              damage_dice, damage_type_id, properties_json, armor_class,
-             dex_bonus_max, stealth_disadvantage, str_minimum
+             weapon_range_json, dex_bonus_max, stealth_disadvantage, str_minimum
       FROM equipment WHERE id = ?
     `, [item.equipment_id]);
     if (rule) Object.assign(item, rule);
@@ -538,6 +588,10 @@ export function toPortablePayload(character: CharacterRecord): CharacterPayload 
     spell_id: row.spell_id,
     is_prepared: row.is_prepared,
     is_always_prepared: row.is_always_prepared,
+    casting_origin: row.casting_origin,
+    spellcasting_source: row.spellcasting_source,
+    grant_owner_type: row.grant_owner_type,
+    grant_owner_id: row.grant_owner_id,
   }));
   payload._inventory = character.inventory.map((row) => ({
     equipment_id: row.equipment_id,

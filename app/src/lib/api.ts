@@ -308,6 +308,7 @@ export interface EquipmentSummary {
   damage_dice: string | null;
   damage_type_id: string | null;
   properties_json: string | null;
+  weapon_range_json: string | null;
   armor_class: number | null;
   dex_bonus_max: number | null;
   stealth_disadvantage: number;
@@ -347,6 +348,25 @@ export interface CharacterInventoryRecord {
   weight?: number;
   armor_class?: number | null;
   dex_bonus_max?: number | null;
+  damage_dice?: string | null;
+  damage_type_id?: string | null;
+  properties_json?: string | null;
+  weapon_range_json?: string | null;
+}
+
+export interface CharacterWeaponAttackSnapshot {
+  equipmentId: string;
+  name: string;
+  nameEn: string;
+  ability: string;
+  proficient: boolean;
+  attackBonus: number;
+  damageDice: string;
+  damageBonus: number;
+  damageType: string | null;
+  properties: string[];
+  range: { normal?: number; long?: number } | null;
+  isEquipped: boolean;
 }
 
 export interface CharacterFeatureRecord {
@@ -389,6 +409,7 @@ export interface CharacterComputedSnapshot {
   pactLevel: number;
   totalWeight: number;
   carryingCapacity: number;
+  weaponAttacks?: CharacterWeaponAttackSnapshot[];
   warnings: string[];
 }
 

@@ -11,6 +11,7 @@ let charactersDb: Database;
 let SQL: Awaited<ReturnType<typeof initSqlJs>>;
 
 const CHARACTER_COLUMNS: Array<[string, string]> = [
+  ['portrait_data_url', 'TEXT'],
   ['data_version', 'INTEGER NOT NULL DEFAULT 1'],
   ['input_json', 'TEXT'],
   ['computed_snapshot_json', 'TEXT'],
@@ -21,6 +22,13 @@ const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['feature_resources_json', 'TEXT'],
 ];
 
+const CHARACTER_SPELL_COLUMNS: Array<[string, string]> = [
+  ['casting_origin', 'TEXT'],
+  ['spellcasting_source', 'TEXT'],
+  ['grant_owner_type', 'TEXT'],
+  ['grant_owner_id', 'TEXT'],
+];
+
 function migrateCharactersSchema() {
   const columns = new Set(
     queryAll(charactersDb, 'PRAGMA table_info(characters)')
@@ -29,6 +37,16 @@ function migrateCharactersSchema() {
   for (const [name, definition] of CHARACTER_COLUMNS) {
     if (!columns.has(name)) {
       charactersDb.run(`ALTER TABLE characters ADD COLUMN ${name} ${definition}`);
+    }
+  }
+
+  const spellColumns = new Set(
+    queryAll(charactersDb, 'PRAGMA table_info(character_spells)')
+      .map((column) => String(column.name)),
+  );
+  for (const [name, definition] of CHARACTER_SPELL_COLUMNS) {
+    if (!spellColumns.has(name)) {
+      charactersDb.run(`ALTER TABLE character_spells ADD COLUMN ${name} ${definition}`);
     }
   }
 }

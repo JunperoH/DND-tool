@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import urllib.request
+import base64
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -49,14 +51,14 @@ snapshot = {
     "maxHp": 20,
     "proficiencyBonus": 3,
     "speed": 30,
-    "armorClass": 16,
+    "armorClass": 18,
     "initiative": 1,
     "savingThrowProficiencies": ["str", "con"],
     "skillProficiencies": ["athletics"],
     "skillExpertise": [],
     "skillBonuses": {"athletics": 6},
-    "armorProficiencies": ["heavy"],
-    "weaponProficiencies": ["martial"],
+    "armorProficiencies": ["heavy", "shield"],
+    "weaponProficiencies": ["martial-weapons"],
     "toolProficiencies": [],
     "languages": ["common"],
     "resistances": [],
@@ -67,7 +69,7 @@ snapshot = {
     "spellSlots": [2, 1],
     "pactSlots": 2,
     "pactLevel": 2,
-    "totalWeight": 0,
+    "totalWeight": 64,
     "carryingCapacity": 240,
     "warnings": [],
 }
@@ -86,7 +88,11 @@ character = api("/characters", "POST", {
     "spell_slots_used_json": "[0,0]",
     "computed_snapshot_json": json.dumps(snapshot),
     "_classes": [{"class_id": "fighter", "subclass_id": None, "level": 5}],
-    "_inventory": [],
+    "_inventory": [
+        {"equipment_id": "chain-mail", "quantity": 1, "is_equipped": 1},
+        {"equipment_id": "shield", "quantity": 1, "is_equipped": 1},
+        {"equipment_id": "longsword", "quantity": 1, "is_equipped": 1},
+    ],
 })
 character_id = character["id"]
 
@@ -99,6 +105,16 @@ try:
         page = browser.new_page()
         page.goto(f"{UI_BASE}/characters/{character_id}", wait_until="networkidle")
 
+        expect(page.get_by_test_id("stat-armorClass")).to_have_text("18")
+        expect(page.get_by_test_id("weapon-attack-longsword")).to_have_text("d20 +6")
+        expect(page.get_by_test_id("weapon-damage-longsword")).to_have_text("1d8 +3")
+        page.get_by_test_id("character-tab-equipment").click()
+        page.get_by_test_id("toggle-equipment-shield").click()
+        expect(page.get_by_test_id("stat-armorClass")).to_have_text("16")
+        page.get_by_test_id("toggle-equipment-shield").click()
+        expect(page.get_by_test_id("stat-armorClass")).to_have_text("18")
+
+        page.get_by_test_id("character-tab-combat").click()
         expect(page.get_by_test_id("hp-current")).to_have_text("12")
         expect(page.get_by_test_id("hp-temp")).to_have_text("5")
         page.get_by_test_id("hp-amount").fill("8")
@@ -113,6 +129,7 @@ try:
         page.get_by_test_id("short-rest").click()
         expect(page.get_by_test_id("pact-remaining")).to_have_text("2 / 2")
 
+        page.get_by_test_id("character-tab-equipment").click()
         page.get_by_test_id("currency-gold").fill("12")
         page.get_by_test_id("currency-silver").fill("3")
         page.get_by_test_id("currency-copper").fill("4")
@@ -123,16 +140,26 @@ try:
         page.get_by_test_id("add-inventory").click()
         expect(page.get_by_text("Lucky stone", exact=True)).to_be_visible()
 
+        page.get_by_test_id("character-tab-abilities").click()
         page.get_by_test_id("override-armorClass").fill("19")
         page.get_by_test_id("save-override-armorClass").click()
         expect(page.get_by_test_id("stat-armorClass")).to_have_text("19")
         page.get_by_test_id("reset-override-armorClass").click()
-        expect(page.get_by_test_id("stat-armorClass")).to_have_text("16")
+        expect(page.get_by_test_id("stat-armorClass")).to_have_text("18")
 
-        page.get_by_role("button", name="EN", exact=True).click()
+        portrait_path = Path(tempfile.gettempdir()) / "dnd-sheet-portrait.png"
+        portrait_path.write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        ))
+        page.get_by_test_id("portrait-input").set_input_files(str(portrait_path))
+        expect(page.get_by_test_id("character-portrait")).to_be_visible()
+
+        page.get_by_role("button", name="Switch to English", exact=True).click()
+        page.get_by_test_id("character-tab-combat").click()
         expect(page.get_by_role("heading", name="Combat & Movement", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Take Damage", exact=True)).to_be_visible()
-        expect(page.get_by_role("heading", name="Equipment (1)", exact=True)).to_be_visible()
+        page.get_by_test_id("character-tab-equipment").click()
+        expect(page.get_by_role("heading", name="Equipment (4)", exact=True)).to_be_visible()
         browser.close()
     print("Runtime UI results: 1 passed, 0 failed")
 finally:

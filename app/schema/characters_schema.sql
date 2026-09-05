@@ -7,6 +7,7 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS characters (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
+    portrait_data_url TEXT,
     player_name     TEXT,
     rule_version    TEXT DEFAULT 'phb2014',
     race_id         TEXT,
@@ -107,7 +108,11 @@ CREATE TABLE IF NOT EXISTS character_spells (
     character_id    INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     spell_id        TEXT NOT NULL,
     is_prepared     INTEGER DEFAULT 1,
-    is_always_prepared INTEGER DEFAULT 0
+    is_always_prepared INTEGER DEFAULT 0,
+    casting_origin  TEXT,
+    spellcasting_source TEXT,
+    grant_owner_type TEXT,
+    grant_owner_id  TEXT
 );
 
 -- 角色装备

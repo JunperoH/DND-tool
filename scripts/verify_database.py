@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATABASE = ROOT / "data" / "generated" / "dnd5e.db"
 REPORT = ROOT / "data" / "generated" / "phb2014_import_report.json"
+CLASSPACK_REPORT = ROOT / "data" / "generated" / "classpack_translation_report.json"
 VALIDATOR = ROOT / "scripts" / "validate_data.py"
 IMPORTER = ROOT / "scripts" / "import_phb2014.py"
 EXPECTED_COMMITS = {
@@ -23,6 +24,11 @@ EXPECTED_COMMITS = {
     "fightclub_commit": "4b52afa535370f14759e420687c8cb46dc7fc6a0",
 }
 DEFAULT_SOURCE_CACHE = ROOT / "data" / "cache" / "verification-sources"
+CLASSPACK_COMMIT = "1ab210ce3decbf4d3abe64161a5daffc669cb3ad"
+EXPANSION_SOURCES = (
+    "xgte2017", "tcoe2020", "mtof2018", "vgm2016",
+    "motm2022", "ftod2021", "gotg2023",
+)
 
 
 def run(command: list[str]) -> None:
@@ -52,6 +58,42 @@ def check_foreign_keys(database: Path) -> None:
     if violations:
         raise RuntimeError(f"foreign key violations: {violations[:10]}")
     print(f"OK: foreign key check passed for {database}")
+
+
+def check_expansion_translations(database: Path) -> None:
+    report = json.loads(CLASSPACK_REPORT.read_text(encoding="utf-8"))
+    if report.get("source_commit") != CLASSPACK_COMMIT or not report.get("applied"):
+        raise RuntimeError("classpack translation report is not pinned/applied")
+    if any(report.get("issues", {}).values()):
+        raise RuntimeError("classpack translation report contains unresolved matches")
+
+    audits = {
+        "classes": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)=''",
+        "subclasses": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)=''",
+        "class_features": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)=''",
+        "races": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)=''",
+        "subraces": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)=''",
+        "race_traits": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)=''",
+        "backgrounds": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)='' OR feature_name_zh IS NULL OR trim(feature_name_zh)='' OR feature_desc_zh IS NULL OR trim(feature_desc_zh)=''",
+        "feats": "name_zh IS NULL OR trim(name_zh)='' OR description_zh IS NULL OR trim(description_zh)='' OR (trim(coalesce(prerequisite_en,''))<>'' AND trim(coalesce(prerequisite_zh,''))='')",
+        "spells": "name_zh IS NULL OR trim(name_zh)='' OR desc_zh IS NULL OR trim(desc_zh)='' OR (trim(coalesce(higher_level_en,''))<>'' AND trim(coalesce(higher_level_zh,''))='')",
+    }
+    placeholders = ",".join("?" for _ in EXPANSION_SOURCES)
+    connection = sqlite3.connect(database)
+    try:
+        failures = []
+        for table, condition in audits.items():
+            count = connection.execute(
+                f"SELECT count(*) FROM {table} WHERE source IN ({placeholders}) AND ({condition})",
+                EXPANSION_SOURCES,
+            ).fetchone()[0]
+            if count:
+                failures.append(f"{table}={count}")
+    finally:
+        connection.close()
+    if failures:
+        raise RuntimeError("missing expansion translations: " + ", ".join(failures))
+    print("OK: all 1002 expansion rule rows have complete Chinese display fields")
 
 
 def validate(database: Path) -> None:
@@ -126,6 +168,7 @@ def main() -> int:
     args = parser.parse_args()
 
     check_provenance()
+    check_expansion_translations(DATABASE)
     validate(DATABASE)
     if args.rebuild:
         rebuild(args.aurora, args.fightclub)

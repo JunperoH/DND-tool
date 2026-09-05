@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import {
   useWizardStore,
@@ -88,6 +89,7 @@ export default function WizardShell() {
   const validation = getStepValidation(currentStep, store);
   const canProceed = validation.valid;
   const isLastStep = currentStep === totalSteps - 1;
+  const progress = Math.round(((currentStep + 1) / totalSteps) * 100);
 
   // ── Unsaved-changes guard ──────────────────────────────────────────
   useEffect(() => {
@@ -131,76 +133,119 @@ export default function WizardShell() {
   }, []);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6">
-      {/* Step navigation bar */}
-      <nav className="flex items-center gap-1 overflow-x-auto rounded-lg bg-card p-2 ring-1 ring-foreground/10">
-        {STEP_LABELS.map((label, index) => {
-          const isCurrent = index === currentStep;
-          const isCompleted = index < currentStep;
-          const isLocked = index > furthestStep || (index > currentStep && !canProceed);
-
-          return (
-            <button
-              key={index}
-              type="button"
-              onClick={() => setStep(index)}
-              disabled={isLocked}
-              aria-current={isCurrent ? 'step' : undefined}
-              title={isLocked ? '请先完成当前步骤' : undefined}
-              className={[
-                'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                isCurrent
-                  ? 'bg-primary text-primary-foreground'
-                  : isCompleted
-                    ? 'bg-primary/15 text-primary'
-                    : isLocked
-                      ? 'cursor-not-allowed text-muted-foreground/40'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              ].join(' ')}
-            >
-              <span className="flex size-5 items-center justify-center rounded-full text-xs">
-                {isCompleted ? (
-                  <svg viewBox="0 0 16 16" fill="none" className="size-3.5 stroke-current" strokeWidth={2.5}>
-                    <path d="M3 8.5L6.5 12L13 4" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                ) : (
-                  index
-                )}
-              </span>
-              {label}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Current step content */}
-      <div className="min-h-[400px]">
-        <ErrorBoundary><StepComponent step={currentStep} /></ErrorBoundary>
-      </div>
-
-      {/* Bottom navigation — hidden on last step (ConfirmStep has its own buttons) */}
-      {!isLastStep && (
-        <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={prevStep}
-            disabled={currentStep === 0}
-          >
-            上一步
-          </Button>
-          <div className="flex items-center gap-3">
-            {!canProceed && validation.message && (
-              <p className="max-w-md text-right text-sm text-amber-700" role="status">
-                {validation.message}
-              </p>
-            )}
-            <Button size="lg" onClick={nextStep} disabled={!canProceed}>
-              下一步
-            </Button>
+    <div className="mx-auto max-w-7xl space-y-5">
+      <header className="relative overflow-hidden border border-black bg-[#1a1a19] px-5 py-6 text-white shadow-[0_14px_34px_rgba(30,25,21,0.13)] sm:px-7">
+        <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d4bb90]">角色创建工作流</p>
+            <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">创建角色</h1>
+            <p className="mt-2 text-sm text-white/62">
+              第 {currentStep + 1} / {totalSteps} 步 · <span className="font-semibold text-white">{STEP_LABELS[currentStep]}</span>
+            </p>
+          </div>
+          <div className="w-full sm:max-w-sm">
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-white/62">
+              <span>建卡进度</span>
+              <span className="tabular-nums text-white">{progress}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden bg-white/14" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+              <div className="h-full bg-primary transition-transform duration-300 ease-out" style={{ transform: `scaleX(${progress / 100})`, transformOrigin: 'left' }} />
+            </div>
           </div>
         </div>
-      )}
+      </header>
+
+      <div className="border border-border bg-card p-3 lg:hidden">
+        <label htmlFor="wizard-step-select" className="mb-2 block text-xs font-semibold text-muted-foreground">
+          跳转到已解锁步骤
+        </label>
+        <select
+          id="wizard-step-select"
+          value={currentStep}
+          onChange={(event) => setStep(Number(event.target.value))}
+          className="min-h-11 w-full rounded-sm border border-input bg-background px-3 text-base font-medium outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35"
+        >
+          {STEP_LABELS.map((label, index) => {
+            const isLocked = index > furthestStep || (index > currentStep && !canProceed);
+            return <option key={label} value={index} disabled={isLocked}>{String(index + 1).padStart(2, '0')} · {label}</option>;
+          })}
+        </select>
+      </div>
+
+      <div>
+        <nav className="sticky top-20 z-30 hidden grid-cols-11 border border-black bg-[#242321] shadow-[0_8px_20px_rgba(24,20,17,0.14)] lg:grid" aria-label="角色创建步骤">
+          {STEP_LABELS.map((label, index) => {
+            const isCurrent = index === currentStep;
+            const isCompleted = index < currentStep;
+            const isLocked = index > furthestStep || (index > currentStep && !canProceed);
+
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStep(index)}
+                disabled={isLocked}
+                aria-current={isCurrent ? 'step' : undefined}
+                title={isLocked ? '请先完成当前步骤' : undefined}
+                className={[
+                  'group relative flex min-h-16 flex-col items-center justify-center gap-1 border-r border-white/10 px-1.5 text-center text-xs font-medium transition-[background-color,color] duration-150 ease-out last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white',
+                  isCurrent
+                    ? 'bg-primary text-white after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-white'
+                    : isCompleted
+                      ? 'bg-white/6 text-white hover:bg-white/10'
+                      : isLocked
+                        ? 'cursor-not-allowed text-white/30'
+                        : 'text-white/66 hover:bg-white/8 hover:text-white',
+                ].join(' ')}
+              >
+                <span className={[
+                  'flex size-5 items-center justify-center border text-[10px] font-semibold tabular-nums',
+                  isCurrent
+                    ? 'border-white/45 bg-black/10'
+                    : isCompleted
+                      ? 'border-[#d4bb90]/45 text-[#d4bb90]'
+                      : 'border-current/40',
+                ].join(' ')}>
+                  {isCompleted ? <Check className="size-3" strokeWidth={2.5} /> : index + 1}
+                </span>
+                <span className="max-w-full truncate">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="min-w-0 overflow-hidden border border-t-0 border-border bg-card shadow-[0_12px_36px_rgba(32,28,24,0.07)]">
+          <div className="min-h-[400px] p-4 sm:p-6 lg:p-8">
+            <ErrorBoundary><StepComponent step={currentStep} /></ErrorBoundary>
+          </div>
+
+          {!isLastStep && (
+            <div className="sticky bottom-20 z-20 flex flex-col gap-3 border-t border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between lg:static lg:p-5">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={prevStep}
+                disabled={currentStep === 0}
+              >
+                <ChevronLeft data-icon="inline-start" />
+                上一步
+              </Button>
+              <div className="flex flex-col gap-3 sm:items-end">
+                {!canProceed && validation.message && (
+                  <p className="max-w-md text-sm leading-5 text-amber-800" role="status">
+                    {validation.message}
+                  </p>
+                )}
+                <Button size="lg" onClick={nextStep} disabled={!canProceed}>
+                  下一步
+                  <ChevronRight data-icon="inline-end" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

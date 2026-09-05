@@ -11,7 +11,7 @@ router.get('/', (req, res) => {
   let sql = `
     SELECT id, index_key, name_en, name_zh, category, subcategory,
            cost_cp, weight, damage_dice, damage_type_id,
-           properties_json, armor_class, dex_bonus_max,
+           properties_json, weapon_range_json, armor_class, dex_bonus_max,
            stealth_disadvantage, str_minimum
     FROM equipment
   `;

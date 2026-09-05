@@ -14,6 +14,38 @@ from ui_creation_matrix import (
 )
 
 
+def contrast_ratio(locator) -> float:
+    return locator.evaluate(
+        """element => {
+          const rgb = value => {
+            const match = value.match(/[\\d.]+/g);
+            return match ? match.slice(0, 3).map(Number) : [0, 0, 0];
+          };
+          const luminance = color => {
+            const channels = rgb(color).map(value => {
+              const normalized = value / 255;
+              return normalized <= 0.04045
+                ? normalized / 12.92
+                : Math.pow((normalized + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+          };
+          let surface = element.parentElement;
+          while (surface) {
+            const background = getComputedStyle(surface).backgroundColor;
+            if (background !== 'rgba(0, 0, 0, 0)' && background !== 'transparent') {
+              const foregroundLum = luminance(getComputedStyle(element).color);
+              const backgroundLum = luminance(background);
+              return (Math.max(foregroundLum, backgroundLum) + 0.05)
+                / (Math.min(foregroundLum, backgroundLum) + 0.05);
+            }
+            surface = surface.parentElement;
+          }
+          return 0;
+        }"""
+    )
+
+
 def run(page) -> None:
     page.goto(f"{UI_BASE_URL}/characters/new", wait_until="networkidle")
     wait_for_step(page, "规则设定")
@@ -26,6 +58,9 @@ def run(page) -> None:
         for index in range(checkboxes.count())
     )
     expect(content.get_by_text("玩家手册 2014", exact=True)).to_be_visible()
+    phb_badge = content.get_by_text("PHB", exact=True)
+    expect(phb_badge).to_be_visible()
+    assert contrast_ratio(phb_badge) >= 4.5, "PHB badge text contrast is below WCAG AA"
 
     content.get_by_role("button", name="仅核心规则", exact=True).click()
     assert all(
@@ -54,8 +89,8 @@ def run(page) -> None:
     aarakocra.click()
 
     expect(content.get_by_text("飞行", exact=True)).to_be_visible(timeout=15_000)
-    expect(content.get_by_text("利爪", exact=True)).to_be_visible()
-    expect(content.get_by_text("唤风者", exact=True)).to_be_visible()
+    expect(content.get_by_text("禽爪", exact=True)).to_be_visible()
+    expect(content.get_by_text("呼风者", exact=True)).to_be_visible()
     rendered_text = content.inner_text()
     internal_id_lines = [
         line for line in rendered_text.splitlines()

@@ -990,7 +990,7 @@ export default function SpellStep() {
                                   ?? option.option_id}
                               </span>
                               {optionLevel != null && (
-                                <Badge variant="outline" className="shrink-0 text-[10px]">
+                                <Badge variant="outline" className="shrink-0 text-xs">
                                   {levelLabel(optionLevel)}
                                 </Badge>
                               )}
@@ -1185,23 +1185,23 @@ export default function SpellStep() {
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
                               {spell.source && spell.source !== 'phb2014' && (
-                                <Badge variant="outline" className="text-[10px]">
+                                <Badge variant="outline" className="text-xs">
                                   {ruleSourceLabel(spell.source)}
                                 </Badge>
                               )}
                               {spell.concentration === 1 && (
-                                <Badge variant="outline" className="text-[10px]">
+                                <Badge variant="outline" className="text-xs">
                                   专注
                                 </Badge>
                               )}
                               {spell.ritual === 1 && (
-                                <Badge variant="secondary" className="text-[10px]">
+                                <Badge variant="secondary" className="text-xs">
                                   仪式
                                 </Badge>
                               )}
                               <Badge
                                 variant={isSelected ? 'default' : 'secondary'}
-                                className="text-[10px]"
+                                className="text-xs"
                               >
                                 {isSelected
                                   ? '已选'

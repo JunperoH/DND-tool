@@ -653,7 +653,7 @@ export default function SkillStep() {
                   {toolNameMap[toolId] ?? toolId}
                   <Badge
                     variant={expertiseToolSet.has(toolId) ? 'default' : 'secondary'}
-                    className="px-1 py-0 text-[10px] font-normal"
+                    className="px-1 py-0 text-xs font-normal"
                   >
                     {expertiseToolSet.has(toolId) ? '双倍熟练' : '有熟练'}
                   </Badge>
@@ -750,7 +750,7 @@ export default function SkillStep() {
                 <div className="text-xs font-medium">
                   {SKILL_PROFICIENCY_LABELS[state]}
                 </div>
-                <div className="mt-0.5 text-[10px] text-muted-foreground">
+                <div className="mt-0.5 text-xs text-muted-foreground">
                   {description}
                 </div>
               </div>
@@ -791,13 +791,13 @@ export default function SkillStep() {
                   )}>
                     {skill.name}
                   </span>
-                  <span className="text-[10px] text-muted-foreground/70">
+                  <span className="text-xs text-muted-foreground/70">
                     {ABILITY_LABELS[skill.ability]}
                   </span>
                   <Badge
                     variant={state === 'none' ? 'outline' : 'secondary'}
                     className={cn(
-                      'ml-auto shrink-0 px-1.5 py-0 text-[10px] font-normal',
+                      'ml-auto shrink-0 px-1.5 py-0 text-xs font-normal',
                       state === 'expertise' && 'bg-primary text-primary-foreground',
                       (state === 'half-down' || state === 'half-up')
                         && 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
@@ -811,7 +811,7 @@ export default function SkillStep() {
                     {SKILL_PROFICIENCY_LABELS[state]}
                   </Badge>
                   {isAutomatic && (
-                    <span className="text-[10px] text-primary/70">自动</span>
+                    <span className="text-xs text-primary/70">自动</span>
                   )}
                 </div>
               )
@@ -937,12 +937,12 @@ function ProficiencyGroup({
                 : <span className="h-3 w-3 rounded-sm border border-current opacity-30" />}
               {optionName(option)}
               {optionSuffix(option) && (
-                <span className="text-[10px] opacity-50">
+                <span className="text-xs opacity-50">
                   {optionSuffix(option)}
                 </span>
               )}
               {createsDuplicate && (
-                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-xs text-amber-700 dark:text-amber-300">
                   选择后需替代
                 </span>
               )}

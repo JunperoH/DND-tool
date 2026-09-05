@@ -4,6 +4,7 @@ import type { FeatureChoice, WizardSnapshot } from '@/stores/character-creation'
 import {
   CHARACTER_DATA_VERSION,
   type CharacterSaveDocument,
+  type CharacterSpellDocument,
 } from '../../shared/character-document';
 
 export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
@@ -18,6 +19,7 @@ export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
   | 'custom_overrides_json'
   | 'custom_ability_scores_json'
   | 'custom_proficiency_bonus'
+  | 'portrait_data_url'
   | 'notes'>>;
 
 export interface BuildCharacterDocumentOptions {
@@ -239,17 +241,30 @@ export function buildCharacterDocument({
       Math.min(total, Math.max(0, previousSpellSlotsUsed[index] ?? 0))
     )))
     : null;
-  const persistedSpells = new Map(
+  const persistedSpells = new Map<string, CharacterSpellDocument>(
     selectedSpells.map((spellId) => [
       spellId,
-      { spell_id: spellId, is_prepared: 0, is_always_prepared: 0 },
+      {
+        spell_id: spellId,
+        is_prepared: 0,
+        is_always_prepared: 0,
+        casting_origin: 'class' as const,
+        spellcasting_source: null,
+        grant_owner_type: null,
+        grant_owner_id: null,
+      },
     ]),
   );
   for (const spell of computed.grantedSpells) {
+    const selectedAsClassSpell = persistedSpells.has(spell.id);
     persistedSpells.set(spell.id, {
       spell_id: spell.id,
       is_prepared: spell.prepared ? 1 : 0,
       is_always_prepared: spell.prepared ? 1 : 0,
+      casting_origin: selectedAsClassSpell ? 'class' : 'feature',
+      spellcasting_source: spell.spellcastingSource,
+      grant_owner_type: spell.grantOwnerType,
+      grant_owner_id: spell.grantOwnerId,
     });
   }
   const baseFeatures = computed.features.map((feature) => ({
@@ -309,10 +324,12 @@ export function buildCharacterDocument({
     pactLevel: computed.pactLevel,
     totalWeight: computed.totalWeight,
     carryingCapacity: computed.carryingCapacity,
+    weaponAttacks: computed.weaponAttacks,
     warnings: computed.warnings,
   };
   return {
     name: snapshot.characterName,
+    portrait_data_url: existing?.portrait_data_url ?? null,
     player_name: snapshot.playerName.trim() || null,
     race_id: snapshot.raceId,
     subrace_id: snapshot.subraceId || null,

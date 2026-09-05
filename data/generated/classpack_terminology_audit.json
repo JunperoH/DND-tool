@@ -1,0 +1,4202 @@
+{
+  "source_repository": "https://github.com/HJSmile/classpack",
+  "source_commit": "1ab210ce3decbf4d3abe64161a5daffc669cb3ad",
+  "scope": "Authoritative top-level entity name_zh fields in class/race/background/feat/spell/equipment packs; prose descriptions excluded.",
+  "summary": {
+    "total": 2411,
+    "exact": 1824,
+    "format_only": 16,
+    "structural_variant": 71,
+    "different": 196,
+    "ambiguous": 3,
+    "not_found": 301
+  },
+  "by_table": {
+    "classes": {
+      "total": 13,
+      "exact": 12,
+      "format_only": 0,
+      "structural_variant": 0,
+      "different": 1,
+      "ambiguous": 0,
+      "not_found": 0
+    },
+    "subclasses": {
+      "total": 104,
+      "exact": 99,
+      "format_only": 0,
+      "structural_variant": 1,
+      "different": 4,
+      "ambiguous": 0,
+      "not_found": 0
+    },
+    "class_features": {
+      "total": 1158,
+      "exact": 790,
+      "format_only": 16,
+      "structural_variant": 55,
+      "different": 97,
+      "ambiguous": 1,
+      "not_found": 199
+    },
+    "races": {
+      "total": 57,
+      "exact": 56,
+      "format_only": 0,
+      "structural_variant": 0,
+      "different": 0,
+      "ambiguous": 0,
+      "not_found": 1
+    },
+    "subraces": {
+      "total": 33,
+      "exact": 31,
+      "format_only": 0,
+      "structural_variant": 0,
+      "different": 1,
+      "ambiguous": 0,
+      "not_found": 1
+    },
+    "race_traits": {
+      "total": 226,
+      "exact": 193,
+      "format_only": 0,
+      "structural_variant": 1,
+      "different": 11,
+      "ambiguous": 0,
+      "not_found": 21
+    },
+    "backgrounds": {
+      "total": 15,
+      "exact": 15,
+      "format_only": 0,
+      "structural_variant": 0,
+      "different": 0,
+      "ambiguous": 0,
+      "not_found": 0
+    },
+    "feats": {
+      "total": 84,
+      "exact": 84,
+      "format_only": 0,
+      "structural_variant": 0,
+      "different": 0,
+      "ambiguous": 0,
+      "not_found": 0
+    },
+    "spells": {
+      "total": 484,
+      "exact": 448,
+      "format_only": 0,
+      "structural_variant": 4,
+      "different": 29,
+      "ambiguous": 0,
+      "not_found": 3
+    },
+    "equipment": {
+      "total": 237,
+      "exact": 96,
+      "format_only": 0,
+      "structural_variant": 10,
+      "different": 53,
+      "ambiguous": 2,
+      "not_found": 76
+    }
+  },
+  "reference_tables_not_compared": {
+    "ability_scores": {
+      "total": 6,
+      "translated": 6,
+      "missing_zh": 0
+    },
+    "skills": {
+      "total": 18,
+      "translated": 18,
+      "missing_zh": 0
+    },
+    "languages": {
+      "total": 19,
+      "translated": 19,
+      "missing_zh": 0
+    },
+    "conditions": {
+      "total": 15,
+      "translated": 15,
+      "missing_zh": 0
+    },
+    "damage_types": {
+      "total": 13,
+      "translated": 13,
+      "missing_zh": 0
+    },
+    "magic_schools": {
+      "total": 8,
+      "translated": 8,
+      "missing_zh": 0
+    },
+    "weapon_properties": {
+      "total": 11,
+      "translated": 11,
+      "missing_zh": 0
+    },
+    "equipment_categories": {
+      "total": 39,
+      "translated": 0,
+      "missing_zh": 39
+    },
+    "feature_choices": {
+      "total": 483,
+      "translated": 41,
+      "missing_zh": 442
+    }
+  },
+  "reference_note": "HJSmile/classpack has no standalone controlled-vocabulary table for these database tables, so incidental word matches are not treated as authoritative translations.",
+  "differences": [
+    {
+      "table": "classes",
+      "id": "warlock",
+      "source": "phb2014",
+      "name_en": "Warlock",
+      "current_zh": "邪术师",
+      "classpack_zh": [
+        "魔契师"
+      ],
+      "status": "different",
+      "locators": [
+        "classes-new/PHB 职业_SvvzHNqRBN2kZDqt/魔契师 Warlock_1bisexH4xwv2Mz5T.json"
+      ]
+    },
+    {
+      "table": "subclasses",
+      "id": "berserker",
+      "source": "phb2014",
+      "name_en": "Path of the Berserker",
+      "current_zh": "蛮族之路",
+      "classpack_zh": [
+        "狂战士道途"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/野蛮人_n9z0xBgG2wlf6bJ4/狂战士道途 Path of the Berserker_XjAPBLTyScoKwt01.json"
+      ]
+    },
+    {
+      "table": "subclasses",
+      "id": "champion",
+      "source": "phb2014",
+      "name_en": "Champion",
+      "current_zh": "冠军勇士",
+      "classpack_zh": [
+        "勇士"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "subclass/战士_dqzc0s0n6BEoFqEm/勇士 Champion_NOdNl8paEppqJs01.json"
+      ]
+    },
+    {
+      "table": "subclasses",
+      "id": "devotion",
+      "source": "phb2014",
+      "name_en": "Oath of Devotion",
+      "current_zh": "奉献誓言",
+      "classpack_zh": [
+        "奉献之誓"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/圣武士_jMd9hTk0pPexNXXV/奉献之誓 Oath of Devotion_td4iqgqU7Neeca01.json"
+      ]
+    },
+    {
+      "table": "subclasses",
+      "id": "draconic",
+      "source": "phb2014",
+      "name_en": "Draconic Bloodline",
+      "current_zh": "龙族血统",
+      "classpack_zh": [
+        "龙族血脉"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/术士_m0uBouHdBWbu5OuD/龙族血脉 Draconic Bloodline_V4Xk3D90t3HpdL01.json"
+      ]
+    },
+    {
+      "table": "subclasses",
+      "id": "enchantment",
+      "source": "phb2014",
+      "name_en": "School of Enchantment",
+      "current_zh": "惑控学派",
+      "classpack_zh": [
+        "附魔学派"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/法师_lm6sagFtnOg5USLS/附魔学派 School of Enchantment_wQtUjvfS0MXMFp04.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "arcane-recovery",
+      "source": "phb2014",
+      "name_en": "Arcane Recovery",
+      "current_zh": "奥术恢复",
+      "classpack_zh": [
+        "奥术回想"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/法师_rqhKfWIjbYxdIi6T/奥术回想 Arcane Recovery_j1igHekQF2wcXNwW.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "arcane-trickster--mage-hand-legerdemain--lvl3",
+      "source": "phb2014",
+      "name_en": "Mage Hand Legerdemain",
+      "current_zh": "法师之手 诈术",
+      "classpack_zh": [
+        "法师之手诈术"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/诡术师_QP4F5QBPG8QKsDqY/法师之手诈术 Mage Hand Legerdemain_OkEBRnUrptHMigtY.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "arcane-trickster--spell-thief--lvl17",
+      "source": "phb2014",
+      "name_en": "Spell Thief",
+      "current_zh": "法术窃贼",
+      "classpack_zh": [
+        "法术盗贼"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/诡术师_QP4F5QBPG8QKsDqY/法术盗贼 Spell Thief_Ny7aYganLo78DUfw.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "arcane-trickster--spellcasting--lvl3",
+      "source": "phb2014",
+      "name_en": "Spellcasting",
+      "current_zh": "施法",
+      "classpack_zh": [
+        "施法（奇械师）"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "extra-ability/奇械师_rVoqmwb7mLMxqe4c/施法（奇械师） Spellcasting_enRJaReImW7ZVMDY.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ascendant-dragon--breath-of-the-dragon--lvl3",
+      "source": "ftod2021",
+      "name_en": "Breath of the Dragon",
+      "current_zh": "龙之息",
+      "classpack_zh": [
+        "龙之息(线)",
+        "龙之息(锥)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "extra-ability/武僧_w7xlHztIT8o7aKk6/神龙宗_VTPBDr1YhY6Wtese/龙之息(线) Breath of the Dragon_uTHPe07UXUplbpKF.json",
+        "extra-ability/武僧_w7xlHztIT8o7aKk6/神龙宗_VTPBDr1YhY6Wtese/龙之息(锥) Breath of the Dragon_48ZsVMmLPu4dZvJb.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "barbarian-unarmored-defense",
+      "source": "phb2014",
+      "name_en": "Unarmored Defense",
+      "current_zh": "无甲防御",
+      "classpack_zh": [
+        "无甲防御 (野蛮人)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/无甲防御 (野蛮人) Unarmored Defense_yJmyesVEgGP7ZXr1.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "bard-expertise-1",
+      "source": "phb2014",
+      "name_en": "Expertise",
+      "current_zh": "专精",
+      "classpack_zh": [
+        "专精 (吟游诗人)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/吟游诗人_OJLqBqUymirtlAaJ/专精 (吟游诗人) Expertise_6VAQtlkbL6GIIX8K.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "bard-expertise-2",
+      "source": "phb2014",
+      "name_en": "Expertise",
+      "current_zh": "专精",
+      "classpack_zh": [
+        "专精 (吟游诗人)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/吟游诗人_OJLqBqUymirtlAaJ/专精 (吟游诗人) Expertise_6VAQtlkbL6GIIX8K.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "beast-spells",
+      "source": "phb2014",
+      "name_en": "Beast Spells",
+      "current_zh": "野兽法术",
+      "classpack_zh": [
+        "野兽施法"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/德鲁伊_S1JbqBQfZF0Zg7W9/野兽施法 Beast Spells_2dlJQLxsZZZNLeXS.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "blessed-healer",
+      "source": "phb2014",
+      "name_en": "Blessed Healer",
+      "current_zh": "受福医师",
+      "classpack_zh": [
+        "神佑医者"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/生命领域_ekBsIjtT8dTU1Hdy/神佑医者 Blessed Healer_jo4tImzlVO1EqvZj.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "bonus-cantrip",
+      "source": "phb2014",
+      "name_en": "Bonus Cantrip",
+      "current_zh": "奖励戏法",
+      "classpack_zh": [
+        "附赠戏法"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/德鲁伊_mLciwzYwSCcb3Ij7/大地结社 Circle of the Land_0nEK2U1jS5PETo02.json#inline-bonus cantrip"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "bonus-proficiencies",
+      "source": "phb2014",
+      "name_en": "Bonus Proficiencies",
+      "current_zh": "奖励熟练项",
+      "classpack_zh": [
+        "附赠熟练项"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/吟游诗人_m3bKIE0ifc256Y9J/逸闻学院 College of Lore_hF3GFBbyWG7GYn01.json#inline-bonus proficiencies"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "bonus-proficiency",
+      "source": "phb2014",
+      "name_en": "Bonus Proficiency",
+      "current_zh": "奖励熟练项",
+      "classpack_zh": [
+        "附赠熟练项"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/牧师_Xih0AZJHkJZLWGw4/生命领域 Life Domain_k0Edsji19UVt4i02.json#inline-bonus proficiency"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "channel-divinity-preserve-life",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Preserve Life",
+      "current_zh": "引导神力：守护生命",
+      "classpack_zh": [
+        "引导神力 维持生命"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/生命领域_ekBsIjtT8dTU1Hdy/引导神力：维持生命 Channel Divinity_ Preserve Life_cVCWDgOyiytOouwE.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "channel-divinity-sacred-weapon",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Sacred Weapon",
+      "current_zh": "引导神力：神圣武器",
+      "classpack_zh": [
+        "引导神力 神圣武器"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/圣武士_w0ZwAIAMmfHw8zKQ/奉献之誓_N9vdXl6wyyMvDSak/引导神力：神圣武器 Channel Divinity_ Sacred Weapon_VJDt6aGJebxE7rhl.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "channel-divinity-turn-the-unholy",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Turn the Unholy",
+      "current_zh": "引导神力：斥退不洁",
+      "classpack_zh": [
+        "引导神力 驱散不洁"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/圣武士_w0ZwAIAMmfHw8zKQ/奉献之誓_N9vdXl6wyyMvDSak/引导神力：驱散不洁 Channel Divinity_ Turn the Unholy_BfziXRGboEVxEJfh.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "channel-divinity-turn-undead",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Turn Undead",
+      "current_zh": "引导神力：驱散亡灵",
+      "classpack_zh": [
+        "引导神力 驱散不死生物"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/引导神力：驱散不死生物 Channel Divinity_ Turn Undead_IYuxMvRIO9feIxSe.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "conjuration--conjuration-savant--lvl2",
+      "source": "phb2014",
+      "name_en": "Conjuration Savant",
+      "current_zh": "咒 法学者",
+      "classpack_zh": [
+        "咒法学者"
+      ],
+      "status": "format_only",
+      "locators": [
+        "subclass/法师_lm6sagFtnOg5USLS/咒法学派 School of Conjuration_wQtUjvfS0MXMFp02.json#inline-conjuration savant"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "cunning-action",
+      "source": "phb2014",
+      "name_en": "Cunning Action",
+      "current_zh": "狡诈动作",
+      "classpack_zh": [
+        "灵巧动作"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/灵巧动作 Cunning Action_biPF9xysyu0WBtJe.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "cutting-words",
+      "source": "phb2014",
+      "name_en": "Cutting Words",
+      "current_zh": "嘲讽话语",
+      "classpack_zh": [
+        "语出惊人"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/吟游诗人_OJLqBqUymirtlAaJ/逸闻学院_FmLyTSpetT8UnG4r/语出惊人 Cutting Words_XVwbRWKX20xZZWQB.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "dark-ones-blessing",
+      "source": "phb2014",
+      "name_en": "Dark One's Blessing",
+      "current_zh": "黑暗祝福",
+      "classpack_zh": [
+        "黑暗赐福"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/邪魔_R1dtAue8g5dEZTiR/黑暗赐福 Dark One's Blessing_0M65FLBoPzoNWHZH.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "dark-ones-own-luck",
+      "source": "phb2014",
+      "name_en": "Dark One's Own Luck",
+      "current_zh": "黑暗幸运",
+      "classpack_zh": [
+        "黑暗强运"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/邪魔_R1dtAue8g5dEZTiR/黑暗强运 Dark One's Own Luck_BN6Z8t7RHPtKgqbv.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "defensive-tactics-escape-the-horde",
+      "source": "phb2014",
+      "name_en": "Defensive Tactics: Escape the Horde",
+      "current_zh": "防御战术：逃离群敌",
+      "classpack_zh": [
+        "防守战术 冲出重围"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/防守战术：冲出重围 Defensive Tactics_ Escape the Horde_r8uKpHYKpQY0fMdQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "defensive-tactics-multiattack-defense",
+      "source": "phb2014",
+      "name_en": "Defensive Tactics: Multiattack Defense",
+      "current_zh": "防御战术：多重攻击防御",
+      "classpack_zh": [
+        "防守战术 多重防御"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/防守战术：多重防御 Defensive Tactics_ Multiattack Defense_oCr3QxfslqtWWVzL.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "defensive-tactics-steel-will",
+      "source": "phb2014",
+      "name_en": "Defensive Tactics: Steel Will",
+      "current_zh": "防御战术：钢铁意志",
+      "classpack_zh": [
+        "防守战术 钢铁意志"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/防守战术：钢铁意志 Defensive Tactics_ Steel Will_oW9TdsaCSUH7Btn4.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "draconic-presence",
+      "source": "phb2014",
+      "name_en": "Draconic Presence",
+      "current_zh": "龙族存在",
+      "classpack_zh": [
+        "真龙姿态"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/龙族血脉_Rbd6RuEbXM9e7lvA/真龙姿态 Draconic Presence_G35fwwPskf9Dv1rr.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "draconic-resilience",
+      "source": "phb2014",
+      "name_en": "Draconic Resilience",
+      "current_zh": "龙族韧性",
+      "classpack_zh": [
+        "龙族体魄"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/龙族血脉_Rbd6RuEbXM9e7lvA/龙族体魄 Draconic Resilience_R9xt1utJwk61sJmR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "dragon-ancestor",
+      "source": "phb2014",
+      "name_en": "Dragon Ancestor",
+      "current_zh": "龙族先祖",
+      "classpack_zh": [
+        "巨龙先祖"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/龙族血脉_Rbd6RuEbXM9e7lvA/巨龙先祖 Dragon Ancestor_02apnvdAC94ksZIV.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "druid-lands-stride",
+      "source": "phb2014",
+      "name_en": "Land's Stride",
+      "current_zh": "穿越自然地形",
+      "classpack_zh": [
+        "大地行者 (德鲁伊)"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/德鲁伊_S1JbqBQfZF0Zg7W9/大地结社_peLqGhHi1vYFyNUP/大地行者 (德鲁伊) Land's Stride_SVVsJmrNTV8gskhi.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-agonizing-blast",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Agonizing Blast",
+      "current_zh": "苦痛魔爆",
+      "classpack_zh": [
+        "魔能祈唤 苦痛魔爆"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤：苦痛魔爆 Eldritch Invocations_ Agonizing Blast_x3prcX8PAqlBjAQd.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-armor-of-shadows",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Armor of Shadows",
+      "current_zh": "影之护甲",
+      "classpack_zh": [
+        "魔能祈唤 幽影护甲"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤：幽影护甲 Eldritch Invocations_ Armor of Shadows_EgNBe3AD9qFILhwS.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-ascendant-step",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Ascendant Step",
+      "current_zh": "上升之步",
+      "classpack_zh": [
+        "魔能祈唤 星移步法"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 星移步法 Eldritch Invocations_ Ascendant Step_I6ElD91wXNgqq4QG.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-beast-speech",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Beast Speech",
+      "current_zh": "野兽言语",
+      "classpack_zh": [
+        "魔能祈唤 野兽之语"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 野兽之语 Eldritch Invocations_ Beast Speech_Z9kXd0wfpHZfbOAf.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-beguiling-influence",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Beguiling Influence",
+      "current_zh": "蛊惑影响力",
+      "classpack_zh": [
+        "魔能祈唤 诱导话术"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 诱导话术 Eldritch Invocations_ Beguiling Influence_Tlq0BCJE6EPejRoI.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-book-of-ancient-secrets",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Book of Ancient Secrets",
+      "current_zh": "远古秘典",
+      "classpack_zh": [
+        "魔能祈唤 远古奥秘之书"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 远古奥秘之书 Eldritch Invocations_ Book of Ancient Secrets_RSQZmAfAE3u6fEm1.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-chains-of-carceri",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Chains of Carceri",
+      "current_zh": "卡瑟利锁链",
+      "classpack_zh": [
+        "魔能祈唤 卡瑟利之链"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 卡瑟利之链 Eldritch Invocations_ Chains of Carceri_wwjPlNSVlVATDeTt.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-devils-sight",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Devil's Sight",
+      "current_zh": "魔鬼视界",
+      "classpack_zh": [
+        "魔能祈唤 魔鬼视界"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 魔鬼视界 Eldritch Invocations_ Devil's Sight_pLs9KC0WOibsqE3v.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-dreadful-word",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Dreadful Word",
+      "current_zh": "恐惧之言",
+      "classpack_zh": [
+        "魔能祈唤 恐惧箴言"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 恐惧箴言 Eldritch Invocations_ Dreadful Word_i90Qb2IFlFCovWxU.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-eldritch-sight",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Eldritch Sight",
+      "current_zh": "魔能视界",
+      "classpack_zh": [
+        "魔能祈唤 魔能视界"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 魔能视界 Eldritch Invocations_ Eldritch Sight_rEonXJcEAAJBZyft.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-eldritch-spear",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Eldritch Spear",
+      "current_zh": "魔能长矛",
+      "classpack_zh": [
+        "魔能祈唤 魔能长枪"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 魔能长枪 Eldritch Invocations_ Eldritch Spear_xhczSlT48ci8h8XY.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-eyes-of-the-rune-keeper",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Eyes of the Rune Keeper",
+      "current_zh": "符文守护者之眼",
+      "classpack_zh": [
+        "魔能祈唤 符文守护者之眼"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 符文守护者之眼 Eldritch Invocations_ Eyes of the Rune Keeper_l1xuNvXSqByUUaZe.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-gaze-of-two-minds",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Gaze of Two Minds",
+      "current_zh": "双重视界",
+      "classpack_zh": [
+        "魔能祈唤 共视感官"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 共视感官 Eldritch Invocations_ Gaze of Two Minds_0rpcjppc5yd7t05i.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-lifedrinker",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Lifedrinker",
+      "current_zh": "生命吸取",
+      "classpack_zh": [
+        "魔能祈唤 饮命者"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 饮命者 Eldritch Invocations_ Lifedrinker_sNzfpsfPJ8neSuOK.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-mask-of-many-faces",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Mask of Many Faces",
+      "current_zh": "千面之容",
+      "classpack_zh": [
+        "魔能祈唤 千面之脸"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 千面之脸 Eldritch Invocations_ Mask of Many Faces_U1EOXRPcGKMP231t.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-master-of-myriad-forms",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Master of Myriad Forms",
+      "current_zh": "万形之主",
+      "classpack_zh": [
+        "魔能祈唤 万形之主"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 万形之主 Eldritch Invocations_ Master of Myriad Forms_8uVpuD4OYzzzJiOV.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-minions-of-chaos",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Minions of Chaos",
+      "current_zh": "混沌仆从",
+      "classpack_zh": [
+        "魔能祈唤 混沌手下"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 混沌手下 Eldritch Invocations_ Minions of Chaos_P0gw9NZuPq9qEqim.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-mire-the-mind",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Mire the Mind",
+      "current_zh": "心智泥沼",
+      "classpack_zh": [
+        "魔能祈唤 心灵泥沼"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 心灵泥沼 Eldritch Invocations_ Mire the Mind_IW0M6QYHWIhDA7lT.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-misty-visions",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Misty Visions",
+      "current_zh": "雾中幻景",
+      "classpack_zh": [
+        "魔能祈唤 迷雾幻影"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 迷雾幻影 Eldritch Invocations_ Misty Visions_yViiByfTZXQNlLPq.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-one-with-shadows",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: One with Shadows",
+      "current_zh": "暗影合一",
+      "classpack_zh": [
+        "魔能祈唤 融身入影"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 融身入影 Eldritch Invocations_ One with Shadows_R6HolbSwwbG9Ea0p.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-otherworldly-leap",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Otherworldly Leap",
+      "current_zh": "异界跳跃",
+      "classpack_zh": [
+        "魔能祈唤 超凡跳跃"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 超凡跳跃 Eldritch Invocations_ Otherworldly Leap_aLlPyE1YTWHmbNcq.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-repelling-blast",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Repelling Blast",
+      "current_zh": "斥退冲击",
+      "classpack_zh": [
+        "魔能祈唤 斥力魔爆"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 斥力魔爆 Eldritch Invocations_ Repelling Blast_mlcRzLhWk1gqYPo8.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-sculptor-of-flesh",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Sculptor of Flesh",
+      "current_zh": "血肉塑形",
+      "classpack_zh": [
+        "魔能祈唤 重塑血肉"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 重塑血肉 Eldritch Invocations_ Sculptor of Flesh_K8QoLs8wyf58DtXJ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-sign-of-ill-omen",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Sign of Ill Omen",
+      "current_zh": "凶兆之兆",
+      "classpack_zh": [
+        "魔能祈唤 凶兆符记"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 凶兆符记 Eldritch Invocations_ Sign of Ill Omen_EZOi1EL0NGt3wTxN.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-thief-of-five-fates",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Thief of Five Fates",
+      "current_zh": "命运窃贼",
+      "classpack_zh": [
+        "魔能祈唤 五运窃贼"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 五运窃贼 Eldritch Invocations_ Thief of Five Fates_eyc3NDrYPtFrVY7o.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-thirsting-blade",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Thirsting Blade",
+      "current_zh": "渴血刃",
+      "classpack_zh": [
+        "魔能祈唤 饥渴魔刃"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 饥渴魔刃 Eldritch Invocations_ Thirsting Blade_JTCUrlb5faj56KiY.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-visions-of-distant-realms",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Visions of Distant Realms",
+      "current_zh": "远域幻视",
+      "classpack_zh": [
+        "魔能祈唤 穹宇尽视"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 穹宇尽视 Eldritch Invocations_ Visions of Distant Realms_l9qURZ54anQnexhq.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-voice-of-the-chain-master",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Voice of the Chain Master",
+      "current_zh": "魔能祈唤：锁链之主之声",
+      "classpack_zh": [
+        "魔能祈唤 缚主之音"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 缚主之音 Eldritch Invocations_ Voice of the Chain Master_SqULcM1hBZ0kfScQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-whispers-of-the-grave",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Whispers of the Grave",
+      "current_zh": "墓穴低语",
+      "classpack_zh": [
+        "魔能祈唤 坟墓低语"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 坟墓低语 Eldritch Invocations_ Whispers of the Grave_QFqr4zgfwZjjohkW.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-invocation-witch-sight",
+      "source": "phb2014",
+      "name_en": "Eldritch Invocation: Witch Sight",
+      "current_zh": "女巫视界",
+      "classpack_zh": [
+        "魔能祈唤 巫术视界"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能祈唤_o5aPffxN3VG2SeQa/魔能祈唤_ 巫术视界 Eldritch Invocations_ Witch Sight_xbXCzf8ZapFwjEEy.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-knight--spellcasting--lvl3",
+      "source": "phb2014",
+      "name_en": "Spellcasting",
+      "current_zh": "施法",
+      "classpack_zh": [
+        "施法（奇械师）"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "extra-ability/奇械师_rVoqmwb7mLMxqe4c/施法（奇械师） Spellcasting_enRJaReImW7ZVMDY.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "eldritch-master",
+      "source": "phb2014",
+      "name_en": "Eldritch Master",
+      "current_zh": "魔能大师",
+      "classpack_zh": [
+        "魔能掌控"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔能掌控 Eldritch Master_oJ1ZItm1nO6I1KP6.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "empowered-evocation",
+      "source": "phb2014",
+      "name_en": "Empowered Evocation",
+      "current_zh": "强化塑能",
+      "classpack_zh": [
+        "强效塑能"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/法师_rqhKfWIjbYxdIi6T/塑能学派_E2Z5FZNCPpp2Es13/强效塑能  Empowered Evocation_SLo1i2EiMrGl2MzS.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "empty-body",
+      "source": "phb2014",
+      "name_en": "Empty Body",
+      "current_zh": "空灵体",
+      "classpack_zh": [
+        "空灵体(隐形)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/空灵体(隐形) Empty Body_7SMeMDnJf7WuBqXU.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "enchantment--enchantment-savant--lvl2",
+      "source": "phb2014",
+      "name_en": "Enchantment Savant",
+      "current_zh": "惑控学者",
+      "classpack_zh": [
+        "附魔学者"
+      ],
+      "status": "different",
+      "locators": [
+        "subclass/法师_lm6sagFtnOg5USLS/附魔学派 School of Enchantment_wQtUjvfS0MXMFp04.json#inline-enchantment savant"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fiendish-resilience",
+      "source": "phb2014",
+      "name_en": "Fiendish Resilience",
+      "current_zh": "邪魔坚韧",
+      "classpack_zh": [
+        "邪魔体魄"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/邪魔_R1dtAue8g5dEZTiR/邪魔体魄 Fiendish Resilience_zn2mXdnhaRCESM6o.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighter-fighting-style-archery",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Archery",
+      "current_zh": "战斗风格：箭术",
+      "classpack_zh": [
+        "战斗风格 箭术"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：箭术 Fighting Style_ Archery_uZjBfwzuVt0KO2iD.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighter-fighting-style-defense",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Defense",
+      "current_zh": "防御",
+      "classpack_zh": [
+        "战斗风格 防御"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：防御 Fighting Style_ Defense_En7ex9752IkmvyKQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighter-fighting-style-dueling",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Dueling",
+      "current_zh": "对决",
+      "classpack_zh": [
+        "战斗风格 对决"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：对决 Fighting Style_ Dueling_VoKRG6XqUxTz4rT3.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighter-fighting-style-great-weapon-fighting",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Great Weapon Fighting",
+      "current_zh": "巨武器战斗",
+      "classpack_zh": [
+        "战斗风格 巨武器战斗"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：巨武器战斗 Fighting Style_Great Weapon Fighting_bfBqO9i1IWHXezXk.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighter-fighting-style-protection",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Protection",
+      "current_zh": "守护",
+      "classpack_zh": [
+        "战斗风格 守护"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：守护 Fighting Style_Protection_8OGJqqmq5Vtx0QJy.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighter-fighting-style-two-weapon-fighting",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Two-Weapon Fighting",
+      "current_zh": "双武器战斗",
+      "classpack_zh": [
+        "战斗风格 双武器战斗"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：双武器战斗 Fighting Style_Two-Weapon Fighting_9U4ePVABZME8Syk9.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighting-style-defense",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Defense",
+      "current_zh": "防御",
+      "classpack_zh": [
+        "战斗风格 防御"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：防御 Fighting Style_ Defense_En7ex9752IkmvyKQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighting-style-dueling",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Dueling",
+      "current_zh": "对决",
+      "classpack_zh": [
+        "战斗风格 对决"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：对决 Fighting Style_ Dueling_VoKRG6XqUxTz4rT3.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighting-style-great-weapon-fighting",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Great Weapon Fighting",
+      "current_zh": "巨武器战斗",
+      "classpack_zh": [
+        "战斗风格 巨武器战斗"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：巨武器战斗 Fighting Style_Great Weapon Fighting_bfBqO9i1IWHXezXk.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "fighting-style-protection",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Protection",
+      "current_zh": "守护",
+      "classpack_zh": [
+        "战斗风格 守护"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：守护 Fighting Style_Protection_8OGJqqmq5Vtx0QJy.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "flurry-of-blows",
+      "source": "phb2014",
+      "name_en": "Flurry of Blows",
+      "current_zh": "疾风连击",
+      "classpack_zh": [
+        "气 疾风连击"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/气：疾风连击 Flurry of Blows_vLuoFN1x3tRWTPdm.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "font-of-magic",
+      "source": "phb2014",
+      "name_en": "Font of Magic",
+      "current_zh": "魔法之源",
+      "classpack_zh": [
+        "魔力泉涌"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/魔力泉涌 Font of Magic_NOMp4AVrFi5GaTCb.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "four-elements--disciple-of-the-elements--lvl3",
+      "source": "phb2014",
+      "name_en": "Disciple of the Elements",
+      "current_zh": "四 象 门徒",
+      "classpack_zh": [
+        "四象门徒"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/四象宗_ldc5BvBAcb5BLNhJ/四象门徒 Disciple of the Elements_pKBXwROhJId7m0tZ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "four-elements--option--fist-of-unbroken-air",
+      "source": "phb2014",
+      "name_en": "Fist of Unbroken Air",
+      "current_zh": "凝 气刚拳",
+      "classpack_zh": [
+        "凝气刚拳"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/四象宗_ldc5BvBAcb5BLNhJ/凝气刚拳 Fist of Unbroken Air_qBi3DzSSW5ZktRtc.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "four-elements--option--river-of-hungry-flame",
+      "source": "phb2014",
+      "name_en": "River of Hungry Flame",
+      "current_zh": "噬焰流",
+      "classpack_zh": [
+        "噬烟流"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/四象宗_ldc5BvBAcb5BLNhJ/噬烟流 River of Hungry Flame_jJvZPyNYhY9vkZZW.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "four-elements--option--water-whip",
+      "source": "phb2014",
+      "name_en": "Water Whip",
+      "current_zh": "清流 鞭",
+      "classpack_zh": [
+        "清流鞭"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/四象宗_ldc5BvBAcb5BLNhJ/清流鞭 Water Whip_3ouXJD37P4GmxMwd.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "frenzy",
+      "source": "phb2014",
+      "name_en": "Frenzy",
+      "current_zh": "狂暴",
+      "classpack_zh": [
+        "狂怒"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/狂战士道途_ZtEtg6qbtpNoX8BM/狂怒 Frenzy_kp2osKuwC7iEaH6V.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "hide-in-plain-sight",
+      "source": "phb2014",
+      "name_en": "Hide in Plain Sight",
+      "current_zh": "隐匿于众",
+      "classpack_zh": [
+        "遁术"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/遁术 Hide in Plain Sight_qr1XQlGLHVsZANuQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "holy-nimbus",
+      "source": "phb2014",
+      "name_en": "Holy Nimbus",
+      "current_zh": "神圣灵光",
+      "classpack_zh": [
+        "至圣光轮"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/圣武士_w0ZwAIAMmfHw8zKQ/奉献之誓_N9vdXl6wyyMvDSak/至圣光轮 Holy Nimbus_69Ly1nZ7GmRbxEWt.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "hunters-prey",
+      "source": "phb2014",
+      "name_en": "Hunter's Prey",
+      "current_zh": "猎人猎物",
+      "classpack_zh": [
+        "猎物"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/猎物 Hunter’s Prey_v4e9dpVoep1w4VAa.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "hunters-prey-colossus-slayer",
+      "source": "phb2014",
+      "name_en": "Hunter's Prey: Colossus Slayer",
+      "current_zh": "猎手猎物：巨人杀手",
+      "classpack_zh": [
+        "猎物 巨像屠夫"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/猎物：巨像屠夫 Hunter’s Prey_ Colossus Slayer_cDiBqlWHtAh4l4vm.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "hunters-prey-giant-killer",
+      "source": "phb2014",
+      "name_en": "Hunter's Prey: Giant Killer",
+      "current_zh": "猎手猎物：巨人杀手",
+      "classpack_zh": [
+        "猎物 巨人杀手"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/猎物：巨人杀手 Hunter’s Prey_ Giant Killer_VvGTtcw5UMCwTT1e.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "hunters-prey-horde-breaker",
+      "source": "phb2014",
+      "name_en": "Hunter's Prey: Horde Breaker",
+      "current_zh": "猎手猎物：群敌克星",
+      "classpack_zh": [
+        "猎物 灭族者"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/猎物：灭族者 Hunter’s Prey_ Horde Breaker_8vJvWcin0pZpck0W.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "hurl-through-hell",
+      "source": "phb2014",
+      "name_en": "Hurl Through Hell",
+      "current_zh": "掷入地狱",
+      "classpack_zh": [
+        "直坠噩梦"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/邪魔_R1dtAue8g5dEZTiR/直坠噩梦 Hurl Through Hell_4MtCSq9pacayzLEL.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "illusion--improved-minor-illusion--lvl2",
+      "source": "phb2014",
+      "name_en": "Improved Minor Illusion",
+      "current_zh": "精通次级幻象",
+      "classpack_zh": [
+        "精通次级幻影"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/法师_rqhKfWIjbYxdIi6T/幻术学派_A1KHl3G0Pn70Hot1/精通次级幻影 Improved Minor Illusion_lnr4PHCReFAzQhXg.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "intimidating-presence",
+      "source": "phb2014",
+      "name_en": "Intimidating Presence",
+      "current_zh": "威吓存在",
+      "classpack_zh": [
+        "威慑之姿"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/狂战士道途_ZtEtg6qbtpNoX8BM/威慑之姿 Intimidating Presence_JeaM0iwSGOvdO0oV.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ki-empowered-strikes",
+      "source": "phb2014",
+      "name_en": "Ki Empowered Strikes",
+      "current_zh": "气强化打击",
+      "classpack_zh": [
+        "真气驻拳"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/真气驻拳 Ki-Empowered Strikes_xDQ2Q0i0kirU1QOg.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "knowledge--channel-divinity-knowledge-of-the-ages--lvl2",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Knowledge of the Ages",
+      "current_zh": "岁月知识",
+      "classpack_zh": [
+        "引导神力 岁月知识"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/知识领域_xGn9ueMW809sNsLb/引导神力：岁月知识 Channel Divinity_ Knowledge of The Ages_IoLt42lBA9INvZmR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "land--land-stride--lvl6",
+      "source": "phb2014",
+      "name_en": "Land’s Stride",
+      "current_zh": "大地行者",
+      "classpack_zh": [
+        "大地行者 (德鲁伊)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/德鲁伊_S1JbqBQfZF0Zg7W9/大地结社_peLqGhHi1vYFyNUP/大地行者 (德鲁伊) Land's Stride_SVVsJmrNTV8gskhi.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "land--nature-sanctuary--lvl14",
+      "source": "phb2014",
+      "name_en": "Nature’s Sanctuary",
+      "current_zh": "自然庇护所",
+      "classpack_zh": [
+        "自然避难所"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/德鲁伊_S1JbqBQfZF0Zg7W9/大地结社_peLqGhHi1vYFyNUP/自然避难所 Nature's Sanctuary_S42pVI3gy08lxwI4.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "light--channel-divinity-radiance-of-the-dawn--lvl2",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Radiance of the Dawn",
+      "current_zh": "黎明曙光",
+      "classpack_zh": [
+        "引导神力 黎明曙光"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/光明领域_hqAAglLIhDn47igu/引导神力：黎明曙光 Channel Divinity_ Radiance of the Dawn_mZK4784I0vq8h7Ug.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-careful-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Careful Spell",
+      "current_zh": "谨慎法术",
+      "classpack_zh": [
+        "超魔法 谨慎法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 谨慎法术 Metamagic_ Careful Spell_UfBaEYclB9QUmTli.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-distant-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Distant Spell",
+      "current_zh": "远程法术",
+      "classpack_zh": [
+        "超魔法 远程法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 远程法术 Metamagic_ Distant Spell_VEwbzm7grnJgkl75.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-empowered-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Empowered Spell",
+      "current_zh": "强效法术",
+      "classpack_zh": [
+        "超魔法 强效法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 强效法术 Metamagic_ Empowered Spell_97rH7Z0ee9Xcdjpf.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-extended-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Extended Spell",
+      "current_zh": "延效法术",
+      "classpack_zh": [
+        "超魔法 延效法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 延效法术 Metamagic_ Extended Spell_1kVvAAOtGz9tzYA5.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-heightened-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Heightened Spell",
+      "current_zh": "升阶法术",
+      "classpack_zh": [
+        "超魔法 升阶法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 升阶法术 Metamagic_ Heightened Spell_4y0WpShga3ooxXLk.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-quickened-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Quickened Spell",
+      "current_zh": "瞬发法术",
+      "classpack_zh": [
+        "超魔法 瞬发施法"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 瞬发施法 Metamagic_ Quickened Spell_S18GLNo0LHUzk0Jg.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-subtle-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Subtle Spell",
+      "current_zh": "精妙法术",
+      "classpack_zh": [
+        "超魔法 精妙法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 精妙法术 Metamagic_ Subtle Spell_jRClFYQNdyWQeVnL.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "metamagic-twinned-spell",
+      "source": "phb2014",
+      "name_en": "Metamagic: Twinned Spell",
+      "current_zh": "孪生法术",
+      "classpack_zh": [
+        "超魔法 孪生法术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/超魔法_ 孪生法术 Metamagic_ Twinned Spell_b5BWvqscL5nilI1b.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "mindless-rage",
+      "source": "phb2014",
+      "name_en": "Mindless Rage",
+      "current_zh": "无心狂暴",
+      "classpack_zh": [
+        "无我狂暴"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/狂战士道途_ZtEtg6qbtpNoX8BM/无我狂暴 Mindless Rage_UAoKCF9nOsF8Cz8u.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "monk-unarmored-defense",
+      "source": "phb2014",
+      "name_en": "Unarmored Defense",
+      "current_zh": "无甲防御",
+      "classpack_zh": [
+        "无甲防御 (武僧)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/无甲防御 (武僧) Unarmored Defense_Wa5rowRAXPUbeKzG.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "nature--acolyte-of-nature--lvl1",
+      "source": "phb2014",
+      "name_en": "Acolyte of Nature",
+      "current_zh": "自然 侍 僧",
+      "classpack_zh": [
+        "自然侍僧"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/自然领域_jNTgzVWatFqqvHe8/自然侍僧 Acolyte of Nature_ZLgr8uSYlPn3jYNq.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "nature--channel-divinity-charm-animals-and-plants--lvl2",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Charm Animals and Plants",
+      "current_zh": "魅惑动植物",
+      "classpack_zh": [
+        "引导神力 魅惑动植物"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/自然领域_jNTgzVWatFqqvHe8/引导神力：魅惑动植物 Channel Divinity_ Charm Animals and Plants_eVa5T71KMiaceD5z.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "nature--divine-strike--lvl8",
+      "source": "phb2014",
+      "name_en": "Divine Strike",
+      "current_zh": "神圣打击",
+      "classpack_zh": [
+        "神圣打击（自然）"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/自然领域_jNTgzVWatFqqvHe8/神圣打击（自然）Divine Strike_zFXd6nXmOKpnmHDR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "natures-sanctuary",
+      "source": "phb2014",
+      "name_en": "Nature's Sanctuary",
+      "current_zh": "自然庇护",
+      "classpack_zh": [
+        "自然避难所"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/德鲁伊_S1JbqBQfZF0Zg7W9/大地结社_peLqGhHi1vYFyNUP/自然避难所 Nature's Sanctuary_S42pVI3gy08lxwI4.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "natures-ward",
+      "source": "phb2014",
+      "name_en": "Nature's Ward",
+      "current_zh": "自然守护",
+      "classpack_zh": [
+        "自然之护"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/德鲁伊_S1JbqBQfZF0Zg7W9/大地结社_peLqGhHi1vYFyNUP/自然之护 Nature’s Ward_aIXN1FpSuEH3Midz.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "necromancy--grim-harvest--lvl2",
+      "source": "phb2014",
+      "name_en": "Grim Harvest",
+      "current_zh": "惧 怖 收割",
+      "classpack_zh": [
+        "惧怖收割"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/法师_rqhKfWIjbYxdIi6T/死灵学派_PANS1apN4IUZ1Cj3/惧怖收割 Grim Harvest_XHazIacJHm3jGfsR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "open-hand-technique",
+      "source": "phb2014",
+      "name_en": "Open Hand Technique",
+      "current_zh": "斗气击",
+      "classpack_zh": [
+        "散打技巧"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/散打宗_GGprLEAtt080JE4q/散打技巧 Open Hand Technique_TW6ka5woO73clsGX.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "otherworldly-patron",
+      "source": "phb2014",
+      "name_en": "Otherworldly Patron",
+      "current_zh": "超凡宗主",
+      "classpack_zh": [
+        "异界宗主"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/异界宗主 Otherworldly Patron_rCUSoZKPAorzwiXR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "overchannel",
+      "source": "phb2014",
+      "name_en": "Overchannel",
+      "current_zh": "过载",
+      "classpack_zh": [
+        "超限导能"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/法师_rqhKfWIjbYxdIi6T/塑能学派_E2Z5FZNCPpp2Es13/超限导能 Overchannel_JQhUacS3gFJFVG2r.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "pact-boon",
+      "source": "phb2014",
+      "name_en": "Pact Boon",
+      "current_zh": "契契礼物",
+      "classpack_zh": [
+        "魔契恩泽"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/魔契师_utX5kWziSQrfHg1s/魔契恩泽  Pact Boon_SMJGVQvMPi5cL0iB.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "patient-defense",
+      "source": "phb2014",
+      "name_en": "Patient Defense",
+      "current_zh": "坚强防御",
+      "classpack_zh": [
+        "气 坚强防御"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/气：坚强防御 Patient Defense_wsvuM0qXEMnmo6bk.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "peerless-skill",
+      "source": "phb2014",
+      "name_en": "Peerless Skill",
+      "current_zh": "无双技艺",
+      "classpack_zh": [
+        "超凡技艺"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/吟游诗人_OJLqBqUymirtlAaJ/逸闻学院_FmLyTSpetT8UnG4r/超凡技艺  Peerless Skill_iFneTtcKYfc8e5I6.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "psi-warrior--bulwark-of-force--lvl15",
+      "source": "tcoe2020",
+      "name_en": "Bulwark of Force",
+      "current_zh": "壁垒之力",
+      "classpack_zh": [
+        "壁垒之力(免费)",
+        "壁垒之力(消耗)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "extra-ability/战士_ezLB4uo7NUdfXJf9/灵能武士_lWuuznvhf9tYdVAU/壁垒之力(免费) Bulwark of Force_2dqkKB0KNItEKuCk.json",
+        "extra-ability/战士_ezLB4uo7NUdfXJf9/灵能武士_lWuuznvhf9tYdVAU/壁垒之力(消耗) Bulwark of Force_vZXnOtXH7hJT4seL.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "purity-of-spirit",
+      "source": "phb2014",
+      "name_en": "Purity of Spirit",
+      "current_zh": "灵魂纯洁",
+      "classpack_zh": [
+        "纯净之魂"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/圣武士_w0ZwAIAMmfHw8zKQ/奉献之誓_N9vdXl6wyyMvDSak/纯净之魂 Purity of Spirit_5pXdPGlMXTfBnSVa.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ranger-fighting-style-archery",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Archery",
+      "current_zh": "战斗风格：箭术",
+      "classpack_zh": [
+        "战斗风格 箭术"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：箭术 Fighting Style_ Archery_uZjBfwzuVt0KO2iD.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ranger-fighting-style-defense",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Defense",
+      "current_zh": "防御",
+      "classpack_zh": [
+        "战斗风格 防御"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：防御 Fighting Style_ Defense_En7ex9752IkmvyKQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ranger-fighting-style-dueling",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Dueling",
+      "current_zh": "对决",
+      "classpack_zh": [
+        "战斗风格 对决"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：对决 Fighting Style_ Dueling_VoKRG6XqUxTz4rT3.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ranger-fighting-style-two-weapon-fighting",
+      "source": "phb2014",
+      "name_en": "Fighting Style: Two-Weapon Fighting",
+      "current_zh": "双武器战斗",
+      "classpack_zh": [
+        "战斗风格 双武器战斗"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/共享_HPxKtBgwXzbuWVTR/战斗风格：双武器战斗 Fighting Style_Two-Weapon Fighting_9U4ePVABZME8Syk9.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "ranger-lands-stride",
+      "source": "phb2014",
+      "name_en": "Land's Stride",
+      "current_zh": "穿越自然地形",
+      "classpack_zh": [
+        "大地行者 (游侠)"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/大地行者 (游侠) Land's Stride_w6bZZy3zdggmKRlX.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "remarkable-athlete",
+      "source": "phb2014",
+      "name_en": "Remarkable Athlete",
+      "current_zh": "杰出运动员",
+      "classpack_zh": [
+        "运动健将"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/战士_0Iyyl84LrEbKBK1I/勇士_9QqwAREzwW8y9O8U/运动健将 Remarkable Athlete_gJ9mPN6tqyxo0tyV.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "retaliation",
+      "source": "phb2014",
+      "name_en": "Retaliation",
+      "current_zh": "反击",
+      "classpack_zh": [
+        "报偿"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/狂战士道途_ZtEtg6qbtpNoX8BM/报偿 Retaliation_e7oj9ZAgZssUGnp6.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "rogue-expertise-1",
+      "source": "phb2014",
+      "name_en": "Expertise",
+      "current_zh": "专精",
+      "classpack_zh": [
+        "专精 (游荡者)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/专精 (游荡者) Expertise_zwXiai18a2q90THH.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "rogue-expertise-2",
+      "source": "phb2014",
+      "name_en": "Expertise",
+      "current_zh": "专精",
+      "classpack_zh": [
+        "专精 (游荡者)"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/专精 (游荡者) Expertise_zwXiai18a2q90THH.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "second-story-work",
+      "source": "phb2014",
+      "name_en": "Second-Story Work",
+      "current_zh": "二楼工作",
+      "classpack_zh": [
+        "梁上君子"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/盗贼_2ZTEKSYG6C7iTzme/梁上君子 Second-Story Work_FUwvN3wZZvuWDJDn.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "shadow--cloak-of-shadows--lvl11",
+      "source": "phb2014",
+      "name_en": "Cloak of Shadows",
+      "current_zh": "幽影斗篷",
+      "classpack_zh": [
+        "暗影斗篷"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/暗影宗_ikLOC1Jy4apQwCTI/暗影斗篷 Cloak of Shadows_s4tzLI8KXF9tiun2.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "sorcerous-restoration",
+      "source": "phb2014",
+      "name_en": "Sorcerous Restoration",
+      "current_zh": "术法恢复",
+      "classpack_zh": [
+        "术法复苏"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/术士_q9XZlaNha6bMl6ft/术法复苏 Sorcerous Restoration_ePlzxPfeKd66JSMa.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "step-of-the-wind",
+      "source": "phb2014",
+      "name_en": "Step of the Wind",
+      "current_zh": "飞檐走壁",
+      "classpack_zh": [
+        "气 飞檐走壁"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/气：飞檐走壁 Step of the Wind_gLPcfpXUf336nV4G.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "stunning-strike",
+      "source": "phb2014",
+      "name_en": "Stunning Strike",
+      "current_zh": "震慑拳",
+      "classpack_zh": [
+        "气 震慑拳"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/气：震慑拳 Stunning Strike_14O6CITjoeogTaqf.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "superior-critical",
+      "source": "phb2014",
+      "name_en": "Superior Critical",
+      "current_zh": "精通重击",
+      "classpack_zh": [
+        "高效重击"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/战士_0Iyyl84LrEbKBK1I/勇士_9QqwAREzwW8y9O8U/高效重击 Superior Critical_lpfarckjRfPuOodq.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "superior-hunters-defense-evasion",
+      "source": "phb2014",
+      "name_en": "Superior Hunter's Defense: Evasion",
+      "current_zh": "卓越猎人防御：反射闪避",
+      "classpack_zh": [
+        "高效猎人防术 反射闪避"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/高效猎人防术_ 反射闪避 Superior Hunter's Defense_ Evasion_nFxBGG5SqcoUb0vA.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "superior-hunters-defense-stand-against-the-tide",
+      "source": "phb2014",
+      "name_en": "Superior Hunter's Defense: Stand Against the Tide",
+      "current_zh": "卓越猎人防御：逆流而立",
+      "classpack_zh": [
+        "高效猎人防术 逆流而上"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/高效猎人防术_ 逆流而上 Superior Hunter's Defense_ Stand Against the Tide_7dA5N00W7DLESP9V.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "superior-hunters-defense-uncanny-dodge",
+      "source": "phb2014",
+      "name_en": "Superior Hunter's Defense: Uncanny Dodge",
+      "current_zh": "直觉闪避",
+      "classpack_zh": [
+        "高效猎人防术 直觉闪避"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/游侠_tJwZDfmjpKljlCs8/猎人_CZlNTgVXzHGO0sCA/高效猎人防术_ 直觉闪避 Superior Hunter's Defense_ Uncanny Dodge_WxUQn7muR2QrM9kH.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "supreme-healing",
+      "source": "phb2014",
+      "name_en": "Supreme Healing",
+      "current_zh": "至强医疗",
+      "classpack_zh": [
+        "极效治疗"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/生命领域_ekBsIjtT8dTU1Hdy/极效治疗 Supreme Healing_mSQMj6rZxjKtCe7i.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "supreme-sneak",
+      "source": "phb2014",
+      "name_en": "Supreme Sneak",
+      "current_zh": "终极隐匿",
+      "classpack_zh": [
+        "极效潜行"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/盗贼_2ZTEKSYG6C7iTzme/极效潜行 Supreme Sneak_peEI6C4pwSEq4zaF.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "survivor",
+      "source": "phb2014",
+      "name_en": "Survivor",
+      "current_zh": "求生者",
+      "classpack_zh": [
+        "生还者"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/战士_0Iyyl84LrEbKBK1I/勇士_9QqwAREzwW8y9O8U/生还者 Survivor_PktZBqI9Skb66n8F.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "tcoe2020--fighter-martial-versatility",
+      "source": "tcoe2020",
+      "name_en": "Martial Versatility (Fighter)",
+      "current_zh": "替换武术（战士）",
+      "classpack_zh": [
+        "战斗变通",
+        "替换武术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "extra-ability/共享_TVv24pNCtOeWM8On/替换武术Martial Versatility_bCzTP0sFVSM7nsNl.json",
+        "extra-ability/圣武士_Sqfiu1DXRmlJ0II4/战斗变通 Martial Versatility_eSkokko4kmkFhvbR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "tcoe2020--ranger-martial-versatility",
+      "source": "tcoe2020",
+      "name_en": "Martial Versatility (Ranger)",
+      "current_zh": "替换武术（游侠）",
+      "classpack_zh": [
+        "战斗变通",
+        "替换武术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "extra-ability/共享_TVv24pNCtOeWM8On/替换武术Martial Versatility_bCzTP0sFVSM7nsNl.json",
+        "extra-ability/圣武士_Sqfiu1DXRmlJ0II4/战斗变通 Martial Versatility_eSkokko4kmkFhvbR.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "tempest--channel-divinity-destructive-wrath--lvl2",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Destructive Wrath",
+      "current_zh": "毁灭狂怒",
+      "classpack_zh": [
+        "引导神力 毁灭狂怒"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/风暴领域_69kHgFUkU3qQZigm/引导神力：毁灭狂怒 Channel Divinity_ Destructive Wrath_G8l86fHFRdjOXoXM.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "tempest--divine-strike--lvl8",
+      "source": "phb2014",
+      "name_en": "Divine Strike",
+      "current_zh": "神圣打击",
+      "classpack_zh": [
+        "神圣打击（风暴）"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/风暴领域_69kHgFUkU3qQZigm/神圣打击（风暴）Divine Strike_9ahRcGMbDsVDR5rk.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "thief--thief-reflexes--lvl17",
+      "source": "phb2014",
+      "name_en": "Thief’s Reflexes",
+      "current_zh": "窃盗本能",
+      "classpack_zh": [
+        "盗窃本能"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/盗贼_2ZTEKSYG6C7iTzme/盗窃本能 Thief's Reflexes_pob6tH4JfrrbjW76.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "thiefs-reflexes",
+      "source": "phb2014",
+      "name_en": "Thief's Reflexes",
+      "current_zh": "盗贼反射",
+      "classpack_zh": [
+        "盗窃本能"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/游荡者_Q5XSze3MoXgziMQq/盗贼_2ZTEKSYG6C7iTzme/盗窃本能 Thief's Reflexes_pob6tH4JfrrbjW76.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--aspect-of-the-beast-bear",
+      "source": "phb2014",
+      "name_en": "Aspect of the Beast (Bear)",
+      "current_zh": "兽之形（熊）",
+      "classpack_zh": [
+        "兽之形-熊"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/兽之形-熊 Aspect of the Beast_ Bear_jTAnyabZKTNqm0Rb.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--aspect-of-the-beast-eagle",
+      "source": "phb2014",
+      "name_en": "Aspect of the Beast (Eagle)",
+      "current_zh": "兽之形（雕）",
+      "classpack_zh": [
+        "兽之形-雕"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/兽之形-雕 Aspect of the Beast_ Eagle_KKEN43MKHDD2dkvK.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--aspect-of-the-beast-wolf",
+      "source": "phb2014",
+      "name_en": "Aspect of the Beast (Wolf)",
+      "current_zh": "兽之形（狼）",
+      "classpack_zh": [
+        "兽之形-狼"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/兽之形-狼 Aspect of the Beast_ Wolf_HY2w7f6DG6n2T0xQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--totem-spirit-bear",
+      "source": "phb2014",
+      "name_en": "Totem Spirit (Bear)",
+      "current_zh": "图腾之魂（熊）",
+      "classpack_zh": [
+        "图腾精魂-熊"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/图腾精魂-熊 Totem Spirit_ Bear_n7dN7hjEmseimrlG.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--totem-spirit-eagle",
+      "source": "phb2014",
+      "name_en": "Totem Spirit (Eagle)",
+      "current_zh": "图腾之魂（雕）",
+      "classpack_zh": [
+        "图腾精魂-雕"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/图腾精魂-雕 Totem Spirit_ Eagle_3W1p2XL9RIybIbDH.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--totem-spirit-wolf",
+      "source": "phb2014",
+      "name_en": "Totem Spirit (Wolf)",
+      "current_zh": "图腾之魂（狼）",
+      "classpack_zh": [
+        "图腾精魂-狼"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/图腾精魂-狼 Totem Spirit_ Wolf_fj5grZDspOJhy9J6.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--totemic-attunement-bear",
+      "source": "phb2014",
+      "name_en": "Totemic Attunement (Bear)",
+      "current_zh": "图腾同调（熊）",
+      "classpack_zh": [
+        "图腾同调-熊"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/图腾同调-熊 Totemic Attunement_ Bear_EliYVuVVZ6nguIwr.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--option--totemic-attunement-wolf",
+      "source": "phb2014",
+      "name_en": "Totemic Attunement (Wolf)",
+      "current_zh": "图腾同调（狼）",
+      "classpack_zh": [
+        "图腾同调-狼"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/图腾同调-狼 Totemic Attunement_Wolf_3ABFXiYShKo55fWQ.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--spirit-seeker--lvl3",
+      "source": "phb2014",
+      "name_en": "Spirit Seeker",
+      "current_zh": "精魄寻者",
+      "classpack_zh": [
+        "精魂寻者"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/精魂寻者 Spirit Seeker_aobP4yqQzY681HRN.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--spirit-walker--lvl10",
+      "source": "phb2014",
+      "name_en": "Spirit Walker",
+      "current_zh": "精魄行者",
+      "classpack_zh": [
+        "精魂行者"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/精魂行者 Spirit Walker_1pk5XMPy4CuaDeO1.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "totem-warrior--totem-spirit--lvl3",
+      "source": "phb2014",
+      "name_en": "Totem Spirit",
+      "current_zh": "图腾精魄",
+      "classpack_zh": [
+        "图腾精魂"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/野蛮人_yHRuDCK2hvnV9bfU/图腾武者道途_vzMdc6oMQZuCnf7e/图腾精魂 Totem Spirit_oXP001ztwbZ2nnUc.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "tranquility",
+      "source": "phb2014",
+      "name_en": "Tranquility",
+      "current_zh": "宁静",
+      "classpack_zh": [
+        "宁神境"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/散打宗_GGprLEAtt080JE4q/宁神境 Tranquility_Y3yZcHJQTw2VMf0R.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "trickery--blessing-of-the-trickster--lvl1",
+      "source": "phb2014",
+      "name_en": "Blessing of the Trickster",
+      "current_zh": "诡 术祝福",
+      "classpack_zh": [
+        "诡术祝福"
+      ],
+      "status": "format_only",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/诡术领域_WaCmhhAMFhZvj3Od/诡术祝福 Blessing of the Trickster_4UZBXET3ClUytJIk.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "trickery--channel-divinity-cloak-of-shadows--lvl6",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Cloak of Shadows",
+      "current_zh": "幽影斗篷",
+      "classpack_zh": [
+        "引导神力 幽影斗篷"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/诡术领域_WaCmhhAMFhZvj3Od/引导神力：幽影斗篷 Channel Divinity_ Cloak of Shadows_pEnYqBvJaBPzM6Ln.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "trickery--channel-divinity-invoke-duplicity--lvl2",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Invoke Duplicity",
+      "current_zh": "召唤分身",
+      "classpack_zh": [
+        "引导神力 召唤分身"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/诡术领域_WaCmhhAMFhZvj3Od/引导神力：召唤分身 Channel Divinity_  Invoke Duplicity_PK84Jh3pT2YwJNrs.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "trickery--divine-strike--lvl8",
+      "source": "phb2014",
+      "name_en": "Divine Strike",
+      "current_zh": "神圣打击",
+      "classpack_zh": [
+        "神圣打击（诡术）"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/诡术领域_WaCmhhAMFhZvj3Od/神圣打击（诡术）Divine Strike_bL8nc4GGebRJI37Y.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "unarmored-movement-1",
+      "source": "phb2014",
+      "name_en": "Unarmored Movement",
+      "current_zh": "疾风步",
+      "classpack_zh": [
+        "无甲移动"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/无甲移动 Unarmored Movement_UykmHdtrGsqkDcFs.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "unarmored-movement-2",
+      "source": "phb2014",
+      "name_en": "Unarmored Movement",
+      "current_zh": "疾风步",
+      "classpack_zh": [
+        "无甲移动"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/无甲移动 Unarmored Movement_UykmHdtrGsqkDcFs.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "war--channel-divinity-guided-strike--lvl2",
+      "source": "phb2014",
+      "name_en": "Channel Divinity: Guided Strike",
+      "current_zh": "导引打击",
+      "classpack_zh": [
+        "引导神力 引导打击"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/战争领域_N00a12uske6RJmLS/引导神力：引导打击 Channel Divinity_ Guided Strike_VFkQmfci51y0y4SF.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "war--divine-strike--lvl8",
+      "source": "phb2014",
+      "name_en": "Divine Strike",
+      "current_zh": "神圣打击",
+      "classpack_zh": [
+        "神圣打击（战争）"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "class-abilityphb/牧师_r8VWrLGF90xOOzOA/战争领域_N00a12uske6RJmLS/神圣打击（战争）Divine Strike_PqJo80b2AFVhBFfU.json"
+      ]
+    },
+    {
+      "table": "class_features",
+      "id": "wholeness-of-body",
+      "source": "phb2014",
+      "name_en": "Wholeness of Body",
+      "current_zh": "身心合一",
+      "classpack_zh": [
+        "混元体"
+      ],
+      "status": "different",
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/散打宗_GGprLEAtt080JE4q/混元体 Wholeness of Body_8IqfprzJPrSYSlsd.json"
+      ]
+    },
+    {
+      "table": "subraces",
+      "id": "variant-human",
+      "source": "phb2014",
+      "name_en": "Human Variant",
+      "current_zh": "变体人类",
+      "classpack_zh": [
+        "人类 (变体)"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册_jvAgZ1M41tJt3ogg/人类 (变体) Human (Variant)_P2fvI1UYuvVgfwAD.json"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "brave",
+      "source": "phb2014",
+      "name_en": "Brave",
+      "current_zh": "勇敢",
+      "classpack_zh": [
+        "勇气"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/敦实半身人 Stout Halfing (自由加点)_GGdgA0QXBG7RwXPm.json#inline-brave"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "draconic-ancestry",
+      "source": "phb2014",
+      "name_en": "Draconic Ancestry",
+      "current_zh": "龙脉血统",
+      "classpack_zh": [
+        "龙族血统"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/龙裔 Dragonborn (自由加点)_jUhwXZWmnZ4ZSSNA.json#inline-draconic ancestry"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "dwarven-resilience",
+      "source": "phb2014",
+      "name_en": "Dwarven Resilience",
+      "current_zh": "矮人抗毒性",
+      "classpack_zh": [
+        "矮人体魄"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/丘陵矮人Hill Dwarf (自由加点)_TYMbhxhXit3KN8nG.json#inline-dwarven resilience"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "dwarven-toughness",
+      "source": "phb2014",
+      "name_en": "Dwarven Toughness",
+      "current_zh": "矮人韧性",
+      "classpack_zh": [
+        "矮人刚毅"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/丘陵矮人Hill Dwarf (自由加点)_TYMbhxhXit3KN8nG.json#inline-dwarven toughness"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "gnome-cunning",
+      "source": "phb2014",
+      "name_en": "Gnome Cunning",
+      "current_zh": "侏儒机敏",
+      "classpack_zh": [
+        "侏儒狡黠"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/岩侏儒 Rock Gnome (自由加点)_TYVrtckCDXlGBbzz.json#inline-gnome cunning"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "hellish-resistance",
+      "source": "phb2014",
+      "name_en": "Hellish Resistance",
+      "current_zh": "地狱抗性",
+      "classpack_zh": [
+        "炎狱抗性"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/提夫林 Tiefling (自由加点)_YZfeGu190onR87G8.json#inline-hellish resistance"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "infernal-legacy",
+      "source": "phb2014",
+      "name_en": "Infernal Legacy",
+      "current_zh": "炼狱遗产",
+      "classpack_zh": [
+        "地狱遗赠"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/提夫林 Tiefling (自由加点)_YZfeGu190onR87G8.json#inline-infernal legacy"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "menacing",
+      "source": "phb2014",
+      "name_en": "Menacing",
+      "current_zh": "威吓",
+      "classpack_zh": [
+        "凶恶"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/半兽人 Half-Orc (自由加点)_63JhTrjQ8idwv8JV.json#inline-menacing"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "naturally-stealthy",
+      "source": "phb2014",
+      "name_en": "Naturally Stealthy",
+      "current_zh": "天生隐匿",
+      "classpack_zh": [
+        "天生善匿"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/轻足半身人Lightfoot Halfling (自由加点)_5P9CMnckMv1gfNrS.json#inline-naturally stealthy"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "relentless-endurance",
+      "source": "phb2014",
+      "name_en": "Relentless Endurance",
+      "current_zh": "不屈意志",
+      "classpack_zh": [
+        "坚韧不屈"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/半兽人 Half-Orc (自由加点)_63JhTrjQ8idwv8JV.json#inline-relentless endurance"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "skill-versatility",
+      "source": "phb2014",
+      "name_en": "Skill Versatility",
+      "current_zh": "技能多才",
+      "classpack_zh": [
+        "多才多艺"
+      ],
+      "status": "different",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/半精灵 Half-Elf (自由加点)_PduU7moALuwVwBZz.json#inline-skill versatility"
+      ]
+    },
+    {
+      "table": "race_traits",
+      "id": "tool-proficiency",
+      "source": "phb2014",
+      "name_en": "Tool Proficiency",
+      "current_zh": "工具熟练",
+      "classpack_zh": [
+        "矮人工具熟练"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "races-item/PHB 玩家手册 自由加点_evhc6FTTnpp4pLA0/丘陵矮人Hill Dwarf (自由加点)_TYMbhxhXit3KN8nG.json#inline-tool proficiency"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "antipathy-sympathy",
+      "source": "phb2014",
+      "name_en": "Antipathy/Sympathy",
+      "current_zh": "嫌恶/同情",
+      "classpack_zh": [
+        "嫌恶术 关怀术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/8环_w0JpE0njhIE5fTFz/嫌恶术_关怀术 Antipathy_Sympathy_NXHO4t01vJcJ8Ct8.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "arcane-sword",
+      "source": "phb2014",
+      "name_en": "Mordenkainen’s Sword",
+      "current_zh": "摩登肯之剑",
+      "classpack_zh": [
+        "魔邓肯之剑"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/7环_qZtdQUjaQugoOBEW/魔邓肯之剑 Mordenkainen's Sword_QVFLf1y0tt8YT1iD.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "armor-of-agathys",
+      "source": "phb2014",
+      "name_en": "Armor of Agathys",
+      "current_zh": "黯冰狱铠",
+      "classpack_zh": [
+        "艾嘉西斯之铠"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/1环_UpyidlPmP73pCiWN/艾嘉西斯之铠 Armor of Agathys_l1SThGbqPfk8SZa7.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "blindness-deafness",
+      "source": "phb2014",
+      "name_en": "Blindness/Deafness",
+      "current_zh": "目盲/耳聋",
+      "classpack_zh": [
+        "目盲术 耳聋术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/2环_v66iuyCJ9YOa7g5p/目盲术_耳聋术 Blindness_Deafness_5GWYJBfc1aZ6415M.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "charm-person",
+      "source": "phb2014",
+      "name_en": "Charm Person",
+      "current_zh": "魅惑类人",
+      "classpack_zh": [
+        "魅惑人类"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/1环_UpyidlPmP73pCiWN/魅惑人类 Charm Person_QFBZcGORjnBRgAYo.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "chill-touch",
+      "source": "phb2014",
+      "name_en": "Chill Touch",
+      "current_zh": "颤栗之触",
+      "classpack_zh": [
+        "冻寒之触"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/戏法_KcgxZRUvpR6YkU7F/冻寒之触 Chill Touch_JyNtTLwpaHOZqdZx.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "conjure-barrage",
+      "source": "phb2014",
+      "name_en": "Conjure Barrage",
+      "current_zh": "箭如雨下",
+      "classpack_zh": [
+        "召唤箭雨"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/3环_VSQWpB0Mj8S5uRII/召唤箭雨 Conjure Barrage_Ijq7k3y3AZoC76VF.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "conjure-fey",
+      "source": "phb2014",
+      "name_en": "Conjure Fey",
+      "current_zh": "妖精咒唤术",
+      "classpack_zh": [
+        "精类咒唤术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/6环_gyuelnpMtSHh8291/精类咒唤术  Conjure Fey_iOXjGiPZthxNw9VW.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "create-or-destroy-water",
+      "source": "phb2014",
+      "name_en": "Create or Destroy Water",
+      "current_zh": "造水/枯水术",
+      "classpack_zh": [
+        "造水术 枯水术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/1环_UpyidlPmP73pCiWN/造水术／枯水术 Create or Destroy Water_V843ppI7fUmc5Gd6.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "create-undead",
+      "source": "phb2014",
+      "name_en": "Create Undead",
+      "current_zh": "唤起亡灵",
+      "classpack_zh": [
+        "唤起死灵"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/6环_gyuelnpMtSHh8291/唤起死灵 Create Undead_ORa3OSWbxr1phj4b.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "demiplane",
+      "source": "phb2014",
+      "name_en": "Demiplane",
+      "current_zh": "半位面",
+      "classpack_zh": [
+        "创造半位面"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/8环_w0JpE0njhIE5fTFz/创造半位面 Demiplane_UDxwT6janDc0eIYf.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "dispel-evil-and-good",
+      "source": "phb2014",
+      "name_en": "Dispel Evil and Good",
+      "current_zh": "驱逐善恶",
+      "classpack_zh": [
+        "反制善恶"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/5环_dP07MxenLzAZwePt/反制善恶 Dispel Evil and Good_vWPApZRxvrKSiKKS.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "dominate-person",
+      "source": "phb2014",
+      "name_en": "Dominate Person",
+      "current_zh": "支配类人",
+      "classpack_zh": [
+        "支配人类"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/5环_dP07MxenLzAZwePt/支配人类 Dominate Person_JudswpO6E5GBlyfQ.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "enlarge-reduce",
+      "source": "phb2014",
+      "name_en": "Enlarge/Reduce",
+      "current_zh": "变大/缩小",
+      "classpack_zh": [
+        "变巨 缩小术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/2环_v66iuyCJ9YOa7g5p/变巨_缩小术 Enlarge_Reduce_1bUnNgI45qffE1P9.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "ensnaring-strike",
+      "source": "phb2014",
+      "name_en": "Ensnaring Strike",
+      "current_zh": "捕获打击",
+      "classpack_zh": [
+        "诱捕打击"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/1环_UpyidlPmP73pCiWN/诱捕打击 Ensnaring Strike_kAJS0ooYqHMVzyYX.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "faithful-hound",
+      "source": "phb2014",
+      "name_en": "Mordenkainen’s Faithful Hound",
+      "current_zh": "摩登肯忠犬",
+      "classpack_zh": [
+        "魔邓肯忠犬"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/4环_ZmO2ZE1E5wu6WU0S/魔邓肯忠犬 Mordenkainen's Faithful Hound_hZxR5NS02JzrXlrY.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "floating-disk",
+      "source": "phb2014",
+      "name_en": "Tenser’s Floating Disk",
+      "current_zh": "谭森浮碟",
+      "classpack_zh": [
+        "谭森浮碟术"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/1环_UpyidlPmP73pCiWN/谭森浮碟术Tenser's Floating Disk_7ZXLBqcrw4qzSnt2.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "foresight",
+      "source": "phb2014",
+      "name_en": "Foresight",
+      "current_zh": "预见术",
+      "classpack_zh": [
+        "预警术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/9环_OxHqIofeTliVrx7M/预警术 Foresight_W3JAUTQ0DetaeRts.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "hold-monster",
+      "source": "phb2014",
+      "name_en": "Hold Monster",
+      "current_zh": "定身怪物",
+      "classpack_zh": [
+        "怪物定身术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/5环_dP07MxenLzAZwePt/怪物定身术 Hold Monster_abm5MgV3kejSatZt.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "hold-person",
+      "source": "phb2014",
+      "name_en": "Hold Person",
+      "current_zh": "定身类人",
+      "classpack_zh": [
+        "人类定身术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/2环_v66iuyCJ9YOa7g5p/人类定身术 Hold Person_syHHJlRPS4rVwCQA.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "lesser-restoration",
+      "source": "phb2014",
+      "name_en": "Lesser Restoration",
+      "current_zh": "次等复原术",
+      "classpack_zh": [
+        "次级复原术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/2环_v66iuyCJ9YOa7g5p/次级复原术 Lesser Restoration_I1C2EQxwynPd7dOC.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "magnificent-mansion",
+      "source": "phb2014",
+      "name_en": "Mordenkainen’s Magnificent Mansion",
+      "current_zh": "摩登肯豪宅",
+      "classpack_zh": [
+        "魔邓肯豪宅术"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/7环_qZtdQUjaQugoOBEW/魔邓肯豪宅术 Mordenkainen's Magnificent Mansion_Op4JXRBVkdPVuDov.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "major-image",
+      "source": "phb2014",
+      "name_en": "Major Image",
+      "current_zh": "高级幻影",
+      "classpack_zh": [
+        "高等幻影"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/3环_VSQWpB0Mj8S5uRII/高等幻影 Major Image_XIw3jNqRlLXFo4AX.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "minor-illusion",
+      "source": "phb2014",
+      "name_en": "Minor Illusion",
+      "current_zh": "次级幻象",
+      "classpack_zh": [
+        "次级幻影"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/戏法_KcgxZRUvpR6YkU7F/次级幻影 Minor Illusion_ErbvJsxASx22Goxe.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "plane-shift",
+      "source": "phb2014",
+      "name_en": "Plane Shift",
+      "current_zh": "位面转移",
+      "classpack_zh": [
+        "异界传送"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/7环_qZtdQUjaQugoOBEW/异界传送 Plane Shift_VveuAHLNPiAY0yd5.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "poison-spray",
+      "source": "phb2014",
+      "name_en": "Poison Spray",
+      "current_zh": "毒气喷涌",
+      "classpack_zh": [
+        "毒气喷溅"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/戏法_KcgxZRUvpR6YkU7F/毒气喷溅 Poison Spray_odeHix5Pr59Dvg1n.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "private-sanctum",
+      "source": "phb2014",
+      "name_en": "Mordenkainen’s Private Sanctum",
+      "current_zh": "摩登肯秘法密室",
+      "classpack_zh": [
+        "魔邓肯私人密室"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/4环_ZmO2ZE1E5wu6WU0S/魔邓肯私人密室 Mordenkainen's Private Sanctum_D4yRqzGl7iDpALz0.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "programmed-illusion",
+      "source": "phb2014",
+      "name_en": "Programmed Illusion",
+      "current_zh": "预置幻象",
+      "classpack_zh": [
+        "预置幻影"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/6环_gyuelnpMtSHh8291/预置幻影 Programmed Illusion_N999l8iiW7Ub35fV.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "protection-from-energy",
+      "source": "phb2014",
+      "name_en": "Protection from Energy",
+      "current_zh": "防护能量",
+      "classpack_zh": [
+        "防护能量伤害"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/3环_VSQWpB0Mj8S5uRII/防护能量伤害 Protection from Energy_DBrh7ALD21UoUApP.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "purify-food-and-drink",
+      "source": "phb2014",
+      "name_en": "Purify Food and Drink",
+      "current_zh": "净化饮食",
+      "classpack_zh": [
+        "净化食粮"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/1环_UpyidlPmP73pCiWN/净化食粮 Purify Food and Drink_UJ58LsXL4X8MTKJO.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "resistance",
+      "source": "phb2014",
+      "name_en": "Resistance",
+      "current_zh": "抵抗术",
+      "classpack_zh": [
+        "提升抗性"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/戏法_KcgxZRUvpR6YkU7F/提升抗性 Resistance_qKUaiFGevOUOF1BJ.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "scrying",
+      "source": "phb2014",
+      "name_en": "Scrying",
+      "current_zh": "探知术",
+      "classpack_zh": [
+        "探知"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/5环_dP07MxenLzAZwePt/探知 Scrying_OA4mCsVxg6nUrLjV.json"
+      ]
+    },
+    {
+      "table": "spells",
+      "id": "true-strike",
+      "source": "phb2014",
+      "name_en": "True Strike",
+      "current_zh": "克敌先击",
+      "classpack_zh": [
+        "克敌机先"
+      ],
+      "status": "different",
+      "locators": [
+        "spell/PHB 玩家手册_hSoScUNgYYqpKuFk/戏法_KcgxZRUvpR6YkU7F/克敌机先 True Strike_u4hnRPRScguoZKwp.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "acid-vial",
+      "source": "phb2014",
+      "name_en": "Acid (vial)",
+      "current_zh": "酸液瓶",
+      "classpack_zh": [
+        "强酸（小瓶）"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/强酸（小瓶）Acid (vial)_A9740DF03AF65121.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "alms-box",
+      "source": "phb2014",
+      "name_en": "Alms box",
+      "current_zh": "施舍箱",
+      "classpack_zh": [
+        "募捐盒"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/容器 Container_s0q127tGayBlB7eY/募捐盒 Alms Box_uGo0Pili1C7TsO4l.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/募捐盒 Alms Box_hjcVvtLUGmwRuyVg.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "arrow",
+      "source": "phb2014",
+      "name_en": "Arrow",
+      "current_zh": "箭矢",
+      "classpack_zh": [
+        "箭"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/弹药 Ammunition_9gF4wlbjDNUWvP4k/箭 Arrow_CF71E50BD1C63428.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "barrel",
+      "source": "phb2014",
+      "name_en": "Barrel",
+      "current_zh": "木桶",
+      "classpack_zh": [
+        "粗腰桶"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/容器 Container_s0q127tGayBlB7eY/粗腰桶 Barrel_FE31278BEA51814A.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "bedroll",
+      "source": "phb2014",
+      "name_en": "Bedroll",
+      "current_zh": "铺盖卷",
+      "classpack_zh": [
+        "铺盖"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/铺盖 Bedroll_DU0p58UbUPeikYEN.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/铺盖 Bedroll_E971185E39F39CD0.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/铺盖 Bedroll_Wn5kDzm1obDNJaYu.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "blanket",
+      "source": "phb2014",
+      "name_en": "Blanket",
+      "current_zh": "毛毯",
+      "classpack_zh": [
+        "毯子"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/毯子 Blanket_339lOBEFy0peNoOQ.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/毯子 Blanket_dLoqtElM7hxgTlgP.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "block-of-incense",
+      "source": "phb2014",
+      "name_en": "Block of incense",
+      "current_zh": "香块",
+      "classpack_zh": [
+        "熏香",
+        "熏香块"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/熏香 Incense_BqlF0esu8RaDBv7P.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/熏香块Block of Incense_6EktVbjWdFTQU6ym.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/熏香 Incense_Zis6S0itt09DlnrK.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "blowgun",
+      "source": "phb2014",
+      "name_en": "Blowgun",
+      "current_zh": "吹箭",
+      "classpack_zh": [
+        "吹箭筒"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/吹箭筒 Blowgun_C65FC9E3ECD1BACE.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "blowgun-needle",
+      "source": "phb2014",
+      "name_en": "Blowgun needle",
+      "current_zh": "吹箭针",
+      "classpack_zh": [
+        "吹矢"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/弹药 Ammunition_9gF4wlbjDNUWvP4k/吹矢 Blowgun Needle_1717D5C7605B5953.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "bucket",
+      "source": "phb2014",
+      "name_en": "Bucket",
+      "current_zh": "提桶",
+      "classpack_zh": [
+        "吊桶"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/容器 Container_s0q127tGayBlB7eY/吊桶 Bucket_AB66669CA2F5F79E.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "caltrops",
+      "source": "phb2014",
+      "name_en": "Caltrops",
+      "current_zh": "蒺藜",
+      "classpack_zh": [
+        "铁蒺藜"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/铁蒺藜 Caltrops_81C7C7D9F004F3BB.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "chain-mail",
+      "source": "phb2014",
+      "name_en": "Chain Mail",
+      "current_zh": "锁子甲",
+      "classpack_zh": [
+        "链甲"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/护甲与盾牌 Armor_Fg7afQDTDUg3r5kp/链甲 Chain Mail_EDEFD370A013E954.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "climbers-kit",
+      "source": "phb2014",
+      "name_en": "Climber's Kit",
+      "current_zh": "攀登套组",
+      "classpack_zh": [
+        "攀爬工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/攀爬工具 Climber's Kit_35C5C472FD2CB729.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "cobblers-tools",
+      "source": "phb2014",
+      "name_en": "Cobbler's Tools",
+      "current_zh": "制鞋工具",
+      "classpack_zh": [
+        "鞋匠工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/鞋匠工具 Cobbler's Tools_1D16787C3AD3C543.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "cooks-utensils",
+      "source": "phb2014",
+      "name_en": "Cook's utensils",
+      "current_zh": "烹饪工具",
+      "classpack_zh": [
+        "厨师工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/厨师工具 Cook's Utensils_E738122E14F5DE14.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "diplomats-pack",
+      "source": "phb2014",
+      "name_en": "Diplomat's Pack",
+      "current_zh": "外交官套组",
+      "classpack_zh": [
+        "大使套组"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/大使套组Diplomat’s Pack_3gdyWyXqfWXVBfDq.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "disguise-kit",
+      "source": "phb2014",
+      "name_en": "Disguise Kit",
+      "current_zh": "易容套组",
+      "classpack_zh": [
+        "易容工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/易容工具 Disguise Kit_26A1CCA4D4FC200D.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/易容工具 Disguise Kit_vLxUuUQCzHHQW4ib.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "dungeoneers-pack",
+      "source": "phb2014",
+      "name_en": "Dungeoneer's Pack",
+      "current_zh": "地下城探索者套组",
+      "classpack_zh": [
+        "地城套组"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/地城套组Dungeoneer’s Pack_3fyigduizHQGfKrg.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "elephant",
+      "source": "phb2014",
+      "name_en": "Elephant",
+      "current_zh": "大象",
+      "classpack_zh": [
+        "象"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "monsterspack/象Elephant_jLPhaBnMtAbB5dp1.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "emblem",
+      "source": "phb2014",
+      "name_en": "Emblem",
+      "current_zh": "圣徽",
+      "classpack_zh": [
+        "徽章"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/施法法器 Spellcasting Focus_nsawPMZU2PNFWLAD/徽章 Emblem_C825E97F6F43AA54.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "explorers-pack",
+      "source": "phb2014",
+      "name_en": "Explorer's Pack",
+      "current_zh": "探索者套组",
+      "classpack_zh": [
+        "探索套组"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/探索套组 Explorer’s Pack_gEWUlWthAzKg2394.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "fishing-tackle",
+      "source": "phb2014",
+      "name_en": "Fishing tackle",
+      "current_zh": "钓鱼用具",
+      "classpack_zh": [
+        "渔具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/渔具 Fishing Tackle_BC9960FCDA8E3435.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "forgery-kit",
+      "source": "phb2014",
+      "name_en": "Forgery Kit",
+      "current_zh": "伪造套组",
+      "classpack_zh": [
+        "文书伪造工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/文书伪造工具 Forgery Kit_5777EBC9E403D996.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "glaive",
+      "source": "phb2014",
+      "name_en": "Glaive",
+      "current_zh": "巨镰",
+      "classpack_zh": [
+        "长柄刀"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/长柄刀 Glaive_ABD8A989F12E919A.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "grappling-hook",
+      "source": "phb2014",
+      "name_en": "Grappling hook",
+      "current_zh": "抓钩",
+      "classpack_zh": [
+        "爪钩"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/爪钩 Grappling Hook_D06B383DA38DCC6B.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "halberd",
+      "source": "phb2014",
+      "name_en": "Halberd",
+      "current_zh": "长戟",
+      "classpack_zh": [
+        "戟"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/戟 Halberd_8D433D1DC9D4573A.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "hammer",
+      "source": "phb2014",
+      "name_en": "Hammer",
+      "current_zh": "铁锤",
+      "classpack_zh": [
+        "锤子"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/锤子 Hammer_N1DZZDB0WzM4SHQx.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/锤子 Hammer_VXQp9xLTtMFe1VUO.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/锤子 Hammer_XJi5ODWPYgWDtRTs.json",
+        "itempack/VRGR 范·里希腾的鸦阁魔域指南_2eUf2i7iBNWU8txM/锤子 Hammer_9n2cDCe8v97dj7sv.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "healers-kit",
+      "source": "phb2014",
+      "name_en": "Healer's Kit",
+      "current_zh": "医疗套组",
+      "classpack_zh": [
+        "医疗包"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/医疗包 Healer's Kit_FEB60E7C8972185B.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "herbalism-kit",
+      "source": "phb2014",
+      "name_en": "Herbalism Kit",
+      "current_zh": "草药学套组",
+      "classpack_zh": [
+        "草药工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/草药工具 Herbalism Kit_2B61FBFC173EAEA3.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "hide-armor",
+      "source": "phb2014",
+      "name_en": "Hide Armor",
+      "current_zh": "生皮甲",
+      "classpack_zh": [
+        "兽皮甲"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/护甲与盾牌 Armor_Fg7afQDTDUg3r5kp/兽皮甲 Hide Armor_12436DD87B064A1B.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "horn",
+      "source": "phb2014",
+      "name_en": "Horn",
+      "current_zh": "号角",
+      "classpack_zh": [
+        "角号"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/角号 Horn_6C49B96341C2C6DB.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "hunting-trap",
+      "source": "phb2014",
+      "name_en": "Hunting trap",
+      "current_zh": "捕猎陷阱",
+      "classpack_zh": [
+        "狩猎陷阱"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/狩猎陷阱 Hunting Trap_368E0E5BE59CE2F7.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "ink-pen",
+      "source": "phb2014",
+      "name_en": "Ink pen",
+      "current_zh": "蘸水笔",
+      "classpack_zh": [
+        "墨水笔"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/墨水笔 Ink Pen_22vbBw6iwUe4XRha.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/墨水笔 Ink Pen_A32E3C5845F5A20C.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/墨水笔 Ink Pen_hm0wYwGyNhlpfzhT.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "mess-kit",
+      "source": "phb2014",
+      "name_en": "Mess Kit",
+      "current_zh": "餐具套组",
+      "classpack_zh": [
+        "野炊工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/野炊工具 Mess Kit_3bgXbeDi3EY2Pdxp.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/野炊工具 Mess Kit_C978D4AD613F6D61.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "morningstar",
+      "source": "phb2014",
+      "name_en": "Morningstar",
+      "current_zh": "流星锤",
+      "classpack_zh": [
+        "钉头锤"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/钉头锤 Morningstar_0975FF0281BC8ABF.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "mule",
+      "source": "phb2014",
+      "name_en": "Mule",
+      "current_zh": "骡",
+      "classpack_zh": [
+        "骡子"
+      ],
+      "status": "different",
+      "locators": [
+        "monsterspack/骡子Mule_Vk7uHVkJ5b26gaTh.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "navigators-tools",
+      "source": "phb2014",
+      "name_en": "Navigator's Tools",
+      "current_zh": "导航工具",
+      "classpack_zh": [
+        "领航工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/领航工具 Navigator’s Tools_6DB09FB5DD3E59AF.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "oil-flask",
+      "source": "phb2014",
+      "name_en": "Oil (flask)",
+      "current_zh": "灯油瓶",
+      "classpack_zh": [
+        "灯油"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/灯油 Oil（扁瓶 Flask）_ef56cDtKcCCodNPP.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/灯油 Oil（扁瓶 Flask）_Ic3188D9av8jFmu0.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/灯油 Oil（扁瓶 Flask）_pPMwf3X1gJS8kgUK.json",
+        "itempack/VRGR 范·里希腾的鸦阁魔域指南_2eUf2i7iBNWU8txM/灯油 Oil（扁瓶 Flask）_2wRw9Oz58nxMTBMu.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "padded-armor",
+      "source": "phb2014",
+      "name_en": "Padded Armor",
+      "current_zh": "棉甲",
+      "classpack_zh": [
+        "布甲"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/护甲与盾牌 Armor_Fg7afQDTDUg3r5kp/布甲 Padded Armor_83BFB3A06C04137C.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "painters-supplies",
+      "source": "phb2014",
+      "name_en": "Painter's Supplies",
+      "current_zh": "绘画工具",
+      "classpack_zh": [
+        "画家工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/画家工具 Painter's Supplies_A1B72AD159DC12C6.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "pike",
+      "source": "phb2014",
+      "name_en": "Pike",
+      "current_zh": "长枪",
+      "classpack_zh": [
+        "长矛"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/长矛 Pike_172D2CA5C2941C12.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "plate-armor",
+      "source": "phb2014",
+      "name_en": "Plate Armor",
+      "current_zh": "全身板甲",
+      "classpack_zh": [
+        "板甲"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/护甲与盾牌 Armor_Fg7afQDTDUg3r5kp/板甲 Plate Armor_312C25C77938011B.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "poisoners-kit",
+      "source": "phb2014",
+      "name_en": "Poisoner's Kit",
+      "current_zh": "制毒套组",
+      "classpack_zh": [
+        "制毒工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/制毒工具 Poisoner’s Kit_60F01B469D99A9AF.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "pouch",
+      "source": "phb2014",
+      "name_en": "Pouch",
+      "current_zh": "腰包",
+      "classpack_zh": [
+        "小包"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/容器 Container_s0q127tGayBlB7eY/小包 Pouch_2C22C4FE00679D76.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "rapier",
+      "source": "phb2014",
+      "name_en": "Rapier",
+      "current_zh": "细剑",
+      "classpack_zh": [
+        "刺剑"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/刺剑 Rapier_0664B51548B5FDB4.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "rod",
+      "source": "phb2014",
+      "name_en": "Rod",
+      "current_zh": "法杖",
+      "classpack_zh": [
+        "权杖"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/施法法器 Spellcasting Focus_nsawPMZU2PNFWLAD/权杖 Rod_506DAE993E059859.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "sack",
+      "source": "phb2014",
+      "name_en": "Sack",
+      "current_zh": "麻袋",
+      "classpack_zh": [
+        "大袋子"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/容器 Container_s0q127tGayBlB7eY/大袋子 Sack_FD4EAEEDEA14F1A4.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "shawm",
+      "source": "phb2014",
+      "name_en": "Shawm",
+      "current_zh": "萧姆管",
+      "classpack_zh": [
+        "芦笛"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/芦笛 Shawm_C506417B907CCAE6.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "shovel",
+      "source": "phb2014",
+      "name_en": "Shovel",
+      "current_zh": "铁锹",
+      "classpack_zh": [
+        "铲子"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/铲子 Shovel_818E7159858CB886.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "signal-whistle",
+      "source": "phb2014",
+      "name_en": "Signal whistle",
+      "current_zh": "信号哨",
+      "classpack_zh": [
+        "信号笛"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/信号笛 Signal Whistle_02A48AED41F0493A.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "sling-bullet",
+      "source": "phb2014",
+      "name_en": "Sling bullet",
+      "current_zh": "投石弹",
+      "classpack_zh": [
+        "投石索弹丸"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/弹药 Ammunition_9gF4wlbjDNUWvP4k/投石索弹丸 Sling Bullet_CFBE15A32E8EE206.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "sprig-of-mistletoe",
+      "source": "phb2014",
+      "name_en": "Sprig of mistletoe",
+      "current_zh": "槲寄生嫩枝",
+      "classpack_zh": [
+        "槲寄生枝条"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/施法法器 Spellcasting Focus_nsawPMZU2PNFWLAD/槲寄生枝条 Sprig of Mistletoe_0C4E97CFA937630D.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "staff",
+      "source": "phb2014",
+      "name_en": "Staff",
+      "current_zh": "长杖",
+      "classpack_zh": [
+        "法杖"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/施法法器 Spellcasting Focus_nsawPMZU2PNFWLAD/法杖 Staff_A7275C723510C2B6.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "studded-leather-armor",
+      "source": "phb2014",
+      "name_en": "Studded Leather Armor",
+      "current_zh": "镶嵌皮甲",
+      "classpack_zh": [
+        "镶钉皮甲"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/护甲与盾牌 Armor_Fg7afQDTDUg3r5kp/镶钉皮甲 Studded Leather Armor_14CBFF8E06F9DB91.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "tinkers-tools",
+      "source": "phb2014",
+      "name_en": "Tinker's Tools",
+      "current_zh": "修补匠工具",
+      "classpack_zh": [
+        "修补工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/修补工具 Tinker's Tools_E20CE7D30DE58B23.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "vestments",
+      "source": "phb2014",
+      "name_en": "Vestments",
+      "current_zh": "祭服",
+      "classpack_zh": [
+        "祭袍"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/背景物件和饰品_V4V1RpQLhqmRKfaB/祭袍 Vestments_3rOsaVORVaiX0Do7.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/祭袍 Vestments_ta7tAjh2nBLgnbbM.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "vial",
+      "source": "phb2014",
+      "name_en": "Vial",
+      "current_zh": "药剂瓶",
+      "classpack_zh": [
+        "小瓶"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/容器 Container_s0q127tGayBlB7eY/小瓶 Vial_FFBC77866AD4FE8D.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "viol",
+      "source": "phb2014",
+      "name_en": "Viol",
+      "current_zh": "维奥尔琴",
+      "classpack_zh": [
+        "提琴"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/提琴 Viol_9C8E5E13E1651AAE.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "waterskin",
+      "source": "phb2014",
+      "name_en": "Waterskin",
+      "current_zh": "水囊",
+      "classpack_zh": [
+        "水袋"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/水袋 Waterskin_i4n7W60FiUpdkdEJ.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/水袋 Waterskin_2E1edyExaZaAxecj.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/水袋 Waterskin_IivRUATkFTgcAnUB.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/水袋 Waterskin_Ka0GAEt2JOGnlw3i.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/水袋 Waterskin_P06JuZg0TRaDxh2z.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/水袋 Waterskin_vSKy996KLEDrfS5w.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "weavers-tools",
+      "source": "phb2014",
+      "name_en": "Weaver's Tools",
+      "current_zh": "纺织工具",
+      "classpack_zh": [
+        "织布工具"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/工具 Tool_Bf7NK3IUK930qcHb/织布工具 Weaver's Tools_E29ACFCCF4EC582E.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "whip",
+      "source": "phb2014",
+      "name_en": "Whip",
+      "current_zh": "长鞭",
+      "classpack_zh": [
+        "鞭"
+      ],
+      "status": "structural_variant",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/武器 Weapon_dk7xenthNksvaOay/鞭 Whip_4B1CD73347A74B17.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "wooden-staff",
+      "source": "phb2014",
+      "name_en": "Wooden staff",
+      "current_zh": "木制长杖",
+      "classpack_zh": [
+        "木质法杖"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/施法法器 Spellcasting Focus_nsawPMZU2PNFWLAD/木质法杖 Wooden Staff_6A1A9A33D69764A9.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "yew-wand",
+      "source": "phb2014",
+      "name_en": "Yew wand",
+      "current_zh": "紫杉魔杖",
+      "classpack_zh": [
+        "紫衫魔杖"
+      ],
+      "status": "different",
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/施法法器 Spellcasting Focus_nsawPMZU2PNFWLAD/紫衫魔杖 Yew Wand_5CB7DD6BF5769BCC.json"
+      ]
+    }
+  ],
+  "ambiguities": [
+    {
+      "table": "class_features",
+      "id": "quivering-palm",
+      "source": "phb2014",
+      "name_en": "Quivering Palm",
+      "current_zh": "震摄掌",
+      "classpack_zh": [
+        "渗透劲(击入)",
+        "渗透劲(终止)"
+      ],
+      "locators": [
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/散打宗_GGprLEAtt080JE4q/渗透劲(击入) Quivering Palm_0rjI9c9iLX50a2CN.json",
+        "class-abilityphb/武僧_LZv0MyoipwotvWwr/散打宗_GGprLEAtt080JE4q/渗透劲(终止) Quivering Palm_uUIQb5UtAyYzbujL.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "book",
+      "source": "phb2014",
+      "name_en": "Book",
+      "current_zh": "书籍",
+      "classpack_zh": [
+        "书本",
+        "学科书"
+      ],
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/冒险用品 Adventuring Gear_YRujGhwmynC7XcyJ/书本 Book_A2E2F9F6ED324AFF.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/装备套组Equipment Packs_WE6CK5OkGsHT84Lb/学科书 Book_TUE7tlQbwX5fs7YD.json"
+      ]
+    },
+    {
+      "table": "equipment",
+      "id": "signet-ring",
+      "source": "phb2014",
+      "name_en": "Signet ring",
+      "current_zh": "印章戒指",
+      "classpack_zh": [
+        "捏造的公爵玺戒",
+        "玺戒"
+      ],
+      "locators": [
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/背景物件和饰品_V4V1RpQLhqmRKfaB/捏造的公爵玺戒 Signet Ring_Ndxhn88ca4AtWDlB.json",
+        "itempack/PHB 玩家手册_YFgx8jWPHe2iEZ47/背景物件和饰品_V4V1RpQLhqmRKfaB/玺戒 Signet Ring_537CAFD7FE064306.json"
+      ]
+    }
+  ],
+  "expansion_seed_alignment": {
+    "available": true,
+    "checked": 1002,
+    "mismatch_count": 0,
+    "mismatches": []
+  }
+}

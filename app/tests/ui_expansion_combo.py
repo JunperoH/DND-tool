@@ -107,6 +107,10 @@ def select_expansion_subclasses(page) -> None:
         page,
         ("button.rounded-lg.text-left.transition-colors:not([disabled])",),
     )
+    expect(content.get_by_text("灵能法术", exact=True)).to_be_visible()
+    expect(content.get_by_text("传心谈话", exact=True)).to_be_visible()
+    expect(content.get_by_text("Psionic Spells", exact=True)).to_have_count(0)
+    expect(content.get_by_text("Telepathic Speech", exact=True)).to_have_count(0)
 
 
 def run_combo(page) -> int:

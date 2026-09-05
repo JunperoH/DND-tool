@@ -161,7 +161,7 @@ function AbilityScoreRow({
         <Label className="text-sm font-medium">
           {ABILITY_LABELS[abilityKey]}
         </Label>
-        <span className="ml-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+        <span className="ml-1 text-xs uppercase tracking-wider text-muted-foreground">
           {ABILITY_EN_LABELS[abilityKey]}
         </span>
       </div>
@@ -465,7 +465,7 @@ function DiceTab({
                     <span className="text-xs font-medium text-muted-foreground">
                       第 {setIdx + 1} 组
                     </span>
-                    <div className="flex items-center gap-2 text-[10px] text-muted-foreground tabular-nums">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
                       <span>总 {total}</span>
                       <span>修 {modSum >= 0 ? '+' : ''}{modSum}</span>
                     </div>
@@ -514,7 +514,7 @@ function DiceTab({
                   >
                     {val}
                     {claimedBy && (
-                      <span className="ml-1 text-[10px] font-normal">
+                      <span className="ml-1 text-xs font-normal">
                         {ABILITY_EN_LABELS[claimedBy]}
                       </span>
                     )}
@@ -543,7 +543,7 @@ function DiceTab({
                     <Label className="text-sm font-medium">
                       {ABILITY_LABELS[key]}
                     </Label>
-                    <span className="ml-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <span className="ml-1 text-xs uppercase tracking-wider text-muted-foreground">
                       {ABILITY_EN_LABELS[key]}
                     </span>
                   </div>
@@ -636,7 +636,7 @@ function ManualTab({
               <Label htmlFor={`manual-${key}`} className="text-sm font-medium">
                 {ABILITY_LABELS[key]}
               </Label>
-              <span className="ml-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <span className="ml-1 text-xs uppercase tracking-wider text-muted-foreground">
                 {ABILITY_EN_LABELS[key]}
               </span>
             </div>
@@ -943,7 +943,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                     <tr key={key} className="border-b border-border/50">
                       <td className="py-1.5 pr-2 font-medium">
                         {ABILITY_LABELS[key]}
-                        <span className="ml-1 text-[10px] uppercase text-muted-foreground">
+                        <span className="ml-1 text-xs uppercase text-muted-foreground">
                           {ABILITY_EN_LABELS[key]}
                         </span>
                       </td>

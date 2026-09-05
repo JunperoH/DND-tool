@@ -8,6 +8,7 @@ import {
   activeRaceChoices,
   buildRaceChoiceGroups,
   RACE_CHOICE_OWNER_TYPES,
+  skillAbilityIdForOption,
   type RaceChoiceGroup,
 } from '@/lib/race-choice-groups';
 import {
@@ -776,6 +777,7 @@ export default function RaceStep() {
                       (choice) => choice.id === option.option_id,
                     );
                     const atMax = !isSelected && selected.length >= group.maxPicks;
+                    const skillAbility = skillAbilityIdForOption(option);
                     const storedChoice: FeatureChoice = {
                       id: option.option_id,
                       choiceId: group.choiceId,
@@ -827,9 +829,14 @@ export default function RaceStep() {
                               </svg>
                             )}
                           </span>
-                          <span className="text-sm font-medium">
+                          <span className="min-w-0 flex-1 text-sm font-medium">
                             {option.name_zh ?? option.name_en ?? option.option_id}
                           </span>
+                          {skillAbility && (
+                            <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground">
+                              {ABILITY_ZH[skillAbility]}属性
+                            </span>
+                          )}
                         </div>
                       </button>
                     );

@@ -43,6 +43,10 @@ export interface CharacterSpellDocument {
   spell_id: string;
   is_prepared: number;
   is_always_prepared: number;
+  casting_origin?: 'class' | 'feature' | null;
+  spellcasting_source?: string | null;
+  grant_owner_type?: string | null;
+  grant_owner_id?: string | null;
 }
 
 export interface CharacterInventoryDocument {
@@ -55,6 +59,7 @@ export interface CharacterInventoryDocument {
 
 export interface CharacterSaveDocument {
   name: string;
+  portrait_data_url: string | null;
   player_name: string | null;
   rule_version: string;
   race_id: string | null;
@@ -102,7 +107,7 @@ export interface CharacterSaveDocument {
 }
 
 export const CHARACTER_MAIN_FIELDS = [
-  'name', 'player_name', 'rule_version', 'race_id', 'subrace_id',
+  'name', 'portrait_data_url', 'player_name', 'rule_version', 'race_id', 'subrace_id',
   'background_id', 'class_id', 'subclass_id', 'level',
   'ability_scores_json', 'custom_ability_scores_json',
   'max_hp', 'current_hp', 'temp_hp',
@@ -133,9 +138,29 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
   id: number;
   created_at?: string;
   updated_at?: string;
-  classes: Array<CharacterClassDocument & { id?: number; character_id?: number }>;
+  race_name_en?: string;
+  race_name_zh?: string | null;
+  subrace_name_en?: string;
+  subrace_name_zh?: string | null;
+  background_name_en?: string;
+  background_name_zh?: string | null;
+  classes: Array<CharacterClassDocument & {
+    id?: number;
+    character_id?: number;
+    class_name_en?: string;
+    class_name_zh?: string | null;
+    subclass_name_en?: string;
+    subclass_name_zh?: string | null;
+  }>;
   levelChoices: Array<CharacterLevelChoiceDocument & { id?: number; character_id?: number }>;
-  features: Array<CharacterFeatureDocument & { id?: number; character_id?: number }>;
+  features: Array<CharacterFeatureDocument & {
+    id?: number;
+    character_id?: number;
+    name_en?: string;
+    name_zh?: string | null;
+    description_en?: string | null;
+    description_zh?: string | null;
+  }>;
   ruleChoices: Array<CharacterRuleChoiceDocument & { id?: number; character_id?: number }>;
   spells: Array<CharacterSpellDocument & {
     id?: number;
@@ -144,6 +169,14 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
     name_zh?: string | null;
     level?: number;
     school_id?: string | null;
+    casting_time?: string | null;
+    range?: string | null;
+    components?: string | null;
+    material?: string | null;
+    duration?: string | null;
+    concentration?: number;
+    ritual?: number;
+    desc_zh?: string | null;
   }>;
   inventory: Array<CharacterInventoryDocument & {
     id?: number;
@@ -153,6 +186,10 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
     category?: string;
     subcategory?: string | null;
     weight?: number;
+    damage_dice?: string | null;
+    damage_type_id?: string | null;
+    properties_json?: string | null;
+    weapon_range_json?: string | null;
     armor_class?: number | null;
     dex_bonus_max?: number | null;
   }>;

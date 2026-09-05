@@ -613,7 +613,7 @@ export default function EquipmentStep() {
                       key={item.id}
                       className="flex items-center gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm"
                     >
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary" className="text-xs">
                         固定
                       </Badge>
                       <span>{item.label}{item.qty > 1 ? ` ×${item.qty}` : ''}</span>
@@ -845,7 +845,7 @@ export default function EquipmentStep() {
                           </div>
                           <Badge
                             variant={selected ? 'default' : 'secondary'}
-                            className="ml-2 shrink-0 text-[10px]"
+                            className="ml-2 shrink-0 text-xs"
                           >
                             {selected ? '已添加' : canAdd ? '添加' : '资金不足'}
                           </Badge>
@@ -1002,7 +1002,7 @@ export default function EquipmentStep() {
                           </div>
                           <Badge
                             variant={isPicked ? 'default' : 'secondary'}
-                            className="ml-2 shrink-0 text-[10px]"
+                            className="ml-2 shrink-0 text-xs"
                           >
                             {isPicked ? '已选' : atMax ? '已满' : '选择'}
                           </Badge>

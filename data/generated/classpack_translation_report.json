@@ -1,0 +1,64 @@
+{
+  "source_repository": "https://github.com/HJSmile/classpack",
+  "source_commit": "1ab210ce3decbf4d3abe64161a5daffc669cb3ad",
+  "candidate_count": 11822,
+  "counts": {
+    "classes": {
+      "matched": 1,
+      "total": 1,
+      "issues": 0
+    },
+    "subclasses": {
+      "matched": 64,
+      "total": 64,
+      "issues": 0
+    },
+    "class_features": {
+      "matched": 526,
+      "total": 526,
+      "issues": 0
+    },
+    "races": {
+      "matched": 48,
+      "total": 48,
+      "issues": 0
+    },
+    "subraces": {
+      "matched": 23,
+      "total": 23,
+      "issues": 0
+    },
+    "race_traits": {
+      "matched": 173,
+      "total": 173,
+      "issues": 0
+    },
+    "backgrounds": {
+      "matched": 2,
+      "total": 2,
+      "issues": 0
+    },
+    "feats": {
+      "matched": 42,
+      "total": 42,
+      "issues": 0
+    },
+    "spells": {
+      "matched": 123,
+      "total": 123,
+      "issues": 0
+    }
+  },
+  "issues": {
+    "classes": [],
+    "subclasses": [],
+    "class_features": [],
+    "races": [],
+    "subraces": [],
+    "race_traits": [],
+    "backgrounds": [],
+    "feats": [],
+    "spells": []
+  },
+  "applied": true
+}

@@ -77,6 +77,7 @@ const computed: ComputedCharacter = {
   pactLevel: 0,
   totalWeight: 0,
   carryingCapacity: 240,
+  weaponAttacks: [],
   warnings: [],
 };
 
@@ -234,6 +235,7 @@ assert.deepEqual(JSON.parse(cleared.computed_snapshot_json), {
   pactLevel: 0,
   totalWeight: 0,
   carryingCapacity: 240,
+  weaponAttacks: [],
   warnings: [],
 });
 assert.deepEqual(cleared._level_choices, []);
@@ -241,5 +243,31 @@ assert.deepEqual(cleared._spells, []);
 assert.deepEqual(cleared._inventory, []);
 assert.deepEqual(cleared._features, []);
 assert.deepEqual(cleared._rule_choices, []);
+
+const grantedSpellDocument = buildCharacterDocument({
+  snapshot,
+  computed: {
+    ...computed,
+    grantedSpells: [{
+      id: 'misty-step',
+      prepared: false,
+      spellcastingSource: null,
+      grantOwnerType: 'race_trait',
+      grantOwnerId: 'motm2022-githyanki-psionics',
+    }],
+  },
+  selectedSpells: [],
+  generatedAt: '2026-09-01T00:00:00.000Z',
+});
+assert.deepEqual(grantedSpellDocument._spells, [{
+  spell_id: 'misty-step',
+  is_prepared: 0,
+  is_always_prepared: 0,
+  casting_origin: 'feature',
+  spellcasting_source: null,
+  grant_owner_type: 'race_trait',
+  grant_owner_id: 'motm2022-githyanki-psionics',
+}]);
+console.log('PASS granted spells retain their feature casting origin');
 
 console.log('PASS character document serializes the complete persistence contract');

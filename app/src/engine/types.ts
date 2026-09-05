@@ -200,10 +200,31 @@ export interface EquipmentData {
   damage_dice: string | null;
   damage_type_id: string | null;
   properties_json: string | null;
+  weapon_range_json?: string | null;
   armor_class: number | null;
   dex_bonus_max: number | null;
   stealth_disadvantage: number;
   str_minimum: number;
+}
+
+export interface WeaponRange {
+  normal: number;
+  long?: number;
+}
+
+export interface WeaponAttackProfile {
+  equipmentId: string;
+  name: string;
+  nameEn: string;
+  ability: AbilityKey;
+  proficient: boolean;
+  attackBonus: number;
+  damageDice: string;
+  damageBonus: number;
+  damageType: string | null;
+  properties: string[];
+  range: WeaponRange | null;
+  isEquipped: boolean;
 }
 
 export interface BackgroundData {
@@ -352,6 +373,8 @@ export interface ComputedCharacter {
     id: string;
     prepared: boolean;
     spellcastingSource: string | null;
+    grantOwnerType: string;
+    grantOwnerId: string;
   }>;
 
   // Spellcasting
@@ -364,6 +387,7 @@ export interface ComputedCharacter {
   // Equipment
   totalWeight: number;
   carryingCapacity: number;
+  weaponAttacks: WeaponAttackProfile[];
 
   // Warnings
   warnings: string[];

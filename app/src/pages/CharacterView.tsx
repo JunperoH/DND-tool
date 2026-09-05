@@ -1,6 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Backpack,
+  BedDouble,
+  BookOpen,
+  Camera,
+  ChevronDown,
+  Copy,
+  Download,
+  HeartPulse,
+  Pencil,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Swords,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import {
   api,
   type CharacterAction,
@@ -9,6 +27,18 @@ import {
 } from '@/lib/api'
 import type { CharacterResourceState } from '../../shared/character-runtime'
 import type { CharacterOverrideKey } from '../../shared/character-action'
+import { calculateArmorClass, calculateWeaponAttackProfile } from '@/engine/equipment'
+import type { AbilityKey, EquipmentData } from '@/engine/types'
+import {
+  getSpecialCastingNotices,
+  getSpellCastingMethods,
+  localizeSpellCastingTime,
+  localizeSpellComponents,
+  localizeSpellDuration,
+  localizeSpellRange,
+  type SpellCastingMethod,
+} from '@/lib/spell-presentation'
+import { parseFeatureDescription } from '@/lib/feature-description'
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 const OVERRIDE_KEYS: CharacterOverrideKey[] = [
@@ -29,6 +59,34 @@ const SKILL_LABELS: Record<string, string> = {
   perception: '察觉', performance: '表演', persuasion: '说服', religion: '宗教',
   'sleight-of-hand': '巧手', stealth: '隐匿', survival: '求生',
 }
+const SKILL_ABILITIES: Record<string, AbilityKey> = {
+  acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str',
+  deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha',
+  investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis',
+  performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex',
+  stealth: 'dex', survival: 'wis',
+}
+type CharacterTab = 'combat' | 'abilities' | 'features' | 'spells' | 'equipment'
+
+const PORTRAIT_MAX_SOURCE_BYTES = 5 * 1024 * 1024
+const PORTRAIT_OUTPUT_SIZE = 512
+const DAMAGE_TYPE_LABELS: Record<string, { zh: string; en: string }> = {
+  bludgeoning: { zh: '钝击', en: 'Bludgeoning' },
+  piercing: { zh: '穿刺', en: 'Piercing' },
+  slashing: { zh: '挥砍', en: 'Slashing' },
+}
+const WEAPON_PROPERTY_LABELS: Record<string, { zh: string; en: string }> = {
+  ammunition: { zh: '弹药', en: 'Ammunition' },
+  finesse: { zh: '灵巧', en: 'Finesse' },
+  heavy: { zh: '重型', en: 'Heavy' },
+  light: { zh: '轻型', en: 'Light' },
+  loading: { zh: '装填', en: 'Loading' },
+  reach: { zh: '触及', en: 'Reach' },
+  special: { zh: '特殊', en: 'Special' },
+  thrown: { zh: '投掷', en: 'Thrown' },
+  'two-handed': { zh: '双手', en: 'Two-handed' },
+  versatile: { zh: '多用', en: 'Versatile' },
+}
 
 function formatId(id: string): string {
   return id.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -37,6 +95,56 @@ function formatId(id: string): string {
 function modifier(score: number): string {
   const value = Math.floor((score - 10) / 2)
   return value >= 0 ? `+${value}` : String(value)
+}
+
+function FeatureDescriptionContent({
+  description,
+  featureId,
+  locale,
+  caption,
+}: {
+  description: string
+  featureId: string
+  locale: 'zh' | 'en'
+  caption: string
+}) {
+  const blocks = parseFeatureDescription(description, featureId, locale)
+  return (
+    <div className="space-y-3 text-sm leading-6 text-muted-foreground">
+      {blocks.map((block, blockIndex) => {
+        if (block.kind === 'paragraph') {
+          return <p key={`paragraph-${blockIndex}`}>{block.text}</p>
+        }
+        return (
+          <div key={`table-${blockIndex}`} className="overflow-x-auto border border-border bg-background/45">
+            <table data-testid="feature-rules-table" className={block.headers.length > 3 ? 'min-w-[40rem] w-full border-collapse text-left' : 'w-full border-collapse text-left'}>
+              <caption className="sr-only">{caption}</caption>
+              <thead className="bg-foreground/[0.04] text-foreground">
+                <tr>
+                  {block.headers.map((header, headerIndex) => (
+                    <th key={`${header}-${headerIndex}`} scope="col" className="border-b border-border px-3 py-2 text-xs font-semibold">
+                      {header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row, rowIndex) => (
+                  <tr key={`row-${rowIndex}`} className="border-b border-border last:border-b-0">
+                    {row.map((cell, cellIndex) => (
+                      <td key={`cell-${cellIndex}`} className={cellIndex === 0 ? 'whitespace-nowrap px-3 py-2 align-top font-semibold text-foreground' : 'px-3 py-2 align-top'}>
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function signed(value: number): string {
@@ -61,6 +169,45 @@ function asPositiveInteger(value: string): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
+function characterInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length > 1) return `${parts[0][0] ?? ''}${parts.at(-1)?.[0] ?? ''}`.toUpperCase()
+  return Array.from(name.trim()).slice(0, 2).join('').toUpperCase() || '?'
+}
+
+async function makePortraitDataUrl(file: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('unsupported-image')
+  }
+  if (file.size > PORTRAIT_MAX_SOURCE_BYTES) throw new Error('image-too-large')
+
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  canvas.width = PORTRAIT_OUTPUT_SIZE
+  canvas.height = PORTRAIT_OUTPUT_SIZE
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    throw new Error('canvas-unavailable')
+  }
+  const crop = Math.min(bitmap.width, bitmap.height)
+  const sourceX = (bitmap.width - crop) / 2
+  const sourceY = (bitmap.height - crop) / 2
+  context.drawImage(
+    bitmap,
+    sourceX,
+    sourceY,
+    crop,
+    crop,
+    0,
+    0,
+    PORTRAIT_OUTPUT_SIZE,
+    PORTRAIT_OUTPUT_SIZE,
+  )
+  bitmap.close()
+  return canvas.toDataURL('image/webp', 0.86)
+}
+
 export default function CharacterView() {
   const { t, i18n } = useTranslation()
   const { id } = useParams<{ id: string }>()
@@ -79,6 +226,8 @@ export default function CharacterView() {
   const [resourceName, setResourceName] = useState('')
   const [resourceMax, setResourceMax] = useState('1')
   const [resourceReset, setResourceReset] = useState<'short' | 'long'>('short')
+  const [activeTab, setActiveTab] = useState<CharacterTab>('combat')
+  const portraitInputRef = useRef<HTMLInputElement>(null)
   const [overrideValues, setOverrideValues] = useState<Record<CharacterOverrideKey, string>>({
     armorClass: '', speed: '', initiative: '', maxHp: '', proficiencyBonus: '',
   })
@@ -178,21 +327,33 @@ export default function CharacterView() {
     resistances?: string[]
     visions?: string[]
     capabilities?: string[]
+    stats?: Record<string, { numeric?: number }>
   }>(character.custom_traits_json, {})
   const resistances = snapshot?.resistances ?? ruleTraits.resistances ?? []
   const visions = snapshot?.visions ?? ruleTraits.visions ?? []
   const capabilities = snapshot?.capabilities ?? ruleTraits.capabilities ?? []
-  const classes = character.classes.length > 0 ? character.classes : [{
+  const isZh = i18n.resolvedLanguage?.startsWith('zh') ?? true
+  const classes: CharacterRecord['classes'] = character.classes.length > 0 ? character.classes : [{
     class_id: character.class_id ?? '',
     subclass_id: character.subclass_id,
     level: character.level,
+    hit_die_rolls: '[]',
+    spellcasting_ability: null,
   }]
   const classLabel = classes
     .filter((entry) => entry.class_id)
     .map((entry) => {
-      const subclass = entry.subclass_id ? ` / ${formatId(entry.subclass_id)}` : ''
+      const subclassName = isZh
+        ? entry.subclass_name_zh || entry.subclass_name_en
+        : entry.subclass_name_en || entry.subclass_name_zh
+      const subclass = entry.subclass_id
+        ? ` / ${subclassName || formatId(entry.subclass_id)}`
+        : ''
       const key = CLASS_TRANSLATION_KEYS[entry.class_id]
-      const name = key ? t(key) : formatId(entry.class_id)
+      const enrichedName = isZh
+        ? entry.class_name_zh || entry.class_name_en
+        : entry.class_name_en || entry.class_name_zh
+      const name = enrichedName || (key ? t(key) : formatId(entry.class_id))
       return `${name}${subclass} Lv.${entry.level}`
     })
     .join(' · ') || '—'
@@ -204,14 +365,143 @@ export default function CharacterView() {
   const hpValue = asPositiveInteger(hpAmount)
   const hitDieHealingValue = asPositiveInteger(hitDieHealing)
   const pactSlotsTotal = snapshot?.pactSlots ?? 0
-  const isZh = i18n.resolvedLanguage?.startsWith('zh') ?? true
-  const pactSlotsRemaining = Math.max(0, pactSlotsTotal - character.pact_slots_used)
+  const raceLabel = isZh
+    ? character.race_name_zh || character.race_name_en
+    : character.race_name_en || character.race_name_zh
+  const subraceLabel = isZh
+    ? character.subrace_name_zh || character.subrace_name_en
+    : character.subrace_name_en || character.subrace_name_zh
+  const backgroundLabel = isZh
+    ? character.background_name_zh || character.background_name_en
+    : character.background_name_en || character.background_name_zh
+  const shownBackground = backgroundLabel
+    || (character.background_id === 'custom' ? t('charView.customBackground') : null)
+  const computedAbilityModifiers = snapshot?.abilityModifiers
+    ?? Object.fromEntries(ABILITY_KEYS.map((key) => [
+      key,
+      Math.floor(((abilities[key] ?? 10) - 10) / 2),
+    ])) as Record<AbilityKey, number>
+  const automaticTotalWeight = character.inventory.reduce(
+    (sum, item) => sum + (item.weight ?? 0) * item.quantity,
+    0,
+  )
+  const automaticCarryingCapacity = (abilities.str ?? 10)
+    * 15
+    * (capabilities.includes('weight-capacity-doubled') ? 2 : 1)
+  const equippedArmorItem = character.inventory.find((item) => (
+    item.is_equipped === 1
+    && item.category === 'armor'
+    && item.equipment_id !== 'shield'
+    && item.subcategory?.toLowerCase() !== 'shield'
+  ))
+  const hasShield = character.inventory.some((item) => (
+    item.is_equipped === 1
+    && (item.equipment_id === 'shield' || item.subcategory?.toLowerCase() === 'shield')
+  ))
+  const armorFromInventory: EquipmentData | null = equippedArmorItem?.equipment_id
+    ? {
+        id: equippedArmorItem.equipment_id,
+        name_en: equippedArmorItem.name_en ?? equippedArmorItem.equipment_id,
+        name_zh: equippedArmorItem.name_zh ?? null,
+        category: 'armor',
+        subcategory: equippedArmorItem.subcategory ?? null,
+        cost_cp: 0,
+        weight: equippedArmorItem.weight ?? 0,
+        damage_dice: null,
+        damage_type_id: null,
+        properties_json: null,
+        weapon_range_json: null,
+        armor_class: equippedArmorItem.armor_class ?? null,
+        dex_bonus_max: equippedArmorItem.dex_bonus_max ?? null,
+        stealth_disadvantage: 0,
+        str_minimum: 0,
+      }
+    : null
+  const mediumArmorDexterityCap = ruleTraits.stats?.['ac:armored:dexterity:cap']?.numeric ?? 0
+  const effectiveArmor = armorFromInventory && mediumArmorDexterityCap > 0
+    ? {
+        ...armorFromInventory,
+        dex_bonus_max: Math.max(
+          armorFromInventory.dex_bonus_max ?? 0,
+          mediumArmorDexterityCap,
+        ),
+      }
+    : armorFromInventory
+  const classIds = new Set(classes.map((entry) => entry.class_id))
+  const featureIds = new Set(
+    character.features
+      .map((feature) => feature.feature_id?.toLowerCase())
+      .filter((featureId): featureId is string => Boolean(featureId)),
+  )
+  const canRitualCast = ['artificer', 'bard', 'cleric', 'druid', 'wizard']
+    .some((classId) => classIds.has(classId))
+    || [...featureIds].some((featureId) => (
+      featureId.includes('ritual-caster')
+      || featureId.includes('book-of-ancient-secrets')
+    ))
+  const spellLocale = isZh ? 'zh' : 'en'
+  const specialCastingNotices = getSpecialCastingNotices(character.features, spellLocale)
+  let automaticArmorClass = calculateArmorClass(
+    effectiveArmor,
+    hasShield,
+    computedAbilityModifiers.dex,
+    computedAbilityModifiers.con,
+    computedAbilityModifiers.wis,
+    classIds.has('barbarian') && !effectiveArmor,
+    classIds.has('monk') && !effectiveArmor,
+  )
+  const alternateArmorClass = ruleTraits.stats?.['ac:calculation']?.numeric ?? 0
+  if (!effectiveArmor && alternateArmorClass > 0) {
+    automaticArmorClass = Math.max(automaticArmorClass, alternateArmorClass)
+  }
+  automaticArmorClass += ruleTraits.stats?.['ac:misc']?.numeric ?? 0
   const effectiveStats: Record<CharacterOverrideKey, number | null> = {
-    armorClass: overrides.armorClass ?? snapshot?.armorClass ?? null,
+    armorClass: overrides.armorClass ?? automaticArmorClass,
     speed: overrides.speed ?? snapshot?.speed ?? null,
     initiative: overrides.initiative ?? snapshot?.initiative ?? null,
     maxHp: character.max_hp,
     proficiencyBonus: overrides.proficiencyBonus ?? character.proficiency_bonus,
+  }
+  const enrichedWeaponAttacks = character.inventory
+    .filter((item) => item.category === 'weapon' && item.equipment_id)
+    .map((item) => calculateWeaponAttackProfile({
+      id: item.equipment_id!,
+      name_en: item.name_en ?? item.equipment_id!,
+      name_zh: item.name_zh ?? null,
+      category: 'weapon',
+      subcategory: item.subcategory ?? null,
+      cost_cp: 0,
+      weight: item.weight ?? 0,
+      damage_dice: item.damage_dice ?? null,
+      damage_type_id: item.damage_type_id ?? null,
+      properties_json: item.properties_json ?? null,
+      weapon_range_json: item.weapon_range_json ?? null,
+      armor_class: null,
+      dex_bonus_max: null,
+      stealth_disadvantage: 0,
+      str_minimum: 0,
+    } satisfies EquipmentData, computedAbilityModifiers,
+    effectiveStats.proficiencyBonus ?? 0, weapons, item.is_equipped === 1))
+  const weaponAttacks = enrichedWeaponAttacks.length > 0
+    ? enrichedWeaponAttacks
+    : snapshot?.weaponAttacks ?? []
+  const pactSlotsRemaining = Math.max(0, pactSlotsTotal - character.pact_slots_used)
+
+  const spellMethodLabel = (method: SpellCastingMethod): string => {
+    switch (method.kind) {
+      case 'cantrip': return t('charView.castWithoutSlot')
+      case 'feature': return t('charView.castWithFeature')
+      case 'regular': return t('charView.castWithRegularSlot', {
+        remaining: method.remaining ?? 0,
+        total: method.total ?? 0,
+      })
+      case 'pact': return t('charView.castWithPactSlot', {
+        level: method.slotLevel ?? 0,
+        remaining: method.remaining ?? 0,
+        total: method.total ?? 0,
+      })
+      case 'ritual': return t('charView.castAsRitual')
+    }
   }
 
   const handleCopy = async () => {
@@ -293,53 +583,196 @@ export default function CharacterView() {
     void runAction({ type: 'setOverride', key, value })
   }
 
-  return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">{character.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {character.race_id ? formatId(character.race_id) : '—'} · {classLabel}
-            {character.player_name && ` · ${t('charView.player')}: ${character.player_name}`}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t('charView.ruleset')} {character.rule_version} · {t('charView.dataVersion')} {character.data_version}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2 text-sm">
-          <Link className="rounded border border-border px-3 py-1.5 hover:bg-muted" to={`/characters/${character.id}/edit`}>{t('charView.editLevel')}</Link>
-          <button className="rounded border border-border px-3 py-1.5 hover:bg-muted" onClick={handleCopy}>{t('charView.copy')}</button>
-          <button className="rounded border border-border px-3 py-1.5 hover:bg-muted" onClick={handleExport}>{t('charView.export')}</button>
-          <button className="rounded border border-destructive/50 px-3 py-1.5 text-destructive hover:bg-destructive/10" onClick={handleDelete}>{t('charView.delete')}</button>
-          <Link className="rounded border border-border px-3 py-1.5 text-muted-foreground hover:bg-muted" to="/characters">{t('charView.back')}</Link>
-        </div>
-      </div>
-      {actionError && <p className="rounded border border-destructive/40 p-3 text-sm text-destructive">{actionError}</p>}
+  const savePortrait = async (portraitDataUrl: string | null) => {
+    if (pending) return
+    setActionError(null)
+    setPending('portrait')
+    try {
+      const updated = await api.updateCharacter(character.id, {
+        portrait_data_url: portraitDataUrl,
+      })
+      setCharacter(updated)
+    } catch {
+      setActionError(t('charView.portraitError'))
+    } finally {
+      setPending(null)
+    }
+  }
 
-      <Section title={t('charView.abilityScores')}>
+  const handlePortraitFile = async (file: File | undefined) => {
+    if (!file || pending) return
+    try {
+      const portraitDataUrl = await makePortraitDataUrl(file)
+      await savePortrait(portraitDataUrl)
+    } catch {
+      setActionError(t('charView.portraitError'))
+    } finally {
+      if (portraitInputRef.current) portraitInputRef.current.value = ''
+    }
+  }
+
+  const tabs: Array<{ id: CharacterTab; label: string; icon: React.ReactNode }> = [
+    { id: 'combat', label: t('charView.tabs.combat'), icon: <Swords aria-hidden="true" /> },
+    { id: 'abilities', label: t('charView.tabs.abilities'), icon: <Shield aria-hidden="true" /> },
+    { id: 'features', label: t('charView.tabs.features'), icon: <BookOpen aria-hidden="true" /> },
+    { id: 'spells', label: t('charView.tabs.spells'), icon: <Sparkles aria-hidden="true" /> },
+    { id: 'equipment', label: t('charView.tabs.equipment'), icon: <Backpack aria-hidden="true" /> },
+  ]
+  const featureSourceLabel = (source: string | null): string => {
+    if (!source) return t('charView.rules')
+    if (source === 'feat') return t('charView.featureSource.feat')
+    if (source.includes('background')) return t('charView.featureSource.background')
+    const [sourceType, sourceId] = source.split(':')
+    if (sourceType === 'class') {
+      const cls = classes.find((entry) => entry.class_id === sourceId)
+      const name = isZh ? cls?.class_name_zh || cls?.class_name_en : cls?.class_name_en || cls?.class_name_zh
+      return t('charView.featureSource.class', { name: name || formatId(sourceId) })
+    }
+    if (sourceType === 'subclass') {
+      const cls = classes.find((entry) => entry.subclass_id === sourceId)
+      const name = isZh ? cls?.subclass_name_zh || cls?.subclass_name_en : cls?.subclass_name_en || cls?.subclass_name_zh
+      return t('charView.featureSource.subclass', { name: name || formatId(sourceId) })
+    }
+    return formatId(source)
+  }
+  const localizedFeatureDescription = (feature: CharacterRecord['features'][number] | undefined): string => {
+    if (!feature) return ''
+    return isZh
+      ? feature.description_zh || feature.description || feature.description_en || ''
+      : feature.description_en || feature.description || feature.description_zh || ''
+  }
+  const pactMagicFeature = character.features.find((feature) => feature.feature_id === 'pact-magic')
+
+  return (
+    <div className="mx-auto max-w-[90rem] space-y-4 pb-12">
+      <Link
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        to="/characters"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        {t('charView.backToList')}
+      </Link>
+
+      <header className="relative overflow-hidden border border-[#171715] bg-[#1c1d1b] text-white shadow-[0_18px_46px_rgba(29,25,20,0.16)]">
+        <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
+        <div className="grid gap-6 p-5 pt-7 md:grid-cols-[10.5rem_minmax(0,1fr)] md:p-7 md:pt-8 xl:grid-cols-[11.5rem_minmax(0,1fr)_auto]">
+          <div className="group relative aspect-square w-full max-w-[11.5rem] overflow-hidden border border-white/20 bg-[#302f2b] shadow-[5px_5px_0_rgba(0,0,0,0.28)]">
+            {character.portrait_data_url ? (
+              <img
+                data-testid="character-portrait"
+                src={character.portrait_data_url}
+                alt={t('charView.portraitAlt', { name: character.name })}
+                className="size-full object-cover"
+              />
+            ) : (
+              <div className="flex size-full flex-col items-center justify-center bg-[linear-gradient(145deg,#373630,#252522)] text-[#dbc69e]">
+                <UserRound className="mb-2 size-9 opacity-55" aria-hidden="true" />
+                <span className="text-4xl font-semibold tracking-[-0.08em]">{characterInitials(character.name)}</span>
+              </div>
+            )}
+            <button
+              data-testid="portrait-upload"
+              type="button"
+              disabled={Boolean(pending)}
+              className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-2 bg-black/78 px-3 text-xs font-semibold text-white transition-colors hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white disabled:opacity-50"
+              onClick={() => portraitInputRef.current?.click()}
+            >
+              <Camera className="size-4" aria-hidden="true" />
+              {pending === 'portrait' ? t('charView.portraitSaving') : t('charView.customizePortrait')}
+            </button>
+            <input
+              ref={portraitInputRef}
+              data-testid="portrait-input"
+              className="sr-only"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(event) => void handlePortraitFile(event.target.files?.[0])}
+            />
+          </div>
+
+          <div className="min-w-0 self-center">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#d8bd8c]">{t('charView.sheetEyebrow', { level: character.level })}</p>
+            <h1 className="truncate text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{character.name}</h1>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-white/72">
+              {raceLabel || (character.race_id ? formatId(character.race_id) : '—')}
+              {subraceLabel && ` / ${subraceLabel}`} · {classLabel}
+              {character.background_id && ` · ${shownBackground || formatId(character.background_id)}`}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-white/48">
+              {character.player_name && <span>{t('charView.player')}: {character.player_name}</span>}
+              <span>{t('charView.ruleset')} {character.rule_version}</span>
+              <span>{t('charView.dataVersion')} {character.data_version}</span>
+            </div>
+            {character.portrait_data_url && (
+              <button
+                type="button"
+                disabled={Boolean(pending)}
+                className="mt-4 min-h-11 text-xs font-semibold text-white/58 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                onClick={() => void savePortrait(null)}
+              >
+                {t('charView.removePortrait')}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-start gap-2 text-sm md:col-span-2 xl:col-span-1 xl:max-w-[18rem] xl:justify-end">
+            <Link className="inline-flex min-h-11 items-center gap-2 rounded-sm bg-primary px-4 font-semibold text-primary-foreground shadow-[3px_3px_0_rgba(0,0,0,0.35)] transition-[background-color,transform] hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98]" to={`/characters/${character.id}/edit`}><Pencil className="size-4" aria-hidden="true" />{t('charView.editLevel')}</Link>
+            <button className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-white/28 bg-white/5 px-3 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" onClick={handleCopy}><Copy className="size-4" aria-hidden="true" />{t('charView.copy')}</button>
+            <button className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-white/28 bg-white/5 px-3 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" onClick={handleExport}><Download className="size-4" aria-hidden="true" />{t('charView.export')}</button>
+            <button className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-[#b92d3b]/70 px-3 text-[#f3b2b8] transition-colors hover:bg-[#b92d3b]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f3b2b8]" onClick={handleDelete}><Trash2 className="size-4" aria-hidden="true" />{t('charView.delete')}</button>
+          </div>
+        </div>
+      </header>
+
+      {actionError && <p role="alert" className="border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{actionError}</p>}
+
+      <section aria-label={t('charView.combatStats')} className="grid grid-cols-2 overflow-hidden border border-border bg-card shadow-[0_8px_24px_rgba(39,31,25,0.06)] sm:grid-cols-3 xl:grid-cols-6">
+        <VitalStat icon={<HeartPulse />} label={t('charView.hitPoints')} value={`${character.current_hp ?? 0} / ${effectiveStats.maxHp ?? '—'}`} accent />
+        <VitalStat icon={<Shield />} testId="stat-armorClass" label={t('charView.armorClass')} value={effectiveStats.armorClass ?? '—'} />
+        <VitalStat icon={<Swords />} label={t('charView.initiative')} value={effectiveStats.initiative === null ? '—' : signed(effectiveStats.initiative)} />
+        <VitalStat icon={<SlidersHorizontal />} label={t('charView.proficiencyBonus')} value={effectiveStats.proficiencyBonus === null ? '—' : signed(effectiveStats.proficiencyBonus)} />
+        <VitalStat icon={<UserRound />} label={t('charView.speed')} value={effectiveStats.speed === null ? '—' : `${effectiveStats.speed} ft`} />
+        <VitalStat icon={<Backpack />} label={t('charView.weight')} value={`${automaticTotalWeight} / ${automaticCarryingCapacity}`} suffix="lb" />
+      </section>
+
+      <nav className="sticky top-2 z-20 overflow-x-auto border border-border bg-card shadow-[0_8px_24px_rgba(39,31,25,0.08)]" aria-label={t('charView.sheetNavigation')}>
+        <div role="tablist" className="grid min-w-[38rem] grid-cols-5">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              id={`character-tab-${tab.id}`}
+              data-testid={`character-tab-${tab.id}`}
+              role="tab"
+              type="button"
+              aria-selected={activeTab === tab.id}
+              aria-controls={`character-panel-${tab.id}`}
+              className={`relative flex min-h-14 items-center justify-center gap-2 border-r border-border px-3 text-sm font-semibold transition-colors last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${activeTab === tab.id ? 'bg-[#252522] text-white' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              <span className="[&>svg]:size-4" aria-hidden="true">{tab.icon}</span>
+              {tab.label}
+              {activeTab === tab.id && <span className="absolute inset-x-0 bottom-0 h-1 bg-primary" />}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {activeTab === 'abilities' && <Section title={t('charView.abilityScores')} panelId="character-panel-abilities">
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
           {ABILITY_KEYS.map((key) => {
             const score = abilities[key] ?? 10
             return (
-              <div key={key} className="rounded-lg border border-border bg-muted/30 p-3 text-center">
-                <div className="text-xs uppercase text-muted-foreground">{t(`character.${key}`)}</div>
-                <div className="text-2xl font-bold">{score}</div>
-                <div className="text-sm text-primary">{modifier(score)}</div>
+              <div key={key} className="relative border border-border bg-[#faf7f1] p-3 text-center shadow-[inset_0_3px_0_var(--color-primary)]">
+                <div className="pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{t(`character.${key}`)}</div>
+                <div className="mt-1 text-3xl font-bold tracking-tight">{score}</div>
+                <div className="mt-1 text-base font-bold text-primary">{modifier(score)}</div>
               </div>
             )
           })}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={t('charView.combatMovement')}>
-        <div className="grid grid-cols-2 gap-4 text-center sm:grid-cols-3 lg:grid-cols-6">
-          <Stat label={t('charView.hitPoints')} value={`${character.current_hp ?? 0} / ${effectiveStats.maxHp ?? '—'}`} />
-          <Stat testId="stat-armorClass" label={t('charView.armorClass')} value={effectiveStats.armorClass ?? '—'} />
-          <Stat label={t('charView.initiative')} value={effectiveStats.initiative === null ? '—' : signed(effectiveStats.initiative)} />
-          <Stat label={t('charView.speed')} value={effectiveStats.speed === null ? '—' : `${effectiveStats.speed} ft`} />
-          <Stat label={t('charView.proficiencyBonus')} value={effectiveStats.proficiencyBonus === null ? '—' : signed(effectiveStats.proficiencyBonus)} />
-          <Stat label={t('charView.weight')} value={snapshot ? `${snapshot.totalWeight} / ${snapshot.carryingCapacity} lb` : '—'} />
-        </div>
+      {activeTab === 'combat' && <Section title={t('charView.combatMovement')} icon={<HeartPulse />} panelId="character-panel-combat">
         <div className="grid gap-3 rounded border border-border bg-muted/20 p-3 md:grid-cols-[1fr_auto]">
           <div className="flex flex-wrap gap-5 text-sm">
             <span>{t('charView.currentHp')}: <strong data-testid="hp-current">{character.current_hp ?? 0}</strong></span>
@@ -380,25 +813,79 @@ export default function CharacterView() {
           <ActionButton testId="short-rest" onClick={() => void runAction({ type: 'shortRest' })}>{t('charView.shortRest')}</ActionButton>
           <ActionButton onClick={() => void runAction({ type: 'longRest' })}>{t('charView.longRest')}</ActionButton>
         </div>
-      </Section>
+        <p className="text-xs text-muted-foreground">{t('charView.autoCombatHint')}</p>
+      </Section>}
 
-      <Section title={t('charView.proficiencies')}>
+      {activeTab === 'combat' && <Section title={t('charView.weaponAttacks')} icon={<Swords />}>
+        {weaponAttacks.length > 0 ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {weaponAttacks.map((weapon) => {
+              const damageType = weapon.damageType
+                ? DAMAGE_TYPE_LABELS[weapon.damageType]?.[isZh ? 'zh' : 'en']
+                  ?? formatId(weapon.damageType)
+                : t('charView.unknown')
+              const range = weapon.range?.long
+                ? `${weapon.range.normal ?? 0}/${weapon.range.long} ft`
+                : weapon.range?.normal
+                  ? `${weapon.range.normal} ft`
+                  : '—'
+              const shownName = isZh ? weapon.name : weapon.nameEn || weapon.name
+              return (
+                <article key={weapon.equipmentId} className="border border-border bg-[#faf7f1] p-4 shadow-[inset_3px_0_0_var(--color-primary)]">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold">{shownName}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {t(`character.${weapon.ability}`)} · {weapon.proficient ? t('charView.proficient') : t('charView.notProficient')}
+                      </p>
+                    </div>
+                    {weapon.isEquipped && <span className="border border-primary/35 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t('charView.equipped')}</span>}
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="border border-border bg-background p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('charView.attackRoll')}</p>
+                      <p data-testid={`weapon-attack-${weapon.equipmentId}`} className="mt-1 text-xl font-bold tabular-nums">d20 {signed(weapon.attackBonus)}</p>
+                    </div>
+                    <div className="border border-border bg-background p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('charView.damageRoll')}</p>
+                      <p data-testid={`weapon-damage-${weapon.equipmentId}`} className="mt-1 text-xl font-bold tabular-nums">{weapon.damageDice}{weapon.damageBonus === 0 ? '' : ` ${signed(weapon.damageBonus)}`}</p>
+                      <p className="text-xs text-muted-foreground">{damageType}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>{t('charView.range')}: {range}</span>
+                    {weapon.properties.map((property) => (
+                      <span key={property}>{WEAPON_PROPERTY_LABELS[property]?.[isZh ? 'zh' : 'en'] ?? formatId(property)}</span>
+                    ))}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">{t('charView.noWeaponAttacks')}</p>}
+      </Section>}
+
+      {activeTab === 'abilities' && <Section title={t('charView.proficiencies')} icon={<Shield />}>
         {skillBonusEntries.length > 0 && (
           <div className="mb-4 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {skillBonusEntries.map(([skillId, bonus]) => {
               const state = expertise.includes(skillId)
-                ? '双倍熟练'
+                ? t('charView.proficiencyState.expertise')
                 : skills.includes(skillId)
-                  ? '有熟练'
+                  ? t('charView.proficiencyState.proficient')
                   : skillHalfProficiency[skillId]
-                    ? '熟练加值的一半'
-                    : '无熟练'
+                    ? t('charView.proficiencyState.half')
+                    : t('charView.proficiencyState.none')
+              const ability = SKILL_ABILITIES[skillId]
               return (
                 <div
                   key={skillId}
                   className="flex items-center justify-between rounded border border-border px-2.5 py-1.5 text-sm"
                 >
-                  <span>{SKILL_LABELS[skillId] ?? formatId(skillId)}</span>
+                  <span>
+                    {SKILL_LABELS[skillId] ?? formatId(skillId)}
+                    {ability && <small className="ml-1.5 text-[11px] font-semibold text-muted-foreground">({t(`character.${ability}`)})</small>}
+                  </span>
                   <span className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">{state}</span>
                     <strong className="font-mono">{signed(bonus)}</strong>
@@ -423,9 +910,9 @@ export default function CharacterView() {
           />
           <LabeledTags label={t('charView.languages')} values={languages} empty={t('charView.none')} />
         </div>
-      </Section>
+      </Section>}
 
-      {(resistances.length > 0 || visions.length > 0 || capabilities.length > 0) && (
+      {activeTab === 'abilities' && (resistances.length > 0 || visions.length > 0 || capabilities.length > 0) && (
         <Section title={t('charView.ruleCapabilities')}>
           <div className="grid gap-4 sm:grid-cols-3">
             <LabeledTags label={t('charView.resistances')} values={resistances} empty={t('charView.none')} />
@@ -435,7 +922,7 @@ export default function CharacterView() {
         </Section>
       )}
 
-      <Section title={t('charView.spellSlots')}>
+      {activeTab === 'combat' && <Section title={t('charView.spellSlots')} icon={<Sparkles />}>
         <div className="grid gap-2 sm:grid-cols-2">
           {spellSlots.map((total, index) => total > 0 && (
             <div key={index} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
@@ -457,9 +944,9 @@ export default function CharacterView() {
           )}
           {!spellSlots.some((count) => count > 0) && pactSlotsTotal === 0 && <span className="text-sm text-muted-foreground">{t('charView.none')}</span>}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={t('charView.resources')}>
+      {activeTab === 'combat' && <Section title={t('charView.resources')} icon={<BedDouble />}>
         <div className="grid gap-2 sm:grid-cols-2">
           {Object.entries(resources).map(([resourceId, resource]) => (
             <div key={resourceId} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
@@ -481,42 +968,167 @@ export default function CharacterView() {
           </select>
           <ActionButton onClick={addResource}>{t('charView.addResource')}</ActionButton>
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={t('charView.featuresCount', { count: character.features.length })}>
+      {activeTab === 'features' && <Section title={t('charView.featuresCount', { count: character.features.length })} icon={<BookOpen />} panelId="character-panel-features">
         {character.features.length > 0 ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {character.features.map((feature, index) => (
-              <div key={`${feature.feature_id}-${index}`} className="rounded border border-border bg-muted/20 p-2">
-                <p className="text-sm font-medium">{feature.name || formatId(feature.feature_id ?? t('charView.unknown'))}</p>
-                <p className="text-xs text-muted-foreground">{feature.source_type ?? t('charView.rules')}{feature.level_gained ? ` · Lv.${feature.level_gained}` : ''}</p>
-              </div>
-            ))}
+          <div className="grid items-start gap-3 md:grid-cols-2">
+            {character.features.map((feature, index) => {
+              const featureName = isZh
+                ? feature.name_zh || feature.name
+                : feature.name_en || feature.name
+              const featureDescription = isZh
+                ? feature.description_zh || feature.description
+                : feature.description_en || feature.description
+              return (
+              <details key={`${feature.feature_id}-${index}`} className="group border border-border bg-[#faf8f3] shadow-[inset_3px_0_0_var(--color-primary)]">
+                <summary className="flex min-h-16 cursor-pointer list-none items-start justify-between gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                  <div>
+                    <h3 className="font-semibold leading-6">{featureName || formatId(feature.feature_id ?? t('charView.unknown'))}</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">{featureSourceLabel(feature.source_type)}</p>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    {feature.level_gained ? <strong className="border border-border bg-background px-2 py-1 text-foreground">Lv.{feature.level_gained}</strong> : null}
+                    {featureDescription ? t('charView.openDetails') : null}
+                  </span>
+                </summary>
+                {featureDescription && (
+                  <div className="border-t border-border px-4 py-3">
+                    <FeatureDescriptionContent
+                      description={featureDescription}
+                      featureId={feature.feature_id ?? ''}
+                      locale={spellLocale}
+                      caption={featureName || formatId(feature.feature_id ?? t('charView.unknown'))}
+                    />
+                  </div>
+                )}
+              </details>
+              )
+            })}
           </div>
         ) : <p className="text-sm text-muted-foreground">{t('charView.noFeatures')}</p>}
-      </Section>
+      </Section>}
 
-      {character.spells.length > 0 && (
-        <Section title={t('charView.spellsCount', { count: character.spells.length })}>
-          <div className="space-y-3">
+      {activeTab === 'spells' && (
+        <Section title={t('charView.spellsCount', { count: character.spells.length })} icon={<Sparkles />} panelId="character-panel-spells">
+          {(pactSlotsTotal > 0 || specialCastingNotices.length > 0) && (
+            <details data-testid="spellcasting-overview" className="group mb-5 border border-border bg-[#f3f0e9]" open>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-background">
+                <h3 className="font-semibold">{t('charView.castingMethods')}</h3>
+                <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <span className="group-open:hidden">{t('charView.showFeature')}</span>
+                  <span className="hidden group-open:inline">{t('charView.hideFeature')}</span>
+                  <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+                </span>
+              </summary>
+              <div className="border-t border-border px-4 pb-4">
+                  {pactSlotsTotal > 0 && (
+                    <div data-testid="spell-feature-pact-magic" className="grid gap-2 border-b border-border px-2 py-3 md:grid-cols-[minmax(12rem,0.36fr)_minmax(0,1fr)] md:gap-6">
+                        <div className="min-w-0">
+                          <strong className="block text-sm">{t('charView.pactMagic')}</strong>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {t('charView.pactSlotSummary', {
+                              level: snapshot?.pactLevel ?? 0,
+                              remaining: pactSlotsRemaining,
+                              total: pactSlotsTotal,
+                            })}
+                          </span>
+                        </div>
+                        <FeatureDescriptionContent
+                          description={localizedFeatureDescription(pactMagicFeature) || t('charView.pactMagicHint', {
+                            level: snapshot?.pactLevel ?? 0,
+                            remaining: pactSlotsRemaining,
+                            total: pactSlotsTotal,
+                          })}
+                          featureId={pactMagicFeature?.feature_id ?? 'pact-magic'}
+                          locale={spellLocale}
+                          caption={t('charView.pactMagic')}
+                        />
+                    </div>
+                  )}
+                  {specialCastingNotices.map((notice) => {
+                    const feature = character.features.find((entry) => entry.feature_id === notice.id)
+                    const description = localizedFeatureDescription(feature)
+                      || (spellLocale === 'zh' ? notice.descriptionZh : notice.descriptionEn)
+                    return (
+                      <div key={notice.id} data-testid={`spell-feature-${notice.id}`} className="grid gap-2 border-b border-border px-2 py-3 last:border-b-0 md:grid-cols-[minmax(12rem,0.36fr)_minmax(0,1fr)] md:gap-6">
+                          <div className="min-w-0">
+                            <strong className="block text-sm">{spellLocale === 'zh' ? notice.nameZh : notice.nameEn}</strong>
+                            {feature?.source_type && (
+                              <span className="mt-0.5 block text-xs text-muted-foreground">{featureSourceLabel(feature.source_type)}</span>
+                            )}
+                          </div>
+                        <FeatureDescriptionContent
+                          description={description}
+                          featureId={notice.id}
+                          locale={spellLocale}
+                          caption={spellLocale === 'zh' ? notice.nameZh : notice.nameEn}
+                        />
+                      </div>
+                    )
+                  })}
+              </div>
+            </details>
+          )}
+          <div className="space-y-5">
             {[...spellsByLevel.entries()].sort(([a], [b]) => a - b).map(([level, spells]) => (
               <div key={level}>
-                <p className="mb-1 text-xs font-medium text-muted-foreground">{level === 0 ? t('charView.cantrips') : t('charView.spellLevel', { level })}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {spells.map((spell) => (
-                    <span key={spell.spell_id} className="rounded border border-border px-2 py-0.5 text-xs" title={spell.name_en}>
-                      {(isZh ? spell.name_zh || spell.name_en : spell.name_en || spell.name_zh) || formatId(spell.spell_id)}
-                      {spell.is_always_prepared === 1 ? ` · ${t('charView.alwaysPrepared')}` : spell.is_prepared === 1 ? ` · ${t('charView.prepared')}` : ''}
-                    </span>
-                  ))}
+                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{level === 0 ? t('charView.cantrips') : t('charView.spellLevel', { level })}</p>
+                <div className="grid items-start gap-2 md:grid-cols-2">
+                  {spells.map((spell) => {
+                    const castingMethods = getSpellCastingMethods({
+                      spellLevel: spell.level ?? 0,
+                      regularSlots: spellSlots,
+                      regularSlotsUsed: spellSlotsUsed,
+                      pactSlotsTotal,
+                      pactSlotsUsed: character.pact_slots_used,
+                      pactLevel: snapshot?.pactLevel ?? 0,
+                      ritual: spell.ritual === 1,
+                      canRitualCast,
+                      allowSpellSlots: spell.casting_origin !== 'feature'
+                        || Boolean(spell.spellcasting_source),
+                      featureCasting: spell.casting_origin === 'feature'
+                        && !spell.spellcasting_source,
+                    })
+                    return (
+                    <details key={spell.spell_id} className="group border border-border bg-[#faf8f3] open:shadow-[inset_3px_0_0_var(--color-primary)]">
+                      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                        <span className="min-w-0" title={spell.name_en}>
+                          <span className="block font-semibold">
+                            {(isZh ? spell.name_zh || spell.name_en : spell.name_en || spell.name_zh) || formatId(spell.spell_id)}
+                          </span>
+                          <span data-testid={`spell-methods-${spell.spell_id}`} className="mt-0.5 block text-xs font-normal leading-5 text-muted-foreground">
+                            <span className="font-semibold text-foreground/75">{t('charView.castUsing')}</span>{' '}
+                            {castingMethods.length > 0
+                              ? castingMethods.map(spellMethodLabel).join(` ${t('charView.methodSeparator')} `)
+                              : t('charView.noMatchingCastingMethod')}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {spell.is_always_prepared === 1 ? t('charView.alwaysPrepared') : spell.is_prepared === 1 ? t('charView.prepared') : t('charView.openDetails')}
+                        </span>
+                      </summary>
+                      <div className="border-t border-border px-3 py-3">
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground sm:grid-cols-4">
+                          {spell.casting_time && <div><dt className="font-semibold text-foreground">{t('charView.castingTime')}</dt><dd>{localizeSpellCastingTime(spell.casting_time, spellLocale)}</dd></div>}
+                          {spell.range && <div><dt className="font-semibold text-foreground">{t('charView.range')}</dt><dd>{localizeSpellRange(spell.range, spellLocale)}</dd></div>}
+                          {spell.components && <div><dt className="font-semibold text-foreground">{t('charView.components')}</dt><dd>{localizeSpellComponents(spell.components, spellLocale)}</dd></div>}
+                          {spell.duration && <div><dt className="font-semibold text-foreground">{t('charView.duration')}</dt><dd>{localizeSpellDuration(spell.duration, spellLocale)}</dd></div>}
+                        </dl>
+                        {isZh && spell.desc_zh && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted-foreground">{spell.desc_zh}</p>}
+                      </div>
+                    </details>
+                    )
+                  })}
                 </div>
               </div>
             ))}
           </div>
+          {character.spells.length === 0 && <p className="text-sm text-muted-foreground">{t('charView.noSpells')}</p>}
         </Section>
       )}
 
-      <Section title={t('charView.equipmentCount', { count: character.inventory.length })}>
+      {activeTab === 'equipment' && <Section title={t('charView.equipmentCount', { count: character.inventory.length })} icon={<Backpack />} panelId="character-panel-equipment">
         {character.inventory.length > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2">
             {character.inventory.map((item) => (
@@ -526,7 +1138,7 @@ export default function CharacterView() {
                   <span className="ml-1 text-muted-foreground">×{item.quantity}</span>
                 </span>
                 <span className="flex gap-2">
-                  <ActionButton disabled={!item.id} onClick={() => item.id && void runAction({ type: 'updateInventory', itemId: item.id, isEquipped: item.is_equipped !== 1 })}>{item.is_equipped === 1 ? t('charView.unequip') : t('charView.equip')}</ActionButton>
+                  <ActionButton testId={`toggle-equipment-${item.equipment_id ?? item.id}`} disabled={!item.id} onClick={() => item.id && void runAction({ type: 'updateInventory', itemId: item.id, isEquipped: item.is_equipped !== 1 })}>{item.is_equipped === 1 ? t('charView.unequip') : t('charView.equip')}</ActionButton>
                   <ActionButton disabled={!item.id} onClick={() => item.id && void runAction({ type: 'removeInventory', itemId: item.id })}>{t('charView.remove')}</ActionButton>
                 </span>
               </div>
@@ -538,9 +1150,9 @@ export default function CharacterView() {
           <input className="w-20 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={inventoryQuantity} onChange={(event) => setInventoryQuantity(event.target.value)} aria-label={t('charView.quantity')} />
           <ActionButton testId="add-inventory" onClick={addInventory}>{t('charView.addItem')}</ActionButton>
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={t('charView.currency')}>
+      {activeTab === 'equipment' && <Section title={t('charView.currency')}>
         <p data-testid="currency-summary" className="text-sm">{character.gold} gp · {character.silver} sp · {character.copper} cp</p>
         <div className="flex flex-wrap gap-2">
           {(['gold', 'silver', 'copper'] as const).map((key) => (
@@ -551,9 +1163,9 @@ export default function CharacterView() {
           ))}
           <ActionButton testId="save-currency" onClick={saveCurrency}>{t('charView.saveCurrency')}</ActionButton>
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={t('charView.customOverrides')}>
+      {activeTab === 'abilities' && <Section title={t('charView.customOverrides')} icon={<SlidersHorizontal />}>
         <div className="grid gap-3 sm:grid-cols-2">
           {OVERRIDE_KEYS.map((key) => (
             <div key={key} className="rounded border border-border p-3 text-sm">
@@ -566,10 +1178,10 @@ export default function CharacterView() {
             </div>
           ))}
         </div>
-      </Section>
+      </Section>}
 
-      {character.notes && <Section title={t('charView.notes')}><p className="whitespace-pre-wrap text-sm text-muted-foreground">{character.notes}</p></Section>}
-      {snapshot && (snapshot.warnings ?? []).length > 0 && (
+      {activeTab === 'abilities' && character.notes && <Section title={t('charView.notes')}><p className="whitespace-pre-wrap text-sm text-muted-foreground">{character.notes}</p></Section>}
+      {activeTab === 'abilities' && snapshot && (snapshot.warnings ?? []).length > 0 && (
         <Section title={t('charView.ruleDiagnostics')}><ul className="list-disc space-y-1 pl-5 text-sm text-amber-600">{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></Section>
       )}
     </div>
@@ -587,16 +1199,39 @@ function ActionButton({
   onClick: () => void
   testId?: string
 }) {
-  return <button data-testid={testId} type="button" disabled={disabled} className="rounded border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40" onClick={onClick}>{children}</button>
+  return <button data-testid={testId} type="button" disabled={disabled} className="min-h-11 rounded-sm border border-border bg-background px-3 text-xs font-semibold transition-[background-color,border-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-40" onClick={onClick}>{children}</button>
 }
 
-function Stat({ label, value, testId }: { label: string; value: string | number; testId?: string }) {
-  return <div><div className="text-xs text-muted-foreground">{label}</div><div data-testid={testId} className="text-xl font-bold">{value}</div></div>
+function VitalStat({
+  icon,
+  label,
+  value,
+  suffix,
+  testId,
+  accent = false,
+}: {
+  icon: React.ReactNode
+  label: string
+  value: string | number
+  suffix?: string
+  testId?: string
+  accent?: boolean
+}) {
+  return (
+    <div className={`relative flex min-h-24 items-center gap-3 border-b border-r border-border px-4 py-3 sm:px-5 ${accent ? 'bg-primary/[0.055]' : 'bg-card'}`}>
+      {accent && <span className="absolute inset-y-0 left-0 w-1 bg-primary" />}
+      <span className="flex size-9 shrink-0 items-center justify-center border border-border bg-[#f4f0e8] text-primary [&>svg]:size-4" aria-hidden="true">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{label}</span>
+        <span data-testid={testId} className="mt-0.5 block truncate text-xl font-bold tracking-tight tabular-nums">{value}{suffix && <small className="ml-1 text-xs font-semibold text-muted-foreground">{suffix}</small>}</span>
+      </span>
+    </div>
+  )
 }
 
 function TagList({ values, empty }: { values: string[]; empty: string }) {
   if (values.length === 0) return <span className="text-sm text-muted-foreground">{empty}</span>
-  return <div className="flex flex-wrap gap-1.5">{values.map((value) => <span key={value} className="rounded border border-border px-2 py-0.5 text-xs">{formatId(value)}</span>)}</div>
+  return <div className="flex flex-wrap gap-1.5">{values.map((value) => <span key={value} className="rounded-sm border border-border bg-background px-2 py-0.5 text-xs">{formatId(value)}</span>)}</div>
 }
 
 function LabeledTags({ label, values, empty }: { label: string; values: string[]; empty: string }) {
@@ -629,7 +1264,7 @@ function LabeledToolTags({
               >
                 {formatId(value)}
                 {expertiseSet.has(value) && (
-                  <strong className="text-[10px] font-medium text-primary">
+                  <strong className="text-xs font-medium text-primary">
                     双倍熟练
                   </strong>
                 )}
@@ -641,6 +1276,30 @@ function LabeledToolTags({
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="space-y-3 rounded-lg border border-border p-4"><h2 className="text-base font-semibold">{title}</h2>{children}</section>
+function Section({
+  title,
+  children,
+  icon,
+  panelId,
+}: {
+  title: string
+  children: React.ReactNode
+  icon?: React.ReactNode
+  panelId?: string
+}) {
+  return (
+    <section
+      id={panelId}
+      role={panelId ? 'tabpanel' : undefined}
+      aria-labelledby={panelId?.replace('panel', 'tab')}
+      className="relative space-y-4 overflow-hidden border border-border bg-card p-4 pt-5 shadow-[0_7px_20px_rgba(39,31,25,0.055)] sm:p-5 sm:pt-6"
+    >
+      <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
+      <h2 className="flex items-center gap-2 border-b border-border pb-3 text-lg font-semibold tracking-[-0.015em]">
+        {icon && <span className="text-primary [&>svg]:size-5" aria-hidden="true">{icon}</span>}
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
 }

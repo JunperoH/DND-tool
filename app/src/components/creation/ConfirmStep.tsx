@@ -64,6 +64,11 @@ const ABILITY_LABELS: Record<AbilityKey, string> = {
   cha: '魅力',
 };
 const EMPTY_ABILITY_BONUSES: AbilityBonus[] = [];
+const DAMAGE_TYPE_ZH: Record<string, string> = {
+  bludgeoning: '钝击',
+  piercing: '穿刺',
+  slashing: '挥砍',
+};
 
 /** Fallback: turn a snake-case id into a readable label. */
 function formatId(id: string): string {
@@ -71,6 +76,10 @@ function formatId(id: string): string {
     .split(/[-_]/)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
+}
+
+function signed(value: number): string {
+  return value >= 0 ? `+${value}` : String(value);
 }
 
 // ---- Component ----
@@ -335,6 +344,110 @@ export default function ConfirmStep() {
     }))
     .filter((item) => !item.check.met);
 
+  const ruleChoiceInput = Object.values(store.featureChoices).flatMap(
+    (choices) => choices.map((choice) => ({
+      choiceId: choice.choiceId,
+      optionType: choice.optionType,
+      optionId: choice.id,
+      ownerType: choice.ownerType,
+      ownerId: choice.ownerId,
+      classId: choice.classId,
+      level: choice.level,
+      metadataJson: choice.metadata_json,
+    })),
+  );
+  const makeCharacterInput = (spellIds = chosenSpells): CharacterInput => ({
+    name: characterName || '未命名角色',
+    playerName: playerName || undefined,
+    raceId: store.raceId,
+    subraceId: store.subraceId || undefined,
+    backgroundId: store.backgroundId,
+    customBackground: isCustomBackground ? store.customBackground : undefined,
+    classes: store.classes.map((wc) => ({
+      classId: wc.classId,
+      subclassId: wc.subclassId || undefined,
+      level: wc.level,
+      hitDieRolls: wc.hitDieRolls ?? [],
+    })),
+    baseAbilityScores: { ...store.baseAbilityScores },
+    abilityScoresAreFinal: store.abilityScoresAreFinal,
+    racialAbilityBonuses: activeRacialBonuses,
+    levelChoices: store.levelChoices,
+    selectedFeatIds: chosenFeatIds,
+    ruleChoices: ruleChoiceInput,
+    skillProficiencies: chosenSkillProficiencies,
+    toolProficiencies: chosenTools,
+    languages: chosenLanguages,
+    spells: spellIds.map((spellId): CharacterSpellEntry => ({
+      spellId,
+      isPrepared: false,
+    })),
+    inventory: store.inventory.map((item) => ({
+      equipmentId: item.equipmentId,
+      quantity: item.quantity,
+      isEquipped: item.isEquipped,
+    })),
+    gold: store.gold,
+    silver: store.silver,
+    copper: store.copper,
+  });
+
+  const previewKey = JSON.stringify({
+    raceId: store.raceId,
+    subraceId: store.subraceId,
+    backgroundId: store.backgroundId,
+    classes: store.classes,
+    baseAbilityScores: store.baseAbilityScores,
+    abilityScoresAreFinal: store.abilityScoresAreFinal,
+    activeRacialBonuses,
+    levelChoices: store.levelChoices,
+    chosenFeatIds,
+    ruleChoiceInput,
+    chosenSkillProficiencies,
+    chosenTools,
+    chosenLanguages,
+    chosenSpells,
+    inventory: store.inventory,
+  });
+  const racialBonusesReady = store.racialBonusMode !== 'default'
+    || !racialBonusKey
+    || racialBonusResult?.key === racialBonusKey;
+  const previewEligible = referencesLoaded
+    && featsLoaded
+    && racialBonusesReady
+    && !rulesLoadError
+    && Boolean(store.raceId)
+    && Boolean(store.backgroundId)
+    && store.classes.length > 0;
+  const [combatPreviewState, setCombatPreviewState] = useState<{
+    key: string;
+    result: ComputedCharacter | null;
+    failed: boolean;
+  } | null>(null);
+  const combatPreview = combatPreviewState?.key === previewKey
+    ? combatPreviewState.result
+    : null;
+  const combatPreviewLoading = previewEligible
+    && combatPreviewState?.key !== previewKey;
+  useEffect(() => {
+    if (!previewEligible) return;
+    let cancelled = false;
+    buildCharacter(makeCharacterInput(), new ApiRuleDataProvider())
+      .then((result) => {
+        if (!cancelled) {
+          setCombatPreviewState({ key: previewKey, result, failed: false });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCombatPreviewState({ key: previewKey, result: null, failed: true });
+        }
+      });
+    return () => { cancelled = true; };
+    // previewKey is the serialized rule input; names do not affect combat values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey, previewEligible]);
+
   // ---- Save handler ----
 
   const handleSave = async () => {
@@ -393,19 +506,6 @@ export default function ConfirmStep() {
     // ---- Engine-computed values (populated by buildCharacter) ----
     let computedResult: ComputedCharacter | null = null;
     let validatedChosenSpells = chosenSpells;
-    const ruleChoiceInput = Object.values(store.featureChoices).flatMap(
-      (choices) => choices.map((choice) => ({
-        choiceId: choice.choiceId,
-        optionType: choice.optionType,
-        optionId: choice.id,
-        ownerType: choice.ownerType,
-        ownerId: choice.ownerId,
-        classId: choice.classId,
-        level: choice.level,
-        metadataJson: choice.metadata_json,
-      })),
-    );
-
     try {
       // Attempt to run the character engine before saving
       if (store.raceId && store.classes.length > 0 && store.backgroundId) {
@@ -445,47 +545,10 @@ export default function ConfirmStep() {
           (spellId) => legalSpellIds.has(spellId),
         );
 
-        const input: CharacterInput = {
-          name: characterName,
-          playerName: playerName || undefined,
-          raceId: store.raceId,
-          subraceId: store.subraceId || undefined,
-          backgroundId: store.backgroundId,
-          customBackground: isCustomBackground
-            ? store.customBackground
-            : undefined,
-          classes: store.classes.map((wc) => ({
-            classId: wc.classId,
-            subclassId: wc.subclassId || undefined,
-            level: wc.level,
-            hitDieRolls: wc.hitDieRolls ?? [],
-          })),
-          baseAbilityScores: { ...store.baseAbilityScores },
-          abilityScoresAreFinal: store.abilityScoresAreFinal,
-          racialAbilityBonuses: activeRacialBonuses,
-          levelChoices: store.levelChoices,
-          selectedFeatIds: chosenFeatIds,
-          ruleChoices: ruleChoiceInput,
-          skillProficiencies: chosenSkillProficiencies,
-          toolProficiencies: chosenTools,
-          languages: chosenLanguages,
-          spells: validatedChosenSpells.map(
-            (spellId): CharacterSpellEntry => ({
-              spellId,
-              isPrepared: false,
-            }),
-          ),
-          inventory: store.inventory.map((item) => ({
-            equipmentId: item.equipmentId,
-            quantity: item.quantity,
-            isEquipped: item.isEquipped,
-          })),
-          gold: store.gold,
-          silver: store.silver,
-          copper: store.copper,
-        };
-
-        const result = await buildCharacter(input, provider);
+        const result = await buildCharacter(
+          makeCharacterInput(validatedChosenSpells),
+          provider,
+        );
         computedResult = result;
       }
     } catch (engineErr) {
@@ -662,6 +725,44 @@ export default function ConfirmStep() {
           </Section>
 
           <Separator />
+
+          {/* ---- Automatic combat calculations ---- */}
+          <Section title="自动战斗数据">
+            {combatPreviewLoading ? (
+              <p className="text-sm text-muted-foreground">正在根据属性、熟练项和装备计算…</p>
+            ) : combatPreview ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <PreviewStat label="护甲等级 AC" value={combatPreview.armorClass} />
+                  <PreviewStat label="先攻" value={signed(combatPreview.initiative)} />
+                  <PreviewStat label="熟练加值" value={signed(combatPreview.proficiencyBonus)} />
+                  <PreviewStat label="速度" value={`${combatPreview.speed} ft`} />
+                </div>
+                {combatPreview.weaponAttacks.length > 0 ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {combatPreview.weaponAttacks.map((weapon) => (
+                      <div key={weapon.equipmentId} className="border border-border bg-muted/20 p-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong>{weapon.name}</strong>
+                          {weapon.isEquipped && <Badge variant="secondary">已装备</Badge>}
+                        </div>
+                        <p className="mt-2 font-medium tabular-nums">
+                          命中 d20 {signed(weapon.attackBonus)} · 伤害 {weapon.damageDice}{weapon.damageBonus === 0 ? '' : ` ${signed(weapon.damageBonus)}`} {weapon.damageType ? DAMAGE_TYPE_ZH[weapon.damageType] ?? formatId(weapon.damageType) : ''}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {ABILITY_LABELS[weapon.ability]} · {weapon.proficient ? '拥有熟练' : '未熟练'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">当前装备中没有可计算的武器。</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">完成规则选择后会在这里显示自动计算结果。</p>
+            )}
+          </Section>
 
           {/* ---- Skills ---- */}
           <Section title="技能熟练">
@@ -861,6 +962,17 @@ function Section({
     <div className="space-y-2">
       <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
       {children}
+    </div>
+  );
+}
+
+function PreviewStat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="border border-border bg-muted/20 px-3 py-2">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-1 text-lg font-bold tabular-nums">{value}</p>
     </div>
   );
 }

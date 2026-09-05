@@ -13,6 +13,18 @@ BASE_DIR = Path(__file__).parent.parent
 SEEDS_DIR = BASE_DIR / "data" / "seeds"
 DB_PATH = BASE_DIR / "data" / "generated" / "dnd5e.db"
 
+EXPANSION_FIELDS = {
+    "classes": ["name_zh", "description_zh"],
+    "subclasses": ["name_zh", "description_zh"],
+    "class_features": ["name_zh", "description_zh"],
+    "races": ["name_zh", "description_zh"],
+    "subraces": ["name_zh", "description_zh"],
+    "race_traits": ["name_zh", "description_zh"],
+    "backgrounds": ["name_zh", "description_zh", "feature_name_zh", "feature_desc_zh"],
+    "feats": ["name_zh", "description_zh", "prerequisite_zh"],
+    "spells": ["name_zh", "desc_zh", "higher_level_zh"],
+}
+
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     return conn
@@ -105,6 +117,42 @@ def apply_basic_translations():
     conn.close()
     print(f"[basic] total updated {total_updated}")
 
+
+def apply_expansion_translations():
+    """Apply the pinned HJSmile/classpack expansion seed atomically."""
+    path = SEEDS_DIR / "expansion_translations.json"
+    if not path.exists():
+        print(f"[expansions] seed file not found: {path}")
+        return
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    tables = payload.get("tables", {})
+    conn = get_db()
+    updated = 0
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for table, fields in EXPANSION_FIELDS.items():
+            for item in tables.get(table, []):
+                values = {
+                    field: normalize_text_value(item.get(field))
+                    for field in fields
+                    if item.get(field) is not None and str(item.get(field)).strip()
+                }
+                assignments = ", ".join(f'"{field}"=?' for field in values)
+                cursor = conn.execute(
+                    f'UPDATE "{table}" SET {assignments} WHERE id=?',
+                    (*values.values(), item["id"]),
+                )
+                if cursor.rowcount != 1:
+                    raise RuntimeError(f"missing {table} row: {item['id']}")
+                updated += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    print(f"[expansions] atomically updated {updated} rows from {path.name}")
+
 def main():
     print("=== Applying Translations to Database ===")
     
@@ -131,6 +179,7 @@ def main():
     apply_seed("equipment", "equipment_translations.json", ["name_zh"])
     apply_seed("backgrounds", "backgrounds_translations.json", ["name_zh", "feature_name_zh", "feature_desc_zh", "tool_prof_desc_zh"])
     apply_seed("feats", "feats_translations.json", ["name_zh", "description_zh", "prerequisite_zh"])
+    apply_expansion_translations()
     
     print("\n=== Done ===")
     print("Run 'python validate_data.py' to verify.")

@@ -86,17 +86,17 @@ export default function RulesSetupStep() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-brand-400">
+          <div className="mb-3 flex items-center gap-2 text-primary">
             <BookMarked className="size-5" />
             <span className="text-xs font-semibold uppercase tracking-[0.18em]">
-              Step 0
+              建卡起点
             </span>
           </div>
-          <h2 className="text-2xl font-semibold">规则设定</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          <h2 className="text-3xl font-semibold tracking-[-0.025em]">规则设定</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             玩家手册 2014 始终启用。勾选本次建卡允许使用的扩展模组，后续页面只显示这些来源的内容。
           </p>
         </div>
@@ -105,18 +105,19 @@ export default function RulesSetupStep() {
         </Badge>
       </div>
 
-      <div className="rounded-xl border border-brand-500/30 bg-brand-500/5 p-4">
+      <div className="relative overflow-hidden border border-black bg-[#242321] p-5 text-white shadow-[0_8px_22px_rgba(35,29,24,0.1)]">
+        <div className="absolute inset-y-0 left-0 w-1 bg-primary" />
         <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-brand-500/15 text-brand-400">
+          <div className="flex size-11 items-center justify-center border border-[#d4bb90]/35 bg-white/5 text-[#d4bb90]">
             <LockKeyhole className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-semibold">玩家手册 2014</p>
-              <Badge variant="outline">PHB</Badge>
+              <Badge variant="outline" className="border-white/55 bg-white/5 text-white">PHB</Badge>
               <Badge>固定启用</Badge>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-white/72">
               十二个基础职业、核心种族、背景、专长与法术规则
             </p>
           </div>
@@ -157,17 +158,17 @@ export default function RulesSetupStep() {
               aria-checked={enabled}
               onClick={() => toggleSource(source)}
               className={[
-                'group flex min-h-28 items-start gap-3 rounded-xl border p-4 text-left transition-all',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'group relative flex min-h-20 items-start gap-3 overflow-hidden border p-3 text-left transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.99] sm:min-h-24 sm:p-4',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                 enabled
-                  ? 'border-brand-500/60 bg-brand-500/8 shadow-[inset_3px_0_0_0_var(--color-brand-500)]'
-                  : 'border-border bg-card/60 hover:border-foreground/25 hover:bg-muted/30',
+                  ? 'border-primary/65 bg-[#f8f1eb] shadow-[inset_4px_0_0_0_var(--color-primary),0_6px_16px_rgba(59,39,28,0.06)]'
+                  : 'border-border bg-background/70 hover:border-foreground/30 hover:bg-muted/35',
               ].join(' ')}
             >
               <span className={[
                 'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border transition-colors',
                 enabled
-                  ? 'border-brand-500 bg-brand-500 text-white'
+                  ? 'border-primary bg-primary text-white'
                   : 'border-muted-foreground/40 bg-background',
               ].join(' ')}>
                 {enabled && <Check className="size-3.5" strokeWidth={3} />}

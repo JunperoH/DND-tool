@@ -131,6 +131,8 @@ await test('level, condition, duplicate, reference and prepared spell rules reso
     id: 'bless',
     prepared: true,
     spellcastingSource: 'Cleric',
+    grantOwnerType: 'feat',
+    grantOwnerId: 'alert',
   }]);
   assert.deepEqual(result.resistances, []);
 });

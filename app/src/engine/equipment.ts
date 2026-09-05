@@ -1,7 +1,74 @@
 // ============================================================
 // Equipment & Encumbrance
 // ============================================================
-import type { EquipmentData, InventoryEntry } from './types.js';
+import type {
+  AbilityKey,
+  EquipmentData,
+  InventoryEntry,
+  WeaponAttackProfile,
+  WeaponRange,
+} from './types.js';
+import { parseJson } from './types.js';
+
+function normalized(value: string): string {
+  return value.toLowerCase().replace(/[_\s]+/g, '-');
+}
+
+function weaponIsProficient(
+  weapon: EquipmentData,
+  proficiencies: string[],
+): boolean {
+  const known = new Set(proficiencies.map(normalized));
+  if (known.has(normalized(weapon.id))) return true;
+
+  const category = normalized(weapon.subcategory ?? '');
+  if (category.includes('simple')) {
+    return known.has('simple') || known.has('simple-weapon') || known.has('simple-weapons');
+  }
+  if (category.includes('martial')) {
+    return known.has('martial') || known.has('martial-weapon') || known.has('martial-weapons');
+  }
+  return false;
+}
+
+/**
+ * Build the numbers shown on a 2014 character sheet for one weapon.
+ * Melee uses STR, ranged uses DEX, and finesse selects the better modifier.
+ * Proficiency applies to the attack roll only; damage uses the same ability.
+ */
+export function calculateWeaponAttackProfile(
+  weapon: EquipmentData,
+  abilityModifiers: Record<AbilityKey, number>,
+  proficiencyBonus: number,
+  weaponProficiencies: string[],
+  isEquipped = false,
+): WeaponAttackProfile {
+  const properties = parseJson<string[]>(weapon.properties_json, [])
+    .map(normalized);
+  const subcategory = normalized(weapon.subcategory ?? '');
+  let ability: AbilityKey = subcategory.includes('ranged') ? 'dex' : 'str';
+  if (properties.includes('finesse') && abilityModifiers.dex > abilityModifiers.str) {
+    ability = 'dex';
+  }
+  const proficient = weaponIsProficient(weapon, weaponProficiencies);
+  const abilityBonus = abilityModifiers[ability];
+  const range = parseJson<WeaponRange | null>(weapon.weapon_range_json, null);
+
+  return {
+    equipmentId: weapon.id,
+    name: weapon.name_zh || weapon.name_en,
+    nameEn: weapon.name_en,
+    ability,
+    proficient,
+    attackBonus: abilityBonus + (proficient ? proficiencyBonus : 0),
+    damageDice: weapon.damage_dice || '1',
+    damageBonus: abilityBonus,
+    damageType: weapon.damage_type_id,
+    properties,
+    range,
+    isEquipped,
+  };
+}
 
 /**
  * Calculate carrying capacity (PHB p.176).

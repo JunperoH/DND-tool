@@ -3,6 +3,7 @@ import type {
   RuleChoiceOptionSummary,
   RuleChoiceSummary,
 } from '@/lib/api'
+import type { AbilityKey } from '@/engine/types'
 
 export const RACE_CHOICE_OWNER_TYPES = ['race', 'subrace', 'race_trait']
 
@@ -36,6 +37,44 @@ export interface RaceChoiceGroup {
   name_zh: string
   maxPicks: number
   options: RuleChoiceOptionSummary[]
+}
+
+const SKILL_ABILITIES: Record<string, AbilityKey> = {
+  acrobatics: 'dex',
+  'animal-handling': 'wis',
+  arcana: 'int',
+  athletics: 'str',
+  deception: 'cha',
+  history: 'int',
+  insight: 'wis',
+  intimidation: 'cha',
+  investigation: 'int',
+  medicine: 'wis',
+  nature: 'int',
+  perception: 'wis',
+  performance: 'cha',
+  persuasion: 'cha',
+  religion: 'int',
+  'sleight-of-hand': 'dex',
+  stealth: 'dex',
+  survival: 'wis',
+}
+
+export function skillAbilityIdForOption(
+  option: RuleChoiceOptionSummary,
+): AbilityKey | null {
+  if (option.option_type !== 'skill') return null
+  try {
+    const metadata = JSON.parse(option.metadata_json ?? '{}') as {
+      ability_id?: string
+    }
+    if (metadata.ability_id && ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(metadata.ability_id)) {
+      return metadata.ability_id as AbilityKey
+    }
+  } catch {
+    // Fall back to the canonical skill-to-ability mapping below.
+  }
+  return SKILL_ABILITIES[option.option_id] ?? null
 }
 
 function selectableChoice(choice: RuleChoiceSummary): boolean {

@@ -7,6 +7,7 @@ import type {
 import { parseJson } from './types.js';
 import type { SelectedRuleOptionData } from './rule-interpreter.js';
 import { resolveOptionFeatureIds } from './rule-sources.js';
+import { localizeFeature } from '../lib/feature-localization.js';
 
 /**
  * Collect all features from race, subrace, classes, subclasses, and background.
@@ -84,11 +85,12 @@ export async function collectFeatures(
           && !selectedFeatureIds.has(f.id)) {
         continue;
       }
+      const localized = localizeFeature(f, 'zh');
       features.push({
         id: f.id,
-        name: f.name_zh || f.name_en,
+        name: localized.name,
         nameEn: f.name_en,
-        description: f.description_zh || f.description_en || '',
+        description: localized.description,
         descriptionEn: f.description_en || '',
         source: `class:${cls.classId}`,
         level: f.level,
@@ -107,11 +109,12 @@ export async function collectFeatures(
             && !selectedFeatureIds.has(f.id)) {
           continue;
         }
+        const localized = localizeFeature(f, 'zh');
         features.push({
           id: f.id,
-          name: f.name_zh || f.name_en,
+          name: localized.name,
           nameEn: f.name_en,
-          description: f.description_zh || f.description_en || '',
+          description: localized.description,
           descriptionEn: f.description_en || '',
           source: `subclass:${cls.subclassId}`,
           level: f.level,

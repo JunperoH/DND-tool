@@ -23,6 +23,7 @@ import { checkAllMulticlassPrereqs } from './multiclass.js';
 import { getMulticlassProficiencies } from './multiclass.js';
 import {
   carryingCapacity, calculateTotalWeight, calculateArmorClass,
+  calculateWeaponAttackProfile,
   calculateSpeed,
 } from './equipment.js';
 import {
@@ -222,6 +223,10 @@ export async function buildCharacter(
 
   // ---- 7. Equipment & Encumbrance ----
   const equipmentMap = new Map<string, EquipmentData>();
+  const inventoryWeapons: Array<{
+    equipment: EquipmentData;
+    isEquipped: boolean;
+  }> = [];
   const equippedWeapons: EquipmentData[] = [];
   let hasShield = false;
   let equippedArmor: EquipmentData | null = null;
@@ -241,22 +246,25 @@ export async function buildCharacter(
   // Process inventory
   if (input.inventory) {
     for (const entry of input.inventory) {
-      if (entry.equipmentId && entry.isEquipped) {
-        try {
-          const equip = await provider.getEquipment(entry.equipmentId);
-          equipmentMap.set(equip.id, equip);
-          const isShield = equip.id === 'shield'
-            || equip.subcategory?.toLowerCase() === 'shield';
-          if (isShield) {
-            hasShield = true;
-          } else if (equip.category === 'armor') {
-            equippedArmor = equip;
-          } else if (equip.category === 'weapon') {
-            equippedWeapons.push(equip);
-          }
-        } catch {
-          // equipment not found
+      if (!entry.equipmentId) continue;
+      try {
+        const equip = await provider.getEquipment(entry.equipmentId);
+        equipmentMap.set(equip.id, equip);
+        if (equip.category === 'weapon') {
+          inventoryWeapons.push({ equipment: equip, isEquipped: entry.isEquipped });
         }
+        if (!entry.isEquipped) continue;
+        const isShield = equip.id === 'shield'
+          || equip.subcategory?.toLowerCase() === 'shield';
+        if (isShield) {
+          hasShield = true;
+        } else if (equip.category === 'armor') {
+          equippedArmor = equip;
+        } else if (equip.category === 'weapon') {
+          equippedWeapons.push(equip);
+        }
+      } catch {
+        // equipment not found
       }
     }
   }
@@ -326,20 +334,7 @@ export async function buildCharacter(
   );
 
   // Weight
-  const allEquipmentMap = new Map<string, EquipmentData>();
-  if (input.inventory) {
-    for (const entry of input.inventory) {
-      if (entry.equipmentId) {
-        try {
-          const equip = await provider.getEquipment(entry.equipmentId);
-          allEquipmentMap.set(equip.id, equip);
-        } catch {
-          // skip
-        }
-      }
-    }
-  }
-  const totalWeight = calculateTotalWeight(input.inventory || [], allEquipmentMap);
+  const totalWeight = calculateTotalWeight(input.inventory || [], equipmentMap);
   const capMultiplier = ruleInterpretation.capabilities.includes(
     'weight-capacity-doubled',
   ) ? 2 : 1;
@@ -485,6 +480,16 @@ export async function buildCharacter(
     );
   }
 
+  const normalizedWeaponProfs = [...new Set(weaponProfs)];
+  const weaponAttacks = inventoryWeapons.map(({ equipment, isEquipped }) =>
+    calculateWeaponAttackProfile(
+      equipment,
+      mods,
+      proficiencyBonus,
+      normalizedWeaponProfs,
+      isEquipped,
+    ));
+
   // ---- Assemble output ----
   return {
     input,
@@ -498,7 +503,7 @@ export async function buildCharacter(
     savingThrowProfs,
     skillProfs: new Set(allSkills),
     armorProfs: [...new Set(armorProfs)],
-    weaponProfs: [...new Set(weaponProfs)],
+    weaponProfs: normalizedWeaponProfs,
     toolProfs: [...new Set(toolProfs)],
     toolExpertise,
     languages: [...new Set(languages)],
@@ -518,6 +523,7 @@ export async function buildCharacter(
     pactLevel,
     totalWeight,
     carryingCapacity: cap,
+    weaponAttacks,
     warnings,
   };
 }
