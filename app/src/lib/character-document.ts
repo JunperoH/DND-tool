@@ -1,3 +1,4 @@
+import { createComputedSnapshot } from '../../shared/computed-character';
 import type { ComputedCharacter } from '@/engine/types';
 import type { AbilityBonus, AbilityScores, LevelChoice } from '@/engine/types';
 import { ABILITY_KEYS } from '@/engine/types';
@@ -355,40 +356,7 @@ export function buildCharacterDocument({
       ]),
     ).values(),
   ];
-  const computedSnapshot = {
-    version: 2,
-    generatedAt,
-    totalLevel,
-    abilityScores: computed.abilityScores,
-    abilityModifiers: computed.abilityModifiers,
-    maxHp: computed.maxHp,
-    proficiencyBonus: computed.proficiencyBonus,
-    speed: computed.speed,
-    armorClass: computed.armorClass,
-    initiative: computed.initiative,
-    savingThrowProficiencies: [...computed.savingThrowProfs],
-    skillProficiencies: [...computed.skillProfs],
-    skillExpertise: [...computed.skillExpertise],
-    skillHalfProficiency: computed.skillHalfProficiency,
-    skillBonuses: computed.skillBonuses,
-    armorProficiencies: computed.armorProfs,
-    weaponProficiencies: computed.weaponProfs,
-    toolProficiencies: computed.toolProfs,
-    toolExpertise: [...computed.toolExpertise],
-    languages: computed.languages,
-    resistances: computed.resistances,
-    visions: computed.visions,
-    capabilities: computed.capabilities,
-    spellcastingAbility: computed.spellcastingAbility,
-    effectiveCasterLevel: computed.effectiveCasterLevel,
-    spellSlots: computed.spellSlots,
-    pactSlots: computed.pactSlots,
-    pactLevel: computed.pactLevel,
-    totalWeight: computed.totalWeight,
-    carryingCapacity: computed.carryingCapacity,
-    weaponAttacks: computed.weaponAttacks,
-    warnings: computed.warnings,
-  };
+  const computedSnapshot = createComputedSnapshot(computed, generatedAt);
   return {
     name: snapshot.characterName,
     portrait_data_url: existing?.portrait_data_url ?? null,

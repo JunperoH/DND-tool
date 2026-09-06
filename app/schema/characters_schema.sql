@@ -5,6 +5,8 @@ PRAGMA foreign_keys = ON;
 
 -- 角色主表
 CREATE TABLE IF NOT EXISTS characters (
+    revision INTEGER NOT NULL DEFAULT 1,
+    build_revision INTEGER NOT NULL DEFAULT 1,
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
     portrait_data_url TEXT,

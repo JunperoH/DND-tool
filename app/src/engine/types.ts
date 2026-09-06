@@ -276,6 +276,7 @@ export interface CustomBackgroundDefinition {
 }
 
 export interface CharacterInput {
+  proficiencyBonusOverride?: number;
   name: string;
   playerName?: string;
   raceId: string;
@@ -380,6 +381,7 @@ export interface ComputedCharacter {
 
   // Spellcasting
   spellcastingAbility: AbilityKey | null;
+  spellcastingStats?: Array<{ classId: string; ability: AbilityKey; attackBonus: number; saveDC: number }>;
   effectiveCasterLevel: number;
   spellSlots: number[];  // [lvl1, lvl2, ..., lvl9]
   pactSlots: number;

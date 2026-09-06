@@ -38,6 +38,7 @@ export default function CreateCharacter() {
         ), racialBonuses)
         if (cancelled) return
         store.hydrate(editable)
+        useWizardStore.setState({ editingBuildRevision: character.build_revision ?? 1 })
         setLoading(false)
       })
       .catch(() => {

@@ -595,7 +595,7 @@ export default function ConfirmStep() {
       });
 
       const result = Number.isInteger(editingId) && editingId !== null && editingId > 0
-        ? await api.updateCharacter(editingId, payload)
+        ? await api.updateCharacter(editingId, payload, { revision: existingCharacter?.revision, buildRevision: store.editingBuildRevision ?? undefined })
         : await api.createCharacter(payload);
 
       if (result && result.id) {
@@ -605,7 +605,9 @@ export default function ConfirmStep() {
         navigate('/characters');
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '保存角色时发生未知错误';
+      const message = err instanceof Error && err.message === 'character-conflict'
+        ? '角色已在另一页面更新。请重新载入编辑页面，再应用本次修改。'
+        : '保存角色失败，请检查连接后重试。';
       setError(message);
     } finally {
       setSaving(false);

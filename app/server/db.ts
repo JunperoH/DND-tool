@@ -11,6 +11,8 @@ let charactersDb: Database;
 let SQL: Awaited<ReturnType<typeof initSqlJs>>;
 
 const CHARACTER_COLUMNS: Array<[string, string]> = [
+  ['revision', 'INTEGER NOT NULL DEFAULT 1'],
+  ['build_revision', 'INTEGER NOT NULL DEFAULT 1'],
   ['portrait_data_url', 'TEXT'],
   ['data_version', 'INTEGER NOT NULL DEFAULT 1'],
   ['input_json', 'TEXT'],

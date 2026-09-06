@@ -58,13 +58,13 @@ async function del<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function put<T>(path: string, body: unknown): Promise<T> {
+async function put<T>(path: string, body: unknown, expected?: { revision?: number; buildRevision?: number }): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(expected?.revision !== undefined ? { 'If-Match': String(expected.revision) } : {}), ...(expected?.buildRevision !== undefined ? { 'If-Unmodified-Build': String(expected.buildRevision) } : {}) },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`API PUT ${path}: ${res.status}`);
+  if (!res.ok) throw new Error(res.status === 409 ? 'character-conflict' : `API PUT ${path}: ${res.status}`);
   return res.json() as Promise<T>;
 }
 
@@ -528,8 +528,8 @@ export const api = {
   getCharacters: () => get<CharacterRecord[]>('/characters'),
   getCharacter: (id: number) => get<CharacterRecord>(`/characters/${id}`),
   createCharacter: (data: CharacterPatchDocument) => post<CharacterRecord>('/characters', data),
-  updateCharacter: (id: number, data: CharacterPatchDocument) =>
-    put<CharacterRecord>(`/characters/${id}`, data),
+  updateCharacter: (id: number, data: CharacterPatchDocument, expected?: { revision?: number; buildRevision?: number }) =>
+    put<CharacterRecord>(`/characters/${id}`, data, expected),
   applyCharacterAction: (id: number, action: CharacterAction) =>
     post<CharacterRecord>(`/characters/${id}/actions`, action),
   copyCharacter: (id: number) =>

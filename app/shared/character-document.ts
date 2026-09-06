@@ -140,6 +140,13 @@ export type CharacterPatchDocument = Partial<CharacterSaveDocument>;
 export interface CharacterRecord extends Omit<CharacterSaveDocument,
   '_classes' | '_level_choices' | '_features' | '_rule_choices' | '_spells' | '_inventory'> {
   id: number;
+  revision?: number;
+  build_revision?: number;
+  derived?: {
+    snapshot: import('./computed-character.js').ComputedCharacterSnapshot;
+    defaults: Record<import('./character-action.js').CharacterOverrideKey, number>;
+  };
+  derived_error?: string;
   created_at?: string;
   updated_at?: string;
   race_name_en?: string;

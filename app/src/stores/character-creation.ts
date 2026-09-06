@@ -86,6 +86,7 @@ export interface WizardSnapshot {
 }
 
 export interface WizardState {
+  editingBuildRevision: number | null;
   // Navigation
   currentStep: number;
   totalSteps: number;
@@ -351,6 +352,7 @@ export function isWizardStateDirty(state: WizardState): boolean {
 export const useWizardStore = create<WizardState>((set, get) => ({
   // Navigation
   currentStep: 0,
+  editingBuildRevision: null,
   totalSteps: 11,
   furthestStep: 0,
   stepValidation: {},
@@ -787,6 +789,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
 
   // Reset
   reset: () => set((s) => ({
+    editingBuildRevision: null,
     currentStep: 0,
     furthestStep: 0,
     stepValidation: {},

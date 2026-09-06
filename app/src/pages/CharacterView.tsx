@@ -28,8 +28,8 @@ import {
 import type { CharacterResourceState } from '../../shared/character-runtime'
 import { characterLifeStatus } from '../../shared/character-runtime'
 import type { CharacterOverrideKey } from '../../shared/character-action'
-import { calculateArmorClass, calculateWeaponAttackProfile, calculateTotalWeight } from '@/engine/equipment'
-import type { AbilityKey, EquipmentData } from '@/engine/types'
+import { calculateTotalWeight } from '@/engine/equipment'
+import type { AbilityKey } from '@/engine/types'
 import {
   getSpecialCastingNotices,
   getSpellCastingMethods,
@@ -250,11 +250,11 @@ export default function CharacterView() {
   }, [numericId, validId])
 
   const snapshot = useMemo(
-    () => parseJson<CharacterComputedSnapshot | null>(
+    () => character?.derived?.snapshot ?? parseJson<CharacterComputedSnapshot | null>(
       character?.computed_snapshot_json ?? null,
       null,
     ),
-    [character?.computed_snapshot_json],
+    [character?.computed_snapshot_json, character?.derived],
   )
 
   const runAction = async (action: CharacterAction) => {
@@ -380,45 +380,6 @@ export default function CharacterView() {
   const automaticCarryingCapacity = (abilities.str ?? 10)
     * 15
     * (capabilities.includes('weight-capacity-doubled') ? 2 : 1)
-  const equippedArmorItem = character.inventory.find((item) => (
-    item.is_equipped === 1
-    && item.category === 'armor'
-    && item.equipment_id !== 'shield'
-    && item.subcategory?.toLowerCase() !== 'shield'
-  ))
-  const hasShield = character.inventory.some((item) => (
-    item.is_equipped === 1
-    && (item.equipment_id === 'shield' || item.subcategory?.toLowerCase() === 'shield')
-  ))
-  const armorFromInventory: EquipmentData | null = equippedArmorItem?.equipment_id
-    ? {
-        id: equippedArmorItem.equipment_id,
-        name_en: equippedArmorItem.name_en ?? equippedArmorItem.equipment_id,
-        name_zh: equippedArmorItem.name_zh ?? null,
-        category: 'armor',
-        subcategory: equippedArmorItem.subcategory ?? null,
-        cost_cp: 0,
-        weight: equippedArmorItem.weight ?? 0,
-        damage_dice: null,
-        damage_type_id: null,
-        properties_json: null,
-        weapon_range_json: null,
-        armor_class: equippedArmorItem.armor_class ?? null,
-        dex_bonus_max: equippedArmorItem.dex_bonus_max ?? null,
-        stealth_disadvantage: 0,
-        str_minimum: 0,
-      }
-    : null
-  const mediumArmorDexterityCap = ruleTraits.stats?.['ac:armored:dexterity:cap']?.numeric ?? 0
-  const effectiveArmor = armorFromInventory && mediumArmorDexterityCap > 0
-    ? {
-        ...armorFromInventory,
-        dex_bonus_max: Math.max(
-          armorFromInventory.dex_bonus_max ?? 0,
-          mediumArmorDexterityCap,
-        ),
-      }
-    : armorFromInventory
   const classIds = new Set(classes.map((entry) => entry.class_id))
   const featureIds = new Set(
     character.features
@@ -433,50 +394,19 @@ export default function CharacterView() {
     ))
   const spellLocale = isZh ? 'zh' : 'en'
   const specialCastingNotices = getSpecialCastingNotices(character.features, spellLocale)
-  let automaticArmorClass = calculateArmorClass(
-    effectiveArmor,
-    hasShield,
-    computedAbilityModifiers.dex,
-    computedAbilityModifiers.con,
-    computedAbilityModifiers.wis,
-    classIds.has('barbarian') && !effectiveArmor,
-    classIds.has('monk') && !effectiveArmor,
-  )
-  const alternateArmorClass = ruleTraits.stats?.['ac:calculation']?.numeric ?? 0
-  if (!effectiveArmor && alternateArmorClass > 0) {
-    automaticArmorClass = Math.max(automaticArmorClass, alternateArmorClass)
+  const defaultStats: Record<CharacterOverrideKey, number | null> = character.derived?.defaults ?? {
+    armorClass: snapshot?.armorClass ?? null, speed: snapshot?.speed ?? null,
+    initiative: snapshot?.initiative ?? null, maxHp: snapshot?.maxHp ?? character.max_hp,
+    proficiencyBonus: character.proficiency_bonus,
   }
-  automaticArmorClass += ruleTraits.stats?.['ac:misc']?.numeric ?? 0
   const effectiveStats: Record<CharacterOverrideKey, number | null> = {
-    armorClass: overrides.armorClass ?? automaticArmorClass,
+    armorClass: overrides.armorClass ?? snapshot?.armorClass ?? null,
     speed: overrides.speed ?? snapshot?.speed ?? null,
     initiative: overrides.initiative ?? snapshot?.initiative ?? null,
     maxHp: character.max_hp,
-    proficiencyBonus: overrides.proficiencyBonus ?? character.proficiency_bonus,
+    proficiencyBonus: overrides.proficiencyBonus ?? character.custom_proficiency_bonus ?? snapshot?.proficiencyBonus ?? character.proficiency_bonus,
   }
-  const enrichedWeaponAttacks = character.inventory
-    .filter((item) => item.category === 'weapon' && item.equipment_id)
-    .map((item) => calculateWeaponAttackProfile({
-      id: item.equipment_id!,
-      name_en: item.name_en ?? item.equipment_id!,
-      name_zh: item.name_zh ?? null,
-      category: 'weapon',
-      subcategory: item.subcategory ?? null,
-      cost_cp: 0,
-      weight: item.weight ?? 0,
-      damage_dice: item.damage_dice ?? null,
-      damage_type_id: item.damage_type_id ?? null,
-      properties_json: item.properties_json ?? null,
-      weapon_range_json: item.weapon_range_json ?? null,
-      armor_class: null,
-      dex_bonus_max: null,
-      stealth_disadvantage: 0,
-      str_minimum: 0,
-    } satisfies EquipmentData, computedAbilityModifiers,
-    effectiveStats.proficiencyBonus ?? 0, weapons, item.is_equipped === 1))
-  const weaponAttacks = enrichedWeaponAttacks.length > 0
-    ? enrichedWeaponAttacks
-    : snapshot?.weaponAttacks ?? []
+  const weaponAttacks = snapshot?.weaponAttacks ?? []
   const pactSlotsRemaining = Math.max(0, pactSlotsTotal - character.pact_slots_used)
 
   const spellMethodLabel = (method: SpellCastingMethod): string => {
@@ -852,10 +782,11 @@ export default function CharacterView() {
               return (
                 <div
                   key={skillId}
+                  data-testid={`skill-${skillId}`}
                   className="flex items-center justify-between rounded border border-border px-2.5 py-1.5 text-sm"
                 >
                   <span>
-                    {SKILL_LABELS[skillId] ?? formatId(skillId)}
+                    {isZh ? SKILL_LABELS[skillId] ?? formatId(skillId) : formatId(skillId)}
                     {ability && <small className="ml-1.5 text-[11px] font-semibold text-muted-foreground">({t(`character.${ability}`)})</small>}
                   </span>
                   <span className="flex items-center gap-2">
@@ -871,7 +802,7 @@ export default function CharacterView() {
           {skillBonusEntries.length === 0 && (
             <LabeledTags label={t('charView.skills')} values={skills} empty={t('charView.none')} />
           )}
-          <LabeledTags label={t('charView.savingThrows')} values={savingThrows} empty={t('charView.none')} />
+          <div><h3 className="mb-2 text-sm font-medium">{t('charView.savingThrows')}</h3><div className="flex flex-wrap gap-2">{ABILITY_KEYS.map((key) => <span key={key} data-testid={`save-${key}`} className="rounded border border-border px-2 py-1 text-sm">{t(`character.${key}`)} {signed(computedAbilityModifiers[key] + (savingThrows.includes(key) ? effectiveStats.proficiencyBonus ?? 0 : 0))}</span>)}</div></div>
           <LabeledTags label={t('charView.armor')} values={armor} empty={t('charView.none')} />
           <LabeledTags label={t('charView.weapons')} values={weapons} empty={t('charView.none')} />
           <LabeledToolTags
@@ -895,6 +826,7 @@ export default function CharacterView() {
       )}
 
       {activeTab === 'combat' && <Section title={t('charView.spellSlots')} icon={<Sparkles />}>
+        <div className="mb-3 flex flex-wrap gap-3 text-sm">{[...new Set((character.derived?.snapshot.spellcastingStats ?? []).map((entry) => entry.ability).concat([...classes.map((entry) => entry.spellcasting_ability), snapshot?.spellcastingAbility].filter((key): key is AbilityKey => ABILITY_KEYS.includes(key as AbilityKey))))].map((key) => <span key={key} data-testid={`spell-stats-${key}`}>{t(`character.${key}`)} · {isZh ? '法术攻击' : 'Spell attack'} {signed(computedAbilityModifiers[key] + (effectiveStats.proficiencyBonus ?? 0))} · DC {8 + computedAbilityModifiers[key] + (effectiveStats.proficiencyBonus ?? 0)}</span>)}</div>
         <div className="grid gap-2 sm:grid-cols-2">
           {spellSlots.map((total, index) => total > 0 && (
             <div key={index} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
@@ -1119,12 +1051,12 @@ export default function CharacterView() {
       {activeTab === 'abilities' && <Section title={t('charView.customOverrides')} icon={<SlidersHorizontal />}>
         <div className="grid gap-3 sm:grid-cols-2">
           {OVERRIDE_KEYS.map((key) => (
-            <div key={key} className="rounded border border-border p-3 text-sm">
-              <p className="mb-2 font-medium">{t(`charView.override.${key}`)} · {t('charView.currentDefault')}: {effectiveStats[key] ?? '—'}</p>
+            <div key={key} className="rounded border border-border p-3 text-sm" data-testid={`override-panel-${key}`}>
+              <p className="mb-2 font-medium">{t(`charView.override.${key}`)} · {isZh ? '规则默认' : 'Rule default'}: {defaultStats[key] ?? '—'} · {isZh ? '有效值' : 'Effective'}: {effectiveStats[key] ?? '—'} {(key in overrides || (key === 'proficiencyBonus' && character.custom_proficiency_bonus != null)) ? (isZh ? '· 自定义' : '· Custom') : ''}</p>
               <div className="flex gap-2">
                 <input data-testid={`override-${key}`} className="w-24 rounded border border-border bg-background px-2 py-1 text-sm" type="number" value={overrideValues[key]} onChange={(event) => setOverrideValues((current) => ({ ...current, [key]: event.target.value }))} />
                 <ActionButton testId={`save-override-${key}`} onClick={() => saveOverride(key)}>{t('charView.apply')}</ActionButton>
-                <ActionButton testId={`reset-override-${key}`} disabled={!(key in overrides)} onClick={() => void runAction({ type: 'resetOverride', key })}>{t('charView.restoreDefault')}</ActionButton>
+                <ActionButton testId={`reset-override-${key}`} disabled={Boolean(pending) || !(key in overrides) && !(key === 'proficiencyBonus' && character.custom_proficiency_bonus != null)} onClick={() => void runAction({ type: 'resetOverride', key })}>{t('charView.restoreDefault')}</ActionButton>
               </div>
             </div>
           ))}
@@ -1132,6 +1064,8 @@ export default function CharacterView() {
       </Section>}
 
       {activeTab === 'abilities' && character.notes && <Section title={t('charView.notes')}><p className="whitespace-pre-wrap text-sm text-muted-foreground">{character.notes}</p></Section>}
+      {character.derived_error && <p role="alert" className="text-sm text-amber-600">{isZh ? '规则计算暂不可用，当前显示已保存的数值。请刷新重试。' : 'Rules are temporarily unavailable. Showing saved values; refresh to retry.'}</p>}
+
       {activeTab === 'abilities' && snapshot && (snapshot.warnings ?? []).length > 0 && (
         <Section title={t('charView.ruleDiagnostics')}><ul className="list-disc space-y-1 pl-5 text-sm text-amber-600">{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></Section>
       )}

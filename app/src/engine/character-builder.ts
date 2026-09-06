@@ -74,7 +74,7 @@ export async function buildCharacter(
   }
 
   const totalLevel = calculateTotalLevel(input.classes);
-  const proficiencyBonus = calculateProficiencyBonus(totalLevel);
+  const proficiencyBonus = input.proficiencyBonusOverride ?? calculateProficiencyBonus(totalLevel);
   const classLevels = Object.fromEntries(
     input.classes.map((item) => [item.classId, item.level]),
   );
@@ -517,6 +517,13 @@ export async function buildCharacter(
     capabilities: ruleInterpretation.capabilities,
     grantedSpells: ruleInterpretation.spells,
     spellcastingAbility,
+    spellcastingStats: input.classes.flatMap((entry) => {
+      const data = classDataMap.get(entry.classId);
+      const ability = data?.spellcasting_ability_id as AbilityKey | null;
+      if (!ability || !data?.spellcasting_type) return [];
+      const attackBonus = mods[ability] + proficiencyBonus;
+      return [{ classId: entry.classId, ability, attackBonus, saveDC: 8 + attackBonus }];
+    }),
     effectiveCasterLevel,
     spellSlots,
     pactSlots,

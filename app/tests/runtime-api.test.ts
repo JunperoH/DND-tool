@@ -270,5 +270,72 @@ await test('inventory edits preserve distinct rows and weight; currency expenses
     for (const id of [owner, ...others]) await fetch(`${BASE}/characters/${id}`, { method: 'DELETE' });
   }
 });
+await test('armor defaults recompute and stale character edits are rejected', async () => {
+  const created = await request<CharacterRecord>('/characters', {
+    name: 'Live rules', race_id: 'human', class_id: 'fighter', level: 1, max_hp: 10, current_hp: 8,
+    ability_scores_json: '{"str":10,"dex":14,"con":10,"int":10,"wis":10,"cha":10}',
+    _classes: [{ class_id: 'fighter', level: 1 }],
+    _inventory: [{ equipment_id: 'chain-mail', quantity: 1, is_equipped: 1 }, { equipment_id: 'leather-armor', quantity: 1, is_equipped: 0 }],
+  });
+  const id = created.data.id;
+  try {
+    assert.equal(created.data.derived?.snapshot.speed, 20);
+    const equipped = await request<CharacterRecord>(`/characters/${id}/actions`, { type: 'updateInventory', itemId: created.data.inventory[1].id, isEquipped: true });
+    assert.equal(equipped.data.inventory[0].is_equipped, 0);
+    assert.equal(equipped.data.derived?.snapshot.speed, 30);
+    assert.equal(equipped.data.derived?.defaults.armorClass, 13);
+    const stale = await fetch(`${BASE}/characters/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(created.data.revision) }, body: JSON.stringify({ name: 'Stale edit' }) });
+    assert.equal(stale.status, 409);
+    assert.equal((await request<CharacterRecord>(`/characters/${id}`)).data.name, 'Live rules');
+    const valid = await fetch(`${BASE}/characters/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(equipped.data.revision), 'If-Unmodified-Build': String(equipped.data.build_revision) }, body: JSON.stringify({ name: 'Updated', input_json: '{"version":2}' }) });
+    assert.equal(valid.status, 200);
+    const after = await valid.json() as CharacterRecord;
+    assert.equal(after.build_revision, (equipped.data.build_revision ?? 0) + 1);
+  } finally { await fetch(`${BASE}/characters/${id}`, { method: 'DELETE' }); }
+});
+await test('live rules apply dwarf and monk equipment conditions and proficiency overrides', async () => {
+  const ids: number[] = [];
+  const make = async (race: string, cls: string, level: number, extra: object = {}) => {
+    const result = await request<CharacterRecord>('/characters', { name: 'Derived test', race_id: race, class_id: cls, level,
+      ability_scores_json: '{"str":10,"dex":14,"con":12,"int":14,"wis":16,"cha":14}',
+      _classes: [{ class_id: cls, level }], ...extra });
+    assert.equal(result.status, 201); ids.push(result.data.id); return result.data;
+  };
+  const act = (id: number, body: unknown) => request<CharacterRecord>(`/characters/${id}/actions`, body);
+  try {
+    const dwarf = await make('dwarf', 'fighter', 1, { _inventory: [{ equipment_id: 'chain-mail', quantity: 1, is_equipped: 1 }] });
+    assert.equal(dwarf.derived?.snapshot.speed, 25);
+    const monk = await make('human', 'monk', 2, { _inventory: [{ equipment_id: 'shield', quantity: 1, is_equipped: 0 }] });
+    assert.equal(monk.derived?.defaults.armorClass, 15);
+    const shielded = await act(monk.id, { type: 'updateInventory', itemId: monk.inventory[0].id, isEquipped: true });
+    assert.equal(shielded.data.derived?.defaults.armorClass, 14);
+    await act(monk.id, { type: 'setOverride', key: 'armorClass', value: 20 });
+    const unshielded = await act(monk.id, { type: 'updateInventory', itemId: monk.inventory[0].id, isEquipped: false });
+    assert.equal(unshielded.data.derived?.defaults.armorClass, 15);
+    assert.equal(unshielded.data.derived?.snapshot.armorClass, 20);
+    const reset = await act(monk.id, { type: 'resetOverride', key: 'armorClass' });
+    assert.equal(reset.data.derived?.snapshot.armorClass, 15);
+    const bard = await make('human', 'bard', 5, { skill_prof_json: '["persuasion"]', _rule_choices: [{ choice_id: 'bard-expertise', option_type: 'skill_expertise', option_id: 'persuasion', owner_type: 'class_feature', owner_id: 'bard-expertise', class_id: 'bard', level: 3 }] });
+    assert.equal(bard.derived?.snapshot.skillBonuses.arcana, 3);
+    const proficient = await act(bard.id, { type: 'setOverride', key: 'proficiencyBonus', value: 4 });
+    assert.equal(proficient.data.derived?.defaults.proficiencyBonus, 3);
+    assert.equal(proficient.data.derived?.snapshot.proficiencyBonus, 4);
+    assert.equal(proficient.data.derived?.snapshot.skillBonuses.arcana, 4);
+    assert.equal(proficient.data.derived?.snapshot.skillBonuses.persuasion, 10);
+    const legacyPB = await make('human', 'wizard', 2, { custom_proficiency_bonus: 4, _classes: [{ class_id: 'wizard', level: 1 }, { class_id: 'cleric', level: 1 }] });
+    const resetPB = await act(legacyPB.id, { type: 'resetOverride', key: 'proficiencyBonus' });
+    assert.equal(resetPB.data.custom_proficiency_bonus, null);
+    assert.equal(resetPB.data.derived?.snapshot.proficiencyBonus, 2);
+    assert.deepEqual(resetPB.data.derived?.snapshot.spellcastingStats?.map((entry) => [entry.classId, entry.attackBonus, entry.saveDC]), [['wizard', 4, 12], ['cleric', 5, 13]]);
+    const addOldArmor = await request(`/characters/${dwarf.id}/inventory`, { equipment_id: 'leather-armor', is_equipped: 1 });
+    assert.equal(addOldArmor.status, 201);
+    const armorAfter = await request<CharacterRecord>(`/characters/${dwarf.id}`);
+    assert.equal(armorAfter.data.inventory.filter((item) => item.is_equipped).length, 1);
+    const defense = await make('human', 'fighter', 1, { _rule_choices: [{ choice_id: 'choice--core--fighter-fighting-style--1', option_type: 'class_feature', option_id: 'fighter-fighting-style-defense', owner_type: 'class_feature', owner_id: 'fighter-fighting-style', class_id: 'fighter', level: 1 }], _inventory: [{ equipment_id: 'leather-armor', quantity: 1, is_equipped: 1 }] });
+    assert.equal(defense.derived?.defaults.armorClass, 14);
+    const noArmor = await act(defense.id, { type: 'updateInventory', itemId: defense.inventory[0].id, isEquipped: false });
+    assert.equal(noArmor.data.derived?.defaults.armorClass, 12);
+  } finally { for (const id of ids) await fetch(`${BASE}/characters/${id}`, { method: 'DELETE' }); }
+});
 console.log(`\nRuntime API results: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

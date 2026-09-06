@@ -9,7 +9,9 @@ import {
   createCharacterRecord,
   applyCharacterAction,
   CharacterActionError,
+  CharacterConflictError,
   loadCharacterRecord,
+  normalizeArmor,
   makeExportDocument,
   toPortablePayload,
   updateCharacterRecord,
@@ -20,6 +22,7 @@ import {
   characterPayloadSchema,
 } from '../../shared/character-schema.js';
 import type { CharacterPatchDocument } from '../../shared/character-document.js';
+import { withCharacterDerivation } from '../character-derivation.js';
 
 const router = Router();
 
@@ -30,7 +33,7 @@ function characterId(value: string): number | null {
 
 function saveAndLoad(id: number) {
   saveCharactersDb();
-  return loadCharacterRecord(getCharactersDb(), id);
+  return withCharacterDerivation(loadCharacterRecord(getCharactersDb(), id));
 }
 
 // GET /api/characters — list all characters
@@ -44,7 +47,7 @@ router.get('/', (_req, res) => {
 });
 
 // POST /api/characters/import — import a portable JSON document
-router.post('/import', (req, res) => {
+router.post('/import', async (req, res) => {
   const parsedDocument = characterExportDocumentSchema.safeParse(req.body);
   if (!parsedDocument.success) {
     res.status(400).json({
@@ -60,7 +63,7 @@ router.post('/import', (req, res) => {
   }
   try {
     const id = createCharacterRecord(getCharactersDb(), parsed.data as CharacterPatchDocument);
-    res.status(201).json(saveAndLoad(id));
+    res.status(201).json(await saveAndLoad(id));
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'Import failed' });
   }
@@ -80,7 +83,7 @@ router.get('/:id/export', (req, res) => {
 });
 
 // POST /api/characters/:id/copy — duplicate the complete character document
-router.post('/:id/copy', (req, res) => {
+router.post('/:id/copy', async (req, res) => {
   const id = characterId(req.params.id);
   const source = id === null
     ? null
@@ -104,25 +107,25 @@ router.post('/:id/copy', (req, res) => {
   }
   try {
     const newId = createCharacterRecord(getCharactersDb(), payload);
-    res.status(201).json(saveAndLoad(newId));
+    res.status(201).json(await saveAndLoad(newId));
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'Copy failed' });
   }
 });
 
 // GET /api/characters/:id — one character with all related data
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   const id = characterId(req.params.id);
   const character = id === null ? null : loadCharacterRecord(getCharactersDb(), id);
   if (!character) {
     res.status(404).json({ error: 'Character not found' });
     return;
   }
-  res.json(character);
+  res.json(await withCharacterDerivation(character));
 });
 
 // POST /api/characters — create a complete character
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const parsed = characterPayloadSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Validation failed', details: parsed.error.issues });
@@ -130,14 +133,14 @@ router.post('/', (req, res) => {
   }
   try {
     const id = createCharacterRecord(getCharactersDb(), parsed.data as CharacterPatchDocument);
-    res.status(201).json(saveAndLoad(id));
+    res.status(201).json(await saveAndLoad(id));
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'Create failed' });
   }
 });
 
 // PUT /api/characters/:id — patch fields or atomically replace a full build
-router.put('/:id', (req, res) => {
+router.put('/:id', async (req, res) => {
   const id = characterId(req.params.id);
   if (id === null || !queryOne(getCharactersDb(), 'SELECT id FROM characters WHERE id = ?', [id])) {
     res.status(404).json({ error: 'Character not found' });
@@ -153,10 +156,17 @@ router.put('/:id', (req, res) => {
     return;
   }
   try {
-    updateCharacterRecord(getCharactersDb(), id, parsed.data as CharacterPatchDocument);
-    res.json(saveAndLoad(id));
+    const revision = req.header('If-Match');
+    const build = req.header('If-Unmodified-Build');
+    if ([revision, build].some((value) => value !== undefined && !/^[1-9][0-9]*$/.test(value))) {
+      res.status(400).json({ error: 'Invalid revision' }); return;
+    }
+    updateCharacterRecord(getCharactersDb(), id, parsed.data as CharacterPatchDocument, {
+      revision: revision === undefined ? undefined : Number(revision), buildRevision: build === undefined ? undefined : Number(build),
+    });
+    res.json(await saveAndLoad(id));
   } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Update failed' });
+    res.status(error instanceof CharacterConflictError ? 409 : 500).json({ code: error instanceof CharacterConflictError ? 'character-conflict' : 'update-failed', error: error instanceof Error ? error.message : 'Update failed' });
   }
 });
 
@@ -172,7 +182,7 @@ router.delete('/:id', (req, res) => {
 });
 
 // POST /api/characters/:id/actions — the transactional runtime command boundary
-router.post('/:id/actions', (req, res) => {
+router.post('/:id/actions', async (req, res) => {
   const id = characterId(req.params.id);
   if (id === null || !queryOne(getCharactersDb(), 'SELECT id FROM characters WHERE id = ?', [id])) {
     res.status(404).json({ error: 'Character not found' });
@@ -185,7 +195,7 @@ router.post('/:id/actions', (req, res) => {
   }
   try {
     applyCharacterAction(getCharactersDb(), id, parsed.data);
-    res.json(saveAndLoad(id));
+    res.json(await saveAndLoad(id));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Character action failed';
     res.status(error instanceof CharacterActionError ? 400 : 500).json({ error: message });
@@ -203,6 +213,7 @@ router.post('/:id/classes', (req, res) => {
       character_id, class_id, subclass_id, level, hit_die_rolls, spellcasting_ability
     ) VALUES (?, ?, ?, ?, ?, ?)
   `, [id, class_id, subclass_id ?? null, level ?? 1, hit_die_rolls ?? null, spellcasting_ability ?? null]);
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   const rowId = queryOne(db, 'SELECT last_insert_rowid() AS id')?.id;
   res.status(201).json(queryOne(db, 'SELECT * FROM character_classes WHERE id = ?', [rowId]));
@@ -218,6 +229,7 @@ router.post('/:id/spells', (req, res) => {
       character_id, spell_id, is_prepared, is_always_prepared
     ) VALUES (?, ?, ?, ?)
   `, [id, spell_id, is_prepared ?? 1, is_always_prepared ?? 0]);
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   const rowId = queryOne(db, 'SELECT last_insert_rowid() AS id')?.id;
   res.status(201).json(queryOne(db, 'SELECT * FROM character_spells WHERE id = ?', [rowId]));
@@ -230,6 +242,7 @@ router.delete('/:id/spells/:spellId', (req, res) => {
     'DELETE FROM character_spells WHERE character_id = ? AND spell_id = ?',
     [id, req.params.spellId],
   );
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   res.json({ success: true });
 });
@@ -244,6 +257,8 @@ router.post('/:id/inventory', (req, res) => {
       character_id, equipment_id, custom_name, quantity, is_equipped, notes
     ) VALUES (?, ?, ?, ?, ?, ?)
   `, [id, equipment_id ?? null, custom_name ?? null, quantity ?? 1, is_equipped ?? 0, notes ?? null]);
+  normalizeArmor(db, id);
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   const rowId = queryOne(db, 'SELECT last_insert_rowid() AS id')?.id;
   res.status(201).json(queryOne(db, 'SELECT * FROM character_inventory WHERE id = ?', [rowId]));
@@ -257,6 +272,7 @@ router.delete('/:id/inventory/:itemId', (req, res) => {
     'DELETE FROM character_inventory WHERE id = ? AND character_id = ?',
     [itemId, id],
   );
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   res.json({ success: true });
 });
@@ -271,6 +287,7 @@ router.post('/:id/features', (req, res) => {
       character_id, feature_id, name, description, source_type, is_custom, level_gained
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
   `, [id, feature_id ?? null, name, description ?? null, source_type ?? null, is_custom ?? 0, level_gained ?? null]);
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   const rowId = queryOne(db, 'SELECT last_insert_rowid() AS id')?.id;
   res.status(201).json(queryOne(db, 'SELECT * FROM character_features WHERE id = ?', [rowId]));
@@ -286,6 +303,7 @@ router.post('/:id/level-choices', (req, res) => {
       character_id, class_id, level, choice_type, ability_scores_json, feat_id, notes
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
   `, [id, class_id, level, choice_type, ability_scores_json ?? null, feat_id ?? null, notes ?? null]);
+  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
   saveCharactersDb();
   const rowId = queryOne(db, 'SELECT last_insert_rowid() AS id')?.id;
   res.status(201).json(queryOne(db, 'SELECT * FROM character_level_choices WHERE id = ?', [rowId]));

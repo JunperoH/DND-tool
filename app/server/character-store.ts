@@ -184,7 +184,28 @@ export class CharacterActionError extends Error {
   }
 }
 
+export class CharacterConflictError extends Error {}
+
+function armorSlot(equipmentId: unknown): string | null {
+  if (!equipmentId || !getDnd5eDb()) return null;
+  const rule = queryOne(getDnd5eDb(), 'SELECT category, subcategory FROM equipment WHERE id = ?', [equipmentId]);
+  if (!rule || rule.category !== 'armor') return null;
+  return equipmentId === 'shield' || rule.subcategory === 'shield' ? 'shield' : 'armor';
+}
+
+export function normalizeArmor(db: Database, characterId: number) {
+  const occupied = new Map<string, number>();
+  for (const item of queryAll(db, 'SELECT id, equipment_id FROM character_inventory WHERE character_id = ? AND is_equipped = 1 ORDER BY id', [characterId])) {
+    const slot = armorSlot(item.equipment_id);
+    if (!slot) continue;
+    const previous = occupied.get(slot);
+    if (previous) db.run('UPDATE character_inventory SET is_equipped = 0 WHERE id = ? AND character_id = ?', [previous, characterId]);
+    occupied.set(slot, Number(item.id));
+  }
+}
+
 function persistConstructionResources(db: Database, characterId: number) {
+  normalizeArmor(db, characterId);
   const character = loadCharacterRecord(db, characterId, false);
   if (!character) return;
   db.run('UPDATE characters SET hit_dice_used = ?, hit_dice_pools_json = ?, feature_resources_json = ? WHERE id = ?', [
@@ -354,6 +375,14 @@ function applyNonRuntimeAction(
         values.push(action.quantity);
       }
       if (action.isEquipped !== undefined) {
+        const slot = action.isEquipped ? armorSlot(item.equipment_id) : null;
+        if (slot) {
+          for (const other of character.inventory) {
+            if (other.id !== action.itemId && other.is_equipped && armorSlot(other.equipment_id) === slot) {
+              db.run('UPDATE character_inventory SET is_equipped = 0 WHERE id = ? AND character_id = ?', [other.id, character.id]);
+            }
+          }
+        }
         assignments.push('is_equipped = ?');
         values.push(action.isEquipped ? 1 : 0);
       }
@@ -400,6 +429,7 @@ function applyNonRuntimeAction(
       return;
     }
     case 'resetOverride': {
+      if (action.key === 'proficiencyBonus') db.run('UPDATE characters SET custom_proficiency_bonus = NULL WHERE id = ?', [character.id]);
       const overrides = parseJson<Record<string, number>>(character.custom_overrides_json, {});
       delete overrides[action.key];
       if (action.key === 'maxHp') {
@@ -438,6 +468,7 @@ export function applyCharacterAction(
     } else {
       applyNonRuntimeAction(db, character, action);
     }
+    db.run('UPDATE characters SET revision = revision + 1, updated_at = ? WHERE id = ?', [new Date().toISOString(), characterId]);
     db.run('COMMIT');
   } catch (error) {
     db.run('ROLLBACK');
@@ -453,6 +484,7 @@ export function updateCharacterRecord(
   db: Database,
   characterId: number,
   payload: CharacterPayload,
+  expected: { revision?: number; buildRevision?: number } = {},
 ) {
   const assignments: string[] = [];
   const values: unknown[] = [];
@@ -465,6 +497,11 @@ export function updateCharacterRecord(
 
   db.run('BEGIN');
   try {
+    const current = queryOne(db, 'SELECT revision, build_revision FROM characters WHERE id = ?', [characterId]);
+    if ((expected.revision !== undefined && expected.revision !== current?.revision)
+      || (expected.buildRevision !== undefined && expected.buildRevision !== current?.build_revision)) {
+      throw new CharacterConflictError('Character changed; reload or merge before saving');
+    }
     if (assignments.length > 0) {
       assignments.push('updated_at = ?');
       values.push(new Date().toISOString(), characterId);
@@ -475,6 +512,8 @@ export function updateCharacterRecord(
     }
     replaceRelations(db, characterId, payload);
     persistConstructionResources(db, characterId);
+    const buildChanged = ['input_json', '_classes', '_level_choices', '_rule_choices', '_features', '_spells', 'ability_scores_json', 'custom_ability_scores_json', 'race_id', 'subrace_id', 'class_id', 'subclass_id', 'background_id', 'level'].some((field) => Object.hasOwn(payload, field));
+    db.run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + ? WHERE id = ?', [buildChanged ? 1 : 0, characterId]);
     db.run('COMMIT');
   } catch (error) {
     db.run('ROLLBACK');
