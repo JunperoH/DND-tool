@@ -51,6 +51,10 @@ function migrateCharactersSchema() {
     queryAll(charactersDb, 'PRAGMA table_info(character_spells)')
       .map((column) => String(column.name)),
   );
+  const inventoryColumns = queryAll(charactersDb, 'PRAGMA table_info(character_inventory)');
+  if (!inventoryColumns.some((column) => column.name === 'custom_weight')) {
+    charactersDb.run('ALTER TABLE character_inventory ADD COLUMN custom_weight REAL');
+  }
   for (const [name, definition] of CHARACTER_SPELL_COLUMNS) {
     if (!spellColumns.has(name)) {
       charactersDb.run(`ALTER TABLE character_spells ADD COLUMN ${name} ${definition}`);

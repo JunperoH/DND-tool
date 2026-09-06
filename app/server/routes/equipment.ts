@@ -9,7 +9,7 @@ router.get('/', (req, res) => {
   const { category } = req.query;
 
   let sql = `
-    SELECT id, index_key, name_en, name_zh, category, subcategory,
+    SELECT id, index_key, source, name_en, name_zh, category, subcategory,
            cost_cp, weight, damage_dice, damage_type_id,
            properties_json, weapon_range_json, armor_class, dex_bonus_max,
            stealth_disadvantage, str_minimum

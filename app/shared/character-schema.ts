@@ -81,7 +81,7 @@ const wizardInput = z.object({
     optionType: z.string(), classId: z.string().optional(), level: z.number().int().min(0),
     name_zh: z.string().nullable(), name_en: z.string(), metadata_json: jsonString.nullable(),
   }))).optional(),
-  inventory: z.array(z.object({ equipmentId: z.string(), customName: z.string().optional(), notes: z.string().nullable().optional(), quantity: z.number().int().positive(), isEquipped: z.boolean() })).optional(),
+  inventory: z.array(z.object({ equipmentId: z.string(), customName: z.string().optional(), customWeight: z.number().nonnegative().nullable().optional(), notes: z.string().nullable().optional(), quantity: z.number().int().positive(), isEquipped: z.boolean() })).optional(),
   levelChoices: z.array(z.object({ classId: z.string(), level: z.number().int().min(1).max(20), type: z.enum(['asi', 'feat']), abilityIncreases: scores.partial().optional(), featId: z.string().optional() })).optional(),
   customRacialBonuses: z.array(z.object({ ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), bonus: z.number().int() })).optional(),
   selectedSpells: names.optional(), skillProficiencies: names.optional(),
@@ -141,6 +141,7 @@ export const characterSpellDocumentSchema = z.object({
 export const characterInventoryDocumentSchema = z.object({
   equipment_id: z.string().min(1).nullable().optional(),
   custom_name: z.string().min(1).nullable().optional(),
+  custom_weight: z.number().nonnegative().nullable().optional(),
   quantity: z.number().int().min(1).optional(),
   is_equipped: z.number().int().min(0).max(1).optional(),
   notes: z.string().nullable().optional(),
@@ -271,10 +272,13 @@ export const characterActionSchema = z.union([
     silver: z.number().int().min(0),
     copper: z.number().int().min(0),
   }),
+  z.object({ type: z.literal('adjustCurrency'), direction: z.enum(['income', 'expense']),
+    gold: z.number().int().min(0), silver: z.number().int().min(0), copper: z.number().int().min(0) }),
   z.object({
     type: z.literal('addInventory'),
     equipmentId: z.string().trim().min(1).max(120).optional(),
     customName: z.string().trim().min(1).max(200).optional(),
+    customWeight: z.number().nonnegative().nullable().optional(),
     quantity: positiveInteger,
     notes: z.string().max(1000).optional(),
   }).refine((action) => action.equipmentId || action.customName, {
@@ -283,6 +287,8 @@ export const characterActionSchema = z.union([
   z.object({
     type: z.literal('updateInventory'),
     itemId: positiveInteger,
+    customName: z.string().trim().min(1).max(200).nullable().optional(),
+    customWeight: z.number().nonnegative().nullable().optional(),
     quantity: positiveInteger.optional(),
     isEquipped: z.boolean().optional(),
     notes: z.string().max(1000).nullable().optional(),

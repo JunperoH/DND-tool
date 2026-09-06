@@ -50,6 +50,7 @@ export interface FeatureChoice {
 export interface WizardInventoryItem {
   equipmentId: string;
   customName?: string;
+  customWeight?: number | null;
   quantity: number;
   isEquipped: boolean;
   notes?: string | null;

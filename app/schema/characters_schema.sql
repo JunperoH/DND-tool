@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS character_inventory (
     character_id    INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     equipment_id    TEXT,
     custom_name     TEXT,
+    custom_weight   REAL,
     quantity        INTEGER DEFAULT 1,
     is_equipped     INTEGER DEFAULT 0,
     notes           TEXT

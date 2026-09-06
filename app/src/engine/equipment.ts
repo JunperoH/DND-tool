@@ -95,12 +95,8 @@ export function calculateTotalWeight(
 ): number {
   let total = 0;
   for (const entry of inventory) {
-    if (entry.equipmentId) {
-      const equip = equipmentMap.get(entry.equipmentId);
-      if (equip) {
-        total += (equip.weight || 0) * entry.quantity;
-      }
-    }
+    const equip = entry.equipmentId ? equipmentMap.get(entry.equipmentId) : undefined;
+    total += (entry.customWeight ?? equip?.weight ?? 0) * entry.quantity;
   }
   return total;
 }

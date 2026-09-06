@@ -20,16 +20,20 @@ export type CharacterAction = CharacterRuntimeAction
   }
   | { type: 'removeResource'; resourceId: string }
   | { type: 'setCurrency'; gold: number; silver: number; copper: number }
+  | { type: 'adjustCurrency'; direction: 'income' | 'expense'; gold: number; silver: number; copper: number }
   | {
     type: 'addInventory';
     equipmentId?: string;
     customName?: string;
+    customWeight?: number | null;
     quantity: number;
     notes?: string;
   }
   | {
     type: 'updateInventory';
     itemId: number;
+    customName?: string | null;
+    customWeight?: number | null;
     quantity?: number;
     isEquipped?: boolean;
     notes?: string | null;

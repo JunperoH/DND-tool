@@ -70,6 +70,7 @@ interface StoredSpellRecord {
 interface StoredInventoryRecord {
   equipment_id?: string | null;
   custom_name?: string | null;
+  custom_weight?: number | null;
   quantity: number;
   is_equipped: number;
   notes?: string | null;
@@ -150,6 +151,7 @@ export function restoreCharacterDocument(
   const liveInventory = character.inventory.map((item) => ({
     equipmentId: item.equipment_id ?? '',
     ...(item.custom_name ? { customName: item.custom_name } : {}),
+    customWeight: item.custom_weight ?? null,
     quantity: item.quantity,
     isEquipped: item.is_equipped === 1,
     ...(item.notes != null ? { notes: item.notes } : {}),
@@ -458,6 +460,7 @@ export function buildCharacterDocument({
     _inventory: snapshot.inventory.map((item) => ({
       equipment_id: item.equipmentId || null,
       ...(item.customName ? { custom_name: item.customName } : {}),
+      custom_weight: item.customWeight ?? null,
       quantity: item.quantity,
       is_equipped: item.isEquipped ? 1 : 0,
       ...(item.notes != null ? { notes: item.notes } : {}),

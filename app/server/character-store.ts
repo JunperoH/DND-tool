@@ -11,6 +11,7 @@ import {
 } from '../shared/character-document.js';
 import type { CharacterAction } from '../shared/character-action.js';
 import { reconcileFeatureResources } from '../shared/character-resources.js';
+import { isExpansionRuleSource } from '../src/lib/source-labels.js';
 import {
   applyCharacterRuntimeAction,
   characterLifeStatus,
@@ -80,11 +81,11 @@ function insertRelations(db: Database, characterId: number, payload: CharacterPa
       db.run(`
         INSERT INTO character_inventory (
           character_id, equipment_id, custom_name, quantity,
-          is_equipped, notes
-        ) VALUES (?, ?, ?, ?, ?, ?)
+          is_equipped, notes, custom_weight
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
       `, [
         characterId, item.equipment_id ?? null, item.custom_name ?? null,
-        item.quantity ?? 1, item.is_equipped ?? 0, item.notes ?? null,
+        item.quantity ?? 1, item.is_equipped ?? 0, item.notes ?? null, item.custom_weight ?? null,
       ]);
     }
   }
@@ -261,10 +262,11 @@ function persistRuntimeState(db: Database, id: number, state: CharacterRuntimeSt
 function requireInventoryItem(db: Database, characterId: number, itemId: number) {
   const item = queryOne(
     db,
-    'SELECT id FROM character_inventory WHERE id = ? AND character_id = ?',
+    'SELECT * FROM character_inventory WHERE id = ? AND character_id = ?',
     [itemId, characterId],
   );
   if (!item) throw new CharacterActionError('Inventory item not found');
+  return item;
 }
 
 function applyNonRuntimeAction(
@@ -303,25 +305,50 @@ function applyNonRuntimeAction(
       ]);
       return;
     }
+    case 'adjustCurrency': {
+      const amount = action.gold * 100 + action.silver * 10 + action.copper;
+      const balance = character.gold * 100 + character.silver * 10 + character.copper;
+      const total = balance + (action.direction === 'income' ? amount : -amount);
+      if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(balance) || !Number.isSafeInteger(total)) throw new CharacterActionError('Invalid currency amount');
+      if (total < 0) throw new CharacterActionError('Insufficient currency');
+      db.run('UPDATE characters SET gold = ?, silver = ?, copper = ?, updated_at = ? WHERE id = ?', [
+        Math.floor(total / 100), Math.floor(total % 100 / 10), total % 10, new Date().toISOString(), character.id,
+      ]);
+      return;
+    }
     case 'setCurrency':
+      if (!Number.isSafeInteger(action.gold * 100 + action.silver * 10 + action.copper)) throw new CharacterActionError('Invalid currency amount');
       db.run(`
         UPDATE characters SET gold = ?, silver = ?, copper = ?, updated_at = ? WHERE id = ?
       `, [action.gold, action.silver, action.copper, new Date().toISOString(), character.id]);
       return;
     case 'addInventory':
+      if (action.equipmentId) {
+        const equipment = queryOne(getDnd5eDb(), 'SELECT source FROM equipment WHERE id = ?', [action.equipmentId]);
+        if (!equipment) throw new CharacterActionError('Equipment not found');
+        const settings = parseJson<{ enabledExpansionSources?: string[] }>(character.input_json, {});
+        if (isExpansionRuleSource(String(equipment.source)) && !settings.enabledExpansionSources?.includes(String(equipment.source))) throw new CharacterActionError('Equipment source is not enabled');
+      }
       db.run(`
         INSERT INTO character_inventory (
-          character_id, equipment_id, custom_name, quantity, is_equipped, notes
-        ) VALUES (?, ?, ?, ?, 0, ?)
+          character_id, equipment_id, custom_name, quantity, is_equipped, notes, custom_weight
+        ) VALUES (?, ?, ?, ?, 0, ?, ?)
       `, [
         character.id, action.equipmentId ?? null, action.customName ?? null,
-        action.quantity, action.notes ?? null,
+        action.quantity, action.notes ?? null, action.customWeight ?? null,
       ]);
       return;
     case 'updateInventory': {
-      requireInventoryItem(db, character.id, action.itemId);
+      const item = requireInventoryItem(db, character.id, action.itemId);
       const assignments: string[] = [];
       const values: unknown[] = [];
+      if (action.customName !== undefined) {
+        if (!action.customName && !item.equipment_id) throw new CharacterActionError('A custom item needs a name');
+        assignments.push('custom_name = ?'); values.push(action.customName);
+      }
+      if (action.customWeight !== undefined) {
+        assignments.push('custom_weight = ?'); values.push(action.customWeight);
+      }
       if (action.quantity !== undefined) {
         assignments.push('quantity = ?');
         values.push(action.quantity);
@@ -644,6 +671,7 @@ export function toPortablePayload(character: CharacterRecord): CharacterPayload 
   payload._inventory = character.inventory.map((row) => ({
     equipment_id: row.equipment_id,
     custom_name: row.custom_name,
+    custom_weight: row.custom_weight,
     quantity: row.quantity,
     is_equipped: row.is_equipped,
     notes: row.notes,

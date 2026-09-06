@@ -237,5 +237,38 @@ await test('mixed Hit Dice, automatic resources, refunds and rest allocations pe
     for (const cleanupId of cleanup) await fetch(`${BASE}/characters/${cleanupId}`, { method: 'DELETE' });
   }
 });
+await test('inventory edits preserve distinct rows and weight; currency expenses are atomic', async () => {
+  const created = await request<CharacterRecord>('/characters', { name: 'Inventory session', gold: 1 });
+  const owner = created.data.id;
+  const others: number[] = [];
+  const action = (body: unknown) => request<CharacterRecord>(`/characters/${owner}/actions`, body);
+  try {
+    const spent = await action({ type: 'adjustCurrency', direction: 'expense', gold: 0, silver: 7, copper: 0 });
+    assert.equal(spent.status, 200);
+    assert.deepEqual([spent.data.gold, spent.data.silver, spent.data.copper], [0, 3, 0]);
+    assert.equal((await action({ type: 'adjustCurrency', direction: 'expense', gold: 0, silver: 4, copper: 0 })).status, 400);
+    assert.equal((await action({ type: 'adjustCurrency', direction: 'income', gold: Number.MAX_SAFE_INTEGER, silver: 0, copper: 0 })).status, 400);
+    assert.equal((await request<CharacterRecord>(`/characters/${owner}`)).data.silver, 3);
+    const first = await action({ type: 'addInventory', customName: 'Stone', customWeight: 1.5, quantity: 2, notes: 'First' });
+    assert.equal(first.status, 200);
+    const itemId = first.data.inventory[0].id;
+    const second = await action({ type: 'addInventory', customName: 'Stone', customWeight: 4, quantity: 1, notes: 'Second' });
+    assert.equal(second.data.inventory.length, 2);
+    assert.equal((await action({ type: 'updateInventory', itemId, customWeight: -1 })).status, 400);
+    const edited = await action({ type: 'updateInventory', itemId, customName: 'Weightless stone', customWeight: 0, quantity: 3, notes: 'Changed' });
+    assert.equal(edited.data.inventory[0].custom_weight, 0);
+    assert.equal(edited.data.inventory[1].notes, 'Second');
+    assert.equal(edited.data.silver, 3, 'inventory does not spend currency');
+    const exported = await request(`/characters/${owner}/export`);
+    const imported = await request<CharacterRecord>('/characters/import', exported.data);
+    assert.equal(imported.status, 201);
+    others.push(imported.data.id);
+    assert.equal(imported.data.inventory[0].custom_weight, 0);
+    assert.equal(imported.data.inventory[0].quantity, 3);
+    assert.equal((await request(`/characters/${imported.data.id}/actions`, { type: 'removeInventory', itemId })).status, 400);
+  } finally {
+    for (const id of [owner, ...others]) await fetch(`${BASE}/characters/${id}`, { method: 'DELETE' });
+  }
+});
 console.log(`\nRuntime API results: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

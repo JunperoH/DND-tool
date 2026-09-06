@@ -282,8 +282,8 @@ const liveCharacter = {
   spells: cleared._spells,
   gold: 37, silver: 3, copper: 4,
   inventory: [
-    { equipment_id: 'chain-mail', quantity: 1, is_equipped: 0, notes: 'Repaired' },
-    { equipment_id: null, custom_name: 'Session loot', quantity: 2, is_equipped: 0, notes: 'Keep this' },
+    { equipment_id: 'chain-mail', custom_weight: null, quantity: 1, is_equipped: 0, notes: 'Repaired' },
+    { equipment_id: null, custom_name: 'Session loot', custom_weight: 1.5, quantity: 2, is_equipped: 0, notes: 'Keep this' },
   ],
 };
 const liveInput = restoreCharacterDocument(liveCharacter);

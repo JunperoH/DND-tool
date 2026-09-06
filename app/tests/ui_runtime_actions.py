@@ -161,8 +161,35 @@ try:
         expect(page.get_by_test_id("currency-summary")).to_contain_text("12 gp")
 
         page.get_by_test_id("inventory-name").fill("Lucky stone")
+        page.get_by_test_id("inventory-quantity").fill("2")
+        page.get_by_test_id("inventory-weight").fill("1.5")
+        page.get_by_test_id("inventory-notes").fill("Session treasure")
+        page.route("**/api/characters/*/actions", lambda route: route.abort())
+        page.get_by_test_id("add-inventory").click()
+        expect(page.get_by_test_id("inventory-name")).to_have_value("Lucky stone")
+        expect(page.get_by_test_id("inventory-weight")).to_have_value("1.5")
+        page.unroute("**/api/characters/*/actions")
         page.get_by_test_id("add-inventory").click()
         expect(page.get_by_text("Lucky stone", exact=True)).to_be_visible()
+        expect(page.get_by_test_id("inventory-weight-summary")).to_contain_text("67 / 240 lb")
+        stone = next(item for item in api(f"/characters/{character_id}")["inventory"] if item.get('custom_name') == 'Lucky stone')
+        row = page.get_by_test_id(f"inventory-row-{stone['id']}")
+        row.get_by_role('button', name='修改', exact=True).click()
+        row.get_by_label('单件重量 lb（留空使用规则重量）').fill('0')
+        row.get_by_role('button', name='保存修改', exact=True).click()
+        expect(page.get_by_test_id("inventory-weight-summary")).to_contain_text("64 / 240 lb")
+        page.get_by_label('收支', exact=False).select_option('expense')
+        page.get_by_test_id('delta-gold').fill('1')
+        page.get_by_test_id('adjust-currency').click()
+        expect(page.get_by_test_id('currency-summary')).to_contain_text('11 gp')
+        page.get_by_test_id('delta-gold').fill('99')
+        expect(page.get_by_test_id('adjust-currency')).to_be_disabled()
+        expect(page.get_by_text('余额不足，无法支付。', exact=True)).to_be_visible()
+        page.get_by_label('物品类型', exact=False).select_option('rules')
+        page.get_by_label('选择规则装备', exact=True).select_option('longsword')
+        expect(page.get_by_test_id('add-inventory')).to_be_enabled()
+        page.get_by_label('检索已启用来源', exact=False).fill('rope')
+        expect(page.get_by_test_id('add-inventory')).to_be_disabled()
 
         page.get_by_test_id("character-tab-abilities").click()
         page.get_by_test_id("override-armorClass").fill("19")
@@ -230,7 +257,7 @@ try:
             scores_before = json.loads(before["ability_scores_json"])
             api(f"/characters/{edit_id}", "PUT", {"input_json": None})
             api(f"/characters/{edit_id}/actions", "POST", {"type": "setCurrency", "gold": 137, "silver": 3, "copper": 4})
-            api(f"/characters/{edit_id}/actions", "POST", {"type": "addInventory", "customName": "Session loot", "quantity": 2, "notes": "Keep this"})
+            api(f"/characters/{edit_id}/actions", "POST", {"type": "addInventory", "customName": "Session loot", "quantity": 2, "customWeight": 1.5, "notes": "Keep this"})
             api(f"/characters/{edit_id}/actions", "POST", {"type": "takeDamage", "amount": before["current_hp"]})
             api(f"/characters/{edit_id}/actions", "POST", {"type": "stabilize"})
             edit_page.goto(f"{UI_BASE}/characters/{edit_id}/edit", wait_until="networkidle")
@@ -250,6 +277,7 @@ try:
             assert json.loads(saved["ability_scores_json"]) == scores_before
             loot = next(item for item in saved["inventory"] if item.get("custom_name") == "Session loot")
             assert loot["quantity"] == 2 and loot["notes"] == "Keep this"
+            assert loot['custom_weight'] == 1.5
             print("PASS legacy edit preserves attributes, loot, concurrent currency and stable state")
         finally:
             for edit_id in edit_ids:

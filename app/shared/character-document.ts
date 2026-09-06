@@ -52,6 +52,7 @@ export interface CharacterSpellDocument {
 export interface CharacterInventoryDocument {
   equipment_id: string | null;
   custom_name?: string | null;
+  custom_weight?: number | null;
   quantity: number;
   is_equipped: number;
   notes?: string | null;

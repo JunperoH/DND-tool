@@ -331,6 +331,7 @@ export interface CharacterSpellEntry {
 export interface InventoryEntry {
   equipmentId?: string;
   customName?: string;
+  customWeight?: number | null;
   quantity: number;
   isEquipped: boolean;
 }

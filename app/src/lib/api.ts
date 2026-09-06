@@ -297,6 +297,7 @@ export interface FeatDetail extends FeatSummary {
 }
 
 export interface EquipmentSummary {
+  source?: string;
   id: string;
   index_key: string;
   name_en: string;

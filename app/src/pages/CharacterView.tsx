@@ -28,7 +28,7 @@ import {
 import type { CharacterResourceState } from '../../shared/character-runtime'
 import { characterLifeStatus } from '../../shared/character-runtime'
 import type { CharacterOverrideKey } from '../../shared/character-action'
-import { calculateArmorClass, calculateWeaponAttackProfile } from '@/engine/equipment'
+import { calculateArmorClass, calculateWeaponAttackProfile, calculateTotalWeight } from '@/engine/equipment'
 import type { AbilityKey, EquipmentData } from '@/engine/types'
 import {
   getSpecialCastingNotices,
@@ -41,6 +41,7 @@ import {
 } from '@/lib/spell-presentation'
 import { parseFeatureDescription } from '@/lib/feature-description'
 import { CharacterRestControls } from '@/components/CharacterRestControls'
+import { CharacterInventoryControls, CharacterCurrencyControls } from '@/components/CharacterInventoryControls'
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 const OVERRIDE_KEYS: CharacterOverrideKey[] = [
@@ -161,11 +162,6 @@ function parseJson<T>(value: string | null, fallback: T): T {
   }
 }
 
-function asNonNegativeInteger(value: string): number | null {
-  const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null
-}
-
 function asPositiveInteger(value: string): number | null {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
@@ -223,9 +219,6 @@ export default function CharacterView() {
   const [hpAmount, setHpAmount] = useState('1')
   const [criticalDamage, setCriticalDamage] = useState(false)
   const [replaceTempHp, setReplaceTempHp] = useState(false)
-  const [currency, setCurrency] = useState({ gold: '0', silver: '0', copper: '0' })
-  const [inventoryName, setInventoryName] = useState('')
-  const [inventoryQuantity, setInventoryQuantity] = useState('1')
   const [resourceName, setResourceName] = useState('')
   const [resourceMax, setResourceMax] = useState('1')
   const [resourceReset, setResourceReset] = useState<'short' | 'long'>('short')
@@ -245,11 +238,6 @@ export default function CharacterView() {
       .then((data) => {
         if (!cancelled) {
           setCharacter(data)
-          setCurrency({
-            gold: String(data.gold),
-            silver: String(data.silver),
-            copper: String(data.copper),
-          })
         }
       })
       .catch(() => {
@@ -277,11 +265,6 @@ export default function CharacterView() {
     try {
       const updated = await api.applyCharacterAction(character.id, action)
       setCharacter(updated)
-      setCurrency({
-        gold: String(updated.gold),
-        silver: String(updated.silver),
-        copper: String(updated.copper),
-      })
       return true
     } catch {
       setActionError(t('charView.actionFailed'))
@@ -391,10 +374,9 @@ export default function CharacterView() {
       key,
       Math.floor(((abilities[key] ?? 10) - 10) / 2),
     ])) as Record<AbilityKey, number>
-  const automaticTotalWeight = character.inventory.reduce(
-    (sum, item) => sum + (item.weight ?? 0) * item.quantity,
-    0,
-  )
+  const automaticTotalWeight = calculateTotalWeight(character.inventory.map((item) => ({
+    customWeight: item.custom_weight ?? item.weight ?? 0, quantity: item.quantity, isEquipped: item.is_equipped === 1,
+  })), new Map())
   const automaticCarryingCapacity = (abilities.str ?? 10)
     * 15
     * (capabilities.includes('weight-capacity-doubled') ? 2 : 1)
@@ -549,29 +531,6 @@ export default function CharacterView() {
     } catch {
       setActionError(t('charView.deleteFailed'))
     }
-  }
-
-  const saveCurrency = () => {
-    const gold = asNonNegativeInteger(currency.gold)
-    const silver = asNonNegativeInteger(currency.silver)
-    const copper = asNonNegativeInteger(currency.copper)
-    if (gold === null || silver === null || copper === null) {
-      setActionError(t('charView.nonNegativeInteger'))
-      return
-    }
-    void runAction({ type: 'setCurrency', gold, silver, copper })
-  }
-
-  const addInventory = () => {
-    const quantity = asPositiveInteger(inventoryQuantity)
-    if (!inventoryName.trim() || quantity === null) return
-    void runAction({
-      type: 'addInventory', customName: inventoryName.trim(), quantity,
-    }).then((saved) => {
-      if (!saved) return
-      setInventoryName('')
-      setInventoryQuantity('1')
-    })
   }
 
   const addResource = () => {
@@ -1150,40 +1109,11 @@ export default function CharacterView() {
       )}
 
       {activeTab === 'equipment' && <Section title={t('charView.equipmentCount', { count: character.inventory.length })} icon={<Backpack />} panelId="character-panel-equipment">
-        {character.inventory.length > 0 ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {character.inventory.map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-2 rounded border border-border px-3 py-2 text-sm">
-                <span>
-                  <span>{item.custom_name || (isZh ? item.name_zh || item.name_en : item.name_en || item.name_zh) || formatId(item.equipment_id ?? t('charView.customItem'))}</span>
-                  <span className="ml-1 text-muted-foreground">×{item.quantity}</span>
-                </span>
-                <span className="flex gap-2">
-                  <ActionButton testId={`toggle-equipment-${item.equipment_id ?? item.id}`} disabled={!item.id} onClick={() => item.id && void runAction({ type: 'updateInventory', itemId: item.id, isEquipped: item.is_equipped !== 1 })}>{item.is_equipped === 1 ? t('charView.unequip') : t('charView.equip')}</ActionButton>
-                  <ActionButton disabled={!item.id} onClick={() => item.id && void runAction({ type: 'removeInventory', itemId: item.id })}>{t('charView.remove')}</ActionButton>
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : <p className="text-sm text-muted-foreground">{t('charView.noEquipment')}</p>}
-        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-          <input data-testid="inventory-name" className="min-w-48 rounded border border-border bg-background px-2 py-1 text-sm" value={inventoryName} onChange={(event) => setInventoryName(event.target.value)} placeholder={t('charView.customItemName')} />
-          <input className="w-20 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={inventoryQuantity} onChange={(event) => setInventoryQuantity(event.target.value)} aria-label={t('charView.quantity')} />
-          <ActionButton testId="add-inventory" onClick={addInventory}>{t('charView.addItem')}</ActionButton>
-        </div>
+        <CharacterInventoryControls character={character} busy={Boolean(pending)} onAction={runAction} />
+        <p data-testid="inventory-weight-summary" className="text-sm">{automaticTotalWeight} / {automaticCarryingCapacity} lb {automaticTotalWeight > automaticCarryingCapacity ? (isZh ? '· 超出承载能力' : '· Over carrying capacity') : ''}</p>
       </Section>}
-
       {activeTab === 'equipment' && <Section title={t('charView.currency')}>
-        <p data-testid="currency-summary" className="text-sm">{character.gold} gp · {character.silver} sp · {character.copper} cp</p>
-        <div className="flex flex-wrap gap-2">
-          {(['gold', 'silver', 'copper'] as const).map((key) => (
-            <label key={key} className="text-xs text-muted-foreground">
-              {t(`charView.${key}`)}
-              <input data-testid={`currency-${key}`} className="ml-2 w-24 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="0" value={currency[key]} onChange={(event) => setCurrency((current) => ({ ...current, [key]: event.target.value }))} />
-            </label>
-          ))}
-          <ActionButton testId="save-currency" onClick={saveCurrency}>{t('charView.saveCurrency')}</ActionButton>
-        </div>
+        <CharacterCurrencyControls character={character} busy={Boolean(pending)} onAction={runAction} />
       </Section>}
 
       {activeTab === 'abilities' && <Section title={t('charView.customOverrides')} icon={<SlidersHorizontal />}>
