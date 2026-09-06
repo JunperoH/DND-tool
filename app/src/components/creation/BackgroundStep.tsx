@@ -1,3 +1,4 @@
+import { useEarlyStepLocale } from './early-step-locale';
 // ============================================================
 // BackgroundStep — Background selection
 // ============================================================
@@ -75,6 +76,7 @@ const SKILL_NAME_MAP: Record<string, string> = {
 // ---------------------------------------------------------------------------
 
 export default function BackgroundStep() {
+  const { tx, isZh, ruleName, ruleDescription } = useEarlyStepLocale();
   // ---- store selectors ----
   const backgroundId = useWizardStore((s) => s.backgroundId)
   const setBackground = useWizardStore((s) => s.setBackground)
@@ -223,16 +225,14 @@ export default function BackgroundStep() {
   // ---- loading / error states ----
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
-        加载中...
-      </div>
+      <div className="flex items-center justify-center py-16 text-muted-foreground">{tx("加载中...")}</div>
     )
   }
 
   if (error) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
-        <p className="text-destructive">背景数据加载失败：{error}</p>
+        <p className="text-destructive">{tx("背景数据加载失败：")}{tx('无法连接规则数据库，请确认本地规则服务正在运行后重试。')}</p>
         <button
           type="button"
           className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
@@ -241,9 +241,7 @@ export default function BackgroundStep() {
             setError(null)
             setLoadAttempt((attempt) => attempt + 1)
           }}
-        >
-          重新加载
-        </button>
+        >{tx("重新加载")}</button>
       </div>
     )
   }
@@ -253,10 +251,8 @@ export default function BackgroundStep() {
     <div className="space-y-6">
       {/* ===== Header ===== */}
       <div>
-        <h3 className="text-lg font-semibold">选择背景</h3>
-        <p className="text-sm text-muted-foreground">
-          背景决定了你的角色在冒险之前的经历和身份
-        </p>
+        <h3 className="text-lg font-semibold">{tx("选择背景")}</h3>
+        <p className="text-sm text-muted-foreground">{tx("背景决定了你的角色在冒险之前的经历和身份")}</p>
       </div>
 
       {/* ===== Background cards grid ===== */}
@@ -278,13 +274,13 @@ export default function BackgroundStep() {
         >
           <CardHeader>
             <CardTitle className="flex items-center justify-between gap-2">
-              <span>自设背景 <span className="text-xs font-normal text-muted-foreground">Custom Background</span></span>
-              {isCustom && <Badge>已选择</Badge>}
+              <span>{tx("自设背景")}{isZh && <span className="ml-1 text-xs font-normal text-muted-foreground">Custom Background</span>}</span>
+              {isCustom && <Badge>{tx("已选择")}</Badge>}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs text-muted-foreground">
-            <p>任选两项技能熟练，工具熟练与额外语言合计任选两项。</p>
-            <p>特性和初始装备分别借用一个既有背景。</p>
+            <p>{tx("任选两项技能熟练，工具熟练与额外语言合计任选两项。")}</p>
+            <p>{tx("特性和初始装备分别借用一个既有背景。")}</p>
           </CardContent>
         </Card>
         {backgrounds.map((bg) => {
@@ -313,14 +309,14 @@ export default function BackgroundStep() {
               <CardHeader>
                 <CardTitle className="flex items-center justify-between gap-2">
                   <span>
-                    {bg.name_zh ?? bg.name_en}
-                    {bg.name_zh && (
+                    {ruleName(bg)}
+                    {isZh && bg.name_zh && (
                       <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                         {bg.name_en}
                       </span>
                     )}
                   </span>
-                  {isSelected && <Badge variant="default">已选择</Badge>}
+                  {isSelected && <Badge variant="default">{tx("已选择")}</Badge>}
                 </CardTitle>
               </CardHeader>
 
@@ -330,33 +326,31 @@ export default function BackgroundStep() {
                   <div className="flex flex-wrap gap-1.5">
                     {skills.map((skill) => (
                       <Badge key={skill} variant="secondary">
-                        {SKILL_NAME_MAP[skill] || skill}
+                        {tx(SKILL_NAME_MAP[skill] || skill)}
                       </Badge>
                     ))}
                   </div>
                 )}
 
                 {/* Tool proficiencies */}
-                {bg.tool_prof_desc_zh && (
+                {ruleDescription({ desc_zh: bg.tool_prof_desc_zh, desc_en: bg.tool_prof_desc_en }) && (
                   <div className="text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground/80">
-                      工具熟练:
-                    </span>{' '}
-                    {bg.tool_prof_desc_zh}
+                    <span className="font-medium text-foreground/80">{tx("工具熟练:")}</span>{' '}
+                    {ruleDescription({ desc_zh: bg.tool_prof_desc_zh, desc_en: bg.tool_prof_desc_en })}
                   </div>
                 )}
 
                 <Separator />
 
                 {/* Feature */}
-                {bg.feature_name_zh && (
+                {ruleName({ name_zh: bg.feature_name_zh, name_en: bg.feature_name_en }) && (
                   <div className="space-y-1">
                     <p className="text-sm font-medium">
-                      {bg.feature_name_zh}
+                      {ruleName({ name_zh: bg.feature_name_zh, name_en: bg.feature_name_en })}
                     </p>
-                    {bg.feature_desc_zh && (
+                    {ruleDescription({ desc_zh: bg.feature_desc_zh, desc_en: bg.feature_desc_en }) && (
                       <p className="text-xs leading-relaxed text-muted-foreground">
-                        {bg.feature_desc_zh}
+                        {ruleDescription({ desc_zh: bg.feature_desc_zh, desc_en: bg.feature_desc_en })}
                       </p>
                     )}
                   </div>
@@ -383,24 +377,23 @@ export default function BackgroundStep() {
         <>
           <Separator />
           <div className="rounded-lg border border-border bg-card p-4 space-y-2">
-            <h4 className="font-medium">
-              已选背景:{' '}
-              {selectedBg.name_zh ?? selectedBg.name_en}
+            <h4 className="font-medium">{tx("已选背景:")}{' '}
+              {ruleName(selectedBg)}
             </h4>
-            {selectedBg.feature_name_zh &&
-              selectedBg.feature_desc_zh && (
+            {ruleName({ name_zh: selectedBg.feature_name_zh, name_en: selectedBg.feature_name_en }) &&
+              (selectedBg.feature_desc_zh || selectedBg.feature_desc_en) && (
                 <p className="text-sm text-muted-foreground">
                   <span className="font-medium text-foreground/80">
-                    {selectedBg.feature_name_zh}
+                    {ruleName({ name_zh: selectedBg.feature_name_zh, name_en: selectedBg.feature_name_en })}
                   </span>{' '}
-                  — {selectedBg.feature_desc_zh}
+                  — {ruleDescription({ desc_zh: selectedBg.feature_desc_zh, desc_en: selectedBg.feature_desc_en })}
                 </p>
               )}
           </div>
 
           {currentChoiceResult?.error && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              <p>背景选择加载失败：{currentChoiceResult.error}</p>
+              <p>{tx("背景选择加载失败：")}{tx('无法连接规则数据库，请确认本地规则服务正在运行后重试。')}</p>
               <button
                 type="button"
                 className="mt-3 rounded-md border border-destructive/40 px-3 py-1.5 text-xs hover:bg-destructive/10"
@@ -408,21 +401,19 @@ export default function BackgroundStep() {
                   setChoiceResult(null)
                   setChoiceLoadAttempt((attempt) => attempt + 1)
                 }}
-              >
-                重新加载
-              </button>
+              >{tx("重新加载")}</button>
             </div>
           )}
 
           {(currentChoiceResult?.warnings.length ?? 0) > 0 && (
             <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
-              {currentChoiceResult?.warnings.join('；')}
+              {isZh ? '部分规则选项无法解析，请核对规则来源后重试。' : 'Some rule options could not be resolved. Check your rule sources and retry.'}
             </div>
           )}
 
           {(currentChoiceResult?.groups.length ?? 0) > 0 && (
             <div className="space-y-3">
-              <h4 className="font-medium">背景规则选择</h4>
+              <h4 className="font-medium">{tx("背景规则选择")}</h4>
               {currentChoiceResult!.groups.map((group) => {
                 const selected = featureChoices[group.choiceId] ?? []
                 const selectedOutside = new Set(
@@ -437,7 +428,7 @@ export default function BackgroundStep() {
                     <CardHeader className="px-4 pb-2 pt-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle className="text-sm">
-                          {group.name_zh}
+                          {ruleName(group)}
                         </CardTitle>
                         <Badge
                           variant={
@@ -453,9 +444,7 @@ export default function BackgroundStep() {
                             type="button"
                             onClick={() => clearFeatureGroup(group.choiceId)}
                             className="ml-auto text-xs text-muted-foreground hover:text-destructive"
-                          >
-                            清除
-                          </button>
+                          >{tx("清除")}</button>
                         )}
                       </div>
                     </CardHeader>
@@ -499,9 +488,7 @@ export default function BackgroundStep() {
                                   : 'border-border text-muted-foreground hover:border-primary/50 hover:text-foreground',
                             ].join(' ')}
                           >
-                            {option.name_zh
-                              ?? option.name_en
-                              ?? option.option_id}
+                            {ruleName(option)}
                           </button>
                         )
                       })}
@@ -532,6 +519,7 @@ function CustomBackgroundEditor({
   value: CustomBackgroundDefinition
   onChange: (value: CustomBackgroundDefinition) => void
 }) {
+  const { tx, ruleName } = useEarlyStepLocale();
   const update = (patch: Partial<CustomBackgroundDefinition>) =>
     onChange({ ...value, ...patch })
   const toggle = (field: 'skillProficiencies' | 'toolProficiencies' | 'languages', id: string) => {
@@ -551,29 +539,29 @@ function CustomBackgroundEditor({
   }
   const validation = validateCustomBackground(value)
   const backgroundName = (background: BackgroundSummary) =>
-    background.name_zh ?? background.name_en
+    ruleName(background)
 
   return (
     <Card className="border-primary/30">
       <CardHeader>
-        <CardTitle>配置自设背景</CardTitle>
+        <CardTitle>{tx("配置自设背景")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium">背景名称</span>
+          <span className="text-sm font-medium">{tx("背景名称")}</span>
           <Input
             value={value.name}
-            placeholder="例如：边境抄写员"
+            placeholder={tx("例如：边境抄写员")}
             onChange={(event) => update({ name: event.target.value })}
           />
         </label>
 
         <OptionGrid
-          title="技能熟练（选 2 项）"
+          title={tx("技能熟练（选 2 项）")}
           selected={value.skillProficiencies}
           options={skills.map((skill) => ({
             id: skill.id,
-            name: skill.name_zh ?? skill.name_en,
+            name: ruleName(skill),
           }))}
           max={2}
           onToggle={(id) => toggle('skillProficiencies', id)}
@@ -581,27 +569,27 @@ function CustomBackgroundEditor({
 
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">工具与额外语言（合计选 2 项）</span>
+            <span className="text-sm font-medium">{tx("工具与额外语言（合计选 2 项）")}</span>
             <Badge variant="secondary">
               {value.toolProficiencies.length + value.languages.length}/2
             </Badge>
           </div>
           <OptionGrid
-            title="工具熟练"
+            title={tx("工具熟练")}
             selected={value.toolProficiencies}
             options={tools.map((tool) => ({
               id: tool.id,
-              name: tool.name_zh ?? tool.name_en,
+              name: ruleName(tool),
             }))}
             max={2 - value.languages.length}
             onToggle={(id) => toggle('toolProficiencies', id)}
           />
           <OptionGrid
-            title="额外语言"
+            title={tx("额外语言")}
             selected={value.languages}
             options={languages.map((language) => ({
               id: language.option_id,
-              name: language.name_zh ?? language.name_en ?? language.option_id,
+              name: ruleName(language),
             }))}
             max={2 - value.toolProficiencies.length}
             onToggle={(id) => toggle('languages', id)}
@@ -610,28 +598,28 @@ function CustomBackgroundEditor({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1.5 text-sm">
-            <span className="font-medium">借用背景特性</span>
+            <span className="font-medium">{tx("借用背景特性")}</span>
             <select
               className="h-9 w-full rounded-md border border-input bg-background px-3"
               value={value.featureBackgroundId}
               onChange={(event) => update({ featureBackgroundId: event.target.value })}
             >
-              <option value="">请选择</option>
+              <option value="">{tx("请选择")}</option>
               {backgrounds.map((background) => (
                 <option key={background.id} value={background.id}>
-                  {backgroundName(background)} — {background.feature_name_zh ?? background.feature_name_en}
+                  {backgroundName(background)} — {ruleName({ name_zh: background.feature_name_zh, name_en: background.feature_name_en })}
                 </option>
               ))}
             </select>
           </label>
           <label className="space-y-1.5 text-sm">
-            <span className="font-medium">借用背景装备包</span>
+            <span className="font-medium">{tx("借用背景装备包")}</span>
             <select
               className="h-9 w-full rounded-md border border-input bg-background px-3"
               value={value.equipmentBackgroundId}
               onChange={(event) => update({ equipmentBackgroundId: event.target.value })}
             >
-              <option value="">请选择</option>
+              <option value="">{tx("请选择")}</option>
               {backgrounds.map((background) => (
                 <option key={background.id} value={background.id}>
                   {backgroundName(background)}
@@ -642,7 +630,7 @@ function CustomBackgroundEditor({
         </div>
 
         {!validation.valid && (
-          <p className="text-sm text-amber-700">{validation.message}</p>
+          <p className="text-sm text-amber-700">{tx(validation.message)}</p>
         )}
       </CardContent>
     </Card>

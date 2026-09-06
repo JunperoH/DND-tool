@@ -189,6 +189,7 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
     concentration?: number;
     ritual?: number;
     desc_zh?: string | null;
+    desc_en?: string | null;
   }>;
   inventory: Array<CharacterInventoryDocument & {
     id?: number;

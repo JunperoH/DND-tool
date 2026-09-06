@@ -1,3 +1,9 @@
+import { useWorkflowLocale } from '@/lib/workflow-locale';
+import i18n from '@/i18n';
+import { workflowText } from '@/lib/workflow-locale';
+import { earlyStepText } from './early-step-locale';
+import { spellEquipmentText } from './spell-equipment-locale';
+import { featureStepMessage } from '@/lib/feature-step-locale';
 import { useEffect } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -78,6 +84,7 @@ function getStepValidation(
 }
 
 export default function WizardShell() {
+  const { tx, language } = useWorkflowLocale();
   const currentStep = useWizardStore((s) => s.currentStep);
   const totalSteps = useWizardStore((s) => s.totalSteps);
   const furthestStep = useWizardStore((s) => s.furthestStep);
@@ -108,7 +115,7 @@ export default function WizardShell() {
 
     const patchedPushState: typeof originalPushState = (...args) => {
       if (isWizardStateDirty(useWizardStore.getState())) {
-        const confirmed = window.confirm('有未保存的更改，确定要离开吗？');
+        const confirmed = window.confirm(workflowText('有未保存的更改，确定要离开吗？', i18n.language));
         if (!confirmed) return;
       }
       originalPushState(...args);
@@ -116,7 +123,7 @@ export default function WizardShell() {
 
     const patchedReplaceState: typeof originalReplaceState = (...args) => {
       if (isWizardStateDirty(useWizardStore.getState())) {
-        const confirmed = window.confirm('有未保存的更改，确定要离开吗？');
+        const confirmed = window.confirm(workflowText('有未保存的更改，确定要离开吗？', i18n.language));
         if (!confirmed) return;
       }
       originalReplaceState(...args);
@@ -138,15 +145,15 @@ export default function WizardShell() {
         <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d4bb90]">角色创建工作流</p>
-            <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">创建角色</h1>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d4bb90]">{tx("角色创建工作流")}</p>
+            <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">{tx("创建角色")}</h1>
             <p className="mt-2 text-sm text-white/62">
-              第 {currentStep + 1} / {totalSteps} 步 · <span className="font-semibold text-white">{STEP_LABELS[currentStep]}</span>
+              {tx("第")}{currentStep + 1} / {totalSteps} {tx("步 ·")}<span className="font-semibold text-white">{tx(STEP_LABELS[currentStep])}</span>
             </p>
           </div>
           <div className="w-full sm:max-w-sm">
             <div className="mb-2 flex items-center justify-between text-xs font-medium text-white/62">
-              <span>建卡进度</span>
+              <span>{tx("建卡进度")}</span>
               <span className="tabular-nums text-white">{progress}%</span>
             </div>
             <div className="h-1.5 overflow-hidden bg-white/14" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
@@ -158,8 +165,7 @@ export default function WizardShell() {
 
       <div className="border border-border bg-card p-3 lg:hidden">
         <label htmlFor="wizard-step-select" className="mb-2 block text-xs font-semibold text-muted-foreground">
-          跳转到已解锁步骤
-        </label>
+          {tx("跳转到已解锁步骤")}</label>
         <select
           id="wizard-step-select"
           value={currentStep}
@@ -168,13 +174,13 @@ export default function WizardShell() {
         >
           {STEP_LABELS.map((label, index) => {
             const isLocked = index > furthestStep || (index > currentStep && !canProceed);
-            return <option key={label} value={index} disabled={isLocked}>{String(index + 1).padStart(2, '0')} · {label}</option>;
+            return <option key={label} value={index} disabled={isLocked}>{String(index + 1).padStart(2, '0')} · {tx(label)}</option>;
           })}
         </select>
       </div>
 
       <div>
-        <nav className="sticky top-20 z-30 hidden grid-cols-11 border border-black bg-[#242321] shadow-[0_8px_20px_rgba(24,20,17,0.14)] lg:grid" aria-label="角色创建步骤">
+        <nav className="sticky top-20 z-30 hidden grid-cols-11 border border-black bg-[#242321] shadow-[0_8px_20px_rgba(24,20,17,0.14)] lg:grid" aria-label={tx("角色创建步骤")}>
           {STEP_LABELS.map((label, index) => {
             const isCurrent = index === currentStep;
             const isCompleted = index < currentStep;
@@ -187,7 +193,7 @@ export default function WizardShell() {
                 onClick={() => setStep(index)}
                 disabled={isLocked}
                 aria-current={isCurrent ? 'step' : undefined}
-                title={isLocked ? '请先完成当前步骤' : undefined}
+                title={isLocked ? tx("请先完成当前步骤") : undefined}
                 className={[
                   'group relative flex min-h-16 flex-col items-center justify-center gap-1 border-r border-white/10 px-1.5 text-center text-xs font-medium transition-[background-color,color] duration-150 ease-out last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white',
                   isCurrent
@@ -209,7 +215,7 @@ export default function WizardShell() {
                 ].join(' ')}>
                   {isCompleted ? <Check className="size-3" strokeWidth={2.5} /> : index + 1}
                 </span>
-                <span className="max-w-full truncate">{label}</span>
+                <span className="max-w-full break-words">{tx(label)}</span>
               </button>
             );
           })}
@@ -229,17 +235,15 @@ export default function WizardShell() {
                 disabled={currentStep === 0}
               >
                 <ChevronLeft data-icon="inline-start" />
-                上一步
-              </Button>
+                {tx("上一步")}</Button>
               <div className="flex flex-col gap-3 sm:items-end">
                 {!canProceed && validation.message && (
                   <p className="max-w-md text-sm leading-5 text-amber-800" role="status">
-                    {validation.message}
+                    {tx(spellEquipmentText(featureStepMessage(earlyStepText(validation.message, language), language), language))}
                   </p>
                 )}
                 <Button size="lg" onClick={nextStep} disabled={!canProceed}>
-                  下一步
-                  <ChevronRight data-icon="inline-end" />
+                  {tx("下一步")}<ChevronRight data-icon="inline-end" />
                 </Button>
               </div>
             </div>

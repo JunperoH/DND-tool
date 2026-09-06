@@ -3,7 +3,7 @@
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import { XIcon } from 'lucide-react';
 import { useWizardStore } from '@/stores/character-creation';
 import {
   api,
@@ -36,6 +36,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -47,6 +48,7 @@ import {
   equipmentCategoryLabel,
   filterEquipmentByCategory,
 } from '@/lib/equipment-categories';
+import { useSpellEquipmentLocale } from './spell-equipment-locale';
 
 // ---- Constants ----
 
@@ -188,10 +190,12 @@ function normalizeStartingEquip(raw: unknown): {
   return { fixed, options };
 }
 
-/** Re-label normalized equipment using Chinese names from the equipment database. */
-function relabelWithZh(
+/** Localize display labels without changing the normalized choice IDs. */
+function relabelEquipment(
   equip: ReturnType<typeof normalizeStartingEquip>,
   nameFn: (id: string) => string,
+  categoryFn: (id: string) => string,
+  unknownLabel: string,
 ): ReturnType<typeof normalizeStartingEquip> {
   return {
     fixed: equip.fixed.map((f) => ({
@@ -201,7 +205,6 @@ function relabelWithZh(
     options: equip.options.map((opt) => ({
       ...opt,
       items: opt.items.map((item) => {
-        if (item.equipmentIds.length === 0) return item; // category — keep as-is
         // Rebuild grouped labels from the expanded ID list so quantities are
         // both displayed and persisted correctly.
         const counts = new Map<string, number>();
@@ -213,14 +216,14 @@ function relabelWithZh(
           return quantity > 1 ? `${name} ×${quantity}` : name;
         });
         if (item.category) {
-          const name = `[${equipmentCategoryLabel(item.category)}]`;
+          const name = `[${categoryFn(item.category)}]`;
           newParts.unshift(
             (item.categoryCount ?? 1) > 1
               ? `${name} ×${item.categoryCount}`
               : name,
           );
         }
-        return { ...item, label: newParts.join(' + ') };
+        return { ...item, label: newParts.join(' + ') || unknownLabel };
       }),
     })),
   };
@@ -253,8 +256,7 @@ function formatCurrency(gold: number, silver: number, copper: number): string {
 export default function EquipmentStep() {
   const { id: editingId } = useParams<{ id: string }>();
   const isEditing = Boolean(editingId);
-  const { i18n } = useTranslation();
-  const isZh = i18n.resolvedLanguage?.startsWith('zh') ?? true;
+  const { tx, isZh, ruleName, categoryName, equipmentDescription } = useSpellEquipmentLocale();
   const store = useWizardStore();
   const {
     classes,
@@ -362,16 +364,16 @@ export default function EquipmentStep() {
     return map;
   }, [allEquipment]);
 
-  /** Resolve an equipment ID to its display name, preferring Chinese */
+  /** Resolve an equipment ID using the active display language. */
   function eqName(id: string) {
     const eq = equipmentMap.get(id);
-    return eq?.name_zh || eq?.name_en || formatEquipId(id);
+    return ruleName(eq) || formatEquipId(id);
   }
 
-  // Resolve equipment names to Chinese once the equipment database loads
+  // Presentation changes independently of the normalized inventory choices.
   const resolvedEquip = useMemo(() => {
-    return relabelWithZh(startingEquip, eqName);
-  }, [startingEquip, allEquipment]); // eslint-disable-line react-hooks/exhaustive-deps
+    return relabelEquipment(startingEquip, eqName, categoryName, tx('未知'));
+  }, [startingEquip, allEquipment, isZh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const packageChoices = useMemo(() => {
     const valid: Record<number, string> = {};
@@ -497,10 +499,10 @@ export default function EquipmentStep() {
       items = filterEquipmentByCategory(items, categoryFilter);
     }
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       items = items.filter(
         (e) =>
-          e.name_en.toLowerCase().includes(q) ||
+          e.id.toLowerCase().includes(q) || e.name_en.toLowerCase().includes(q) ||
           e.name_zh?.toLowerCase().includes(q),
       );
     }
@@ -558,7 +560,7 @@ export default function EquipmentStep() {
         : 'Upgrades preserve your loot, equipped items and currency. Manage items on the character sheet Equipment tab.'}</p>
       <p>{gold} gp · {silver} sp · {copper} cp</p>
       <ul className="space-y-2">{inventory.map((item, index) => <li key={index}>
-        {item.customName || (isZh ? eqName(item.equipmentId) : equipmentMap.get(item.equipmentId)?.name_en || item.equipmentId)} ×{item.quantity}
+        {item.customName || eqName(item.equipmentId)} ×{item.quantity}
         {item.isEquipped ? (isZh ? ' · 已装备' : ' · Equipped') : ''}
         {item.notes && <p className="text-sm text-muted-foreground">{item.notes}</p>}
       </li>)}</ul>
@@ -568,7 +570,7 @@ export default function EquipmentStep() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        正在加载起始装备数据...
+        {tx("正在加载起始装备数据...")}
       </div>
     );
   }
@@ -576,7 +578,7 @@ export default function EquipmentStep() {
   if (loadError) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
-        <p className="text-sm text-destructive">起始装备数据加载失败：{loadError}</p>
+        <p className="text-sm text-destructive">{tx("起始装备数据加载失败，请重新加载")}</p>
         <Button
           className="mt-4"
           variant="outline"
@@ -586,7 +588,7 @@ export default function EquipmentStep() {
             setLoadAttempt((attempt) => attempt + 1);
           }}
         >
-          重新加载
+          {tx("重新加载")}
         </Button>
       </div>
     );
@@ -607,12 +609,12 @@ export default function EquipmentStep() {
           <TabsTrigger
             value="package"
           >
-            装备包
+            {tx("装备包")}
           </TabsTrigger>
           <TabsTrigger
             value="free"
           >
-            自由选购
+            {tx("自由选购")}
           </TabsTrigger>
         </TabsList>
 
@@ -624,14 +626,14 @@ export default function EquipmentStep() {
             {(!firstClass ||
               !firstClass.starting_equipment_json) && (
               <p className="py-8 text-center text-muted-foreground">
-                该职业没有起始装备数据
+                {tx("该职业没有起始装备数据")}
               </p>
             )}
 
             {/* Fixed items */}
             {startingEquip.fixed.length > 0 && (
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold">固定装备</h3>
+                <h3 className="text-sm font-semibold">{tx("固定装备")}</h3>
                 <div className="grid gap-1.5">
                   {resolvedEquip.fixed.map((item) => (
                     <div
@@ -639,7 +641,7 @@ export default function EquipmentStep() {
                       className="flex items-center gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm"
                     >
                       <Badge variant="secondary" className="text-xs">
-                        固定
+                        {tx("固定")}
                       </Badge>
                       <span>{item.label}{item.qty > 1 ? ` ×${item.qty}` : ''}</span>
                     </div>
@@ -654,10 +656,10 @@ export default function EquipmentStep() {
               return (
                 <div key={groupIdx} className="space-y-2">
                   <h3 className="text-sm font-semibold">
-                    选择 {group.choose} 项
+                    {isZh ? `选择 ${group.choose} 项` : `Choose ${group.choose}`}
                     {group.desc && (
                       <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        ({group.desc})
+                        ({equipmentDescription(group.desc)})
                       </span>
                     )}
                   </h3>
@@ -710,7 +712,7 @@ export default function EquipmentStep() {
                           <span className="flex-1">{choice.label}</span>
                           {isCat && categorySelected && (
                             <span className="text-xs text-muted-foreground">
-                              已选 {categoryChoices[groupIdx]?.length ?? 0} / {choice.categoryCount ?? 1}
+                              {tx('已选')} {categoryChoices[groupIdx]?.length ?? 0} / {choice.categoryCount ?? 1}
                             </span>
                           )}
                           {isCat && (
@@ -733,7 +735,7 @@ export default function EquipmentStep() {
                                 setCategoryPickerOpen(true);
                               }}
                             >
-                              {categorySelected ? '修改' : '选择'}
+                              {tx(categorySelected ? '修改' : '选择')}
                             </Button>
                           )}
                         </label>
@@ -754,19 +756,19 @@ export default function EquipmentStep() {
             {/* Gold tracker */}
             <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/30 p-3">
               <div className="text-sm">
-                <span className="text-muted-foreground">初始资金: </span>
+                <span className="text-muted-foreground">{tx("初始资金:")} </span>
                 <span className="font-medium">{DEFAULT_STARTING_GOLD} gp</span>
               </div>
               <Separator orientation="vertical" className="h-5" />
               <div className="text-sm">
-                <span className="text-muted-foreground">已花费: </span>
+                <span className="text-muted-foreground">{tx("已花费:")} </span>
                 <span className="font-medium text-destructive">
-                  {formatCost(totalSpentCp)}
+                  {tx(formatCost(totalSpentCp))}
                 </span>
               </div>
               <Separator orientation="vertical" className="h-5" />
               <div className="text-sm">
-                <span className="text-muted-foreground">剩余: </span>
+                <span className="text-muted-foreground">{tx("剩余:")} </span>
                 <span className="font-medium text-primary">
                   {formatCurrency(remainingGold, remainingSilver, remainingCopper)}
                 </span>
@@ -777,7 +779,7 @@ export default function EquipmentStep() {
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="flex-1">
                 <Input
-                  placeholder="搜索装备名称..."
+                  placeholder={tx("搜索装备名称...")}
                   value={searchQuery}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                     setSearchQuery(e.target.value)
@@ -789,12 +791,12 @@ export default function EquipmentStep() {
                 onValueChange={(val: string | null) => setCategoryFilter(val ?? '')}
               >
                 <SelectTrigger className="w-full sm:w-40">
-                  <SelectValue placeholder="全部分类" />
+                  <SelectValue placeholder={tx("全部分类")} />
                 </SelectTrigger>
                 <SelectContent>
                   {CATEGORY_FILTERS.map((cat) => (
                     <SelectItem key={cat.value} value={cat.value}>
-                      {cat.label}
+                      {tx(cat.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -805,11 +807,11 @@ export default function EquipmentStep() {
             <ScrollArea className="h-[360px]">
               {loading ? (
                 <div className="flex items-center justify-center py-16 text-muted-foreground">
-                  加载装备列表中...
+                  {tx("加载装备列表中...")}
                 </div>
               ) : filteredEquipment.length === 0 ? (
                 <div className="flex items-center justify-center py-16 text-muted-foreground">
-                  没有找到匹配的装备
+                  {tx("没有找到匹配的装备")}
                 </div>
               ) : (
                 <div className="grid gap-1.5">
@@ -845,22 +847,22 @@ export default function EquipmentStep() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <span className="truncate text-sm">
-                                {eq.name_zh || eq.name_en}
+                                {ruleName(eq)}
                               </span>
-                              {eq.name_zh && (
+                              {isZh && eq.name_zh && eq.name_en && (
                                 <span className="truncate text-xs text-muted-foreground">
                                   {eq.name_en}
                                 </span>
                               )}
                             </div>
                             <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                              <span>{formatCost(eq.cost_cp)}</span>
+                              <span>{tx(formatCost(eq.cost_cp))}</span>
                               <span>{eq.weight} lb</span>
                               <span>
-                                {equipmentCategoryLabel(eq.category)}
+                                {categoryName(eq.category)}
                               </span>
                               {eq.damage_dice && (
-                                <span>伤害: {eq.damage_dice}</span>
+                                <span>{tx("伤害:")} {eq.damage_dice}</span>
                               )}
                               {eq.armor_class !== null &&
                                 eq.armor_class > 0 && (
@@ -872,7 +874,7 @@ export default function EquipmentStep() {
                             variant={selected ? 'default' : 'secondary'}
                             className="ml-2 shrink-0 text-xs"
                           >
-                            {selected ? '已添加' : canAdd ? '添加' : '资金不足'}
+                            {tx(selected ? '已添加' : canAdd ? '添加' : '资金不足')}
                           </Badge>
                         </CardContent>
                       </Card>
@@ -891,8 +893,8 @@ export default function EquipmentStep() {
       {inventory.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">
-            已选装备 ({inventory.length} 件
-            {totalWeight > 0 && `，总重量 ${totalWeight.toFixed(1)} lb`})
+            {isZh ? `已选装备 (${inventory.length} 件` : `Selected equipment (${inventory.length} items`}
+            {totalWeight > 0 && (isZh ? `，总重量 ${totalWeight.toFixed(1)} lb` : `, total weight ${totalWeight.toFixed(1)} lb`)})
           </h3>
           <div className="grid gap-2 sm:grid-cols-2">
             {inventory.map((item) => {
@@ -904,7 +906,7 @@ export default function EquipmentStep() {
                   className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
                   <span className="min-w-0 flex-1 truncate">
-                    {eq?.name_zh || eq?.name_en || item.equipmentId}
+                    {item.customName || ruleName(eq) || item.equipmentId}
                     {item.quantity > 1 && ` ×${item.quantity}`}
                   </span>
                   {canEquip && (
@@ -914,7 +916,7 @@ export default function EquipmentStep() {
                       variant={item.isEquipped ? 'default' : 'outline'}
                       onClick={() => toggleInventoryEquipped(item.equipmentId)}
                     >
-                      {item.isEquipped ? '已装备' : '装备'}
+                      {tx(item.isEquipped ? '已装备' : '装备')}
                     </Button>
                   )}
                   <Button
@@ -924,7 +926,7 @@ export default function EquipmentStep() {
                     className="text-destructive"
                     onClick={() => removeInventoryItem(item.equipmentId)}
                   >
-                    移除
+                    {tx("移除")}
                   </Button>
                 </div>
               );
@@ -965,18 +967,22 @@ export default function EquipmentStep() {
               }
             }}
           >
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="sm:max-w-md" showCloseButton={false}>
+              <DialogClose render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}>
+                <XIcon aria-hidden="true" />
+                <span className="sr-only">{tx('关闭')}</span>
+              </DialogClose>
               <DialogHeader>
                 <DialogTitle>
-                  从「{equipmentCategoryLabel(catChoice.category)}」中选择 {categoryTarget} 项
+                  {isZh ? `从「${categoryName(catChoice.category)}」中选择 ${categoryTarget} 项` : `Choose ${categoryTarget} from ${categoryName(catChoice.category)}`}
                 </DialogTitle>
               </DialogHeader>
               <ScrollArea className="h-[360px] pr-3">
                 {itemsInCategory.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground">
-                    <p>该分类下当前没有可选装备</p>
+                    <p>{tx("该分类下当前没有可选装备")}</p>
                     <p className="text-xs">
-                      此分类映射异常，请返回并选择其他装备，或联系维护者。
+                      {tx("此分类映射异常，请返回并选择其他装备，或联系维护者。")}
                     </p>
                   </div>
                 ) : (
@@ -1012,16 +1018,16 @@ export default function EquipmentStep() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <span className="truncate">
-                                {eq.name_zh || eq.name_en}
+                                {ruleName(eq)}
                               </span>
-                              {eq.name_zh && (
+                              {isZh && eq.name_zh && eq.name_en && (
                                 <span className="truncate text-xs text-muted-foreground">
                                   {eq.name_en}
                                 </span>
                               )}
                             </div>
                             <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                              <span>{formatCost(eq.cost_cp)}</span>
+                              <span>{tx(formatCost(eq.cost_cp))}</span>
                               <span>{eq.weight} lb</span>
                             </div>
                           </div>
@@ -1029,7 +1035,7 @@ export default function EquipmentStep() {
                             variant={isPicked ? 'default' : 'secondary'}
                             className="ml-2 shrink-0 text-xs"
                           >
-                            {isPicked ? '已选' : atMax ? '已满' : '选择'}
+                            {tx(isPicked ? '已选' : atMax ? '已满' : '选择')}
                           </Badge>
                         </button>
                       );
@@ -1039,7 +1045,7 @@ export default function EquipmentStep() {
               </ScrollArea>
               <DialogFooter>
                 <span className="mr-auto text-xs text-muted-foreground">
-                  已选 {categorySelectionDraft.length} / {categoryTarget}
+                  {tx('已选')} {categorySelectionDraft.length} / {categoryTarget}
                 </span>
                 <Button
                   variant="outline"
@@ -1050,7 +1056,7 @@ export default function EquipmentStep() {
                     setActiveCategoryGroupIdx(null);
                   }}
                 >
-                  取消
+                  {tx("取消")}
                 </Button>
                 <Button
                   disabled={
@@ -1066,7 +1072,7 @@ export default function EquipmentStep() {
                     setActiveCategoryGroupIdx(null);
                   }}
                 >
-                  确认
+                  {tx("确认")}
                 </Button>
               </DialogFooter>
             </DialogContent>

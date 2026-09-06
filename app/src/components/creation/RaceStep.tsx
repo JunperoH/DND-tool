@@ -1,3 +1,4 @@
+import { useEarlyStepLocale } from './early-step-locale';
 import { useEffect, useMemo, useState } from 'react';
 import { api, type RaceDetail, type RaceSummary } from '@/lib/api';
 import {
@@ -146,8 +147,10 @@ function readableTraitName(
   id: string,
   nameEn?: string | null,
   nameZh?: string | null,
+  isZh = true,
 ): string {
   const baseId = id.replace(SOURCE_PREFIX, '');
+  if (!isZh) return nameEn || nameZh || baseId.split('-').map((part) => part ? `${part[0].toUpperCase()}${part.slice(1)}` : part).join(' ') || id;
   return nameZh
     ?? TRAIT_ZH[id]
     ?? TRAIT_ZH[baseId]
@@ -165,7 +168,7 @@ function parseJson<T>(raw: string | null): T | null {
   }
 }
 
-function formatAbilityBonuses(raw: string | null): string[] {
+function formatAbilityBonuses(raw: string | null, isZh: boolean): string[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
@@ -173,13 +176,13 @@ function formatAbilityBonuses(raw: string | null): string[] {
     if (Array.isArray(parsed)) {
       return parsed.map(
         (item: { ability: string; bonus: number }) =>
-          `+${item.bonus} ${ABILITY_ZH[item.ability] ?? item.ability}`,
+          `+${item.bonus} ${isZh ? ABILITY_ZH[item.ability] ?? item.ability : item.ability.toUpperCase()}`,
       );
     }
     // Fallback: flat object like {str: 2, dex: 1}
     if (typeof parsed === 'object' && parsed !== null) {
       return Object.entries(parsed).map(
-        ([key, val]) => `+${val} ${ABILITY_ZH[key] ?? key}`,
+        ([key, val]) => `+${val} ${isZh ? ABILITY_ZH[key] ?? key : key.toUpperCase()}`,
       );
     }
   } catch {
@@ -188,15 +191,16 @@ function formatAbilityBonuses(raw: string | null): string[] {
   return [];
 }
 
-function formatLanguages(raw: string | null): string[] {
+function formatLanguages(raw: string | null, isZh: boolean): string[] {
   const langs = parseJson<string[]>(raw);
-  return (langs ?? []).map((language) => LANGUAGE_ZH[language] ?? language);
+  return (langs ?? []).map((language) => isZh ? LANGUAGE_ZH[language] ?? language : language.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' '));
 }
 
 function formatTraits(
   raw: string | null,
   /** Optional API-fetched trait ID → name_zh cache (for selected race detail) */
-  nameCache?: Record<string, string>,
+  nameCache: Record<string, string>,
+  isZh: boolean,
 ): string[] {
   if (!raw) return [];
   try {
@@ -204,7 +208,7 @@ function formatTraits(
     if (!Array.isArray(traits)) return [];
     return traits.map((t: unknown) => {
       if (typeof t === 'string') {
-        return nameCache?.[t] ?? readableTraitName(t);
+        return nameCache?.[t] ?? readableTraitName(t, null, null, isZh);
       }
       if (typeof t === 'object' && t !== null) {
         const obj = t as Record<string, unknown>;
@@ -216,12 +220,13 @@ function formatTraits(
                 (obj.name_en as string | undefined)
                   ?? (obj.name as string | undefined),
                 obj.name_zh as string | undefined,
+                isZh,
               )
             : null)
-          ?? (obj.name_zh as string)
-          ?? (obj.name_en as string)
+          ?? (isZh ? obj.name_zh as string : obj.name_en as string)
+          ?? (isZh ? obj.name_en as string : obj.name_zh as string)
           ?? (obj.name as string)
-          ?? '未知特性';
+          ?? (isZh ? '未知特性' : 'Unknown trait');
       }
       return String(t);
     });
@@ -247,6 +252,7 @@ interface RaceChoiceLoadResult {
 }
 
 export default function RaceStep() {
+  const { tx, isZh, ruleName } = useEarlyStepLocale();
   const [races, setRaces] = useState<RaceSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -328,11 +334,12 @@ export default function RaceStep() {
           trait.id,
           trait.name_en,
           trait.name_zh,
+          isZh,
         );
       }
     }
     return cache;
-  }, [raceDetail]);
+  }, [raceDetail, isZh]);
 
   const raceChoiceKey = raceDetail
     ? `${raceDetail.id}:${subraceId}`
@@ -463,19 +470,15 @@ export default function RaceStep() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-muted-foreground">
-        加载中...
-      </div>
+      <div className="flex items-center justify-center py-20 text-muted-foreground">{tx("加载中...")}</div>
     );
   }
 
   if (loadError) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
-        <h2 className="text-lg font-semibold text-destructive">种族数据加载失败</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          无法连接规则数据库，请确认本地规则服务正在运行后重试。
-        </p>
+        <h2 className="text-lg font-semibold text-destructive">{tx("种族数据加载失败")}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{tx("无法连接规则数据库，请确认本地规则服务正在运行后重试。")}</p>
         <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
         <button
           type="button"
@@ -485,43 +488,37 @@ export default function RaceStep() {
             setLoadError(null);
             setLoadAttempt((attempt) => attempt + 1);
           }}
-        >
-          重新加载
-        </button>
+        >{tx("重新加载")}</button>
       </div>
     );
   }
 
   const selectedBonuses = selectedRace
     ? [
-        ...formatAbilityBonuses(selectedRace.ability_bonuses_json),
-        ...formatAbilityBonuses(selectedSubrace?.ability_bonuses_json ?? null),
+        ...formatAbilityBonuses(selectedRace.ability_bonuses_json, isZh),
+        ...formatAbilityBonuses(selectedSubrace?.ability_bonuses_json ?? null, isZh),
       ]
     : [];
   const selectedLanguages = selectedRace
-    ? formatLanguages(selectedRace.languages_json)
+    ? formatLanguages(selectedRace.languages_json, isZh)
     : [];
   const selectedTraits = selectedRace
     ? [...new Set([
-        ...formatTraits(selectedRace.traits_json, traitNameCache),
-        ...formatTraits(selectedSubrace?.traits_json ?? null, traitNameCache),
+        ...formatTraits(selectedRace.traits_json, traitNameCache, isZh),
+        ...formatTraits(selectedSubrace?.traits_json ?? null, traitNameCache, isZh),
       ])]
     : [];
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-semibold">选择种族</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          从规则来源分组的菜单中选择，详细能力只显示当前种族。
-        </p>
+        <h2 className="text-xl font-semibold">{tx("选择种族")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{tx("从规则来源分组的菜单中选择，详细能力只显示当前种族。")}</p>
       </div>
 
       <div className="grid gap-4 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            种族
-          </label>
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tx("种族")}</label>
           <Select
             value={raceId || null}
             onValueChange={(value: string | null) => {
@@ -529,22 +526,22 @@ export default function RaceStep() {
             }}
           >
             <SelectTrigger className="h-11 w-full bg-background/70 px-3">
-              <SelectValue placeholder={`选择种族（${races.length} 项）`}>
+              <SelectValue placeholder={isZh ? `选择种族（${races.length} 项）` : `Choose a race (${races.length} options)`}>
                 {selectedRace
-                  ? selectedRace.name_zh || selectedRace.name_en
+                  ? ruleName(selectedRace)
                   : null}
               </SelectValue>
             </SelectTrigger>
             <SelectContent className="max-h-96">
               {racesBySource.map(([source, sourceRaces]) => (
                 <SelectGroup key={source}>
-                  <SelectLabel>{ruleSourceLabel(source)}</SelectLabel>
+                  <SelectLabel>{tx(ruleSourceLabel(source))}</SelectLabel>
                   {sourceRaces.map((race) => (
                     <SelectItem key={race.id} value={race.id}>
                       <span className="font-medium">
-                        {race.name_zh || race.name_en}
+                        {ruleName(race)}
                       </span>
-                      {race.name_zh && (
+                      {isZh && race.name_zh && (
                         <span className="text-xs text-muted-foreground">
                           {race.name_en}
                         </span>
@@ -558,9 +555,7 @@ export default function RaceStep() {
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            子种族 / 变体
-          </label>
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tx("子种族 / 变体")}</label>
           <Select
             disabled={!selectedRace || !hasSubraces}
             value={subraceValid
@@ -576,32 +571,32 @@ export default function RaceStep() {
             <SelectTrigger className="h-11 w-full bg-background/70 px-3">
               <SelectValue placeholder={
                 selectedRace
-                  ? hasSubraces ? '请选择子种族' : '该种族没有子种族'
-                  : '请先选择种族'
+                  ? hasSubraces ? tx('请选择子种族') : tx('该种族没有子种族')
+                  : tx('请先选择种族')
               }>
                 {selectedSubrace
-                  ? selectedSubrace.name_zh || selectedSubrace.name_en
+                  ? ruleName(selectedSubrace)
                   : selectedRace && !subraceRequired
-                    ? '基础种族（不使用变体）'
+                    ? tx('基础种族（不使用变体）')
                     : null}
               </SelectValue>
             </SelectTrigger>
             <SelectContent className="max-h-80">
               {!subraceRequired && (
-                <SelectItem value="__base__">基础种族（不使用变体）</SelectItem>
+                <SelectItem value="__base__">{tx("基础种族（不使用变体）")}</SelectItem>
               )}
               {selectedRace?.subraces.map((subrace) => (
                 <SelectItem key={subrace.id} value={subrace.id}>
                   <span className="font-medium">
-                    {subrace.name_zh || subrace.name_en}
+                    {ruleName(subrace)}
                   </span>
-                  {subrace.name_zh && (
+                  {isZh && subrace.name_zh && (
                     <span className="text-xs text-muted-foreground">
                       {subrace.name_en}
                     </span>
                   )}
                   <span className="text-xs text-muted-foreground">
-                    {ruleSourceLabel(subrace.source)}
+                    {tx(ruleSourceLabel(subrace.source))}
                   </span>
                 </SelectItem>
               ))}
@@ -610,42 +605,41 @@ export default function RaceStep() {
         </div>
       </div>
 
+      {races.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{isZh ? '当前规则来源没有可选种族，请返回规则设定检查来源。' : 'No races are available from these sources. Check the rule sources in the first step.'}</p>}
+
       {selectedRace ? (
         <Card className="overflow-hidden border-border/80 bg-card/80">
           <CardHeader className="border-b border-border/70 bg-muted/20">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <CardTitle className="text-xl">
-                  {selectedSubrace?.name_zh
-                    || selectedSubrace?.name_en
-                    || selectedRace.name_zh
-                    || selectedRace.name_en}
+                  {ruleName(selectedSubrace ?? selectedRace)}
                 </CardTitle>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {selectedSubrace
-                    ? `${selectedRace.name_zh || selectedRace.name_en} · ${selectedSubrace.name_en}`
+                    ? `${ruleName(selectedRace)} · ${selectedSubrace.name_en}`
                     : selectedRace.name_en}
                 </p>
               </div>
               <Badge variant="outline">
-                {ruleSourceLabel(selectedSubrace?.source ?? selectedRace.source)}
+                {tx(ruleSourceLabel(selectedSubrace?.source ?? selectedRace.source))}
               </Badge>
             </div>
           </CardHeader>
           <CardContent className="space-y-5 pt-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-lg border border-border/70 bg-background/40 p-3">
-                <p className="text-xs text-muted-foreground">速度</p>
-                <p className="mt-1 font-semibold">{selectedRace.speed} 尺</p>
+                <p className="text-xs text-muted-foreground">{tx("速度")}</p>
+                <p className="mt-1 font-semibold">{selectedRace.speed} {tx('尺')}</p>
               </div>
               <div className="rounded-lg border border-border/70 bg-background/40 p-3">
-                <p className="text-xs text-muted-foreground">体型</p>
+                <p className="text-xs text-muted-foreground">{tx("体型")}</p>
                 <p className="mt-1 font-semibold">
-                  {SIZE_ZH[selectedRace.size] ?? selectedRace.size}
+                  {tx(SIZE_ZH[selectedRace.size] ?? selectedRace.size)}
                 </p>
               </div>
               <div className="col-span-2 rounded-lg border border-border/70 bg-background/40 p-3">
-                <p className="text-xs text-muted-foreground">属性加值</p>
+                <p className="text-xs text-muted-foreground">{tx("属性加值")}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {selectedBonuses.length > 0
                     ? selectedBonuses.map((bonus, index) => (
@@ -653,25 +647,21 @@ export default function RaceStep() {
                           {bonus}
                         </Badge>
                       ))
-                    : <span className="text-sm text-muted-foreground">无固定加值</span>}
+                    : <span className="text-sm text-muted-foreground">{tx("无固定加值")}</span>}
                 </div>
               </div>
             </div>
 
             {selectedLanguages.length > 0 && (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  语言
-                </p>
-                <p className="mt-2 text-sm">{selectedLanguages.join('、')}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{tx("语言")}</p>
+                <p className="mt-2 text-sm">{selectedLanguages.join(isZh ? '、' : ', ')}</p>
               </div>
             )}
 
             {selectedTraits.length > 0 && (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  种族特性
-                </p>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{tx("种族特性")}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {selectedTraits.map((trait, index) => (
                     <Badge key={`${trait}-${index}`} variant="outline">
@@ -685,22 +675,18 @@ export default function RaceStep() {
         </Card>
       ) : (
         <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-12 text-center">
-          <p className="text-sm font-medium">尚未选择种族</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            选择后将在这里显示属性、语言与种族特性。
-          </p>
+          <p className="text-sm font-medium">{tx("尚未选择种族")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{tx("选择后将在这里显示属性、语言与种族特性。")}</p>
         </div>
       )}
 
       {raceChoiceLoading && (
-        <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          正在加载种族规则选择...
-        </div>
+        <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{tx("正在加载种族规则选择...")}</div>
       )}
 
       {detailError && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <p>种族详细规则加载失败：{detailError}</p>
+          <p>{tx("种族详细规则加载失败：")}{tx('无法连接规则数据库，请确认本地规则服务正在运行后重试。')}</p>
           <button
             type="button"
             className="mt-3 rounded-md border border-destructive/40 px-3 py-1.5 text-xs hover:bg-destructive/10"
@@ -708,15 +694,13 @@ export default function RaceStep() {
               setRaceDetailError(null);
               setDetailLoadAttempt((attempt) => attempt + 1);
             }}
-          >
-            重新加载
-          </button>
+          >{tx("重新加载")}</button>
         </div>
       )}
 
       {currentChoiceResult?.error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <p>种族规则选择加载失败：{currentChoiceResult.error}</p>
+          <p>{tx("种族规则选择加载失败：")}{tx('无法连接规则数据库，请确认本地规则服务正在运行后重试。')}</p>
           <button
             type="button"
             className="mt-3 rounded-md border border-destructive/40 px-3 py-1.5 text-xs hover:bg-destructive/10"
@@ -724,25 +708,21 @@ export default function RaceStep() {
               setChoiceLoadResult(null);
               setChoiceLoadAttempt((attempt) => attempt + 1);
             }}
-          >
-            重新加载
-          </button>
+          >{tx("重新加载")}</button>
         </div>
       )}
 
       {(currentChoiceResult?.warnings.length ?? 0) > 0 && (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
-          {currentChoiceResult?.warnings.join('；')}
+          {isZh ? '部分规则选项无法解析，请核对规则来源后重试。' : 'Some rule options could not be resolved. Check your rule sources and retry.'}
         </div>
       )}
 
       {(currentChoiceResult?.groups.length ?? 0) > 0 && (
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-medium">种族规则选择</h3>
-            <p className="text-sm text-muted-foreground">
-              以下候选项直接来自 PHB 2014 规则数据库
-            </p>
+            <h3 className="text-lg font-medium">{tx("种族规则选择")}</h3>
+            <p className="text-sm text-muted-foreground">{tx("以下候选项直接来自 PHB 2014 规则数据库")}</p>
           </div>
           {currentChoiceResult!.groups.map((group) => {
             const selected = featureChoices[group.choiceId] ?? [];
@@ -750,7 +730,7 @@ export default function RaceStep() {
               <Card key={group.choiceId}>
                 <CardHeader className="px-4 pb-2 pt-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-sm">{group.name_zh}</CardTitle>
+                    <CardTitle className="text-sm">{ruleName(group)}</CardTitle>
                     <Badge
                       variant={
                         selected.length >= group.maxPicks
@@ -765,9 +745,7 @@ export default function RaceStep() {
                         type="button"
                         onClick={() => clearFeatureGroup(group.choiceId)}
                         className="ml-auto text-xs text-muted-foreground hover:text-destructive"
-                      >
-                        清除
-                      </button>
+                      >{tx("清除")}</button>
                     )}
                   </div>
                 </CardHeader>
@@ -830,12 +808,11 @@ export default function RaceStep() {
                             )}
                           </span>
                           <span className="min-w-0 flex-1 text-sm font-medium">
-                            {option.name_zh ?? option.name_en ?? option.option_id}
+                            {ruleName(option)}
                           </span>
                           {skillAbility && (
                             <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground">
-                              {ABILITY_ZH[skillAbility]}属性
-                            </span>
+                              {tx(ABILITY_ZH[skillAbility])} {tx('属性')}</span>
                           )}
                         </div>
                       </button>

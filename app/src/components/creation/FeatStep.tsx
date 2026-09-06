@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useWizardStore, type FeatureChoice } from '@/stores/character-creation'
 import {
   api,
@@ -31,6 +32,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { featureStepName, featureStepDescription, featureChoiceWarning, featPrerequisiteMessage } from '@/lib/feature-step-locale'
 
 const ABILITY_LABELS: Record<AbilityKey, string> = {
   str: '力量',
@@ -123,6 +125,10 @@ function featAcquisition(
 }
 
 export default function FeatStep() {
+  const { i18n } = useTranslation()
+  const locale = i18n.resolvedLanguage ?? i18n.language
+  const zh = locale.startsWith('zh')
+  const label = (cn: string, en: string) => zh ? cn : en
   const store = useWizardStore()
   const setStepValidation = useWizardStore((state) => state.setStepValidation)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -487,7 +493,7 @@ export default function FeatStep() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        正在从规则数据库加载属性提升与专长...
+        {label('正在从规则数据库加载属性提升与专长...', 'Loading ability improvements and feats…')}
       </div>
     )
   }
@@ -495,7 +501,7 @@ export default function FeatStep() {
   if (current?.error) {
     return (
       <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-center text-sm text-destructive">
-        <p>属性提升与专长加载失败：{current.error}</p>
+        <p>{label('属性提升与专长加载失败，请重新加载。', 'Could not load ability improvements and feats. Please retry.')}</p>
         <Button
           className="mt-3"
           variant="outline"
@@ -504,7 +510,7 @@ export default function FeatStep() {
             setLoadAttempt((attempt) => attempt + 1)
           }}
         >
-          重新加载
+          {label('重新加载', 'Retry')}
         </Button>
       </div>
     )
@@ -517,10 +523,10 @@ export default function FeatStep() {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
         <p className="text-muted-foreground">
-          当前种族和职业等级没有属性提升或专长选择
+          {label('当前种族和职业等级没有属性提升或专长选择', 'Your current race and class levels grant no ability improvement or feat choices.')}
         </p>
         <p className="text-xs text-muted-foreground">
-          多数职业从 4 级开始获得属性值提升
+          {label('多数职业从 4 级开始获得属性值提升', 'Most classes receive their first Ability Score Improvement at level 4.')}
         </p>
       </div>
     )
@@ -529,9 +535,9 @@ export default function FeatStep() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold">属性提升与专长</h2>
+        <h2 className="text-xl font-semibold">{label('属性提升与专长', 'Ability improvements and feats')}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          机会来自职业特性数据库；专长先决条件会按当前属性、护甲熟练和施法能力即时检查
+          {label('机会来自职业特性数据库；专长先决条件会按当前属性、护甲熟练和施法能力即时检查', 'Your class features grant these choices. Feat prerequisites are checked against your current abilities, armor proficiencies and spellcasting.')}
         </p>
       </div>
 
@@ -539,7 +545,7 @@ export default function FeatStep() {
         {ABILITY_KEYS.map((ability) => (
           <div key={ability} className="rounded-lg border p-2 text-center">
             <div className="text-xs text-muted-foreground">
-              {ABILITY_LABELS[ability]}
+              {zh ? ABILITY_LABELS[ability] : ability.toUpperCase()}
             </div>
             <div className="font-mono text-lg font-semibold">
               {currentScores[ability]}
@@ -552,7 +558,7 @@ export default function FeatStep() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-              种族赠予专长
+              {label('种族赠予专长', 'Racial feat')}
               <Badge variant="outline">Lv.1</Badge>
             </CardTitle>
           </CardHeader>
@@ -601,7 +607,7 @@ export default function FeatStep() {
           <Card key={opportunity.featureId}>
             <CardHeader className="pb-3">
               <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                {opportunity.className}属性值提升
+                {featureStepName(classMap.get(opportunity.classId) ?? {}, locale, opportunity.className)} {label('属性值提升', 'Ability Score Improvement')}
                 <Badge variant="outline">Lv.{opportunity.level}</Badge>
                 <Badge
                   variant={
@@ -611,8 +617,8 @@ export default function FeatStep() {
                   }
                 >
                   {choice?.type === 'feat'
-                    ? '已选专长'
-                    : `属性点 ${asiPoints}/2`}
+                    ? label('已选专长', 'Feat selected')
+                    : label(`属性点 ${asiPoints}/2`, `Ability points ${asiPoints}/2`)}
                 </Badge>
                 {choice && (
                   <button
@@ -625,7 +631,7 @@ export default function FeatStep() {
                         null,
                       )}
                   >
-                    清除
+                    {label('清除', 'Clear')}
                   </button>
                 )}
               </CardTitle>
@@ -651,7 +657,7 @@ export default function FeatStep() {
                       },
                     )}
                 >
-                  提升属性
+                  {label('提升属性', 'Improve abilities')}
                 </Button>
                 <Button
                   type="button"
@@ -668,7 +674,7 @@ export default function FeatStep() {
                       },
                     )}
                 >
-                  选择专长
+                  {label('选择专长', 'Choose a feat')}
                 </Button>
               </div>
 
@@ -681,10 +687,11 @@ export default function FeatStep() {
                         key={ability}
                         className="flex items-center justify-between rounded-lg border px-3 py-2"
                       >
-                        <span className="text-sm">{ABILITY_LABELS[ability]}</span>
+                        <span className="text-sm">{zh ? ABILITY_LABELS[ability] : ability.toUpperCase()}</span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
+                            aria-label={label(`减少${ABILITY_LABELS[ability]}提升`, `Decrease ${ability.toUpperCase()} improvement`)}
                             disabled={amount <= 0}
                             onClick={() => updateAsi(opportunity, ability, -1)}
                             className="flex size-7 items-center justify-center rounded border disabled:opacity-30"
@@ -696,6 +703,7 @@ export default function FeatStep() {
                           </span>
                           <button
                             type="button"
+                            aria-label={label(`增加${ABILITY_LABELS[ability]}提升`, `Increase ${ability.toUpperCase()} improvement`)}
                             disabled={
                               asiPoints >= 2
                               || amount >= 2
@@ -729,7 +737,7 @@ export default function FeatStep() {
 
       {childResult?.key === chosenFeatKey && childResult.error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <p>专长附带选择加载失败：{childResult.error}</p>
+          <p>{label('专长附带选择加载失败，请重新加载。', 'Could not load feat choices. Please retry.')}</p>
           <Button
             className="mt-3"
             size="sm"
@@ -739,7 +747,7 @@ export default function FeatStep() {
               setChildLoadAttempt((attempt) => attempt + 1)
             }}
           >
-            重新加载
+            {label('重新加载', 'Retry')}
           </Button>
         </div>
       )}
@@ -747,9 +755,9 @@ export default function FeatStep() {
       {childGroups.length > 0 && (
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-medium">专长附带选择</h3>
+            <h3 className="text-lg font-medium">{label('专长附带选择', 'Choices granted by feats')}</h3>
             <p className="text-sm text-muted-foreground">
-              属性、语言、熟练项和专长分支同样使用数据库 choice ID 保存
+              {label('属性、语言、熟练项和专长分支同样使用数据库 choice ID 保存', 'Choose the abilities, languages, proficiencies and options granted by your feats. These choices are saved with your character.')}
             </p>
           </div>
           {childGroups.map((group) => {
@@ -762,11 +770,11 @@ export default function FeatStep() {
               <Card key={group.choice.id}>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
-                    {group.feat.name_zh ?? group.feat.name_en}
+                    {featureStepName(group.feat, locale)}
                     <span className="text-muted-foreground">·</span>
-                    {group.choice.name_zh
-                      ?? CHILD_CHOICE_LABELS[group.choice.choice_type]
-                      ?? group.choice.name_en}
+                    {zh ? group.choice.name_zh
+                      || CHILD_CHOICE_LABELS[group.choice.choice_type]
+                      || group.choice.name_en : group.choice.name_en || group.choice.choice_type}
                     <Badge
                       variant={
                         selected.length >= group.choice.choose_count
@@ -781,7 +789,7 @@ export default function FeatStep() {
                 <CardContent>
                   {group.options.length === 0 ? (
                     <p className="text-sm text-amber-700">
-                      {group.warnings.join('；') || '当前选择没有可用候选项'}
+                      {group.warnings.map((warning) => featureChoiceWarning(warning, locale)).join(zh ? '；' : ' ') || label('当前选择没有可用候选项', 'No options are available for this choice.')}
                     </p>
                   ) : (
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -819,7 +827,7 @@ export default function FeatStep() {
                                   : 'hover:border-primary/50 hover:bg-muted/50',
                             ].join(' ')}
                           >
-                            {option.name_zh ?? option.name_en ?? option.option_id}
+                            {featureStepName(option, locale, option.option_id)}
                           </button>
                         )
                       })}
@@ -850,6 +858,10 @@ function FeatGrid({
   prerequisites: ReadonlyMap<string, FeatPrerequisiteResult>
   onSelect: (featId: string) => void
 }) {
+  const { i18n } = useTranslation()
+  const locale = i18n.resolvedLanguage ?? i18n.language
+  const zh = locale.startsWith('zh')
+  const label = (cn: string, en: string) => zh ? cn : en
   const allowed = options
     ? new Set(options.map((option) => option.option_id))
     : null
@@ -863,14 +875,16 @@ function FeatGrid({
           const prerequisite = prerequisites.get(feat.id)
             ?? { met: true, reasons: [] }
           const disabled = duplicate || (!selected && !prerequisite.met)
+          const description = featureStepDescription(feat, locale)
+          const prerequisiteText = featureStepDescription({ description_en: feat.prerequisite_en, description_zh: feat.prerequisite_zh }, locale)
           return (
+            <div key={feat.id} className="min-w-0">
             <button
               type="button"
-              key={feat.id}
               disabled={disabled}
               onClick={() => onSelect(feat.id)}
               className={[
-                'rounded-lg border p-3 text-left transition-colors',
+                'w-full rounded-lg border p-3 text-left transition-colors',
                 selected
                   ? 'border-primary bg-primary/5 ring-1 ring-primary'
                   : disabled
@@ -881,38 +895,43 @@ function FeatGrid({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-sm font-medium">
-                    {feat.name_zh ?? feat.name_en}
+                    {featureStepName(feat, locale)}
                   </div>
-                  {feat.name_zh && (
+                  {zh && feat.name_zh && (
                     <div className="text-xs text-muted-foreground">
                       {feat.name_en}
                     </div>
                   )}
                 </div>
-                {selected && <Badge className="shrink-0">已选</Badge>}
+                {selected && <Badge className="shrink-0">{label('已选', 'Selected')}</Badge>}
               </div>
-              {feat.prerequisite_zh && (
+              {prerequisiteText && (
                 <p className={[
                   'mt-2 text-xs',
                   prerequisite.met ? 'text-muted-foreground' : 'text-destructive',
                 ].join(' ')}>
-                  先决条件：{feat.prerequisite_zh}
+                  {label('先决条件：', 'Prerequisite: ')}{prerequisiteText}
                 </p>
               )}
               {!prerequisite.met && (
                 <p className="mt-1 text-xs text-destructive">
-                  {prerequisite.reasons.join('；')}
+                  {prerequisite.reasons.map((reason) => featPrerequisiteMessage(reason, feat, locale)).join(zh ? '；' : ' ')}
                 </p>
               )}
               {duplicate && (
-                <p className="mt-1 text-xs text-amber-700">不能重复选择同一专长</p>
+                <p className="mt-1 text-xs text-amber-700">{label('不能重复选择同一专长', 'You cannot select the same feat twice.')}</p>
               )}
-              {feat.description_zh && (
+              {description && (
                 <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                  {feat.description_zh}
+                  {description}
                 </p>
               )}
             </button>
+            {description && <details className="mt-1 px-1 text-xs">
+              <summary className="cursor-pointer text-primary">{label('完整描述', 'Full description')}</summary>
+              <p className="mt-2 whitespace-pre-wrap leading-relaxed">{description}</p>
+            </details>}
+            </div>
           )
         })}
     </div>

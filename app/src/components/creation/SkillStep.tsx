@@ -1,3 +1,4 @@
+import { useEarlyStepLocale } from './early-step-locale';
 // ============================================================
 // Skill and class proficiency selection
 // ============================================================
@@ -74,6 +75,7 @@ function isToolChoice(choice: FeatureChoice): boolean {
 }
 
 export default function SkillStep() {
+  const { tx, ruleName } = useEarlyStepLocale();
   const wizardClasses = useWizardStore((state) => state.classes)
   const backgroundId = useWizardStore((state) => state.backgroundId)
   const raceId = useWizardStore((state) => state.raceId)
@@ -166,35 +168,37 @@ export default function SkillStep() {
     () => Object.fromEntries(
       skillsData.map((skill) => [
         skill.id,
-        skill.name_zh ?? skill.name_en,
+        ruleName(skill),
       ]),
     ),
-    [skillsData],
+    [skillsData, ruleName],
   )
   const toolNameMap = useMemo(
     () => Object.fromEntries(
-      toolsData.map((tool) => [tool.id, tool.name_zh ?? tool.name_en]),
+      toolsData.map((tool) => [tool.id, ruleName(tool)]),
     ),
-    [toolsData],
+    [toolsData, ruleName],
   )
+
+  const choiceNames = Object.fromEntries([...skillsData, ...toolsData].map((item) => [item.id, { name_zh: item.name_zh, name_en: item.name_en }]));
 
   const allSkills = useMemo(
     () => skillsData.map((skill) => ({
       id: skill.id,
-      name: skill.name_zh ?? skill.name_en,
+      name: ruleName(skill),
       ability: skill.ability_id as AbilityKey,
     })),
-    [skillsData],
+    [skillsData, ruleName],
   )
 
   const classGroups = useMemo(
     () => wizardClasses.flatMap((wizardClass, classIndex) => {
       const classData = classDataMap[wizardClass.classId]
       return classData
-        ? buildClassProficiencyGroups(classData, classIndex)
+        ? buildClassProficiencyGroups(classData, classIndex).map((group) => ({ ...group, className: ruleName(classData) }))
         : []
     }),
-    [classDataMap, wizardClasses],
+    [classDataMap, wizardClasses, ruleName],
   )
   const skillGroups = classGroups.filter(
     (group) => group.optionType === 'skill',
@@ -405,9 +409,7 @@ export default function SkillStep() {
         : wizardClass.classId === 'bard'
           ? [{ level: 3, picks: 2 }, { level: 10, picks: 2 }]
           : []
-      const className = classDataMap[wizardClass.classId]?.name_zh
-        ?? classDataMap[wizardClass.classId]?.name_en
-        ?? wizardClass.classId
+      const className = ruleName(classDataMap[wizardClass.classId]) || wizardClass.classId
       return specs
         .filter((spec) => wizardClass.level >= spec.level)
         .map((spec) => ({
@@ -418,7 +420,7 @@ export default function SkillStep() {
           maxPicks: spec.picks,
         }))
     }),
-    [classDataMap, wizardClasses],
+    [classDataMap, wizardClasses, ruleName],
   )
   const expertiseChoiceIds = useMemo(
     () => expertiseGroups.map((group) => group.choiceId),
@@ -506,10 +508,8 @@ export default function SkillStep() {
   if (loading) {
     return (
       <Card>
-        <CardHeader><CardTitle>技能与熟练项</CardTitle></CardHeader>
-        <CardContent className="py-12 text-center text-sm text-muted-foreground">
-          加载中...
-        </CardContent>
+        <CardHeader><CardTitle>{tx("技能与熟练项")}</CardTitle></CardHeader>
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">{tx("加载中...")}</CardContent>
       </Card>
     )
   }
@@ -517,16 +517,14 @@ export default function SkillStep() {
   if (error) {
     return (
       <Card>
-        <CardHeader><CardTitle>技能与熟练项</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tx("技能与熟练项")}</CardTitle></CardHeader>
         <CardContent className="py-12 text-center text-sm text-destructive">
-          <p>加载失败：{error}</p>
+          <p>{tx("加载失败：")}{tx('无法连接规则数据库，请确认本地规则服务正在运行后重试。')}</p>
           <Button
             className="mt-4"
             variant="outline"
             onClick={() => setLoadAttempt((attempt) => attempt + 1)}
-          >
-            重新加载
-          </Button>
+          >{tx("重新加载")}</Button>
         </CardContent>
       </Card>
     )
@@ -535,12 +533,12 @@ export default function SkillStep() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>技能与熟练项</CardTitle>
+        <CardTitle>{tx("技能与熟练项")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         {backgroundSkills.length > 0 && (
           <GrantedSkills
-            title="背景技能"
+            title={tx("背景技能")}
             skills={backgroundSkills}
             skillNameMap={skillNameMap}
           />
@@ -548,7 +546,7 @@ export default function SkillStep() {
 
         {racialSkills.length > 0 && (
           <GrantedSkills
-            title="种族技能"
+            title={tx("种族技能")}
             skills={racialSkills}
             skillNameMap={skillNameMap}
           />
@@ -562,9 +560,8 @@ export default function SkillStep() {
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Label className="text-sm font-medium">职业技能选择</Label>
-                <Badge variant="secondary" className="tabular-nums">
-                  已选 {selectedSkillCount}/{totalSkillCount}
+                <Label className="text-sm font-medium">{tx("职业技能选择")}</Label>
+                <Badge variant="secondary" className="tabular-nums">{tx('已选')} {selectedSkillCount}/{totalSkillCount}
                 </Badge>
               </div>
               {selectedSkillCount > 0 && (
@@ -574,9 +571,7 @@ export default function SkillStep() {
                   onClick={() =>
                     skillGroups.forEach((group) =>
                       clearFeatureGroup(group.choiceId))}
-                >
-                  清空职业技能
-                </Button>
+                >{tx("清空职业技能")}</Button>
               )}
             </div>
             {skillGroups.map((group) => (
@@ -586,16 +581,13 @@ export default function SkillStep() {
                 featureChoices={featureChoices}
                 duplicateHintIds={autoGrantedSet}
                 optionName={(option) =>
-                  skillNameMap[option.option_id]
-                    ?? option.name_zh
-                    ?? option.name_en
-                    ?? option.option_id}
+                  skillNameMap[option.option_id] ?? ruleName(option)}
                 optionSuffix={(option) => {
                   const skill = skillsData.find(
                     (item) => item.id === option.option_id,
                   )
                   return skill
-                    ? ABILITY_LABELS[skill.ability_id as AbilityKey]
+                    ? tx(ABILITY_LABELS[skill.ability_id as AbilityKey])
                     : null
                 }}
                 onToggle={toggleFeatureChoice}
@@ -604,16 +596,14 @@ export default function SkillStep() {
             ))}
           </section>
         ) : (
-          <div className="rounded-lg border border-dashed border-border/60 py-10 text-center text-sm text-muted-foreground">
-            当前职业没有可选技能；多职业只有吟游诗人、游侠和游荡者额外获得一个技能。
-          </div>
+          <div className="rounded-lg border border-dashed border-border/60 py-10 text-center text-sm text-muted-foreground">{tx("当前职业没有可选技能；多职业只有吟游诗人、游侠和游荡者额外获得一个技能。")}</div>
         )}
 
         {toolGroups.length > 0 && (
           <>
             <Separator />
             <section className="space-y-3">
-              <Label className="text-sm font-medium">职业工具与乐器</Label>
+              <Label className="text-sm font-medium">{tx("职业工具与乐器")}</Label>
               {toolGroups.map((group) => (
                 <ProficiencyGroup
                   key={group.choiceId}
@@ -627,7 +617,7 @@ export default function SkillStep() {
                       .flatMap((source) => [...source.proficiencyIds]),
                   )}
                   optionName={(option) =>
-                    option.name_zh ?? option.name_en ?? option.option_id}
+                    ruleName(option)}
                   optionSuffix={() => null}
                   onToggle={toggleFeatureChoice}
                   onClear={clearFeatureGroup}
@@ -639,7 +629,7 @@ export default function SkillStep() {
 
         {activeToolSet.size > 0 && (
           <section className="space-y-2">
-            <Label className="text-sm font-medium">当前工具熟练</Label>
+            <Label className="text-sm font-medium">{tx("当前工具熟练")}</Label>
             <div className="flex flex-wrap gap-1.5">
               {[...activeToolSet].map((toolId) => (
                 <span
@@ -655,7 +645,7 @@ export default function SkillStep() {
                     variant={expertiseToolSet.has(toolId) ? 'default' : 'secondary'}
                     className="px-1 py-0 text-xs font-normal"
                   >
-                    {expertiseToolSet.has(toolId) ? '双倍熟练' : '有熟练'}
+                    {expertiseToolSet.has(toolId) ? tx('双倍熟练') : tx('有熟练')}
                   </Badge>
                 </span>
               ))}
@@ -669,12 +659,8 @@ export default function SkillStep() {
             <Separator />
             <section className="space-y-3">
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
-                <Label className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  重复熟练替代
-                </Label>
-                <p className="mt-1 text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">
-                  2014规则：从两个来源获得同一种熟练时，不会变成双倍熟练；请为每个重复项选择一个同类且尚未熟练的替代项。
-                </p>
+                <Label className="text-sm font-medium text-amber-800 dark:text-amber-200">{tx("重复熟练替代")}</Label>
+                <p className="mt-1 text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">{tx("2014规则：从两个来源获得同一种熟练时，不会变成双倍熟练；请为每个重复项选择一个同类且尚未熟练的替代项。")}</p>
               </div>
               {skillReplacementPlan.requiredCount > 0 && (
                 <ReplacementGroup
@@ -682,6 +668,7 @@ export default function SkillStep() {
                   choiceId={SKILL_REPLACEMENT_CHOICE_ID}
                   plan={skillReplacementPlan}
                   selected={featureChoices[SKILL_REPLACEMENT_CHOICE_ID] ?? []}
+                  choiceNames={choiceNames}
                   nameForId={(id) => skillNameMap[id] ?? id}
                   onToggle={toggleFeatureChoice}
                   onClear={clearFeatureGroup}
@@ -693,6 +680,7 @@ export default function SkillStep() {
                   choiceId={TOOL_REPLACEMENT_CHOICE_ID}
                   plan={toolReplacementPlan}
                   selected={featureChoices[TOOL_REPLACEMENT_CHOICE_ID] ?? []}
+                  choiceNames={choiceNames}
                   nameForId={(id) => toolNameMap[id] ?? id}
                   onToggle={toggleFeatureChoice}
                   onClear={clearFeatureGroup}
@@ -707,10 +695,8 @@ export default function SkillStep() {
             <Separator />
             <section className="space-y-3">
               <div>
-                <Label className="text-sm font-medium">双倍熟练（专精）</Label>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  只能从已经熟练的项目中选择；游荡者还可以选择盗贼工具。计算时加入两倍熟练加值。
-                </p>
+                <Label className="text-sm font-medium">{tx("双倍熟练（专精）")}</Label>
+                <p className="mt-1 text-xs text-muted-foreground">{tx("只能从已经熟练的项目中选择；游荡者还可以选择盗贼工具。计算时加入两倍熟练加值。")}</p>
               </div>
               {expertiseGroups.map((group) => (
                 <ExpertiseGroup
@@ -721,6 +707,7 @@ export default function SkillStep() {
                     allSkills.map((skill) => [skill.id, skill]),
                   )}
                   toolNameMap={toolNameMap}
+                  choiceNames={choiceNames}
                   featureChoices={featureChoices}
                   onToggle={toggleFeatureChoice}
                   onClear={clearFeatureGroup}
@@ -734,10 +721,8 @@ export default function SkillStep() {
 
         <section className="space-y-3">
           <div>
-            <Label className="text-sm font-medium">熟练状态</Label>
-            <p className="mt-1 text-xs text-muted-foreground">
-              状态由种族、背景、职业选择与职业特性自动决定；这里只能选择规则允许的熟练与专精，不能任意切换。
-            </p>
+            <Label className="text-sm font-medium">{tx("熟练状态")}</Label>
+            <p className="mt-1 text-xs text-muted-foreground">{tx("状态由种族、背景、职业选择与职业特性自动决定；这里只能选择规则允许的熟练与专精，不能任意切换。")}</p>
           </div>
           <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
             {([
@@ -748,18 +733,16 @@ export default function SkillStep() {
             ] as const).map(([state, description]) => (
               <div key={state} className="min-w-0">
                 <div className="text-xs font-medium">
-                  {SKILL_PROFICIENCY_LABELS[state]}
+                  {tx(SKILL_PROFICIENCY_LABELS[state])}
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  {description}
+                  {tx(description)}
                 </div>
               </div>
             ))}
           </div>
 
-          <Label className="text-xs font-medium text-muted-foreground">
-            全部技能一览
-          </Label>
+          <Label className="text-xs font-medium text-muted-foreground">{tx("全部技能一览")}</Label>
           <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
             {allSkills.map((skill) => {
               const state = skillProficiencyState(skill.id)
@@ -792,7 +775,7 @@ export default function SkillStep() {
                     {skill.name}
                   </span>
                   <span className="text-xs text-muted-foreground/70">
-                    {ABILITY_LABELS[skill.ability]}
+                    {tx(ABILITY_LABELS[skill.ability])}
                   </span>
                   <Badge
                     variant={state === 'none' ? 'outline' : 'secondary'}
@@ -803,15 +786,15 @@ export default function SkillStep() {
                         && 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
                     )}
                     title={state === 'half-up'
-                      ? '熟练加值的一半（向上取整）'
+                      ? tx('熟练加值的一半（向上取整）')
                       : state === 'half-down'
-                        ? '熟练加值的一半（向下取整）'
+                        ? tx('熟练加值的一半（向下取整）')
                         : undefined}
                   >
-                    {SKILL_PROFICIENCY_LABELS[state]}
+                    {tx(SKILL_PROFICIENCY_LABELS[state])}
                   </Badge>
                   {isAutomatic && (
-                    <span className="text-xs text-primary/70">自动</span>
+                    <span className="text-xs text-primary/70">{tx("自动")}</span>
                   )}
                 </div>
               )
@@ -832,11 +815,12 @@ function GrantedSkills({
   skills: string[]
   skillNameMap: Record<string, string>
 }) {
+  const { tx } = useEarlyStepLocale();
   return (
     <section>
       <div className="mb-2 flex items-center gap-2">
         <Label className="text-sm font-medium">{title}</Label>
-        <Badge variant="secondary">自动获得</Badge>
+        <Badge variant="secondary">{tx("自动获得")}</Badge>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {skills.map((skillId) => (
@@ -871,13 +855,14 @@ function ProficiencyGroup({
   onToggle: (choiceId: string, choice: FeatureChoice) => void
   onClear: (choiceId: string) => void
 }) {
+  const { tx, ruleName } = useEarlyStepLocale();
   const selected = featureChoices[group.choiceId] ?? []
 
   return (
     <div className="space-y-2 rounded-lg border border-border/50 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Label className="text-sm font-medium">
-          {group.className} · {group.name_zh}
+          {group.className} · {ruleName(group)}
         </Label>
         <Badge
           variant={
@@ -891,9 +876,7 @@ function ProficiencyGroup({
             type="button"
             onClick={() => onClear(group.choiceId)}
             className="ml-auto text-xs text-muted-foreground hover:text-destructive"
-          >
-            清除
-          </button>
+          >{tx("清除")}</button>
         )}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -942,9 +925,7 @@ function ProficiencyGroup({
                 </span>
               )}
               {createsDuplicate && (
-                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-xs text-amber-700 dark:text-amber-300">
-                  选择后需替代
-                </span>
+                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-xs text-amber-700 dark:text-amber-300">{tx("选择后需替代")}</span>
               )}
             </button>
           )
@@ -960,6 +941,7 @@ function ReplacementGroup({
   plan,
   selected,
   nameForId,
+  choiceNames,
   onToggle,
   onClear,
 }: {
@@ -967,11 +949,13 @@ function ReplacementGroup({
   choiceId: string
   plan: ProficiencyReplacementPlan
   selected: FeatureChoice[]
+  choiceNames: Record<string, { name_zh: string | null; name_en: string }>
   nameForId: (id: string) => string
   onToggle: (choiceId: string, choice: FeatureChoice) => void
   onClear: (choiceId: string) => void
 }) {
-  const label = kind === 'skill' ? '技能熟练替代' : '工具熟练替代'
+  const { tx, isZh } = useEarlyStepLocale();
+  const label = kind === 'skill' ? tx('技能熟练替代') : tx('工具熟练替代')
   return (
     <div className="space-y-3 rounded-lg border border-border/60 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -984,9 +968,7 @@ function ReplacementGroup({
             type="button"
             className="ml-auto text-xs text-muted-foreground hover:text-destructive"
             onClick={() => onClear(choiceId)}
-          >
-            清除
-          </button>
+          >{tx("清除")}</button>
         )}
       </div>
       <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
@@ -995,9 +977,7 @@ function ReplacementGroup({
             key={conflict.id}
             className="rounded border border-amber-500/30 bg-amber-500/5 px-2 py-1"
           >
-            {nameForId(conflict.id)}：来自 {conflict.sourceIds.length} 个来源，
-            需替代 {conflict.extraCount} 项
-          </span>
+            {isZh ? `${nameForId(conflict.id)}：来自 ${conflict.sourceIds.length} 个来源，需替代 ${conflict.extraCount} 项` : `${nameForId(conflict.id)}: ${conflict.sourceIds.length} sources; ${conflict.extraCount} replacement(s) required`}</span>
         ))}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -1013,8 +993,8 @@ function ReplacementGroup({
               : 'duplicate-tool-proficiency',
             optionType: kind === 'skill' ? 'skill' : 'equipment',
             level: 0,
-            name_zh: nameForId(id),
-            name_en: id,
+            name_zh: choiceNames[id]?.name_zh ?? null,
+            name_en: choiceNames[id]?.name_en ?? id,
             metadata_json: kind === 'tool'
               ? JSON.stringify({ category: 'tools', replacement: true })
               : JSON.stringify({ replacement: true }),
@@ -1049,6 +1029,7 @@ function ExpertiseGroup({
   candidates,
   skillById,
   toolNameMap,
+  choiceNames,
   featureChoices,
   onToggle,
   onClear,
@@ -1063,10 +1044,12 @@ function ExpertiseGroup({
   candidates: ExpertiseCandidate[]
   skillById: Record<string, { id: string; name: string; ability: AbilityKey }>
   toolNameMap: Record<string, string>
+  choiceNames: Record<string, { name_zh: string | null; name_en: string }>
   featureChoices: Record<string, FeatureChoice[]>
   onToggle: (choiceId: string, choice: FeatureChoice) => void
   onClear: (choiceId: string) => void
 }) {
+  const { tx, isZh } = useEarlyStepLocale();
   const selected = featureChoices[group.choiceId] ?? []
   const selectedElsewhere = new Set(
     Object.entries(featureChoices)
@@ -1079,7 +1062,7 @@ function ExpertiseGroup({
   return (
     <div className="space-y-2 rounded-lg border border-border/50 p-3">
       <div className="flex items-center gap-2">
-        <Label>{group.className} · {group.level} 级专精</Label>
+        <Label>{group.className} · {isZh ? `${group.level} 级专精` : `Level ${group.level} expertise`}</Label>
         <Badge variant={selected.length === group.maxPicks ? 'default' : 'secondary'}>
           {selected.length}/{group.maxPicks}
         </Badge>
@@ -1088,9 +1071,7 @@ function ExpertiseGroup({
             type="button"
             className="ml-auto text-xs text-muted-foreground hover:text-destructive"
             onClick={() => onClear(group.choiceId)}
-          >
-            清除
-          </button>
+          >{tx("清除")}</button>
         )}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -1111,10 +1092,8 @@ function ExpertiseGroup({
               : 'skill_expertise',
             classId: group.classId,
             level: group.level,
-            name_zh: candidate.kind === 'tool'
-              ? toolNameMap[candidate.id] ?? candidate.id
-              : skill?.name ?? candidate.id,
-            name_en: candidate.id,
+            name_zh: choiceNames[candidate.id]?.name_zh ?? null,
+            name_en: choiceNames[candidate.id]?.name_en ?? candidate.id,
             metadata_json: null,
           }
           return (
@@ -1133,9 +1112,9 @@ function ExpertiseGroup({
               )}
             >
               {candidate.kind === 'tool'
-                ? `${toolNameMap[candidate.id] ?? candidate.id} · 工具`
+                ? `${toolNameMap[candidate.id] ?? candidate.id} · ${tx('工具熟练')}`
                 : `${skill?.name ?? candidate.id} · ${
-                  skill ? ABILITY_LABELS[skill.ability] : '技能'
+                  skill ? tx(ABILITY_LABELS[skill.ability]) : tx('技能')
                 }`}
             </button>
           )

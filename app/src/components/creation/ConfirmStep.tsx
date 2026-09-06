@@ -1,3 +1,6 @@
+import { ruleLabel, type RuleLabel } from '@/lib/rule-labels';
+import { featPrerequisiteMessage } from '@/lib/feature-step-locale';
+import { useWorkflowLocale } from '@/lib/workflow-locale';
 // ============================================================
 // ConfirmStep — Final review & character save
 // ============================================================
@@ -85,6 +88,7 @@ function signed(value: number): string {
 // ---- Component ----
 
 export default function ConfirmStep() {
+  const { tx, isZh, ruleName, language } = useWorkflowLocale();
   const store = useWizardStore();
   const navigate = useNavigate();
   const { id: editingIdParam } = useParams<{ id: string }>();
@@ -196,6 +200,7 @@ export default function ConfirmStep() {
   const [playerName, setPlayerName] = useState(store.playerName);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [labels, setLabels] = useState<RuleLabel[]>([]);
 
   // ---- Reference data for display names ----
 
@@ -205,9 +210,10 @@ export default function ConfirmStep() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.getRaces(), api.getClasses(), api.getBackgrounds()])
-      .then(([races, classes, backgrounds]) => {
+    Promise.all([api.getRaces(), api.getClasses(), api.getBackgrounds(), api.getRuleLabels()])
+      .then(([races, classes, backgrounds, ruleLabels]) => {
         if (cancelled) return;
+        setLabels(ruleLabels);
         setRaceMap(new Map(races.map((item) => [item.id, item])));
         setClassMap(new Map(classes.map((item) => [item.id, item])));
         setBgMap(new Map(backgrounds.map((item) => [item.id, item])));
@@ -460,7 +466,7 @@ export default function ConfirmStep() {
       return;
     }
     if (rulesLoadError) {
-      setError(`规则摘要加载失败：${rulesLoadError}`);
+      setError('规则摘要加载失败：');
       return;
     }
     const incompleteSteps = [1, 2, 3, 5, 6, 7, 8, 9].filter(
@@ -492,11 +498,7 @@ export default function ConfirmStep() {
       return;
     }
     if (invalidFeats.length > 0) {
-      setError(
-        invalidFeats.map(({ feat, check }) =>
-          `${feat.name_zh || feat.name_en}：${check.reasons.join('；')}`,
-        ).join('；'),
-      );
+      setError('invalid-feats');
       return;
     }
 
@@ -627,10 +629,10 @@ export default function ConfirmStep() {
       {/* Name inputs */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="character-name">角色名称</Label>
+          <Label htmlFor="character-name">{tx("角色名称")}</Label>
           <Input
             id="character-name"
-            placeholder="输入角色名称"
+            placeholder={tx("输入角色名称")}
             value={characterName}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
               setCharacterName(e.target.value)
@@ -638,10 +640,10 @@ export default function ConfirmStep() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="player-name">玩家名称</Label>
+          <Label htmlFor="player-name">{tx("玩家名称")}</Label>
           <Input
             id="player-name"
-            placeholder="输入玩家名称"
+            placeholder={tx("输入玩家名称")}
             value={playerName}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
               setPlayerName(e.target.value)
@@ -656,52 +658,50 @@ export default function ConfirmStep() {
       <ScrollArea className="h-[420px]">
         <div className="space-y-6 pr-3">
           {/* ---- Race ---- */}
-          <Section title="种族">
+          <Section title={tx("种族")}>
             <p className="text-sm">
-              {race?.name_zh || race?.name_en || store.raceId || '未选择'}
-              {race?.name_zh && (
+              {ruleName(race) || store.raceId || tx("未选择")}
+              {isZh && race?.name_zh && (
                 <span className="ml-1 text-muted-foreground">
                   ({race.name_en})
                 </span>
               )}
               {store.subraceId && (
                 <span className="ml-2 text-muted-foreground">
-                  — {store.subraceId}
+                  — {ruleLabel(store.subraceId, labels, language)}
                 </span>
               )}
             </p>
           </Section>
 
           {/* ---- Classes ---- */}
-          <Section title="职业">
+          <Section title={tx("职业")}>
             {classEntries.length === 0 ? (
-              <p className="text-sm text-muted-foreground">未选择职业</p>
+              <p className="text-sm text-muted-foreground">{tx("未选择职业")}</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {classEntries.map((entry, idx) => (
                   <Badge key={idx} variant="secondary" className="text-xs">
-                    {entry.summary?.name_zh ||
-                      entry.summary?.name_en ||
+                    {ruleName(entry.summary) ||
                       formatId(entry.classId)}{' '}
                     Lv.{entry.level}
                   </Badge>
                 ))}
                 <span className="flex items-center text-xs text-muted-foreground">
-                  总等级: {totalLevel}
+                  {tx("总等级:")}{totalLevel}
                 </span>
               </div>
             )}
           </Section>
 
           {/* ---- Background ---- */}
-          <Section title="背景">
+          <Section title={tx("背景")}>
             <p className="text-sm">
               {(isCustomBackground ? store.customBackground.name : '') ||
-                background?.name_zh ||
-                background?.name_en ||
+                ruleName(background) ||
                 store.backgroundId ||
-                '未选择'}
-              {background?.name_zh && background?.name_en && (
+                tx("未选择")}
+              {isZh && background?.name_zh && background?.name_en && (
                 <span className="ml-1 text-muted-foreground">
                   ({background.name_en})
                 </span>
@@ -712,7 +712,7 @@ export default function ConfirmStep() {
           <Separator />
 
           {/* ---- Ability Scores ---- */}
-          <Section title="属性值">
+          <Section title={tx("属性值")}>
             <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
               {ABILITY_KEYS.map((key) => {
                 const base = store.baseAbilityScores[key];
@@ -722,8 +722,8 @@ export default function ConfirmStep() {
                 const racialDiff = score - base;
                 return (
                   <div key={key} className="flex items-baseline gap-2 text-sm">
-                    <span className="w-8 text-muted-foreground">
-                      {ABILITY_LABELS[key]}
+                    <span className="min-w-0 text-muted-foreground">
+                      {tx(ABILITY_LABELS[key])}
                     </span>
                     <span className="font-mono font-medium">{score}</span>
                     {racialDiff !== 0 && (
@@ -743,80 +743,80 @@ export default function ConfirmStep() {
           <Separator />
 
           {/* ---- Automatic combat calculations ---- */}
-          <Section title="自动战斗数据">
+          <Section title={tx("自动战斗数据")}>
             {combatPreviewLoading ? (
-              <p className="text-sm text-muted-foreground">正在根据属性、熟练项和装备计算…</p>
+              <p className="text-sm text-muted-foreground">{tx("正在根据属性、熟练项和装备计算…")}</p>
             ) : combatPreview ? (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <PreviewStat label="护甲等级 AC" value={combatPreview.armorClass} />
-                  <PreviewStat label="先攻" value={signed(combatPreview.initiative)} />
-                  <PreviewStat label="熟练加值" value={signed(combatPreview.proficiencyBonus)} />
-                  <PreviewStat label="速度" value={`${combatPreview.speed} ft`} />
+                  <PreviewStat label={tx("护甲等级 AC")} value={combatPreview.armorClass} />
+                  <PreviewStat label={tx("先攻")} value={signed(combatPreview.initiative)} />
+                  <PreviewStat label={tx("熟练加值")} value={signed(combatPreview.proficiencyBonus)} />
+                  <PreviewStat label={tx("速度")} value={`${combatPreview.speed} ft`} />
                 </div>
                 {combatPreview.weaponAttacks.length > 0 ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     {combatPreview.weaponAttacks.map((weapon) => (
                       <div key={weapon.equipmentId} className="border border-border bg-muted/20 p-3 text-sm">
                         <div className="flex items-center justify-between gap-2">
-                          <strong>{weapon.name}</strong>
-                          {weapon.isEquipped && <Badge variant="secondary">已装备</Badge>}
+                          <strong>{isZh ? weapon.name : weapon.nameEn || weapon.name}</strong>
+                          {weapon.isEquipped && <Badge variant="secondary">{tx("已装备")}</Badge>}
                         </div>
                         <p className="mt-2 font-medium tabular-nums">
-                          命中 d20 {signed(weapon.attackBonus)} · 伤害 {weapon.damageDice}{weapon.damageBonus === 0 ? '' : ` ${signed(weapon.damageBonus)}`} {weapon.damageType ? DAMAGE_TYPE_ZH[weapon.damageType] ?? formatId(weapon.damageType) : ''}
+                          {tx("命中 d20")}{signed(weapon.attackBonus)} {tx("· 伤害")}{weapon.damageDice}{weapon.damageBonus === 0 ? '' : ` ${signed(weapon.damageBonus)}`} {weapon.damageType ? tx(DAMAGE_TYPE_ZH[weapon.damageType] ?? formatId(weapon.damageType)) : ''}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {ABILITY_LABELS[weapon.ability]} · {weapon.proficient ? '拥有熟练' : '未熟练'}
+                          {tx(ABILITY_LABELS[weapon.ability])} · {weapon.proficient ? tx("拥有熟练") : tx("未熟练")}
                         </p>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">当前装备中没有可计算的武器。</p>
+                  <p className="text-sm text-muted-foreground">{tx("当前装备中没有可计算的武器。")}</p>
                 )}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">完成规则选择后会在这里显示自动计算结果。</p>
+              <p className="text-sm text-muted-foreground">{tx("完成规则选择后会在这里显示自动计算结果。")}</p>
             )}
           </Section>
 
           {/* ---- Skills ---- */}
-          <Section title="技能熟练">
+          <Section title={tx("技能熟练")}>
             {chosenSkillProficiencies.length === 0 ? (
-              <p className="text-sm text-muted-foreground">未选择技能</p>
+              <p className="text-sm text-muted-foreground">{tx("未选择技能")}</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {chosenSkillProficiencies.map((skill) => (
                   <Badge key={skill} variant="outline" className="text-xs">
-                    {formatId(skill)}
+                    {ruleLabel(skill, labels, language)}
                   </Badge>
                 ))}
               </div>
             )}
           </Section>
 
-          <Section title="语言">
+          <Section title={tx("语言")}>
             {chosenLanguages.length === 0 ? (
-              <p className="text-sm text-muted-foreground">无语言记录</p>
+              <p className="text-sm text-muted-foreground">{tx("无语言记录")}</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {chosenLanguages.map((language) => (
-                  <Badge key={language} variant="outline" className="text-xs">
-                    {formatId(language)}
+                {chosenLanguages.map((languageId) => (
+                  <Badge key={languageId} variant="outline" className="text-xs">
+                    {ruleLabel(languageId, labels, language)}
                   </Badge>
                 ))}
               </div>
             )}
           </Section>
 
-          <Section title="工具熟练">
+          <Section title={tx("工具熟练")}>
             {chosenTools.length === 0 ? (
-              <p className="text-sm text-muted-foreground">无工具熟练</p>
+              <p className="text-sm text-muted-foreground">{tx("无工具熟练")}</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {chosenTools.map((tool) => (
                   <Badge key={tool} variant="outline" className="text-xs">
-                    {formatId(tool)}
+                    {ruleLabel(tool, labels, language)}
                   </Badge>
                 ))}
               </div>
@@ -824,7 +824,7 @@ export default function ConfirmStep() {
           </Section>
 
           {chosenCompanions.length > 0 && (
-            <Section title="伙伴">
+            <Section title={tx("伙伴")}>
               <div className="flex flex-wrap gap-1.5">
                 {chosenCompanions.map((companion) => (
                   <Badge
@@ -832,23 +832,23 @@ export default function ConfirmStep() {
                     variant="outline"
                     className="text-xs"
                   >
-                    {companion.name_zh || companion.name_en || formatId(companion.id)}
+                    {ruleName(companion) || formatId(companion.id)}
                   </Badge>
                 ))}
               </div>
             </Section>
           )}
 
-          <Section title="专长">
+          <Section title={tx("专长")}>
             {chosenFeatIds.length === 0 ? (
-              <p className="text-sm text-muted-foreground">未选择专长</p>
+              <p className="text-sm text-muted-foreground">{tx("未选择专长")}</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {chosenFeatIds.map((featId) => {
                   const feat = featMap.get(featId);
                   return (
                     <Badge key={featId} variant="outline" className="text-xs">
-                      {feat?.name_zh || feat?.name_en || formatId(featId)}
+                      {ruleName(feat) || formatId(featId)}
                     </Badge>
                   );
                 })}
@@ -857,48 +857,46 @@ export default function ConfirmStep() {
           </Section>
 
           {/* ---- Spells ---- */}
-          <Section title="法术">
+          <Section title={tx("法术")}>
             <p className="text-sm">
               {spellCount > 0 ? (
-                <>已选择 {spellCount} 个法术</>
+                <>{tx("已选择")}{spellCount} {tx("个法术")}</>
               ) : (
-                <span className="text-muted-foreground">无法术</span>
+                <span className="text-muted-foreground">{tx("无法术")}</span>
               )}
             </p>
           </Section>
 
           {/* ---- Equipment ---- */}
-          <Section title="装备">
+          <Section title={tx("装备")}>
             <p className="text-sm">
               {store.inventory.length > 0 ? (
                 <>
-                  {store.inventory.length} 件装备
-                  {store.inventory.some((i) => i.quantity > 1) && (
+                  {store.inventory.length} {tx("件装备")}{store.inventory.some((i) => i.quantity > 1) && (
                     <span className="text-muted-foreground">
-                      {' '}(共{' '}
-                      {store.inventory.reduce((s, i) => s + i.quantity, 0)} 件)
-                    </span>
+                      {' '}{tx("(共")}{' '}
+                      {store.inventory.reduce((s, i) => s + i.quantity, 0)} {tx("件)")}</span>
                   )}
                 </>
               ) : (
-                <span className="text-muted-foreground">无装备</span>
+                <span className="text-muted-foreground">{tx("无装备")}</span>
               )}
             </p>
           </Section>
 
           {/* ---- Currency ---- */}
-          <Section title="货币">
+          <Section title={tx("货币")}>
             <div className="flex gap-3 text-sm">
               <span>
-                <span className="text-muted-foreground">金: </span>
+                <span className="text-muted-foreground">{tx("金:")}</span>
                 <span className="font-medium">{store.gold} gp</span>
               </span>
               <span>
-                <span className="text-muted-foreground">银: </span>
+                <span className="text-muted-foreground">{tx("银:")}</span>
                 <span className="font-medium">{store.silver} sp</span>
               </span>
               <span>
-                <span className="text-muted-foreground">铜: </span>
+                <span className="text-muted-foreground">{tx("铜:")}</span>
                 <span className="font-medium">{store.copper} cp</span>
               </span>
             </div>
@@ -909,13 +907,13 @@ export default function ConfirmStep() {
       {/* Error message */}
       {error && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
+          {error === 'invalid-feats' ? invalidFeats.map(({ feat, check }) => `${ruleName(feat)}: ${check.reasons.map((reason) => featPrerequisiteMessage(reason, feat, language)).join('; ')}`).join('; ') : tx(error)}
         </div>
       )}
 
       {rulesLoadError && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <p>规则摘要加载失败：{rulesLoadError}</p>
+          <p>{tx("规则摘要加载失败：")}{tx("请重试；如果问题持续，请刷新页面。")}</p>
           <Button
             className="mt-3"
             size="sm"
@@ -928,8 +926,7 @@ export default function ConfirmStep() {
               setRulesLoadAttempt((attempt) => attempt + 1);
             }}
           >
-            重新加载
-          </Button>
+            {tx("重新加载")}</Button>
         </div>
       )}
 
@@ -937,15 +934,13 @@ export default function ConfirmStep() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-2">
           <Button onClick={store.prevStep} variant="outline" disabled={saving}>
-            上一步
-          </Button>
+            {tx("上一步")}</Button>
           <Button
             onClick={handleReset}
             variant="destructive"
             disabled={saving}
           >
-            重新开始
-          </Button>
+            {tx("重新开始")}</Button>
         </div>
         <Button
           onClick={handleSave}
@@ -958,7 +953,7 @@ export default function ConfirmStep() {
           }
           className="sm:min-w-[120px]"
         >
-          {saving ? '保存中...' : '保存角色'}
+          {saving ? tx("保存中...") : tx("保存角色")}
         </Button>
       </div>
     </div>

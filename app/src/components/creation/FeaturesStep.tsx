@@ -2,6 +2,7 @@
 // FeaturesStep — database-driven subclass and feature choices
 // ============================================================
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,8 +23,7 @@ import {
   useWizardStore,
   type FeatureChoice,
 } from '@/stores/character-creation'
-import { ruleSourceLabel } from '@/lib/source-labels'
-import { localizeFeature } from '@/lib/feature-localization'
+import { featureStepName, featureStepDescription, featureStepSource, featureChoiceWarning } from '@/lib/feature-step-locale'
 
 interface SubclassInfo {
   id: string
@@ -44,7 +44,8 @@ interface FeatureLoadResult {
   passiveFeatures: PassiveItem[]
   choiceGroups: StructuredFeatureChoiceGroup[]
   subclassMap: Record<string, SubclassInfo[]>
-  classNameMap: Record<string, string>
+  classNameMap: Record<string, { name_en: string; name_zh: string | null }>
+  featureDetails: Record<string, FeatureSummary>
   warnings: string[]
   error: string | null
 }
@@ -118,6 +119,10 @@ async function resolveMissingFeatureOptions(
 }
 
 export default function FeaturesStep() {
+  const { i18n } = useTranslation()
+  const locale = i18n.resolvedLanguage ?? i18n.language
+  const zh = locale.startsWith('zh')
+  const label = (cn: string, en: string) => zh ? cn : en
   const classes = useWizardStore((state) => state.classes)
   const featureChoices = useWizardStore((state) => state.featureChoices)
   const toggleFeatureChoice = useWizardStore(
@@ -177,7 +182,7 @@ export default function FeaturesStep() {
         visible,
         activeFeatureIds,
       )
-      const className = classData.name_zh ?? classData.name_en
+      const className = classData.name_en
       const structured = buildStructuredFeatureResult(
         visible,
         wizardClass.classId,
@@ -190,6 +195,8 @@ export default function FeaturesStep() {
       return {
         classId: wizardClass.classId,
         className,
+        classLabel: { name_en: classData.name_en, name_zh: classData.name_zh },
+        features: visible,
         subclasses: classData.subclasses as SubclassInfo[] ?? [],
         ...structured,
         warnings: resolved.warnings,
@@ -200,12 +207,14 @@ export default function FeaturesStep() {
         const passive: PassiveItem[] = []
         const groups: StructuredFeatureChoiceGroup[] = []
         const subclasses: Record<string, SubclassInfo[]> = {}
-        const classNames: Record<string, string> = {}
+        const classNames: FeatureLoadResult['classNameMap'] = {}
+        const featureDetails: Record<string, FeatureSummary> = {}
         const warnings: string[] = []
 
         for (const result of results) {
           subclasses[result.classId] = result.subclasses
-          classNames[result.classId] = result.className
+          classNames[result.classId] = result.classLabel
+          for (const feature of result.features) featureDetails[feature.id] = feature
           warnings.push(...result.warnings)
           passive.push(...result.passiveFeatures.map((feature) => ({
             feature,
@@ -225,6 +234,7 @@ export default function FeaturesStep() {
           choiceGroups: groups,
           subclassMap: subclasses,
           classNameMap: classNames,
+          featureDetails,
           warnings: [...new Set(warnings)],
           error: null,
         })
@@ -237,6 +247,7 @@ export default function FeaturesStep() {
             choiceGroups: [],
             subclassMap: {},
             classNameMap: {},
+            featureDetails: {},
             warnings: [],
             error: String(loadError),
           })
@@ -287,7 +298,7 @@ export default function FeaturesStep() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        加载中...
+        {label('加载中...', 'Loading…')}
       </div>
     )
   }
@@ -295,13 +306,13 @@ export default function FeaturesStep() {
   if (error) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
-        <p className="text-destructive">职业特性加载失败：{error}</p>
+        <p className="text-destructive">{label('职业特性加载失败，请重新加载。', 'Could not load class features. Please retry.')}</p>
         <Button
           className="mt-4"
           variant="outline"
           onClick={() => setLoadAttempt((attempt) => attempt + 1)}
         >
-          重新加载
+          {label('重新加载', 'Retry')}
         </Button>
       </div>
     )
@@ -310,7 +321,7 @@ export default function FeaturesStep() {
   if (classes.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-10 text-center">
-        <p className="text-muted-foreground">请先在「职业」步骤选择至少一个职业</p>
+        <p className="text-muted-foreground">{label('请先在「职业」步骤选择至少一个职业', 'Choose at least one class in the Class step first.')}</p>
       </div>
     )
   }
@@ -318,21 +329,20 @@ export default function FeaturesStep() {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-lg font-semibold">职业特性</h3>
+        <h3 className="text-lg font-semibold">{label('职业特性', 'Class features')}</h3>
         <p className="text-sm text-muted-foreground">
-          以下选择来自已启用的 2014 规则内容包，并按职业等级展开
+          {label('以下选择来自已启用的 2014 规则内容包，并按职业等级展开', 'Choices from your enabled 2014 rules are organized by class level.')}
         </p>
       </div>
 
       {(currentResult?.warnings.length ?? 0) > 0 && (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
-          {currentResult?.warnings.join('；')}
+          {currentResult?.warnings.map((warning) => featureChoiceWarning(warning, locale)).join(zh ? '；' : ' ')}
         </div>
       )}
 
       {classes.map((wizardClass, classIndex) => {
-        const className =
-          classNameMap[wizardClass.classId] ?? wizardClass.classId
+        const className = featureStepName(classNameMap[wizardClass.classId] ?? {}, locale, wizardClass.classId)
         const passive = passiveByClass.get(wizardClass.classId) ?? []
         const groups = choicesByClass.get(wizardClass.classId) ?? []
         const allSubclasses = subclassMap[wizardClass.classId] ?? []
@@ -356,19 +366,20 @@ export default function FeaturesStep() {
 
               {eligibleSubclasses.length > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">子职业:</span>
+                  <span className="text-sm text-muted-foreground">{label('子职业:', 'Subclass:')}</span>
                   <select
+                    aria-label={label(`${className}子职业`, `${className} subclass`)}
                     value={wizardClass.subclassId ?? ''}
                     onChange={(event) =>
                       setSubclass(classIndex, event.target.value)}
                     className="h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <option value="">-- 选择子职业 --</option>
+                    <option value="">{label('-- 选择子职业 --', '-- Choose a subclass --')}</option>
                     {eligibleSubclasses.map((subclass) => (
                       <option key={subclass.id} value={subclass.id}>
-                        {subclass.name_zh ?? subclass.name_en}
-                        {subclass.name_zh ? ` (${subclass.name_en})` : ''}
-                        {` · ${ruleSourceLabel(subclass.source)}`}
+                        {featureStepName(subclass, locale)}
+                        {zh && subclass.name_zh ? ` (${subclass.name_en})` : ''}
+                        {` · ${featureStepSource(subclass.source, locale)}`}
                       </option>
                     ))}
                   </select>
@@ -377,7 +388,7 @@ export default function FeaturesStep() {
                       variant="outline"
                       className="border-amber-600/30 text-xs text-amber-600"
                     >
-                      未选择
+                      {label('未选择', 'Not selected')}
                     </Badge>
                   )}
                 </div>
@@ -385,7 +396,7 @@ export default function FeaturesStep() {
 
               {eligibleSubclasses.length === 0 && nextSubclassLevel && (
                 <Badge variant="outline">
-                  Lv.{nextSubclassLevel} 解锁子职业
+                  {label(`Lv.${nextSubclassLevel} 解锁子职业`, `Subclass unlocks at level ${nextSubclassLevel}`)}
                 </Badge>
               )}
             </div>
@@ -393,11 +404,11 @@ export default function FeaturesStep() {
             {passive.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  已获特性
+                  {label('已获特性', 'Granted features')}
                 </p>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                   {passive.map((item) => {
-                    const localized = localizeFeature(item.feature, 'zh')
+                    const localized = { name: featureStepName(item.feature, locale), description: featureStepDescription(item.feature, locale) }
                     return (
                       <Card key={item.feature.id}>
                         <CardHeader className="px-4 pb-1 pt-3">
@@ -412,8 +423,12 @@ export default function FeaturesStep() {
                         </CardHeader>
                         <CardContent className="px-4 pb-3">
                           <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                            {localized.description || '暂无描述'}
+                            {localized.description || label('暂无描述', 'No description available.')}
                           </p>
+                          {localized.description && <details className="mt-2 text-xs">
+                            <summary className="cursor-pointer text-primary">{label('完整描述', 'Full description')}</summary>
+                            <p className="mt-2 whitespace-pre-wrap leading-relaxed">{localized.description}</p>
+                          </details>}
                         </CardContent>
                       </Card>
                     )
@@ -425,7 +440,7 @@ export default function FeaturesStep() {
             {groups.length > 0 && (
               <div className="space-y-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  数据库规则选择
+                  {label('数据库规则选择', 'Feature choices')}
                 </p>
                 {groups.map((group) => {
                   const selected = featureChoices[group.choiceId] ?? []
@@ -443,7 +458,7 @@ export default function FeaturesStep() {
                       <CardHeader className="px-4 pb-2 pt-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <CardTitle className="text-sm">
-                            {group.name_zh ?? group.name_en}
+                            {featureStepName(group, locale)}
                           </CardTitle>
                           <Badge variant="outline">Lv.{group.level}</Badge>
                           <Badge
@@ -456,11 +471,11 @@ export default function FeaturesStep() {
                             {selected.length}/{group.maxPicks}
                           </Badge>
                           {group.minPicks === 0 && (
-                            <Badge variant="outline">可选</Badge>
+                            <Badge variant="outline">{label('可选', 'Optional')}</Badge>
                           )}
                           {group.replaceCount > 0 && (
                             <Badge variant="outline">
-                              可替换 {group.replaceCount}
+                              {label(`可替换 ${group.replaceCount}`, `May replace ${group.replaceCount}`)}
                             </Badge>
                           )}
                           {selected.length > 0 && (
@@ -470,7 +485,7 @@ export default function FeaturesStep() {
                                 clearFeatureGroup(group.choiceId)}
                               className="ml-auto text-xs text-muted-foreground hover:text-destructive"
                             >
-                              清除
+                              {label('清除', 'Clear')}
                             </button>
                           )}
                         </div>
@@ -479,6 +494,8 @@ export default function FeaturesStep() {
                         {group.options.length > 0 && (
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                           {group.options.map((option) => {
+                            const detail = currentResult?.featureDetails[option.id]
+                            const description = featureStepDescription(detail ?? option, locale)
                             const isSelected = selected.some(
                               (choice) => choice.id === option.id,
                             )
@@ -500,9 +517,9 @@ export default function FeaturesStep() {
                               metadata_json: option.metadata_json,
                             }
                             return (
+                              <div key={option.id} className="min-w-0">
                               <button
                                 type="button"
-                                key={option.id}
                                 disabled={disabled}
                                 onClick={() =>
                                   toggleFeatureChoice(
@@ -510,7 +527,7 @@ export default function FeaturesStep() {
                                     storedChoice,
                                   )}
                                 className={[
-                                  'rounded-lg border p-2.5 text-left transition-colors',
+                                  'w-full rounded-lg border p-2.5 text-left transition-colors',
                                   isSelected
                                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                     : disabled
@@ -543,20 +560,25 @@ export default function FeaturesStep() {
                                     )}
                                   </span>
                                   <span className="text-sm font-medium">
-                                    {option.name_zh ?? option.name_en}
+                                    {featureStepName(option, locale)}
                                   </span>
                                 </div>
-                                {option.description_zh && (
+                                {description && (
                                   <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                                    {option.description_zh}
+                                    {description}
                                   </p>
                                 )}
                                 {duplicate && (
                                   <p className="mt-1 text-xs text-amber-600">
-                                    已在较早等级选择
+                                    {label('已在较早等级选择', 'Already chosen at an earlier level')}
                                   </p>
                                 )}
                               </button>
+                              {description && <details className="mt-1 px-1 text-xs">
+                                <summary className="cursor-pointer text-primary">{label('完整描述', 'Full description')}</summary>
+                                <p className="mt-2 whitespace-pre-wrap leading-relaxed">{description}</p>
+                              </details>}
+                              </div>
                             )
                           })}
                           </div>
@@ -583,15 +605,15 @@ export default function FeaturesStep() {
                         {group.allowCustom && (
                           <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
                             <p className="mb-2 text-xs text-amber-700">
-                              当前规则库缺少完整候选表，请手动填写你的选择；该名称会随角色保存。
+                              {label('当前规则库缺少完整候选表，请手动填写你的选择；该名称会随角色保存。', 'The rules library has no complete option list. Enter your choice manually; its name will be saved with the character.')}
                             </p>
                             <div className="flex flex-col gap-2 sm:flex-row">
                               <input
                                 type="text"
                                 value={customDraft}
                                 disabled={selected.length >= group.maxPicks}
-                                aria-label={`${group.name_zh ?? group.name_en} 自定义选项`}
-                                placeholder="输入自定义选项名称"
+                                aria-label={`${featureStepName(group, locale)} ${label('自定义选项', 'custom option')}`}
+                                placeholder={label('输入自定义选项名称', 'Enter a custom option name')}
                                 onChange={(event) => setCustomDrafts((drafts) => ({
                                   ...drafts,
                                   [group.choiceId]: event.target.value,
@@ -632,7 +654,7 @@ export default function FeaturesStep() {
                                   }))
                                 }}
                               >
-                                添加自定义选项
+                                {label('添加自定义选项', 'Add custom option')}
                               </Button>
                             </div>
                           </div>
@@ -648,8 +670,8 @@ export default function FeaturesStep() {
               <div className="rounded-lg border border-dashed border-border p-6 text-center">
                 <p className="text-sm text-muted-foreground">
                   {!wizardClass.subclassId && eligibleSubclasses.length > 0
-                    ? '请选择子职业以查看完整特性'
-                    : '当前职业和等级没有可显示的特性'}
+                    ? label('请选择子职业以查看完整特性', 'Choose a subclass to see all its features.')
+                    : label('当前职业和等级没有可显示的特性', 'No features are available for this class at its current level.')}
                 </p>
               </div>
             )}

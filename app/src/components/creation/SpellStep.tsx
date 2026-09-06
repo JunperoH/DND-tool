@@ -49,6 +49,8 @@ import {
   SPELL_SCHOOL_ZH,
 } from '@/lib/spell-search';
 import { ruleSourceLabel } from '@/lib/source-labels';
+import { localizeSpellCastingTime, localizeSpellDuration, localizeSpellRange } from '@/lib/spell-presentation';
+import { useSpellEquipmentLocale } from './spell-equipment-locale';
 
 // ---- Constants ----
 
@@ -57,6 +59,7 @@ const CASTER_LABEL: Record<string, string> = {
   half: '半施法者',
   artificer: '奇械师施法（向上取半）',
   third: '三分之一施法者',
+  tertiary: '三分之一施法者',
   pact: '契约魔法',
 };
 
@@ -81,12 +84,12 @@ function isKnownCaster(classId: string): boolean {
   return KNOWN_CASTERS.has(classId);
 }
 
-function levelLabel(level: number): string {
-  return level === 0 ? '戏法' : `${level}环`;
+function levelLabel(level: number, isZh: boolean): string {
+  return level === 0 ? (isZh ? '戏法' : 'Cantrips') : (isZh ? `${level}环` : `Level ${level}`);
 }
 
-function levelSlotLabel(idx: number): string {
-  return `${idx + 1}环`;
+function levelSlotLabel(idx: number, isZh: boolean): string {
+  return isZh ? `${idx + 1}环` : `Level ${idx + 1}`;
 }
 
 function spellOptionLevel(option: RuleChoiceOptionSummary): number | null {
@@ -105,7 +108,8 @@ function spellOptionLevel(option: RuleChoiceOptionSummary): number | null {
 interface CasterInfo {
   classId: string;
   subclassId?: string;
-  className: string;
+  name_zh: string | null;
+  name_en: string;
   level: number;
   spellcastingType: string;
   slots: number[];          // [1st..9th] slot counts
@@ -125,6 +129,8 @@ interface DatabaseSpellChoiceGroup {
 // ---- Component ----
 
 export default function SpellStep() {
+  const { tx, isZh, ruleName } = useSpellEquipmentLocale();
+  const locale = isZh ? 'zh' : 'en';
   const {
     classes,
     selectedSpells,
@@ -272,7 +278,8 @@ export default function SpellStep() {
       results.push({
         classId: cls.id,
         subclassId: wc.subclassId,
-        className: cls.name_zh || cls.name_en,
+        name_zh: cls.name_zh,
+        name_en: cls.name_en,
         level: wc.level,
         spellcastingType,
         slots,
@@ -709,7 +716,7 @@ export default function SpellStep() {
   if (!classesLoaded) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        正在加载职业施法数据...
+        {tx("正在加载职业施法数据...")}
       </div>
     );
   }
@@ -717,7 +724,7 @@ export default function SpellStep() {
   if (classesError) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
-        <p className="text-sm text-destructive">职业施法数据加载失败：{classesError}</p>
+        <p className="text-sm text-destructive">{tx("职业施法数据加载失败，请重新加载")}</p>
         <Button
           className="mt-4"
           variant="outline"
@@ -727,7 +734,7 @@ export default function SpellStep() {
             setClassesLoadAttempt((attempt) => attempt + 1);
           }}
         >
-          重新加载
+          {tx("重新加载")}
         </Button>
       </div>
     );
@@ -736,7 +743,7 @@ export default function SpellStep() {
   if (databaseChoiceLoading && casterInfos.length === 0) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        正在加载数据库法术选择...
+        {tx("正在加载数据库法术选择...")}
       </div>
     );
   }
@@ -745,7 +752,7 @@ export default function SpellStep() {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
         <p className="text-sm text-destructive">
-          数据库法术选择加载失败：{currentDatabaseChoices.error}
+          {tx("数据库法术选择加载失败，请重新加载")}
         </p>
         <Button
           className="mt-4"
@@ -755,7 +762,7 @@ export default function SpellStep() {
             setDatabaseLoadAttempt((attempt) => attempt + 1);
           }}
         >
-          重新加载
+          {tx("重新加载")}
         </Button>
       </div>
     );
@@ -763,11 +770,11 @@ export default function SpellStep() {
 
   if (!hasSpellcaster && allClasses.length > 0 && !databaseChoiceLoading) {
     if (pendingCasterInfos.length > 0) {
-      const pendingNames = pendingCasterInfos.map((c) => c.className).join('、');
+      const pendingNames = pendingCasterInfos.map(ruleName).join(isZh ? '、' : ', ');
       return (
         <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
           <p className="text-muted-foreground">
-            {pendingNames} 在 Lv2 解锁施法能力，当前等级无法选择法术
+            {isZh ? `${pendingNames} 在 Lv2 解锁施法能力，当前等级无法选择法术` : `${pendingNames} unlock spellcasting at level 2. No spells can be selected at this level.`}
           </p>
         </div>
       );
@@ -775,7 +782,7 @@ export default function SpellStep() {
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
         <p className="text-muted-foreground">
-          该角色配置没有施法职业，跳过此步骤
+          {tx("该角色配置没有施法职业，跳过此步骤")}
         </p>
       </div>
     );
@@ -790,14 +797,14 @@ export default function SpellStep() {
       {/* ===== Header: caster info + budget ===== */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">法术选择</h3>
+          <h3 className="text-lg font-semibold">{tx("法术选择")}</h3>
           <div className="flex gap-2">
             {totalCantripBudget > 0 && (
               <Badge
                 variant={cantripFull ? 'destructive' : selectedCantrips === 0 ? 'outline' : 'default'}
                 className="tabular-nums"
               >
-                戏法 {selectedCantrips}/{totalCantripBudget}
+                {tx("戏法")} {selectedCantrips}/{totalCantripBudget}
               </Badge>
             )}
             {totalBudget > 0 && (
@@ -805,7 +812,7 @@ export default function SpellStep() {
                 variant={budgetFull ? 'destructive' : selectedLeveled === 0 ? 'outline' : 'default'}
                 className="tabular-nums"
               >
-                 {budgetLabel} {selectedLeveled}/{totalBudget}
+                 {tx(budgetLabel)} {selectedLeveled}/{totalBudget}
               </Badge>
             )}
           </div>
@@ -819,25 +826,25 @@ export default function SpellStep() {
               className="flex items-center justify-between rounded-lg border border-border/50 p-2.5"
             >
               <div>
-                <span className="text-sm font-medium">{info.className}</span>
+                <span className="text-sm font-medium">{ruleName(info)}</span>
                 <span className="ml-1.5 text-xs text-muted-foreground">
-                  Lv.{info.level} · {CASTER_LABEL[info.spellcastingType] ?? info.spellcastingType}
+                  Lv.{info.level} · {tx(CASTER_LABEL[info.spellcastingType] ?? info.spellcastingType)}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1">
                 {info.cantripBudget > 0 && (
                   <Badge variant="outline" className="text-[11px] tabular-nums">
-                    戏法 {info.cantripBudget}
+                    {tx("戏法")} {info.cantripBudget}
                   </Badge>
                 )}
                 {info.spellsBudget > 0 && (
                   <Badge variant="secondary" className="text-[11px] tabular-nums">
-                     {isKnownCaster(info.classId) ? '已知' : '可准备'} {info.spellsBudget} 个
+                     {tx(isKnownCaster(info.classId) ? '已知' : '可准备')} {info.spellsBudget}{isZh ? ' 个' : ''}
                   </Badge>
                 )}
                 {info.spellcastingType === 'tertiary' && (
                   <Badge variant="secondary" className="text-[11px]">
-                    按等级规则组选择
+                    {tx("按等级规则组选择")}
                   </Badge>
                 )}
               </div>
@@ -850,24 +857,24 @@ export default function SpellStep() {
             className="flex items-center justify-between rounded-lg border border-border/50 p-2.5 bg-muted/30"
           >
             <div>
-              <span className="text-sm font-medium">{info.className}</span>
+              <span className="text-sm font-medium">{ruleName(info)}</span>
               <span className="ml-1.5 text-xs text-muted-foreground">
                 Lv.{info.level}
               </span>
             </div>
             <Badge variant="outline" className="text-[11px] text-muted-foreground">
-              Lv2 解锁施法能力
+              {tx("Lv2 解锁施法能力")}
             </Badge>
           </div>
         ))}
         <p className="text-xs text-muted-foreground">
-          「{budgetLabel}」是你学会的法术总量，可在各环位中自由分配；「法术位」是每日施法次数
+          {isZh ? `「${budgetLabel}」是你学会的法术总量，可在各环位中自由分配；「法术位」是每日施法次数` : `“${tx(budgetLabel)}” is the number of spells you can select across eligible spell levels. Spell slots are the uses available for casting.`}
         </p>
       </div>
 
       {currentDatabaseChoices?.error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <p>数据库法术选择加载失败：{currentDatabaseChoices.error}</p>
+          <p>{tx("数据库法术选择加载失败，请重新加载")}</p>
           <Button
             className="mt-3"
             size="sm"
@@ -877,7 +884,7 @@ export default function SpellStep() {
               setDatabaseLoadAttempt((attempt) => attempt + 1);
             }}
           >
-            重新加载
+            {tx("重新加载")}
           </Button>
         </div>
       )}
@@ -885,9 +892,9 @@ export default function SpellStep() {
       {databaseGroups.length > 0 && (
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-medium">规则授予的法术选择</h3>
+            <h3 className="text-lg font-medium">{tx("规则授予的法术选择")}</h3>
             <p className="text-sm text-muted-foreground">
-              种族、子职业和专长的法术候选由数据库 choice 组解析，并按来源分别限制数量
+              {tx("种族、子职业和专长的法术候选由数据库 choice 组解析，并按来源分别限制数量")}
             </p>
           </div>
           {databaseGroups.map((group) => {
@@ -909,9 +916,7 @@ export default function SpellStep() {
               <Card key={group.choice.id}>
                 <CardHeader className="pb-2">
                   <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
-                    {group.choice.name_zh
-                      ?? SPELL_CHOICE_LABELS[group.choice.name_en]
-                      ?? group.choice.name_en}
+                    {ruleName({ ...group.choice, name_zh: group.choice.name_zh || SPELL_CHOICE_LABELS[group.choice.name_en] })}
                     <Badge variant="outline">Lv.{group.choice.level}</Badge>
                     <Badge
                       variant={
@@ -922,14 +927,14 @@ export default function SpellStep() {
                     >
                       {selected.length}/{group.choice.choose_count}
                     </Badge>
-                    {forced && <Badge variant="secondary">自动获得</Badge>}
+                    {forced && <Badge variant="secondary">{tx("自动获得")}</Badge>}
                     {selected.length > 0 && !forced && (
                       <button
                         type="button"
                         onClick={() => clearFeatureGroup(group.choice.id)}
                         className="ml-auto text-xs text-muted-foreground hover:text-destructive"
                       >
-                        清除
+                        {tx("清除")}
                       </button>
                     )}
                   </CardTitle>
@@ -937,7 +942,7 @@ export default function SpellStep() {
                 <CardContent>
                   {group.options.length === 0 ? (
                     <p className="text-sm text-amber-700">
-                      {group.warnings.join('；') || '当前规则组没有可用法术'}
+                      {group.warnings.length ? group.warnings.map(tx).join(isZh ? '；' : '; ') : tx('当前规则组没有可用法术')}
                     </p>
                   ) : (
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -985,19 +990,17 @@ export default function SpellStep() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <span className="text-sm font-medium">
-                                {option.name_zh
-                                  ?? option.name_en
-                                  ?? option.option_id}
+                                {ruleName(option)}
                               </span>
                               {optionLevel != null && (
                                 <Badge variant="outline" className="shrink-0 text-xs">
-                                  {levelLabel(optionLevel)}
+                                  {levelLabel(optionLevel, isZh)}
                                 </Badge>
                               )}
                             </div>
                             {duplicate && (
                               <p className="mt-1 text-xs text-amber-700">
-                                已从其他来源选择
+                                {tx("已从其他来源选择")}
                               </p>
                             )}
                           </button>
@@ -1016,7 +1019,7 @@ export default function SpellStep() {
       {(hasRegularSlots || hasPactSlots) && (
         <div className="space-y-3 rounded-lg border border-border/50 p-3">
           <p className="text-xs font-medium text-muted-foreground">
-            法术位（施法次数参考，不影响可选法术数量）
+            {tx("法术位（施法次数参考，不影响可选法术数量）")}
           </p>
 
           {/* Regular spell slots — restore on long rest */}
@@ -1024,13 +1027,13 @@ export default function SpellStep() {
             <div className="space-y-1.5">
               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <span className="inline-block size-1.5 rounded-full bg-primary" />
-                常规法术位（长休恢复）
+                {tx("常规法术位（长休恢复）")}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {slotPools.regular.map((count, idx) => (
                   count > 0 && (
                     <Badge key={idx} variant="outline" className="text-[11px] tabular-nums">
-                      {levelSlotLabel(idx)}: {count} 个
+                      {levelSlotLabel(idx, isZh)}: {count}{isZh ? ' 个' : ''}
                     </Badge>
                   )
                 ))}
@@ -1043,14 +1046,14 @@ export default function SpellStep() {
             <div className="space-y-1.5">
               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <span className="inline-block size-1.5 rounded-full bg-amber-500" />
-                契约法术位（短休恢复，固定环位 {levelSlotLabel(slotPools.pact.slotLevel - 1)}）
+                {isZh ? `契约法术位（短休恢复，固定环位 ${levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)}）` : `Pact Magic slots (recover on a short rest; fixed at ${levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)})`}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 <Badge
                   variant="secondary"
                   className="text-[11px] tabular-nums border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                 >
-                  {levelSlotLabel(slotPools.pact.slotLevel - 1)}: {slotPools.pact.slots} 个
+                  {levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)}: {slotPools.pact.slots}{isZh ? ' 个' : ''}
                 </Badge>
               </div>
             </div>
@@ -1069,8 +1072,8 @@ export default function SpellStep() {
           />
           <Input
             type="search"
-            aria-label="搜索法术"
-            placeholder="搜索中文名、英文名、法术 ID 或学派…"
+            aria-label={tx("搜索法术")}
+            placeholder={tx("搜索中文名、英文名、法术 ID 或学派…")}
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -1081,8 +1084,8 @@ export default function SpellStep() {
           {searchQuery && (
             <button
               type="button"
-              aria-label="清空法术搜索"
-              title="清空搜索"
+              aria-label={tx("清空法术搜索")}
+              title={tx("清空搜索")}
               onClick={() => setSearchQuery('')}
               className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -1092,18 +1095,18 @@ export default function SpellStep() {
         </label>
         <p className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-live="polite">
           {searchQuery.trim()
-            ? `找到 ${filteredSpells.length} / ${availableSpells.length} 个法术`
-            : `共 ${availableSpells.length} 个可选法术`}
+            ? (isZh ? `找到 ${filteredSpells.length} / ${availableSpells.length} 个法术` : `${filteredSpells.length} / ${availableSpells.length} spells found`)
+            : (isZh ? `共 ${availableSpells.length} 个可选法术` : `${availableSpells.length} spells available`)}
         </p>
       </div>
       <ScrollArea className="h-[500px]">
         {loading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
-            加载法术列表中...
+            {tx("加载法术列表中...")}
           </div>
         ) : spellError ? (
           <div className="py-16 text-center text-sm text-destructive">
-            <p>职业法术列表加载失败：{spellError}</p>
+            <p>{tx("职业法术列表加载失败，请重新加载")}</p>
             <Button
               className="mt-4"
               variant="outline"
@@ -1112,31 +1115,31 @@ export default function SpellStep() {
                 setSpellLoadAttempt((attempt) => attempt + 1);
               }}
             >
-              重新加载
+              {tx("重新加载")}
             </Button>
           </div>
         ) : grouped.length === 0 && searchQuery.trim() ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
             <SearchIcon aria-hidden="true" className="size-7 opacity-40" />
-            <p className="text-sm">没有找到匹配“{searchQuery.trim()}”的法术</p>
+            <p className="text-sm">{isZh ? `没有找到匹配“${searchQuery.trim()}”的法术` : `No spells match “${searchQuery.trim()}”`}</p>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               className="text-xs text-primary hover:underline"
             >
-              清空搜索
+              {tx("清空搜索")}
             </button>
           </div>
         ) : grouped.length === 0 ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
-            没有可选择的法术（请确认已选择施法职业且等级足够）
+            {tx("没有可选择的法术（请确认已选择施法职业且等级足够）")}
           </div>
         ) : (
           <div className="space-y-6">
             {grouped.map(([level, levelSpells]) => (
               <div key={level} className="space-y-2">
                 <h3 className="sticky top-0 z-10 bg-card py-1.5 text-sm font-semibold text-muted-foreground">
-                  {levelLabel(level)} ({levelSpells.length})
+                  {levelLabel(level, isZh)} ({levelSpells.length})
                 </h3>
                 <div className="grid gap-2">
                   {levelSpells.map((spell) => {
@@ -1153,7 +1156,7 @@ export default function SpellStep() {
                         key={spell.id}
                         role="button"
                         tabIndex={canSelect ? 0 : -1}
-                        aria-label={`${spell.name_zh || spell.name_en} · ${levelLabel(spell.level)}`}
+                        aria-label={`${ruleName(spell)} · ${levelLabel(spell.level, isZh)}`}
                         aria-pressed={isSelected}
                         aria-disabled={!canSelect}
                         className={[
@@ -1175,9 +1178,9 @@ export default function SpellStep() {
                           <CardTitle className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <span className="block truncate">
-                                {spell.name_zh || spell.name_en}
+                                {ruleName(spell)}
                               </span>
-                              {spell.name_zh && (
+                              {isZh && spell.name_zh && spell.name_en && (
                                 <span className="block truncate text-xs font-normal text-muted-foreground">
                                   {spell.name_en}
                                 </span>
@@ -1186,24 +1189,24 @@ export default function SpellStep() {
                             <div className="flex shrink-0 items-center gap-1.5">
                               {spell.source && spell.source !== 'phb2014' && (
                                 <Badge variant="outline" className="text-xs">
-                                  {ruleSourceLabel(spell.source)}
+                                  {tx(ruleSourceLabel(spell.source))}
                                 </Badge>
                               )}
                               {spell.concentration === 1 && (
                                 <Badge variant="outline" className="text-xs">
-                                  专注
+                                  {tx("专注")}
                                 </Badge>
                               )}
                               {spell.ritual === 1 && (
                                 <Badge variant="secondary" className="text-xs">
-                                  仪式
+                                  {tx("仪式")}
                                 </Badge>
                               )}
                               <Badge
                                 variant={isSelected ? 'default' : 'secondary'}
                                 className="text-xs"
                               >
-                                {isSelected
+                                {tx(isSelected
                                   ? '已选'
                                   : selectedByRule
                                     ? '规则已授予'
@@ -1211,7 +1214,7 @@ export default function SpellStep() {
                                       ? '选择'
                                       : spell.level === 0
                                         ? '戏法已满'
-                                        : '已满'}
+                                        : '已满')}
                               </Badge>
                             </div>
                           </CardTitle>
@@ -1219,15 +1222,12 @@ export default function SpellStep() {
                         <CardContent className="pt-0">
                           <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                             <span>
-                              学派:{' '}
-                              {SPELL_SCHOOL_ZH[spell.school_id || ''] ||
-                                spell.school_name_zh ||
-                                spell.school_id ||
-                                '未知'}
+                              {tx("学派:")}{' '}
+                              {isZh ? SPELL_SCHOOL_ZH[spell.school_id || ''] || spell.school_name_zh || spell.school_id || tx('未知') : spell.school_id || spell.school_name_zh || tx('未知')}
                             </span>
-                            <span>施法时间: {spell.casting_time}</span>
-                            <span>距离: {spell.range}</span>
-                            <span>持续: {spell.duration}</span>
+                            <span>{tx('施法时间:')} {localizeSpellCastingTime(spell.casting_time, locale)}</span>
+                            <span>{tx('距离:')} {localizeSpellRange(spell.range, locale)}</span>
+                            <span>{tx('持续:')} {localizeSpellDuration(spell.duration, locale)}</span>
                           </div>
                         </CardContent>
                       </Card>

@@ -640,7 +640,7 @@ export function loadCharacterRecord(
   for (const spell of character.spells) {
     const rule = queryOne(ruleDb, `
       SELECT name_en, name_zh, level, school_id, casting_time, range,
-             components, material, duration, concentration, ritual, desc_zh
+             components, material, duration, concentration, ritual, desc_zh, desc_en
       FROM spells WHERE id = ?
     `, [spell.spell_id]);
     if (rule) Object.assign(spell, rule);

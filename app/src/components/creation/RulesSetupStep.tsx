@@ -1,3 +1,4 @@
+import { useEarlyStepLocale } from './early-step-locale';
 import { BookMarked, Check, LockKeyhole } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,7 @@ const SOURCE_DETAILS: Record<ExpansionRuleSource, {
 };
 
 export default function RulesSetupStep() {
+  const { tx } = useEarlyStepLocale();
   const enabledSources = useWizardStore((state) =>
     state.enabledExpansionSources);
   const enabledSet = new Set(enabledSources);
@@ -70,7 +72,7 @@ export default function RulesSetupStep() {
     );
     if (hasCharacterSelections) {
       const confirmed = window.confirm(
-        '修改规则来源会清空已经填写的建卡内容，以免角色继续引用已停用的规则。是否继续？',
+        tx('修改规则来源会清空已经填写的建卡内容，以免角色继续引用已停用的规则。是否继续？'),
       );
       if (!confirmed) return;
       current.reset();
@@ -91,18 +93,12 @@ export default function RulesSetupStep() {
         <div>
           <div className="mb-3 flex items-center gap-2 text-primary">
             <BookMarked className="size-5" />
-            <span className="text-xs font-semibold uppercase tracking-[0.18em]">
-              建卡起点
-            </span>
+            <span className="text-xs font-semibold uppercase tracking-[0.18em]">{tx("建卡起点")}</span>
           </div>
-          <h2 className="text-3xl font-semibold tracking-[-0.025em]">规则设定</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            玩家手册 2014 始终启用。勾选本次建卡允许使用的扩展模组，后续页面只显示这些来源的内容。
-          </p>
+          <h2 className="text-3xl font-semibold tracking-[-0.025em]">{tx("规则设定")}</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{tx("玩家手册 2014 始终启用。勾选本次建卡允许使用的扩展模组，后续页面只显示这些来源的内容。")}</p>
         </div>
-        <Badge variant="secondary" className="tabular-nums">
-          已启用 {enabledSources.length} / {EXPANSION_RULE_SOURCES.length} 本扩展
-        </Badge>
+        <Badge variant="secondary" className="tabular-nums">{tx("已启用")} {enabledSources.length} / {EXPANSION_RULE_SOURCES.length} {tx("本扩展")}</Badge>
       </div>
 
       <div className="relative overflow-hidden border border-black bg-[#242321] p-5 text-white shadow-[0_8px_22px_rgba(35,29,24,0.1)]">
@@ -113,36 +109,30 @@ export default function RulesSetupStep() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold">玩家手册 2014</p>
+              <p className="font-semibold">{tx("玩家手册 2014")}</p>
               <Badge variant="outline" className="border-white/55 bg-white/5 text-white">PHB</Badge>
-              <Badge>固定启用</Badge>
+              <Badge>{tx("固定启用")}</Badge>
             </div>
-            <p className="mt-1 text-xs text-white/72">
-              十二个基础职业、核心种族、背景、专长与法术规则
-            </p>
+            <p className="mt-1 text-xs text-white/72">{tx("十二个基础职业、核心种族、背景、专长与法术规则")}</p>
           </div>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">可选扩展模组</h3>
+        <h3 className="text-sm font-semibold">{tx("可选扩展模组")}</h3>
         <div className="flex gap-2">
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={() => applySources([])}
-          >
-            仅核心规则
-          </Button>
+          >{tx("仅核心规则")}</Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={() => applySources([...EXPANSION_RULE_SOURCES])}
-          >
-            全部启用
-          </Button>
+          >{tx("全部启用")}</Button>
         </div>
       </div>
 
@@ -176,12 +166,12 @@ export default function RulesSetupStep() {
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold leading-tight">
-                    {ruleSourceLabel(source)}
+                    {tx(ruleSourceLabel(source))}
                   </span>
                   <Badge variant="outline">{detail.shortName}</Badge>
                 </span>
                 <span className="mt-2 block text-xs text-muted-foreground">
-                  {detail.year} · {detail.summary}
+                  {detail.year} · {tx(detail.summary)}
                 </span>
               </span>
             </button>

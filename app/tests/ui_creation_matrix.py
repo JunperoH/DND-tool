@@ -35,6 +35,12 @@ API_BASE_URL = os.environ.get(
 ).rstrip("/")
 
 
+UI_LANGUAGE = "zh"
+LABELS_EN = {"规则设定": "Rules", "种族": "Race", "职业": "Class", "背景": "Background", "属性": "Abilities", "技能": "Skills", "特性": "Features", "专长": "Feats", "法术": "Spells", "装备": "Equipment", "确认": "Review", "下一步": "Next", "标准数组": "Standard array", "装备包": "Equipment package", "保存角色": "Save character"}
+def ui_label(value: str) -> str:
+    return LABELS_EN.get(value, value) if UI_LANGUAGE == "en" else value
+
+
 @dataclass(frozen=True)
 class CreationCase:
     class_id: str
@@ -169,6 +175,7 @@ def selected_cases() -> list[CreationCase]:
 SELECTED_CLASS = "ring-primary"
 SELECTED_COMPACT = "bg-primary/10"
 SKIP_BUTTON_TEXT = (
+    "Clear", "Cancel", "Reload", "Previous", "Next", "Edit", "Increase abilities", "Choose feat",
     "清除",
     "清空",
     "取消",
@@ -218,12 +225,12 @@ def current_content(page: Page) -> Locator:
 
 
 def next_button(page: Page) -> Locator:
-    return page.get_by_role("button", name="下一步", exact=True)
+    return page.get_by_role("button", name=ui_label("下一步"), exact=True)
 
 
 def wait_for_step(page: Page, label: str) -> None:
     current = page.locator('nav button[aria-current="step"]')
-    expect(current).to_contain_text(label, timeout=15_000)
+    expect(current).to_contain_text(ui_label(label), timeout=15_000)
 
 
 def go_next(page: Page, next_label: str) -> None:
@@ -345,7 +352,7 @@ def select_background(page: Page, case: CreationCase) -> None:
 def select_standard_array(page: Page) -> None:
     current_content(page).get_by_role(
         "button",
-        name="标准数组",
+        name=ui_label("标准数组"),
         exact=True,
     ).click()
     expect(next_button(page)).to_be_enabled(timeout=5_000)
@@ -421,7 +428,7 @@ def select_spells(page: Page) -> None:
 
 def choose_equipment_package(page: Page) -> None:
     content = current_content(page)
-    expect(content.get_by_role("tab", name="装备包", exact=True)).to_be_visible()
+    expect(content.get_by_role("tab", name=ui_label("装备包"), exact=True)).to_be_visible()
     groups = content.get_by_role("radiogroup")
     for group_index in range(groups.count()):
         group = groups.nth(group_index)
@@ -439,7 +446,7 @@ def choose_equipment_package(page: Page) -> None:
 
         dialog = page.get_by_role("dialog")
         if dialog.count() > 0 and dialog.first.is_visible():
-            confirm = dialog.first.get_by_role("button", name="确认", exact=True)
+            confirm = dialog.first.get_by_role("button", name="Confirm" if UI_LANGUAGE == "en" else "确认", exact=True)
             while not confirm.is_enabled():
                 if not click_first_unselected(
                     dialog.first.locator("button.text-left:not([disabled])"),
@@ -545,7 +552,7 @@ def run_case(page: Page, case: CreationCase, created_ids: list[int]) -> None:
         expect(content.get_by_text("狼伙伴", exact=True)).to_be_visible()
     content.locator("#character-name").fill(case.character_name)
     content.locator("#player-name").fill("Codex UI Matrix")
-    content.get_by_role("button", name="保存角色", exact=True).click()
+    content.get_by_role("button", name=ui_label("保存角色"), exact=True).click()
     page.wait_for_url(re.compile(r"/characters/\d+$"), timeout=30_000)
     character_id = int(page.url.rsplit("/", 1)[1])
     created_ids.append(character_id)

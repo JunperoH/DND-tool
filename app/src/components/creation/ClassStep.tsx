@@ -1,3 +1,4 @@
+import { useEarlyStepLocale } from './early-step-locale';
 // ============================================================
 // ClassStep — Class selection with multi-class support
 // ============================================================
@@ -85,6 +86,7 @@ const SKILL_ZH: Record<string, string> = {
 // ---------------------------------------------------------------------------
 
 export default function ClassStep() {
+  const { tx, isZh, ruleName } = useEarlyStepLocale();
   // ---- store selectors ----
   const classes = useWizardStore((s) => s.classes)
   const addClass = useWizardStore((s) => s.addClass)
@@ -155,16 +157,14 @@ export default function ClassStep() {
   // ---- loading / error states ----
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
-        加载中...
-      </div>
+      <div className="flex items-center justify-center py-16 text-muted-foreground">{tx("加载中...")}</div>
     )
   }
 
   if (error) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
-        <p className="text-destructive">职业数据加载失败：{error}</p>
+        <p className="text-destructive">{tx("职业数据加载失败：")}{tx('无法连接规则数据库，请确认本地规则服务正在运行后重试。')}</p>
         <button
           type="button"
           className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
@@ -173,9 +173,7 @@ export default function ClassStep() {
             setError(null)
             setLoadAttempt((attempt) => attempt + 1)
           }}
-        >
-          重新加载
-        </button>
+        >{tx("重新加载")}</button>
       </div>
     )
   }
@@ -186,17 +184,16 @@ export default function ClassStep() {
       {/* ===== Header: total level ===== */}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-semibold">选择职业</h3>
-          <p className="text-sm text-muted-foreground">
-            支持多职业，可添加多个职业进行兼职
-          </p>
+          <h3 className="text-lg font-semibold">{tx("选择职业")}</h3>
+          <p className="text-sm text-muted-foreground">{tx("支持多职业，可添加多个职业进行兼职")}</p>
         </div>
         {classes.length > 0 && (
-          <Badge variant="secondary" className="text-base px-3 py-1">
-            总等级: {getTotalLevel()}
+          <Badge variant="secondary" className="text-base px-3 py-1">{tx('总等级:')} {getTotalLevel()}
           </Badge>
         )}
       </div>
+
+      {classList.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{isZh ? '当前规则来源没有可选职业，请返回规则设定检查来源。' : 'No classes are available from these sources. Check the rule sources in the first step.'}</p>}
 
       {/* ===== Class cards grid (click to toggle) ===== */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -229,14 +226,14 @@ export default function ClassStep() {
               <CardHeader>
                 <CardTitle className="flex items-center justify-between gap-2">
                   <span>
-                    {cls.name_zh ?? cls.name_en}
-                    {cls.name_zh && (
+                    {ruleName(cls)}
+                    {isZh && cls.name_zh && (
                       <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                         {cls.name_en}
                       </span>
                     )}
                   </span>
-                  {isAdded && <Badge variant="default">已选</Badge>}
+                  {isAdded && <Badge variant="default">{tx("已选")}</Badge>}
                 </CardTitle>
               </CardHeader>
 
@@ -245,7 +242,7 @@ export default function ClassStep() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge variant="outline">d{cls.hit_die}</Badge>
                   {cls.source && cls.source !== 'phb2014' && (
-                    <Badge variant="outline">{ruleSourceLabel(cls.source)}</Badge>
+                    <Badge variant="outline">{tx(ruleSourceLabel(cls.source))}</Badge>
                   )}
                   <Badge
                     variant={
@@ -254,7 +251,7 @@ export default function ClassStep() {
                         : 'outline'
                     }
                   >
-                    {spellcastingLabel(cls.spellcasting_type)}
+                    {tx(spellcastingLabel(cls.spellcasting_type))}
                   </Badge>
                 </div>
 
@@ -270,10 +267,10 @@ export default function ClassStep() {
                   )
 
                   const parts: string[] = []
-                  if (cantrips > 0) parts.push(`戏法: ${cantrips}`)
-                  if (maxSlotLevel > 0) parts.push(`最高环位: ${maxSlotLevel}环`)
-                  else if (cantrips > 0) parts.push('无法术位')
-                  else parts.push('无法术位')
+                  if (cantrips > 0) parts.push(isZh ? `戏法: ${cantrips}` : `Cantrips: ${cantrips}`)
+                  if (maxSlotLevel > 0) parts.push(isZh ? `最高环位: ${maxSlotLevel}环` : `Highest slot level: ${maxSlotLevel}`)
+                  else if (cantrips > 0) parts.push(tx('无法术位'))
+                  else parts.push(tx('无法术位'))
 
                   return (
                     <div className="text-xs text-muted-foreground">
@@ -284,22 +281,19 @@ export default function ClassStep() {
 
                 {/* Saving throws */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">
-                    豁免:
-                  </span>
+                  <span className="text-xs text-muted-foreground">{tx("豁免:")}</span>
                   {savingThrows.map((s) => (
                     <Badge key={s} variant="outline">
-                      {ABILITY_ZH[s] ?? s}
+                      {tx(ABILITY_ZH[s] ?? s)}
                     </Badge>
                   ))}
                 </div>
 
                 {/* Skill choices */}
-                <div className="text-xs text-muted-foreground">
-                  可选技能 ({cls.skill_count}):{' '}
+                <div className="text-xs text-muted-foreground">{tx("可选技能 (")}{cls.skill_count}):{' '}
                   <span className="text-foreground/80">
                     {skillOptions.length > 0
-                      ? skillOptions.map(s => SKILL_ZH[s] ?? s).join(', ')
+                      ? skillOptions.map(s => tx(SKILL_ZH[s] ?? s)).join(', ')
                       : '—'}
                   </span>
                 </div>
@@ -307,9 +301,7 @@ export default function ClassStep() {
                 {/* Inline level selector for added classes */}
                 {isAdded && addedIndex >= 0 && (
                   <div className="flex items-center gap-1.5 border-t border-border/50 pt-2">
-                    <span className="text-xs text-muted-foreground whitespace-nowrap">
-                      等级:
-                    </span>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">{tx("等级:")}</span>
                     <select
                       value={classes[addedIndex].level}
                       onClick={(e) => e.stopPropagation()}
@@ -343,9 +335,8 @@ export default function ClassStep() {
         <>
           <Separator />
           <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-            <span className="text-sm font-medium">已选职业: {classes.length}</span>
-            <Badge variant="secondary" className="tabular-nums">
-              总等级: {getTotalLevel()}
+            <span className="text-sm font-medium">{tx('已选职业:')} {classes.length}</span>
+            <Badge variant="secondary" className="tabular-nums">{tx('总等级:')} {getTotalLevel()}
             </Badge>
           </div>
         </>

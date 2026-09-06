@@ -1,3 +1,4 @@
+import { useWorkflowLocale } from '@/lib/workflow-locale';
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WizardShell from '@/components/creation/WizardShell'
@@ -7,6 +8,7 @@ import { useWizardStore } from '@/stores/character-creation'
 import { fetchDefaultRacialBonuses } from '@/lib/racial'
 
 export default function CreateCharacter() {
+  const { tx } = useWorkflowLocale();
   const { id } = useParams<{ id: string }>()
   const numericId = Number(id)
   const validEditId = Boolean(id) && Number.isInteger(numericId) && numericId > 0
@@ -50,12 +52,12 @@ export default function CreateCharacter() {
     return () => { cancelled = true }
   }, [id, numericId, validEditId])
 
-  if (loading) return <div className="py-12 text-center text-muted-foreground">正在载入角色...</div>
+  if (loading) return <div className="py-12 text-center text-muted-foreground">{tx("正在载入角色...")}</div>
   if (error) {
     return (
       <div className="py-12 text-center">
-        <p className="mb-4 text-destructive">{error}</p>
-        <Link to="/characters" className="text-primary hover:underline">返回角色列表</Link>
+        <p className="mb-4 text-destructive">{tx(error)}</p>
+        <Link to="/characters" className="text-primary hover:underline">{tx("返回角色列表")}</Link>
       </div>
     )
   }

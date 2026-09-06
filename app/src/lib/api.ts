@@ -287,6 +287,7 @@ export interface FeatSummary {
   prerequisite_en: string | null;
   prerequisite_zh: string | null;
   description_zh: string | null;
+  description_en?: string | null;
   ability_increase_json: string | null;
 }
 
@@ -499,6 +500,7 @@ export const api = {
 
   // Skills
   getSkills: () => get<SkillSummary[]>('/skills'),
+  getRuleLabels: () => get<Array<{ id: string; name_en: string; name_zh: string | null }>>('/rules/labels'),
 
   // Database-driven feature/race/feat choices
   resolveRuleChoice: (

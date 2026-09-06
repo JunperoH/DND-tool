@@ -57,12 +57,17 @@ export async function withCharacterDerivation(character: CharacterRecord | null)
     const proficiency = overrides.proficiencyBonus ?? character.custom_proficiency_bonus;
     const computed = proficiency == null ? baseline : await buildCharacter({ ...input, proficiencyBonusOverride: proficiency }, provider);
     const snapshot = createComputedSnapshot(computed);
-    const stored = parseJson<{ maxHp?: number }>(character.computed_snapshot_json, {});
+    const stored = parseJson<{ maxHp?: number; pactSlots?: number; pactLevel?: number }>(character.computed_snapshot_json, {});
     // Existing max-HP defaults include the player's saved hit-die decisions.
     const defaults = { armorClass: baseline.armorClass, speed: baseline.speed, initiative: baseline.initiative, maxHp: stored.maxHp ?? baseline.maxHp, proficiencyBonus: baseline.proficiencyBonus };
     snapshot.armorClass = overrides.armorClass ?? snapshot.armorClass;
     snapshot.speed = overrides.speed ?? snapshot.speed;
     snapshot.initiative = overrides.initiative ?? snapshot.initiative;
+    // Resource limits are persisted at construction time and are also the
+    // authority used by runtime commands (including imported character sheets).
+    snapshot.spellSlots = parseJson<number[]>(character.spell_slots_total_json, snapshot.spellSlots);
+    snapshot.pactSlots = stored.pactSlots ?? snapshot.pactSlots;
+    snapshot.pactLevel = stored.pactLevel ?? snapshot.pactLevel;
     character.derived = { snapshot, defaults };
   } catch {
     character.derived_error = 'rules-unavailable';

@@ -58,7 +58,7 @@ router.get('/', (_req, res) => {
   const feats = queryAll(db, `
     SELECT id, index_key, source, name_en, name_zh,
            prerequisite_en, prerequisite_zh,
-           description_zh, ability_increase_json
+           description_en, description_zh, ability_increase_json
     FROM feats ORDER BY name_en
   `).map((feat) => attachAbilityIncrease(db, feat));
   res.json(feats);

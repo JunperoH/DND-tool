@@ -38,7 +38,7 @@ export default function Characters() {
       })
       .catch((err) => {
         console.error('Failed to load characters:', err)
-        setError(t('charactersPage.loadError'))
+        setError('charactersPage.loadError')
         setLoading(false)
       })
   }, [t])
@@ -50,7 +50,7 @@ export default function Characters() {
       setCharacters((prev) => prev.filter((c) => c.id !== id))
     } catch (err) {
       console.error('Failed to delete:', err)
-      setError(t('charactersPage.deleteError'))
+      setError('charactersPage.deleteError')
     }
   }
 
@@ -60,7 +60,7 @@ export default function Characters() {
       const copy = await api.copyCharacter(id)
       navigate(`/characters/${copy.id}`)
     } catch {
-      setError(t('charactersPage.copyError'))
+      setError('charactersPage.copyError')
     }
   }
 
@@ -72,7 +72,7 @@ export default function Characters() {
       const character = await api.importCharacter(document)
       navigate(`/characters/${character.id}`)
     } catch {
-      setError(t('charactersPage.importError'))
+      setError('charactersPage.importError')
     } finally {
       if (importInput.current) importInput.current.value = ''
     }
@@ -119,7 +119,7 @@ export default function Characters() {
 
       {error && (
         <p role="alert" className="rounded-sm border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive">
-          {error}
+          {t(error)}
         </p>
       )}
 

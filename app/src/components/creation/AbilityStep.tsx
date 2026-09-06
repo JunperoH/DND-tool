@@ -1,3 +1,4 @@
+import { useEarlyStepLocale } from './early-step-locale';
 // ============================================================
 // Ability Score Allocation Step
 // Supports three modes: Point Buy, Dice Roll, Manual Entry
@@ -59,6 +60,7 @@ const ABILITY_EN_LABELS: Record<AbilityKey, string> = {
 // ============================================================
 
 export default function AbilityStep() {
+  const { tx } = useEarlyStepLocale();
   const {
     abilityMode,
     setAbilityMode,
@@ -72,7 +74,7 @@ export default function AbilityStep() {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>属性分配</CardTitle>
+          <CardTitle>{tx("属性分配")}</CardTitle>
         </CardHeader>
         <CardContent>
           <Tabs
@@ -80,9 +82,9 @@ export default function AbilityStep() {
             onValueChange={(v) => setAbilityMode(v as typeof abilityMode)}
           >
             <TabsList className="w-full">
-              <TabsTrigger value="pointbuy">购点法</TabsTrigger>
-              <TabsTrigger value="dice">掷骰法</TabsTrigger>
-              <TabsTrigger value="manual">自由输入</TabsTrigger>
+              <TabsTrigger value="pointbuy">{tx("购点法")}</TabsTrigger>
+              <TabsTrigger value="dice">{tx("掷骰法")}</TabsTrigger>
+              <TabsTrigger value="manual">{tx("自由输入")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="pointbuy">
@@ -154,12 +156,13 @@ function AbilityScoreRow({
   canDecrement: boolean
   rightSlot?: React.ReactNode
 }) {
+  const { tx } = useEarlyStepLocale();
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border/50 p-3">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border/50 p-3">
       {/* Label */}
-      <div className="w-16 shrink-0">
+      <div className="w-24 shrink-0 break-words">
         <Label className="text-sm font-medium">
-          {ABILITY_LABELS[abilityKey]}
+          {tx(ABILITY_LABELS[abilityKey])}
         </Label>
         <span className="ml-1 text-xs uppercase tracking-wider text-muted-foreground">
           {ABILITY_EN_LABELS[abilityKey]}
@@ -213,6 +216,7 @@ function PointBuyTab({
   setScore: (key: AbilityKey, value: number) => void
   setScores: (scores: AbilityScores) => void
 }) {
+  const { tx, isZh } = useEarlyStepLocale();
   const validation = validatePointBuy(scores)
   const remaining = POINT_BUY_TOTAL - validation.totalCost
 
@@ -234,32 +238,26 @@ function PointBuyTab({
             variant={remaining < 0 ? 'destructive' : remaining === 0 ? 'default' : 'secondary'}
           >
             {remaining < 0
-              ? `超出 ${Math.abs(remaining)} 点`
-              : `已用 ${validation.totalCost}/${POINT_BUY_TOTAL} 点`}
+              ? isZh ? `超出 ${Math.abs(remaining)} 点` : `${Math.abs(remaining)} points over budget`
+              : isZh ? `已用 ${validation.totalCost}/${POINT_BUY_TOTAL} 点` : `${validation.totalCost}/${POINT_BUY_TOTAL} points spent`}
           </Badge>
           {remaining > 0 && (
-            <span className="text-xs text-muted-foreground">
-              剩余 {remaining} 点
-            </span>
+            <span className="text-xs text-muted-foreground">{isZh ? `剩余 ${remaining} 点` : `${remaining} points remaining`}</span>
           )}
         </div>
-        <Button variant="outline" size="sm" onClick={applyStandardArray}>
-          标准数组
-        </Button>
+        <Button variant="outline" size="sm" onClick={applyStandardArray}>{tx("标准数组")}</Button>
       </div>
 
       {/* Underspend warning (before full validation errors — separate amber style) */}
       {validation.totalCost > 0 && validation.totalCost < POINT_BUY_TOTAL && (
-        <div className="rounded-md bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-600 dark:text-amber-400">
-          需分配全部 27 点（还差 {POINT_BUY_TOTAL - validation.totalCost} 点）
-        </div>
+        <div className="rounded-md bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-600 dark:text-amber-400">{isZh ? `需分配全部 27 点（还差 ${POINT_BUY_TOTAL - validation.totalCost} 点）` : `Allocate all 27 points (${POINT_BUY_TOTAL - validation.totalCost} remaining)`}</div>
       )}
 
       {/* Validation errors */}
       {validation.errors.length > 0 && (
         <div className="space-y-0.5 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {validation.errors.map((err, i) => (
-            <p key={i}>{err}</p>
+            <p key={i}>{tx(err)}</p>
           ))}
         </div>
       )}
@@ -293,9 +291,7 @@ function PointBuyTab({
                         ? 'text-muted-foreground'
                         : 'text-muted-foreground/60',
                   )}
-                >
-                  花费 {cost} 点
-                </span>
+                >{isZh ? `花费 ${cost} 点` : `${cost} points`}</span>
               }
             />
           )
@@ -306,14 +302,11 @@ function PointBuyTab({
 
       {/* Point buy cost reference table */}
       <div>
-        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-          购点费用参考
-        </p>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">{tx("购点费用参考")}</p>
         <div className="flex flex-wrap gap-1.5">
           {Object.entries(POINT_BUY_COST).map(([score, cost]) => (
             <Badge key={score} variant="outline" className="text-[11px] tabular-nums">
-              {score}→{cost}点
-            </Badge>
+              {score}→{cost} {tx('点')}</Badge>
           ))}
         </div>
       </div>
@@ -330,6 +323,7 @@ function DiceTab({
 }: {
   setScores: (scores: AbilityScores) => void
 }) {
+  const { tx, isZh } = useEarlyStepLocale();
   // 5 sets of 6 ability values each
   const [rolledSets, setRolledSets] = useState<number[][]>([])
   // Which set the player has picked
@@ -428,24 +422,18 @@ function DiceTab({
       {/* Roll button */}
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium">
-            掷骰法 (4d6 去最低)
-          </p>
-          <p className="text-xs text-muted-foreground">
-            每次投 4 枚骰子，去掉最低值，将剩余 3 枚的和作为属性值。生成 5 组，选 1 组分配。
-          </p>
+          <p className="text-sm font-medium">{tx("掷骰法 (4d6 去最低)")}</p>
+          <p className="text-xs text-muted-foreground">{tx("每次投 4 枚骰子，去掉最低值，将剩余 3 枚的和作为属性值。生成 5 组，选 1 组分配。")}</p>
         </div>
         <Button onClick={handleRoll}>
-          {rolledSets.length === 0 ? '掷骰' : '重新掷骰'}
+          {rolledSets.length === 0 ? tx('掷骰') : tx('重新掷骰')}
         </Button>
       </div>
 
       {/* ===== Phase 1: Show 5 sets for player to pick ===== */}
       {rolledSets.length > 0 && (
         <div className="space-y-2">
-          <Label className="text-xs text-muted-foreground">
-            选择一组数值（点击选取）
-          </Label>
+          <Label className="text-xs text-muted-foreground">{tx("选择一组数值（点击选取）")}</Label>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {rolledSets.map((set, setIdx) => {
               const isPicked = selectedSetIndex === setIdx
@@ -462,12 +450,10 @@ function DiceTab({
                   onClick={() => handleSelectSet(setIdx)}
                 >
                   <div className="mb-1.5 flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      第 {setIdx + 1} 组
-                    </span>
+                    <span className="text-xs font-medium text-muted-foreground">{isZh ? `第 ${setIdx + 1} 组` : `Set ${setIdx + 1}`}</span>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                      <span>总 {total}</span>
-                      <span>修 {modSum >= 0 ? '+' : ''}{modSum}</span>
+                      <span>{tx('总')} {total}</span>
+                      <span>{tx('修')} {modSum >= 0 ? '+' : ''}{modSum}</span>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -494,9 +480,7 @@ function DiceTab({
           <Separator />
 
           <div>
-            <Label className="text-xs text-muted-foreground">
-              已选第 {selectedSetIndex! + 1} 组 — 掷出的值
-            </Label>
+            <Label className="text-xs text-muted-foreground">{isZh ? `已选第 ${selectedSetIndex! + 1} 组 — 掷出的值` : `Selected set ${selectedSetIndex! + 1} — rolled values`}</Label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {rolledValues.map((val, idx) => {
                 const claimedBy = ABILITY_KEYS.find(
@@ -539,9 +523,9 @@ function DiceTab({
                   className="flex items-center gap-3 rounded-lg border border-border/50 p-3"
                 >
                   {/* Label */}
-                  <div className="w-16 shrink-0">
+                  <div className="w-24 shrink-0 break-words">
                     <Label className="text-sm font-medium">
-                      {ABILITY_LABELS[key]}
+                      {tx(ABILITY_LABELS[key])}
                     </Label>
                     <span className="ml-1 text-xs uppercase tracking-wider text-muted-foreground">
                       {ABILITY_EN_LABELS[key]}
@@ -558,7 +542,7 @@ function DiceTab({
                       }}
                       className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <option value="" disabled>选择</option>
+                      <option value="" disabled>{tx("选择")}</option>
                       {available.map((opt) => (
                         <option key={opt.index} value={String(opt.index)}>
                           {opt.value} ({abilityModifier(opt.value) >= 0 ? '+' : ''}{abilityModifier(opt.value)})
@@ -591,18 +575,14 @@ function DiceTab({
 
           {/* Completion badge */}
           {allAssigned && (
-            <Badge variant="default" className="w-fit">
-              全部分配完成
-            </Badge>
+            <Badge variant="default" className="w-fit">{tx("全部分配完成")}</Badge>
           )}
         </>
       )}
 
       {/* Empty state */}
       {rolledSets.length === 0 && (
-        <div className="flex items-center justify-center rounded-lg border border-dashed border-border/60 py-12 text-sm text-muted-foreground">
-          点击"掷骰"按钮生成 5 组属性值
-        </div>
+        <div className="flex items-center justify-center rounded-lg border border-dashed border-border/60 py-12 text-sm text-muted-foreground">{tx("点击\"掷骰\"按钮生成 5 组属性值")}</div>
       )}
     </div>
   )
@@ -619,11 +599,10 @@ function ManualTab({
   scores: AbilityScores
   setScore: (key: AbilityKey, value: number) => void
 }) {
+  const { tx } = useEarlyStepLocale();
   return (
     <div className="space-y-4 pt-4">
-      <p className="text-xs text-muted-foreground">
-        自由输入属性值，范围 1–30。适用于 DM 自定义或特殊规则的角色。
-      </p>
+      <p className="text-xs text-muted-foreground">{tx("自由输入属性值，范围 1–30。适用于 DM 自定义或特殊规则的角色。")}</p>
 
       <div className="grid gap-2">
         {ABILITY_KEYS.map((key) => (
@@ -632,9 +611,9 @@ function ManualTab({
             className="flex items-center gap-3 rounded-lg border border-border/50 p-3"
           >
             {/* Label */}
-            <div className="w-16 shrink-0">
+            <div className="w-24 shrink-0 break-words">
               <Label htmlFor={`manual-${key}`} className="text-sm font-medium">
-                {ABILITY_LABELS[key]}
+                {tx(ABILITY_LABELS[key])}
               </Label>
               <span className="ml-1 text-xs uppercase tracking-wider text-muted-foreground">
                 {ABILITY_EN_LABELS[key]}
@@ -679,6 +658,7 @@ function bonusesToRecord(bonuses: AbilityBonus[]): Record<string, number> {
 }
 
 function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
+  const { tx, isZh, ruleName } = useEarlyStepLocale();
   const raceId = useWizardStore((s) => s.raceId)
   const subraceId = useWizardStore((s) => s.subraceId)
   const racialBonusMode = useWizardStore((s) => s.racialBonusMode)
@@ -695,6 +675,8 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
     raceId: string
     data: RaceSummary
   } | null>(null)
+  const [raceLoadError, setRaceLoadError] = useState<string | null>(null)
+  const [raceLoadAttempt, setRaceLoadAttempt] = useState(0)
   const initializedCustomRaceKey = useRef('')
 
   useEffect(() => {
@@ -703,13 +685,17 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
     api.getRace(raceId).then((data) => {
       if (!cancelled) {
         setRaceResult({ raceId, data })
+        setRaceLoadError(null)
       }
-    }).catch(() => {})
+    }).catch(() => {
+      if (!cancelled) setRaceLoadError(raceId)
+    })
     return () => { cancelled = true }
-  }, [raceId])
+  }, [raceId, raceLoadAttempt])
 
   const raceData = raceResult?.raceId === raceId ? raceResult.data : null
-  const loading = Boolean(raceId) && raceData === null
+  const loadFailed = raceLoadError === raceId
+  const loading = Boolean(raceId) && raceData === null && !loadFailed
 
   // Compute default racial bonuses (race + subrace combined)
   const defaultBonuses = useMemo(() => {
@@ -721,7 +707,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
     return getRacialBonusAmounts(raceData, subraceId, featureChoices)
   }, [featureChoices, raceData, subraceId])
 
-  const raceName = raceData?.name_zh || raceData?.name_en || ''
+  const raceName = ruleName(raceData)
   const requiresSourceAllocation = raceData?.is_customizable === 1
   const customRaceKey = requiresSourceAllocation
     ? `${raceData.id}:${subraceId ?? ''}`
@@ -774,6 +760,10 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
   )
 
   useEffect(() => {
+    if (loadFailed) {
+      setStepValidation(4, { valid: false, message: '种族数据加载失败，请重新加载' })
+      return
+    }
     if (loading) {
       setStepValidation(4, { valid: false, message: '正在加载种族属性加值…' })
       return
@@ -782,7 +772,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
       4,
       racialBonusMode === 'default' ? { valid: true } : tashaValidation,
     )
-  }, [loading, racialBonusMode, setStepValidation, tashaValidation])
+  }, [loadFailed, loading, racialBonusMode, setStepValidation, tashaValidation])
 
   const setTashaAssignment = (slotIndex: number, ability: AbilityKey | '') => {
     const next = tashaAmounts.flatMap((bonus, index) => {
@@ -792,12 +782,24 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
     setCustomRacialBonuses(next)
   }
 
+  if (loadFailed) {
+    return (
+      <Card>
+        <CardContent className="space-y-3 py-6 text-center text-sm text-destructive">
+          <p>{tx('种族数据加载失败，请重新加载')}</p>
+          <Button variant="outline" onClick={() => {
+            setRaceLoadError(null)
+            setRaceLoadAttempt((attempt) => attempt + 1)
+          }}>{tx('重新加载')}</Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
   if (loading) {
     return (
       <Card>
-        <CardContent className="py-6 text-center text-sm text-muted-foreground">
-          加载种族数据...
-        </CardContent>
+        <CardContent className="py-6 text-center text-sm text-muted-foreground">{tx("加载种族数据...")}</CardContent>
       </Card>
     )
   }
@@ -805,12 +807,12 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>种族属性加值</CardTitle>
+        <CardTitle>{tx("种族属性加值")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Mode selector */}
         <div className="space-y-2">
-          <Label className="text-sm font-medium">加值方式</Label>
+          <Label className="text-sm font-medium">{tx("加值方式")}</Label>
           <div className="flex flex-wrap gap-2">
             {!requiresSourceAllocation && (
               <Badge
@@ -818,8 +820,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                 className="cursor-pointer"
                 onClick={() => setRacialBonusMode('default')}
               >
-                {raceName}默认加值
-              </Badge>
+                {raceName}{tx("默认加值")}</Badge>
             )}
             {(tashaRulesEnabled || requiresSourceAllocation) && (
               <Badge
@@ -830,7 +831,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                   setCustomRacialBonuses(defaultBonuses)
                 }}
               >
-                {requiresSourceAllocation ? '来源规则自定义分配' : '自定义分配（塔莎规则）'}
+                {requiresSourceAllocation ? tx('来源规则自定义分配') : tx('自定义分配（塔莎规则）')}
               </Badge>
             )}
           </div>
@@ -839,17 +840,17 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
         {/* Default mode: show race bonuses */}
         {racialBonusMode === 'default' && (
           <div className="rounded-lg border border-border/50 p-3">
-            <p className="mb-2 text-sm font-medium">{raceName}种族加值</p>
+            <p className="mb-2 text-sm font-medium">{raceName} · {tx('种族加值')}</p>
             {defaultBonuses.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
                 {defaultBonuses.map((b) => (
                   <Badge key={b.ability} variant="secondary">
-                    {ABILITY_LABELS[b.ability]} +{b.bonus}
+                    {tx(ABILITY_LABELS[b.ability])} +{b.bonus}
                   </Badge>
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">该种族无属性加值</p>
+              <p className="text-xs text-muted-foreground">{tx("该种族无属性加值")}</p>
             )}
           </div>
         )}
@@ -859,16 +860,16 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
               {requiresSourceAllocation
-                ? `${raceName}使用来源规则规定的自定义属性加值包；每笔加值必须分配到不同属性。`
-                : `保留${raceName}原有的每一笔加值，并把它们改分配到不同属性；加值后属性不能超过 20。`}
+                ? isZh ? `${raceName}使用来源规则规定的自定义属性加值包；每笔加值必须分配到不同属性。` : `Assign each ${raceName} bonus from its source rules to a different ability.`
+                : isZh ? `保留${raceName}原有的每一笔加值，并把它们改分配到不同属性；加值后属性不能超过 20。` : `Keep every original ${raceName} bonus and reassign each to a different ability. Scores cannot exceed 20 after bonuses.`}
             </p>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">原始加值包:</span>
+              <span className="text-muted-foreground">{tx("原始加值包:")}</span>
               <Badge variant="secondary" className="tabular-nums">
-                {tashaAmounts.map((amount) => `+${amount}`).join(' / ') || '无'}
+                {tashaAmounts.map((amount) => `+${amount}`).join(' / ') || tx('无')}
               </Badge>
               {tashaValidation.valid && (
-                <Badge variant="default">分配完成</Badge>
+                <Badge variant="default">{tx("分配完成")}</Badge>
               )}
             </div>
             <div className="grid gap-2">
@@ -883,7 +884,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                       +{amount}
                     </Badge>
                     <select
-                      aria-label={`种族加值 +${amount} 的目标属性`}
+                      aria-label={isZh ? `种族加值 +${amount} 的目标属性` : `Target ability for racial bonus +${amount}`}
                       value={current}
                       onChange={(event) => setTashaAssignment(
                         index,
@@ -891,7 +892,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                       )}
                       className="h-9 flex-1 rounded-md border border-input bg-background px-3 text-sm"
                     >
-                      <option value="">请选择属性</option>
+                      <option value="">{tx("请选择属性")}</option>
                       {ABILITY_KEYS.map((ability) => (
                         <option
                           key={ability}
@@ -901,7 +902,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                             || baseScores[ability] + amount > 20
                           }
                         >
-                          {ABILITY_LABELS[ability]}（{ABILITY_EN_LABELS[ability]}）
+                          {tx(ABILITY_LABELS[ability])}（{ABILITY_EN_LABELS[ability]}）
                         </option>
                       ))}
                     </select>
@@ -911,7 +912,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
             </div>
             {!tashaValidation.valid && (
               <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {tashaValidation.message}
+                {tx(tashaValidation.message)}
               </div>
             )}
           </div>
@@ -921,16 +922,16 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
 
         {/* Summary: base → bonus → final */}
         <div>
-          <Label className="mb-2 text-sm font-medium">属性总览</Label>
+          <Label className="mb-2 text-sm font-medium">{tx("属性总览")}</Label>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-muted-foreground">
-                  <th className="py-1.5 pr-2 text-left font-medium">属性</th>
-                  <th className="px-2 text-center font-medium">基础值</th>
-                  <th className="px-2 text-center font-medium">种族加值</th>
-                  <th className="pl-2 text-center font-medium">最终值</th>
-                  <th className="pl-2 text-center font-medium">修正</th>
+                  <th className="py-1.5 pr-2 text-left font-medium">{tx("属性")}</th>
+                  <th className="px-2 text-center font-medium">{tx("基础值")}</th>
+                  <th className="px-2 text-center font-medium">{tx("种族加值")}</th>
+                  <th className="pl-2 text-center font-medium">{tx("最终值")}</th>
+                  <th className="pl-2 text-center font-medium">{tx("修正")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -942,7 +943,7 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                   return (
                     <tr key={key} className="border-b border-border/50">
                       <td className="py-1.5 pr-2 font-medium">
-                        {ABILITY_LABELS[key]}
+                        {tx(ABILITY_LABELS[key])}
                         <span className="ml-1 text-xs uppercase text-muted-foreground">
                           {ABILITY_EN_LABELS[key]}
                         </span>

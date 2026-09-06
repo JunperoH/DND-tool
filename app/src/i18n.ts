@@ -1,7 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
-const resources = {
+export const resources = {
   zh: {
     translation: {
       app: { title: 'D&D 5e 角色创建器', subtitle: '构建你的冒险者' },

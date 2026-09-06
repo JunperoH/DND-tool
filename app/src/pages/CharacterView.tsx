@@ -1,3 +1,4 @@
+import { ruleLabel, type RuleLabel } from '@/lib/rule-labels'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -267,7 +268,7 @@ export default function CharacterView() {
       setCharacter(updated)
       return true
     } catch {
-      setActionError(t('charView.actionFailed'))
+      setActionError('charView.actionFailed')
       return false
     } finally {
       actionInFlight.current = false
@@ -432,7 +433,7 @@ export default function CharacterView() {
       const copy = await api.copyCharacter(character.id)
       navigate(`/characters/${copy.id}`)
     } catch {
-      setActionError(t('charView.copyFailed'))
+      setActionError('charView.copyFailed')
     }
   }
 
@@ -448,7 +449,7 @@ export default function CharacterView() {
       anchor.click()
       URL.revokeObjectURL(url)
     } catch {
-      setActionError(t('charView.exportFailed'))
+      setActionError('charView.exportFailed')
     }
   }
 
@@ -459,7 +460,7 @@ export default function CharacterView() {
       await api.deleteCharacter(character.id)
       navigate('/characters')
     } catch {
-      setActionError(t('charView.deleteFailed'))
+      setActionError('charView.deleteFailed')
     }
   }
 
@@ -494,7 +495,7 @@ export default function CharacterView() {
       })
       setCharacter(updated)
     } catch {
-      setActionError(t('charView.portraitError'))
+      setActionError('charView.portraitError')
     } finally {
       setPending(null)
     }
@@ -506,7 +507,7 @@ export default function CharacterView() {
       const portraitDataUrl = await makePortraitDataUrl(file)
       await savePortrait(portraitDataUrl)
     } catch {
-      setActionError(t('charView.portraitError'))
+      setActionError('charView.portraitError')
     } finally {
       if (portraitInputRef.current) portraitInputRef.current.value = ''
     }
@@ -625,7 +626,7 @@ export default function CharacterView() {
         </div>
       </header>
 
-      {actionError && <p role="alert" className="border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{actionError}</p>}
+      {actionError && <p role="alert" className="border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{t(actionError)}</p>}
 
       <section aria-label={t('charView.combatStats')} className="grid grid-cols-2 overflow-hidden border border-border bg-card shadow-[0_8px_24px_rgba(39,31,25,0.06)] sm:grid-cols-3 xl:grid-cols-6">
         <VitalStat icon={<HeartPulse />} label={t('charView.hitPoints')} value={`${character.current_hp ?? 0} / ${effectiveStats.maxHp ?? '—'}`} accent />
@@ -1027,7 +1028,7 @@ export default function CharacterView() {
                           {spell.components && <div><dt className="font-semibold text-foreground">{t('charView.components')}</dt><dd>{localizeSpellComponents(spell.components, spellLocale)}</dd></div>}
                           {spell.duration && <div><dt className="font-semibold text-foreground">{t('charView.duration')}</dt><dd>{localizeSpellDuration(spell.duration, spellLocale)}</dd></div>}
                         </dl>
-                        {isZh && spell.desc_zh && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted-foreground">{spell.desc_zh}</p>}
+                        {(spell.desc_zh || spell.desc_en) && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted-foreground">{isZh ? spell.desc_zh || spell.desc_en : spell.desc_en || spell.desc_zh}</p>}
                       </div>
                     </details>
                     )
@@ -1114,9 +1115,17 @@ function VitalStat({
   )
 }
 
+let sheetLabelsRequest: Promise<RuleLabel[]> | undefined;
+function loadSheetLabels() {
+  return sheetLabelsRequest ??= api.getRuleLabels().catch((error: unknown) => { sheetLabelsRequest = undefined; throw error });
+}
+
 function TagList({ values, empty }: { values: string[]; empty: string }) {
+  const { i18n } = useTranslation();
+  const [labels, setLabels] = useState<RuleLabel[]>([]);
+  useEffect(() => { let cancelled = false; loadSheetLabels().then((data) => { if (!cancelled) setLabels(data) }).catch(() => {}); return () => { cancelled = true } }, []);
   if (values.length === 0) return <span className="text-sm text-muted-foreground">{empty}</span>
-  return <div className="flex flex-wrap gap-1.5">{values.map((value) => <span key={value} className="rounded-sm border border-border bg-background px-2 py-0.5 text-xs">{formatId(value)}</span>)}</div>
+  return <div className="flex flex-wrap gap-1.5">{values.map((value) => <span key={value} className="rounded-sm border border-border bg-background px-2 py-0.5 text-xs">{ruleLabel(value, labels, i18n.language)}</span>)}</div>
 }
 
 function LabeledTags({ label, values, empty }: { label: string; values: string[]; empty: string }) {
@@ -1134,6 +1143,7 @@ function LabeledToolTags({
   expertise: string[]
   empty: string
 }) {
+  const { t } = useTranslation();
   const expertiseSet = new Set(expertise)
   return (
     <div>
@@ -1147,10 +1157,10 @@ function LabeledToolTags({
                 key={value}
                 className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-0.5 text-xs"
               >
-                {formatId(value)}
+                <TagList values={[value]} empty={empty} />
                 {expertiseSet.has(value) && (
                   <strong className="text-xs font-medium text-primary">
-                    双倍熟练
+                    {t('charView.proficiencyState.expertise')}
                   </strong>
                 )}
               </span>
