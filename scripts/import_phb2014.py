@@ -37,6 +37,76 @@ SOURCE_FIGHTCLUB = "community-fightclub-phb2014"
 SOURCE_LOCAL_ZH = "private-phb2014-zh"
 SOURCE_SRD = "wotc-srd51"
 
+PHB_DOCUMENT_IDS = (SOURCE_AURORA, SOURCE_FIGHTCLUB, SOURCE_LOCAL_ZH, SOURCE_SRD)
+PHB_DOCUMENT_SQL = "(" + ",".join(f"'{source}'" for source in PHB_DOCUMENT_IDS) + ")"
+RULE_ENTITY_TABLES = {
+    "class": "classes", "subclass": "subclasses", "class_feature": "class_features",
+    "race": "races", "subrace": "subraces", "race_trait": "race_traits",
+    "background": "backgrounds", "feat": "feats", "spell": "spells",
+    "equipment": "equipment",
+}
+
+
+def non_phb_option_predicate(alias: str = "o") -> str:
+    """Include expansion targets and installed-source backfills of PHB targets."""
+    targets = " OR ".join(
+        f"({alias}.option_type='{owner}' AND {alias}.option_id IN "
+        f"(SELECT id FROM {table} WHERE source<>'phb2014'))"
+        for owner, table in RULE_ENTITY_TABLES.items()
+    )
+    # import_aurora_expansions also resolves previously dynamic PHB choices.
+    # These additions carry source=installed even when their target is PHB.
+    installed = (
+        f"json_extract(CASE WHEN json_valid({alias}.metadata_json) "
+        f"THEN {alias}.metadata_json ELSE '{{}}' END, '$.source')='installed'"
+    )
+    return f"({targets} OR coalesce({installed}, 0))"
+
+
+def non_phb_choice_options(conn: sqlite3.Connection) -> list[tuple[Any, ...]]:
+    return [tuple(row) for row in conn.execute(
+        "SELECT o.* FROM feature_choice_options o JOIN feature_choices c ON c.id=o.choice_id "
+        f"WHERE c.source_document_id NOT IN {PHB_DOCUMENT_SQL} "
+        f"OR {non_phb_option_predicate()}"
+    )]
+
+
+def restore_choice_options(conn: sqlite3.Connection, rows: list[tuple[Any, ...]]) -> None:
+    if rows:
+        conn.executemany(
+            "INSERT OR REPLACE INTO feature_choice_options VALUES ("
+            + ",".join("?" for _ in rows[0]) + ")", rows,
+        )
+
+
+def non_phb_snapshot(conn: sqlite3.Connection) -> dict[str, list[tuple[Any, ...]]]:
+    """Capture expansion content, including extensions to PHB-owned choices/lists."""
+    queries = {
+        table: f"SELECT * FROM {table} WHERE source<>'phb2014'"
+        for table in RULE_ENTITY_TABLES.values()
+    }
+    queries.update({
+        table: f"SELECT * FROM {table} WHERE source_document_id NOT IN {PHB_DOCUMENT_SQL}"
+        for table in ("entity_provenance", "feature_grants", "feature_choices",
+                      "rule_effects", "spell_lists", "race_trait_links")
+    })
+    queries["source_documents"] = f"SELECT * FROM source_documents WHERE id NOT IN {PHB_DOCUMENT_SQL}"
+    for table, owner, owner_table in (
+        ("spell_classes", "class", "classes"),
+        ("spell_subclasses", "subclass", "subclasses"),
+    ):
+        queries[table] = (
+            f"SELECT r.* FROM {table} r WHERE "
+            "r.spell_id IN (SELECT id FROM spells WHERE source<>'phb2014') OR "
+            f"r.{owner}_id IN (SELECT id FROM {owner_table} WHERE source<>'phb2014') OR "
+            "EXISTS (SELECT 1 FROM spell_lists l WHERE l.spell_id=r.spell_id "
+            f"AND l.owner_type='{owner}' AND l.owner_id=r.{owner}_id "
+            f"AND l.source_document_id NOT IN {PHB_DOCUMENT_SQL})"
+        )
+    snapshot = {table: [tuple(row) for row in conn.execute(query)] for table, query in queries.items()}
+    snapshot["feature_choice_options"] = non_phb_choice_options(conn)
+    return {table: sorted(rows, key=repr) for table, rows in snapshot.items()}
+
 ABILITY_NAMES = {
     "strength": "str",
     "dexterity": "dex",
@@ -642,12 +712,28 @@ def clear_generated_relations(conn: sqlite3.Connection) -> None:
             f"DELETE FROM {table} WHERE source_document_id IN ({placeholders})",
             source_ids,
         )
-    # This relation predates source tracking. Rebuild every semantic owner link
-    # from races/subraces instead of retaining source-labelled duplicates.
-    conn.execute("DELETE FROM race_trait_links")
-    # 这两张旧兼容表没有来源字段；用完整PHB法术表重新生成。
-    conn.execute("DELETE FROM spell_classes")
-    conn.execute("DELETE FROM spell_subclasses")
+    # Rebuild PHB owner links only; expansion link provenance must survive.
+    conn.execute(
+        f"DELETE FROM race_trait_links WHERE (source_document_id IN {PHB_DOCUMENT_SQL} "
+        "OR source_document_id IS NULL) AND ("
+        "race_id IN (SELECT id FROM races WHERE source='phb2014') OR "
+        "subrace_id IN (SELECT id FROM subraces WHERE source='phb2014'))"
+    )
+    # The legacy tables have no source column. Preserve expanded spell lists,
+    # including expansion grants of a PHB spell to an existing PHB class.
+    for table, owner, owner_table in (
+        ("spell_classes", "class", "classes"),
+        ("spell_subclasses", "subclass", "subclasses"),
+    ):
+        conn.execute(
+            f"DELETE FROM {table} WHERE spell_id IN "
+            "(SELECT id FROM spells WHERE source='phb2014') AND "
+            f"{owner}_id IN (SELECT id FROM {owner_table} WHERE source='phb2014') AND "
+            "NOT EXISTS (SELECT 1 FROM spell_lists l "
+            f"WHERE l.spell_id={table}.spell_id AND l.owner_type='{owner}' "
+            f"AND l.owner_id={table}.{owner}_id "
+            f"AND l.source_document_id NOT IN {PHB_DOCUMENT_SQL})"
+        )
 
 
 def provenance(
@@ -1612,11 +1698,12 @@ def import_races(
         "halfling-subrace": "halfling",
     }
     for choice_id, owner_type, owner_id in conn.execute(
-        """
+        f"""
         SELECT id, owner_type, owner_id
         FROM feature_choices
         WHERE owner_type IN ('race', 'race_trait')
           AND choice_type IN ('Sub Race', 'Race Variant')
+          AND source_document_id IN {PHB_DOCUMENT_SQL}
         """
     ):
         choice_race_id = (
@@ -1630,7 +1717,7 @@ def import_races(
             """
             SELECT id, name_en, name_zh
             FROM subraces
-            WHERE race_id=?
+            WHERE race_id=? AND source='phb2014'
             ORDER BY id
             """,
             (choice_race_id,),
@@ -2194,6 +2281,7 @@ def import_feats(
                     FROM class_features
                     WHERE subclass_id='battle-master'
                       AND feature_type='subclass_option'
+                      AND source='phb2014'
                     ORDER BY name_en
                     """
                 ).fetchall()
@@ -2228,7 +2316,7 @@ def import_feats(
 
 def backfill_existing_race_trait_links(conn: sqlite3.Connection) -> None:
     for race_id, traits_json in conn.execute(
-        "SELECT id, traits_json FROM races"
+        "SELECT id, traits_json FROM races WHERE source='phb2014'"
     ):
         try:
             trait_ids = json.loads(traits_json or "[]")
@@ -2257,7 +2345,7 @@ def backfill_existing_race_trait_links(conn: sqlite3.Connection) -> None:
                     (trait_id, race_id, None, 0, order, SOURCE_SRD),
                 )
     for subrace_id, traits_json in conn.execute(
-        "SELECT id, traits_json FROM subraces"
+        "SELECT id, traits_json FROM subraces WHERE source='phb2014'"
     ):
         try:
             trait_ids = json.loads(traits_json or "[]")
@@ -2298,7 +2386,7 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
 
     choice_prefix = "choice--core--"
     conn.execute(
-        "DELETE FROM feature_choices WHERE id LIKE ?",
+        f"DELETE FROM feature_choices WHERE id LIKE ? AND source_document_id IN {PHB_DOCUMENT_SQL}",
         (f"{choice_prefix}%",),
     )
 
@@ -2389,7 +2477,7 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
                 """
                 SELECT id, name_en, name_zh, level
                 FROM class_features
-                WHERE class_id=? AND name_en LIKE 'Fighting Style:%'
+                WHERE class_id=? AND name_en LIKE 'Fighting Style:%' AND source='phb2014'
                 ORDER BY name_en
                 """,
                 (class_id,),
@@ -2401,7 +2489,7 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
         """
         SELECT id, name_en, name_zh, level
         FROM class_features
-        WHERE class_id='sorcerer' AND name_en LIKE 'Metamagic:%'
+        WHERE class_id='sorcerer' AND name_en LIKE 'Metamagic:%' AND source='phb2014'
         ORDER BY name_en
         """
     ).fetchall()
@@ -2435,6 +2523,7 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
             SELECT id, name_en, name_zh, level
             FROM class_features
             WHERE class_id='warlock'
+              AND source='phb2014'
               AND name_en LIKE 'Eldritch Invocation:%'
               AND level <= ?
             ORDER BY level, name_en
@@ -2463,7 +2552,7 @@ def backfill_core_class_feature_choices(conn: sqlite3.Connection) -> dict[str, i
             """
             SELECT id, name_en, name_zh, level
             FROM class_features
-            WHERE class_id='warlock' AND name_en LIKE 'Pact of the%'
+            WHERE class_id='warlock' AND name_en LIKE 'Pact of the%' AND source='phb2014'
             ORDER BY name_en
             """
         ).fetchall(),
@@ -2545,7 +2634,7 @@ def backfill_character_creation_choices(
 
     choice_prefix = "choice--creation--"
     conn.execute(
-        "DELETE FROM feature_choices WHERE id LIKE ?",
+        f"DELETE FROM feature_choices WHERE id LIKE ? AND source_document_id IN {PHB_DOCUMENT_SQL}",
         (f"{choice_prefix}%",),
     )
 
@@ -2625,7 +2714,7 @@ def backfill_character_creation_choices(
     for cls in conn.execute(
         """
         SELECT id, name_en, name_zh, skill_count, skill_options_json
-        FROM classes ORDER BY id
+        FROM classes WHERE source='phb2014' ORDER BY id
         """
     ).fetchall():
         skill_ids = json.loads(cls["skill_options_json"] or "[]")
@@ -2695,7 +2784,7 @@ def backfill_character_creation_choices(
         """
         SELECT id, name_en, name_zh, language_count
         FROM backgrounds
-        WHERE language_count > 0
+        WHERE language_count > 0 AND source='phb2014'
         ORDER BY id
         """
     ).fetchall():
@@ -2776,25 +2865,26 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
             "SELECT COUNT(*) FROM class_features WHERE source='phb2014'"
         ).fetchone()[0],
         "feature_choices": conn.execute(
-            "SELECT COUNT(*) FROM feature_choices"
+            f"SELECT COUNT(*) FROM feature_choices WHERE source_document_id IN {PHB_DOCUMENT_SQL}"
         ).fetchone()[0],
         "choice_options": conn.execute(
-            "SELECT COUNT(*) FROM feature_choice_options"
+            "SELECT COUNT(*) FROM feature_choice_options o JOIN feature_choices c ON c.id=o.choice_id "
+            f"WHERE c.source_document_id IN {PHB_DOCUMENT_SQL} AND NOT {non_phb_option_predicate()}"
         ).fetchone()[0],
         "feature_grants": conn.execute(
-            "SELECT COUNT(*) FROM feature_grants"
+            f"SELECT COUNT(*) FROM feature_grants WHERE source_document_id IN {PHB_DOCUMENT_SQL}"
         ).fetchone()[0],
         "rule_effects": conn.execute(
-            "SELECT COUNT(*) FROM rule_effects"
+            f"SELECT COUNT(*) FROM rule_effects WHERE source_document_id IN {PHB_DOCUMENT_SQL}"
         ).fetchone()[0],
         "race_trait_links": conn.execute(
-            "SELECT COUNT(*) FROM race_trait_links"
+            f"SELECT COUNT(*) FROM race_trait_links WHERE source_document_id IN {PHB_DOCUMENT_SQL}"
         ).fetchone()[0],
         "spell_lists": conn.execute(
-            "SELECT COUNT(*) FROM spell_lists"
+            f"SELECT COUNT(*) FROM spell_lists WHERE source_document_id IN {PHB_DOCUMENT_SQL}"
         ).fetchone()[0],
         "provenance": conn.execute(
-            "SELECT COUNT(*) FROM entity_provenance"
+            f"SELECT COUNT(*) FROM entity_provenance WHERE source_document_id IN {PHB_DOCUMENT_SQL}"
         ).fetchone()[0],
     }
     for key, expected in EXPECTED_COUNTS.items():
@@ -2802,11 +2892,12 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
             errors.append(f"{key}: 期望 {expected}，实际 {counts[key]}")
 
     core_choice_counts = conn.execute(
-        """
+        f"""
         SELECT COUNT(DISTINCT c.id), COUNT(o.option_id)
         FROM feature_choices c
-        LEFT JOIN feature_choice_options o ON o.choice_id=c.id
+        LEFT JOIN feature_choice_options o ON o.choice_id=c.id AND NOT {non_phb_option_predicate()}
         WHERE c.id LIKE 'choice--core--%'
+          AND c.source_document_id IN {PHB_DOCUMENT_SQL}
         """
     ).fetchone()
     if tuple(core_choice_counts) != (14, 219):
@@ -2816,11 +2907,12 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
         )
 
     creation_choice_counts = conn.execute(
-        """
+        f"""
         SELECT COUNT(DISTINCT c.id), COUNT(o.option_id)
         FROM feature_choices c
-        LEFT JOIN feature_choice_options o ON o.choice_id=c.id
+        LEFT JOIN feature_choice_options o ON o.choice_id=c.id AND NOT {non_phb_option_predicate()}
         WHERE c.id LIKE 'choice--creation--%'
+          AND c.source_document_id IN {PHB_DOCUMENT_SQL}
         """
     ).fetchone()
     if tuple(creation_choice_counts) != (27, 132):
@@ -2834,7 +2926,7 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
         """
         SELECT s.id, s.name_en
         FROM subclasses s
-        LEFT JOIN class_features f ON f.subclass_id=s.id
+        LEFT JOIN class_features f ON f.subclass_id=s.id AND f.source='phb2014'
         WHERE s.source='phb2014'
         GROUP BY s.id
         HAVING COUNT(f.id)=0
@@ -2926,10 +3018,11 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
         errors.append(f"重复种族特性关联：{duplicate_race_trait_links}")
 
     empty_subrace_choices = conn.execute(
-        """
+        f"""
         SELECT COUNT(*) FROM feature_choices c
-        LEFT JOIN feature_choice_options o ON o.choice_id=c.id
+        LEFT JOIN feature_choice_options o ON o.choice_id=c.id AND NOT {non_phb_option_predicate()}
         WHERE c.choice_type IN ('Sub Race', 'Race Variant')
+          AND c.source_document_id IN {PHB_DOCUMENT_SQL}
         GROUP BY c.id
         HAVING COUNT(o.option_id)=0
         """
@@ -2947,6 +3040,7 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
                 SELECT COUNT(*) FROM class_features
                 WHERE subclass_id='battle-master'
                   AND feature_type='subclass_option'
+                  AND source='phb2014'
                 """
             ).fetchone()[0],
         },
@@ -2954,7 +3048,7 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
             "subraces": [
                 row[0]
                 for row in conn.execute(
-                    "SELECT id FROM subraces WHERE race_id='elf' ORDER BY id"
+                    "SELECT id FROM subraces WHERE race_id='elf' AND source='phb2014' ORDER BY id"
                 )
             ],
         },
@@ -2965,9 +3059,10 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
             "subclass_lists": [
                 row[0]
                 for row in conn.execute(
-                    """
+                    f"""
                     SELECT owner_id FROM spell_lists
                     WHERE spell_id='fireball' AND owner_type='subclass'
+                      AND source_document_id IN {PHB_DOCUMENT_SQL}
                     ORDER BY owner_id
                     """
                 )
@@ -2991,17 +3086,21 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
         },
         "choices": {
             "martial_adept_options": conn.execute(
-                """
+                f"""
                 SELECT COUNT(*) FROM feature_choice_options o
                 JOIN feature_choices c ON c.id=o.choice_id
                 WHERE c.owner_type='feat' AND c.owner_id='martial-adept'
+                  AND c.source_document_id IN {PHB_DOCUMENT_SQL}
+                  AND NOT {non_phb_option_predicate()}
                 """
             ).fetchone()[0],
             "elemental_adept_options": conn.execute(
-                """
+                f"""
                 SELECT COUNT(*) FROM feature_choice_options o
                 JOIN feature_choices c ON c.id=o.choice_id
                 WHERE c.owner_type='feat' AND c.owner_id='elemental-adept'
+                  AND c.source_document_id IN {PHB_DOCUMENT_SQL}
+                  AND NOT {non_phb_option_predicate()}
                 """
             ).fetchone()[0],
         },
@@ -3079,6 +3178,8 @@ def main() -> int:
         prepare_extension_migrations(conn)
         conn.executescript(EXTENSION_SCHEMA.read_text(encoding="utf-8"))
         conn.execute("BEGIN")
+        preserved_expansions = non_phb_snapshot(conn)
+        preserved_options = non_phb_choice_options(conn)
         upsert_source_documents(
             conn,
             args.aurora_commit,
@@ -3121,7 +3222,12 @@ def main() -> int:
         backfill_core_class_feature_choices(conn)
         backfill_core_rule_effects(conn)
         backfill_character_creation_choices(conn)
+        restore_choice_options(conn, preserved_options)
         summary, errors = validate(conn)
+        after_expansions = non_phb_snapshot(conn)
+        for table, rows in preserved_expansions.items():
+            if after_expansions.get(table) != rows:
+                errors.append(f"PHB导入改变了扩展内容：{table}")
         if errors:
             conn.rollback()
             report = {

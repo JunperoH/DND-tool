@@ -10,7 +10,10 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
+
+from import_phb2014 import non_phb_snapshot
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,6 +115,8 @@ def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
         rebuilt_database = scratch_path / "dnd5e.db"
         rebuilt_report = scratch_path / "phb2014_import_report.json"
         shutil.copy2(DATABASE, rebuilt_database)
+        with closing(sqlite3.connect(rebuilt_database)) as connection:
+            expansion_before = non_phb_snapshot(connection)
         run([
             sys.executable,
             str(IMPORTER),
@@ -124,6 +129,13 @@ def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
             "--no-backup",
         ])
         rebuilt = json.loads(rebuilt_report.read_text(encoding="utf-8"))
+        with closing(sqlite3.connect(rebuilt_database)) as connection:
+            expansion_after = non_phb_snapshot(connection)
+        changed_tables = [table for table, rows in expansion_before.items()
+                          if expansion_after.get(table) != rows]
+        if changed_tables:
+            raise RuntimeError("rebuild changed expansion content: " + ", ".join(changed_tables))
+        check_expansion_translations(rebuilt_database)
         if rebuilt.get("status") != "ok" or rebuilt.get("errors"):
             raise RuntimeError("rebuilt database import report is not clean")
         committed = json.loads(REPORT.read_text(encoding="utf-8"))
