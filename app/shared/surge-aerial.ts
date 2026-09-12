@@ -1,5 +1,6 @@
 import {bardCombatStats} from './bard-weapons.js';
-import {projectDruidCharacter,druidMovement} from './druid-view.js';
+import {projectDruidCharacter} from './druid-view.js';
+import {ordinaryMovementCost} from './ordinary-movement.js';
 import {spendMovement} from './movement-budget.js';
 import type {z} from 'zod';
 import type {CombatState} from './combat.js';
@@ -42,7 +43,7 @@ export function resolveAerial(c:CharacterRecord,combat:CombatState,s:z.input<typ
  const budget=bardCombatStats(projectDruidCharacter(c),combat).speed;
  const used=moves.reduce((n,m)=>n+Math.abs(m.delta),0);
  if(s.ability==='wild-surge-levitate-support'){
-  const climb=druidMovement(c)?.climb??0,cost=s.feet*(climb>0?1:2),supportBudget=climb>0?Math.max(budget??0,climb):budget;
+  const {cost,speed:supportBudget}=ordinaryMovementCost(c,combat,'climb',s.feet,false);
   if(r.moves.length>=100)throw new CharacterRuntimeError('Resolve existing Levitate movement records first');
   spendMovement(combat,{id,source:'levitate-support',cost,speed:supportBudget});
   r.moves.push({id,turn:combat.classState.turn,mode:'support',feet:s.feet,cost,delta:0,location:s.location});r.location=s.location;

@@ -7,6 +7,10 @@ import {divineFlightSpeed,dragonFlightSpeed} from './sorcerer-movement.js';
 import {windSoulFlight} from './wind-soul.js';
 import {surgeFlightSpeed} from './surge-flight.js';
 import {fleshSpeed} from './revelation-flesh.js';
+import {classLevel} from './combat-character.js';
+export function hasMovementAthlete(c:CharacterRecord,combat:CombatState){
+ return !combat.classState.polymorph&&(c.levelChoices.some(x=>x.choice_type==='feat'&&x.feat_id==='athlete'&&classLevel(c,x.class_id)>=x.level)||c.ruleChoices.some(x=>x.option_type==='feat'&&x.option_id==='athlete'&&(x.class_id?classLevel(c,x.class_id):c.level)>=x.level)||c.features.some(x=>!x.is_custom&&x.feature_id==='athlete'));
+}
 export type MovementLocomotion='walk'|'climb'|'swim'|'fly';
 /** Speeds from the current body and active recorded grants, never a client-supplied allowance. */
 export function movementSpeeds(character:CharacterRecord,combat:CombatState){
@@ -23,5 +27,5 @@ export function movementLocomotion(character:CharacterRecord,combat:CombatState,
  const speeds=movementSpeeds(character,combat);
  if(mode==='walk'||mode==='fly')return {speed:speeds[mode],extraCost:0};
  const native=speeds[mode];
- return {speed:native!==null&&native>0?Math.max(speeds.walk??0,native):speeds.walk,extraCost:native!==null&&native>0?0:1};
+ return {speed:native!==null&&native>0?Math.max(speeds.walk??0,native):speeds.walk,extraCost:native!==null&&native>0||mode==='climb'&&hasMovementAthlete(character,combat)?0:1};
 }

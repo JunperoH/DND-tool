@@ -1,3 +1,4 @@
+import {MovementActionControls} from './MovementActionControls';
 import {useState} from 'react';
 import type {CharacterRecord} from '../../../shared/character-document';
 import type {CharacterAction} from '../../../shared/character-action';
@@ -13,6 +14,7 @@ export function MovementControls(props:{character:CharacterRecord;zh:boolean;bus
  const preview=ordinaryMovementCost(character,combat,locomotion,Number(feet),difficult),remaining=preview.speed===null?null:Math.max(0,preview.speed*(1+ledger.dashes.length)-ledger.spent),issue=ordinaryMovementIssue(character,combat);
  const valid=feet.trim()&&Number.isFinite(Number(feet))&&Number(feet)>0&&Number(feet)<=10000&&remaining!==null&&preview.cost<=remaining&&!(preview.prone&&locomotion==='fly');
  return <details data-testid="movement-controls" className="rounded border border-border p-3"><summary>{l('移动','Movement')}</summary><div className="mt-3 space-y-2">
+ <MovementActionControls {...props}/>
  <p data-testid="movement-budget">{l(`本回合已用${ledger.spent}尺 · 疾走${ledger.dashes.length}次`,`${ledger.spent} ft spent this turn · ${ledger.dashes.length} Dash(es)`)}</p>
  <label className="block">{l('使用速度','Speed to use')}<select data-testid="movement-mode" className={combatInput} value={locomotion} onChange={e=>{setLocomotion(e.target.value as MovementLocomotion);setConfirmed(false);}}>{([['walk','步行／爬行','Walking / crawling'],['climb','攀爬','Climbing'],['swim','游泳','Swimming'],['fly','飞行','Flying']] as const).map(([value,cn,en])=><option key={value} value={value}>{l(cn,en)}</option>)}</select></label>
  <p data-testid="movement-remaining">{remaining===null?l('没有已记录的速度来源','No recorded speed source'):l(`剩余${remaining}尺移动力`,`${remaining} ft movement remaining`)}</p>

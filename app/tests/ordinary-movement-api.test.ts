@@ -26,5 +26,24 @@ try{
  await act(walker,{ability:'start-own-turn'});const seed=combat(await read(walker));grantSurgeAction(seed,crypto.randomUUID());
  const immediate=await create(3,{combat_state_json:JSON.stringify(seed)});await act(immediate,move(1000),400);assert.equal(combat(await read(immediate)).classState.sorcerer.surge!.actions![0].expired,false);
  await act(immediate,move(5));assert.equal(combat(await read(immediate)).classState.sorcerer.surge!.actions![0].expired,true,'moving closes an unused immediate action');
+ const standing=await create(3);await act(standing,move(20));await act(standing,{ability:'apply-self-effect',name:'Knocked down and afraid',kind:'other',conditions:['prone','frightened']});
+ await act(standing,{ability:'stand-up',canStand:true},400);
+ const dash=await act(standing,{ability:'ordinary-dash'});assert.equal(combat(dash.after).classState.attacks.normalUsed,true);assert.equal(combat(dash.after).classState.movement!.dashes.length,1);
+ assert.equal((await req(`/characters/${standing}/actions`,'POST',dash.command)).status,200);await act(standing,{ability:'ordinary-dash'},400);
+ await act(standing,{ability:'stand-up',canStand:true});let state=combat(await read(standing));assert.equal(state.classState.movement!.spent,35);assert.deepEqual(state.selfEffects.find(e=>e.name==='Knocked down and afraid')!.conditions,['frightened']);
+ await act(standing,{ability:'stand-up',canStand:true},400);await act(standing,move(25));await act(standing,move(1),400);
+ for(const custom of [0,1]){
+  const athlete=await create(4,{_features:[{feature_id:'athlete',name:'Athlete',is_custom:custom}]});await act(athlete,{ability:'apply-self-effect',name:'Down',kind:'other',conditions:['prone']});await act(athlete,{ability:'stand-up',canStand:true});
+  state=combat(await read(athlete));assert.equal(state.classState.movement!.spent,custom?15:5);
+  await act(athlete,move(10,'climb'),custom?400:200);
+ }
+ const outSeed=combat(await read(walker));outSeed.classState.ownTurn=false;const wildId=crypto.randomUUID();grantSurgeAction(outSeed,wildId);
+ const outside=await create(3,{combat_state_json:JSON.stringify(outSeed)});await act(outside,{ability:'ordinary-dash'},400);await act(outside,{ability:'ordinary-dash',wildActionId:wildId});
+ state=combat(await read(outside));assert.equal(state.classState.sorcerer.surge!.actions![0].used!.kind,'other');assert.equal(state.classState.attacks.normalUsed,false);await act(outside,move(1),400);
+ await act(outside,{ability:'ordinary-dash',wildActionId:wildId},400);
+ const extraSeed=combat(await read(walker));extraSeed.classState.attacks.surgeAvailable=true;
+ const extra=await create(3,{combat_state_json:JSON.stringify(extraSeed)});await act(extra,{ability:'ordinary-dash',source:'surge'});state=combat(await read(extra));assert.equal(state.classState.attacks.normalUsed,false);assert.equal(state.classState.attacks.surgeAvailable,false);await act(extra,{ability:'ordinary-dash',source:'surge'},400);
+ const slow=await create(3,{custom_overrides_json:'{"speed":25}'});await act(slow,{ability:'apply-self-effect',name:'Down',kind:'other',conditions:['prone']});await act(slow,{ability:'stand-up',canStand:true});assert.equal(combat(await read(slow)).classState.movement!.spent,12,'division rounds down');
+ await act(slow,{ability:'apply-self-effect',name:'Held down',kind:'other',conditions:['prone','grappled']});await act(slow,{ability:'stand-up',canStand:true},400);
  console.log('PASS ordinary movement API: shared walk/flight, terrain and crawling, swimming, source/condition/turn gates, no action cost, replay, import and turn reset');
 }finally{for(const id of ids.reverse())await req(`/characters/${id}`,'DELETE');}

@@ -9,6 +9,7 @@ import {surgeSheepForm} from '../shared/polymorph-form.js';
 import {castSurgeLevitate,resolveAerial} from '../shared/surge-aerial.js';
 import {castSurgeFly} from '../shared/surge-flight.js';
 import {movementSpeeds,movementLocomotion} from '../shared/movement-speeds.js';
+import {standingCost} from '../shared/movement-actions.js';
 import assert from 'node:assert/strict';
 import {emptyCombatState,combatStateSchema} from '../shared/combat.js';
 import {currentMovement,spendMovement,grantMovementDash} from '../shared/movement-budget.js';
@@ -48,4 +49,11 @@ try{
  const storm=loadCharacterRecord(db,stormId,false)!,normal=emptyCombatState();assert.equal(movementSpeeds(storm,normal).fly,60);
  normal.classState.polymorph=structuredClone(shaped.classState.polymorph);assert.equal(movementSpeeds(storm,normal).fly,null,'Polymorph does not inherit a class flying speed');
  console.log('PASS movement sources: current-body climb, external Fly on sheep, ended grants and class-flight suppression');
+ const athlete={...character,features:[{feature_id:'athlete',name:'Athlete',source_type:'feat',is_custom:0}]},lift=emptyCombatState();
+ castSurgeLevitate(lift,crypto.randomUUID(),castId,await new SqlRuleDataProvider(rules).getSpell('levitate'),{weight:100,rise:20,location:'Wall',spaceConfirmed:true});athlete.combat_state_json=JSON.stringify(lift);
+ resolveAerial(athlete,lift,support(20),crypto.randomUUID());assert.equal(currentMovement(lift).spent,20,'Athlete removes the extra cost of supported climbing');assert.equal(standingCost(athlete,lift).cost,5);
+ lift.classState.turn++;lift.selfEffects.push({id:crypto.randomUUID(),name:'Prone',nameEn:'Prone',kind:'other',fromSpell:false,conditions:['prone'],expiry:null});athlete.combat_state_json=JSON.stringify(lift);
+ resolveAerial(athlete,lift,support(15),crypto.randomUUID());assert.equal(currentMovement(lift).spent,30,'Athlete does not remove crawling cost');
+ lift.classState.polymorph=structuredClone(shaped.classState.polymorph);athlete.combat_state_json=JSON.stringify(lift);assert.equal(standingCost(athlete,lift).cost,15,'Polymorph loses the original Athlete feat');
+ console.log('PASS Athlete standing/climbing, Levitate crawling cost and Polymorph suppression');
 }finally{db.close();rules.close();}
