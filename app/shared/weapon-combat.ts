@@ -71,6 +71,7 @@ const part = (id: string, name: string, nameEn: string, count: number, die: numb
 export function planWeaponRoll(character: CharacterRecord, combat: CombatState, weapon: CombatWeapon, input: WeaponRollSelection,
   equipment?: (id: string) => EquipmentData | null, context?: 'deflected-missile', boundAttackId?: string | null, guardianPullId?: string) {
   const selection = weaponRollSelectionSchema.parse(input);
+  if(combat.classState.polymorph&&selection.kind==='attack')throw new CharacterRuntimeError('The sheep form has no effective attacks');
   const unarmed = weapon.id === UNARMED_STRIKE;
   const armorWeapon = armorWeaponById(weapon.id);
   const originalArmor = selection.kind === 'damage' && (boundAttackId || selection.attackId) ? recordedMarkAttack(combat, (boundAttackId || selection.attackId)!)?.armorWeapon : undefined;

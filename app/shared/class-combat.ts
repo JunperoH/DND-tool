@@ -99,6 +99,7 @@ import { setConcentration } from './concentration.js';
 import { savingThrowSchema, saveRerollShape, ownSaveRoll, rerollOwnSave } from './saving-throws.js';
 import { projectDruidCharacter } from './druid-view.js';
 import {originalPolymorphCharacter} from './polymorph-view-state.js';
+import {polymorphActionIssue} from './polymorph-actions.js';
 import { druidSelectionSchemas, druidProfiles, druidFeatureMatches, druidFollowups, isDruidSelection, resolveDruid } from './druid-combat.js';
 import { reconcileDruidLife, syncDruidRuntime } from './druid-runtime.js';
 import { advanceWildShapeLife } from './character-runtime.js';
@@ -278,6 +279,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   character = { ...projectDruidCharacter(character, rules?.equipment), current_hp: runtime.currentHp, life_status: runtime.lifeStatus };
   const selection = classCombatSelectionSchema.parse(command.selection);
   const key = selection.ability;
+  const polymorphIssue=polymorphActionIssue(combat,selection);if(polymorphIssue)throw new CharacterRuntimeError(polymorphIssue);
   closeSurgeWindow(combat,selection);
   if (!['guardian-pull','guardian-strike','close-guardian'].includes(key)) closeGuardianWindows(combat,'other-activity');
   reconcileArcaneArmor(originalPolymorphCharacter(character), combat);

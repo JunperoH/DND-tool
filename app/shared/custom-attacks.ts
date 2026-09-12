@@ -19,6 +19,7 @@ import { customAttackRecordSchema, customAttackPartSchema, customAttackSelection
 export const customAttacks = (combat: CombatState) => combat.classState.customAttacks ?? [];
 export const pendingCustomAttack = (combat: CombatState, presetId: string) => customAttacks(combat).find(r => r.presetId === presetId && !r.damage);
 export function customAttackIssue(character: CharacterRecord, combat: CombatState, preset: DicePreset, source = 'normal', noActionRequired = false) {
+  if(combat.classState.polymorph)return 'The sheep form has no effective attacks';
   if (preset.sourceType !== 'custom' || !preset.attack) return 'Choose an attack-enabled custom preset';
   if (cannotAct(character, combat) || isSurprised(combat)) return 'You cannot make this attack';
   if (pendingCustomAttack(combat, preset.id)) return 'Resolve the pending attack from this preset first';

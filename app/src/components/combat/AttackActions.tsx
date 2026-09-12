@@ -37,16 +37,17 @@ export function AttackActions(props: Props) {
   const resolution = useCombatResolution(character, busy, props.onAction);
   const effectiveSource = source === 'normal' && state.normalUsed && state.surgeAvailable ? 'surge' : source;
   const active = state.action && !state.action.expired && state.action.strikes.some((strike) => !strike.damageId);
-  const count = effectiveSource === 'haste' ? 1 : pact && profile.thirsting ? Math.max(2, profile.count) : profile.count;
+  const count = combat.classState.polymorph?0:effectiveSource === 'haste' ? 1 : pact && profile.thirsting ? Math.max(2, profile.count) : profile.count;
   const blocked = busy || !combat.classState.ownTurn || cannotAct(character, combat);
   const formPending = combat.classState.druid.singleAttacks.some(s => s.turn === combat.classState.turn && !s.damageId) || (combat.classState.druid.sequence?.turn === combat.classState.turn && combat.classState.druid.sequence.strikes.some(s => !s.damageId));
-  const cannotStart = blocked || !available || !!active || !!formPending || (effectiveSource === 'normal' && state.normalUsed) || (effectiveSource === 'surge' && !state.surgeAvailable)
+  const cannotStart = !!combat.classState.polymorph || blocked || !available || !!active || !!formPending || (effectiveSource === 'normal' && state.normalUsed) || (effectiveSource === 'surge' && !state.surgeAvailable)
     || (effectiveSource === 'haste' && state.hasteUsed) || (effectiveSource === 'other' && !reason.trim());
   async function start() {
     if (cannotStart) return;
     if (await resolution.run({ ability: 'start-attack-action', source: effectiveSource, actionAvailable: true, reason: reason.trim(), pactWeaponId: pact || undefined })) setAvailable(false);
   }
   return <div className="space-y-3" data-testid="attack-actions">
+    {combat.classState.polymorph&&<p data-testid="polymorph-no-attacks">{l('绵羊形态没有有效攻击；恢复原形后才能再次开始攻击动作。','The sheep form has no effective attacks. Restore your original form before starting another Attack action.')}</p>}
     <div className="space-y-2 rounded-md border border-[#d6d0c7] bg-[#faf7f0] p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>{l('攻击动作', 'Attack action')} · {l(`${count} 击`, `${count} attacks`)}</strong>
         <button className={combatPrimary} data-testid="start-attack-action" disabled={cannotStart} onClick={() => void start()}>{l('开始攻击动作', 'Start Attack action')}</button></div>

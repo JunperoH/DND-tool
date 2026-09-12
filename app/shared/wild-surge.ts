@@ -128,6 +128,7 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   }else if(s.ability==='wild-surge-effect'){
    if(r.choice===null||!r.rolls.length)throw new CharacterRuntimeError('Roll and choose the surge result first');
    const result=r.rolls[r.choice];
+   if(combat.classState.polymorph&&(surgeAreaSpell(result)||[7,8,9,10,45,46,77,78,85,86,87,88].includes(result)))throw new CharacterRuntimeError('Polymorph prevents spellcasting, including spells triggered by Wild Magic');
    if(s.polymorph&&result!==77&&result!==78)throw new CharacterRuntimeError('This surge does not cast Polymorph');
    if(s.glow&&result!==75&&result!==76)throw new CharacterRuntimeError('This surge does not create blinding light');
    if(s.veil&&result!==69&&result!==70)throw new CharacterRuntimeError('This surge does not make nearby creatures invisible');

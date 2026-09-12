@@ -682,6 +682,7 @@ export function applyCharacterAction(
     persistArtificerPreparation(db, characterId);
     const character = loadCharacterRecord(db, characterId, false);
     if (!character) throw new CharacterActionError('Character not found');
+    if(action.type==='updateInventory'&&action.isEquipped!==undefined&&readCombatState(character.combat_state_json).classState.polymorph)throw new CharacterActionError('Equipment is merged into the Polymorph form; it cannot be equipped or removed');
     if((action.type==='shortRest'||action.type==='longRest'||action.type==='spendHitDie')&&(action.requestId||action.expectedRevision!==undefined||(action.type==='shortRest'&&action.arcaneRecovery))){
       if(!action.requestId||action.expectedRevision===undefined)throw new CharacterActionError('A request ID and expected revision are required');
       const combat=readCombatState(character.combat_state_json);

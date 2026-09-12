@@ -71,6 +71,7 @@ const properties = (spell: SpellData) => ({ castingTime: spell.casting_time ?? '
 
 /** The caller owns the transaction: payment, timing, concentration and receipt commit together. */
 export function resolveSpellCast(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, selection: Selection, requestId: string, rules?: Rules, ritual?: SpellCastRecord['ritual']) {
+  if(combat.classState.polymorph||current.polymorph)throw new CharacterRuntimeError('Polymorph prevents spellcasting');
   const armorIssue = armorSpellIssue(character);
   if (armorIssue) throw new CharacterRuntimeError(armorIssue);
   if (isRaging(character, combat)) throw new CharacterRuntimeError('Cannot cast spells while raging');
