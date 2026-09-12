@@ -1,15 +1,17 @@
 import {CharacterRuntimeError} from './character-runtime.js';
+import {restoreReincarnationAbilities} from './reincarnation-abilities.js';
 import type {ReincarnationBody} from './reincarnation-state.js';
 import {buildCharacter} from '../src/engine/character-builder.js';
 import {collectRuleSources} from '../src/engine/rule-sources.js';
 import {relationCondition,type SelectedRuleOptionData} from '../src/engine/rule-interpreter.js';
-import {ABILITY_KEYS,parseJson,type CharacterInput,type RuleDataProvider,type RuleChoiceData,type AbilityBonus} from '../src/engine/types.js';
+import {ABILITY_KEYS,parseJson,type CharacterInput,type RuleDataProvider,type RuleChoiceData,type AbilityBonus,type AbilityScores} from '../src/engine/types.js';
 
 const racial=(type:string|undefined)=>['race','subrace','race_trait'].includes(type??'');
 function fail(message:string):never{throw new CharacterRuntimeError(message);}
 /** Explicit source selections, before race/background grants were merged into the sheet. */
 export interface ReincarnationBuildBasis{
  input:CharacterInput;
+ legacyBaseScores?:AbilityScores;
  retained:{skills:string[];tools:string[];languages:string[];spells:NonNullable<CharacterInput['spells']>};
 }
 export async function reincarnationRaceChoices(body:ReincarnationBody,provider:RuleDataProvider){
@@ -24,8 +26,7 @@ export async function reincarnationRaceChoices(body:ReincarnationBody,provider:R
 }
 /** Compute the full new ancestry with the ordinary engine; never write a character or restore resources here. */
 export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,body:ReincarnationBody,choices:SelectedRuleOptionData[],provider:RuleDataProvider){
- if(basis.input.abilityScoresAreFinal)fail('Reconcile the original racial and feat ability contributions before reincarnating a legacy sheet');
- const input=structuredClone(basis.input),{race,subrace,groups}=await reincarnationRaceChoices(body,provider);
+ const restored=await restoreReincarnationAbilities(basis.input,provider,basis.legacyBaseScores),input=restored.input,{race,subrace,groups}=await reincarnationRaceChoices(body,provider);
  const oldChoices=input.ruleChoices??[],oldRacialFeats=new Set(oldChoices.filter(option=>racial(option.ownerType)&&option.optionType==='feat').map(option=>option.optionId));
  const retainedFeats=new Set([...input.levelChoices.flatMap(choice=>choice.type==='feat'&&choice.featId?[choice.featId]:[]),...oldChoices.filter(option=>!racial(option.ownerType)&&option.optionType==='feat').map(option=>option.optionId)]);
  const removedFeats=new Set([...oldRacialFeats].filter(id=>!retainedFeats.has(id)));
@@ -66,5 +67,5 @@ export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,bod
   const optional=parseJson<{optional?:boolean|string}>(group.condition_json,{}).optional;
   if(chosen.length!==group.choose_count&&!(chosen.length===0&&(optional===true||optional==='true')))missing.push(group);
  }
- return {input:next,computed,missing,removedFeatIds:[...removedFeats]};
+ return {input:next,computed,missing,removedFeatIds:[...removedFeats],abilityRestoration:restored.evidence};
 }
