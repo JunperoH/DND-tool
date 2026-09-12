@@ -1,7 +1,7 @@
 import {attackStrikeSchema} from './attack-state.js';
 import {z} from 'zod';
 const name=z.string().trim().min(1).max(100);
-export const confusionMovementSchema=z.object({id:z.string().uuid(),direction:z.number().int().min(1).max(8),mode:z.enum(['walk','umbral','pliable','other']),locomotion:z.enum(['walk','climb','swim','fly']).default('walk'),fixedSupport:z.boolean().optional(),budget:z.number().min(0).max(10000),feet:z.number().min(0).max(10000),cost:z.number().min(0).max(10000),route:z.string().trim().min(1).max(300),basis:z.string().trim().min(1).max(300),obstacle:z.string().trim().max(300),endsInsideObject:z.boolean().optional()});
+export const confusionMovementSchema=z.object({id:z.string().uuid(),direction:z.number().int().min(1).max(8),mode:z.enum(['walk','umbral','pliable','other']),locomotion:z.enum(['walk','climb','swim','fly']).default('walk'),fixedSupport:z.boolean().optional(),walkingSpeed:z.boolean().optional(),budget:z.number().min(0).max(10000),feet:z.number().min(0).max(10000),cost:z.number().min(0).max(10000),route:z.string().trim().min(1).max(300),basis:z.string().trim().min(1).max(300),obstacle:z.string().trim().max(300),endsInsideObject:z.boolean().optional()});
 export const confusionRouteSegmentSchema=confusionMovementSchema.omit({id:true,direction:true,obstacle:true});
 export const confusionRouteMovementSchema=confusionMovementSchema.extend({priorSegments:z.array(confusionRouteSegmentSchema).max(19).optional()});
 export const confusionMoveSelection=confusionRouteMovementSchema.omit({id:true}).extend({ability:z.literal('spell-confusion-move'),castId:z.string().uuid(),index:z.number().int().min(0).max(39),behaviorId:z.string().uuid(),allMovementAccounted:z.literal(true)});

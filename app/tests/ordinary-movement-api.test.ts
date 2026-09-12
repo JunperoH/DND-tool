@@ -11,6 +11,16 @@ async function create(level=18,extra={}){const r=await req('/characters','POST',
 const move=(feet:number,locomotion='walk',difficult=false)=>({ability:'ordinary-move',feet,locomotion,difficult,route:'Across the courtyard',pathConfirmed:true});
 async function turn(id:number){await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});}
 try{
+ const catalogOwner=await create(3),catalog=await (await req(`/characters/${catalogOwner}/wild-shape-forms`)).json(),panther=catalog.forms.find((x:{form:{id:string}})=>x.form.id==='panther').form;
+ const shaped=combat(await read(catalogOwner));shaped.classState.druid.shape={id:crypto.randomUUID(),form:panther,currentHp:panther.maxHp,hitDiceUsed:0,remainingSeconds:3600,equipment:'merged'};
+ const native=await create(3,{combat_state_json:JSON.stringify(shaped)});
+ await act(native,move(41,'climb'),400);await act(native,move(40,'climb'));await act(native,move(1,'climb'),400);
+ await act(native,{...move(6,'climb'),walkingSpeed:true},400);
+ const fallback=await act(native,{...move(5,'climb'),walkingSpeed:true});assert.equal(combat(fallback.after).classState.movement!.spent,50);
+ assert.equal((await req(`/characters/${native}/actions`,'POST',fallback.command)).status,200);
+ const clone=await create(3,{combat_state_json:fallback.after.combat_state_json});await act(clone,{...move(1,'climb'),walkingSpeed:true},400);
+ await turn(native);await act(native,{...move(25,'climb'),walkingSpeed:true});assert.equal(combat(await read(native)).classState.movement!.spent,50);
+
  const id=await create(18,{subclass_id:'storm-sorcery',_classes:[{class_id:'sorcerer',subclass_id:'storm-sorcery',level:18}],_features:[{feature_id:'storm-sorcery--wind-soul--lvl18',name:'Wind Soul'}]});
  const before=combat(await read(id));const result=await act(id,move(10));
  assert.deepEqual(combat(result.after).classState.attacks,before.classState.attacks,'movement does not spend an action');

@@ -8,7 +8,7 @@ import {selfConfusionMovementIssue} from './self-confusion.js';
 import {movementLocomotion,type MovementLocomotion} from './movement-speeds.js';
 import {spendMovement} from './movement-budget.js';
 import {closeSurgeActions} from './surge-actions.js';
-export const ordinaryMovementSelection=z.object({ability:z.literal('ordinary-move'),locomotion:z.enum(['walk','climb','swim','fly']),feet:z.number().positive().max(10000),difficult:z.boolean(),route:z.string().trim().min(1).max(300),pathConfirmed:z.literal(true)});
+export const ordinaryMovementSelection=z.object({ability:z.literal('ordinary-move'),locomotion:z.enum(['walk','climb','swim','fly']),walkingSpeed:z.boolean().optional(),feet:z.number().positive().max(10000),difficult:z.boolean(),route:z.string().trim().min(1).max(300),pathConfirmed:z.literal(true)});
 export function ordinaryMovementIssue(c:CharacterRecord,combat:CombatState){
  if(!combat.classState.ownTurn||isSurprised(combat))return 'Movement requires your turn and cannot occur while surprised';
  const confusion=selfConfusionMovementIssue(combat);if(confusion)return confusion;
@@ -17,13 +17,13 @@ export function ordinaryMovementIssue(c:CharacterRecord,combat:CombatState){
  if(c.current_hp!==null&&c.current_hp<=0)return 'You cannot move while at zero hit points';
  return null;
 }
-export function ordinaryMovementCost(c:CharacterRecord,combat:CombatState,mode:MovementLocomotion,feet:number,difficult:boolean){
- const movement=movementLocomotion(c,combat,mode),prone=activeConditions(c,combat).has('prone');
+export function ordinaryMovementCost(c:CharacterRecord,combat:CombatState,mode:MovementLocomotion,feet:number,difficult:boolean,walkingSpeed=false){
+ const movement=movementLocomotion(c,combat,mode,walkingSpeed),prone=activeConditions(c,combat).has('prone');
  return {...movement,cost:feet*(1+movement.extraCost+(prone?1:0)+(difficult?1:0)),prone};
 }
 export function resolveOrdinaryMovement(c:CharacterRecord,combat:CombatState,input:z.input<typeof ordinaryMovementSelection>,id:string){
  const s=ordinaryMovementSelection.parse(input),issue=ordinaryMovementIssue(c,combat);if(issue)throw new CharacterRuntimeError(issue);
- const {speed,cost,prone}=ordinaryMovementCost(c,combat,s.locomotion,s.feet,s.difficult);
+ const {speed,cost,prone}=ordinaryMovementCost(c,combat,s.locomotion,s.feet,s.difficult,s.walkingSpeed);
  if(prone&&s.locomotion==='fly')throw new CharacterRuntimeError('Stand up before flying; while prone you must crawl');
  spendMovement(combat,{id,source:`ordinary-${s.locomotion}`,cost,speed});
  closeSurgeActions(combat);

@@ -30,7 +30,7 @@ export function resolveShadowTransform(c:CharacterRecord,current:CharacterRuntim
   const issue=selfConfusionMovementIssue(combat);if(issue)throw new CharacterRuntimeError(issue);
   if(!activeUmbral(c,combat)||!form)throw new CharacterRuntimeError('An active Umbral Form is required');
   const conditions=activeConditions(c,combat);if(conditions.has('grappled')||conditions.has('restrained'))throw new CharacterRuntimeError('Your movement is currently prevented');
-  const {cost,speed}=levitatePassageCost(c,combat,s.feet,true,s.fixedSupport);
+  const {cost,speed}=levitatePassageCost(c,combat,s.feet,true,s.fixedSupport,s.walkingSpeed);
   spendMovement(combat,{id,source:'umbral',cost,speed});recordAerialLocation(combat,s.route);
   form.move={id,at,feet:s.feet,cost,route:s.route};form.insideObject=s.endsInsideObject;
   return result(`穿过生物／物体${s.feet}尺，消耗${cost}尺移动：${s.route}；${s.endsInsideObject?'仍在物体内':'已到物体外'}`,`Moved through creatures/objects ${s.feet} ft, costing ${cost} ft movement: ${s.route}; ${s.endsInsideObject?'still inside an object':'outside objects'}`);

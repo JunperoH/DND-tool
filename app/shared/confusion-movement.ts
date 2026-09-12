@@ -28,7 +28,7 @@ export function resolveConfusionMovement(character:CharacterRecord,combat:Combat
    if(levitateMovementActive(trial)&&(!segment.fixedSupport||segment.locomotion!=='climb'))throw new CharacterRuntimeError('Resolve Levitate movement as climbing against fixed support');
    const conditions=activeConditions(character,trial),immobile=(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(c=>conditions.has(c));
    if(immobile&&(segment.feet>0||segment.cost>0))throw new CharacterRuntimeError('This condition prevents movement; record the obstacle instead');
-   const movement=currentMovement(trial),locomotion=movementLocomotion(character,trial,segment.locomotion);
+   const movement=currentMovement(trial),locomotion=movementLocomotion(character,trial,segment.locomotion,segment.walkingSpeed);
    if(locomotion.speed===null)throw new CharacterRuntimeError('This movement speed has no active recorded source');
    const remaining=Math.max(0,locomotion.speed*(1+movement.dashes.length)-movement.spent);
    if(segment.budget!==remaining)throw new CharacterRuntimeError('Use the current remaining movement for this speed');

@@ -57,6 +57,19 @@ try{
  resolveAerial(athlete,lift,support(15),crypto.randomUUID());assert.equal(currentMovement(lift).spent,30,'Athlete does not remove crawling cost');
  lift.classState.polymorph=structuredClone(shaped.classState.polymorph);athlete.combat_state_json=JSON.stringify(lift);assert.equal(standingCost(athlete,lift).cost,15,'Polymorph loses the original Athlete feat');
  console.log('PASS Athlete standing/climbing, Levitate crawling cost and Polymorph suppression');
+ const panther=getWildShapeForm(rules,'panther')!,native=emptyCombatState();
+ native.classState.druid=druidStateSchema.parse({shape:{id:crypto.randomUUID(),form:panther,currentHp:panther.maxHp,hitDiceUsed:0,remainingSeconds:3600,equipment:'merged'}});
+ character.combat_state_json=JSON.stringify(native);
+ assert.equal(movementSpeeds(character,native).walk,50);assert.equal(movementSpeeds(character,native).climb,40);
+ assert.deepEqual(movementLocomotion(character,native,'climb'),{speed:40,extraCost:0});assert.deepEqual(movementLocomotion(character,native,'climb',true),{speed:50,extraCost:1});
+ castSurgeLevitate(native,crypto.randomUUID(),castId,await new SqlRuleDataProvider(rules).getSpell('levitate'),{weight:100,rise:20,location:'Wall',spaceConfirmed:true});character.combat_state_json=JSON.stringify(native);
+ const beforeNative=structuredClone(native);assert.throws(()=>resolveAerial(character,native,support(41),crypto.randomUUID()));assert.deepEqual(native,beforeNative);
+ resolveAerial(character,native,support(40),crypto.randomUUID());assert.equal(currentMovement(native).spent,40);
+ resolveAerial(character,native,{...support(5),walkingSpeed:true},crypto.randomUUID());assert.equal(currentMovement(native).spent,50,'switching to walking speed retains previous spend and charges climbing cost');
+ assert.equal(native.classState.sorcerer.surge!.aerial![0].moves[1].walkingSpeed,true);
+ const crocodile=getWildShapeForm(rules,'crocodile')!;native.classState.druid.shape!.form=crocodile;character.combat_state_json=JSON.stringify(native);
+ assert.deepEqual(movementLocomotion(character,native,'swim'),{speed:20,extraCost:0});assert.deepEqual(movementLocomotion(character,native,'swim',true),{speed:20,extraCost:1});
+ console.log('PASS native vs walking climb/swim: distinct allowances, fallback costs, shared spend and saved source');
  const controller=controllingAerial(lift)!,position=controller.location;
  castSurgeLevitate(lift,crypto.randomUUID(),crypto.randomUUID(),await new SqlRuleDataProvider(rules).getSpell('levitate'),{weight:501,rise:20,location:'Not reached',spaceConfirmed:true});assert.equal(controllingAerial(lift)!.cast.id,controller.cast.id);assert.equal(controller.location,position,'a newer failed spell neither takes control nor moves the existing target');
 }finally{db.close();rules.close();}

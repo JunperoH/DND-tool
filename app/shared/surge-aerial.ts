@@ -45,10 +45,10 @@ export function resolveAerial(c:CharacterRecord,combat:CombatState,s:z.input<typ
  const budget=bardCombatStats(projectDruidCharacter(c),combat).speed;
  const used=moves.reduce((n,m)=>n+Math.abs(m.delta),0);
  if(s.ability==='wild-surge-levitate-support'){
-  const {cost,speed:supportBudget}=ordinaryMovementCost(c,combat,'climb',s.feet,s.difficult??false);
+  const {cost,speed:supportBudget}=ordinaryMovementCost(c,combat,'climb',s.feet,s.difficult??false,s.walkingSpeed);
   if(r.moves.length>=100)throw new CharacterRuntimeError('Resolve existing Levitate movement records first');
   spendMovement(combat,{id,source:'levitate-support',cost,speed:supportBudget});
-  r.moves.push({id,turn:combat.classState.turn,mode:'support',difficult:s.difficult??false,feet:s.feet,cost,delta:0,location:s.location});recordAerialLocation(combat,s.location);
+  r.moves.push({id,turn:combat.classState.turn,mode:'support',difficult:s.difficult??false,walkingSpeed:s.walkingSpeed,feet:s.feet,cost,delta:0,location:s.location});recordAerialLocation(combat,s.location);
   return {summary:`借助固定表面移动${s.feet}尺，消耗${cost}尺移动至${s.location}`,summaryEn:`Moved ${s.feet} ft against fixed support, spending ${cost} ft movement to ${s.location}`};
  }
  if(s.delta===0||used+Math.abs(s.delta)>20||r.moves.length>=100)throw new CharacterRuntimeError('Change altitude by at most 20 ft on your turn');

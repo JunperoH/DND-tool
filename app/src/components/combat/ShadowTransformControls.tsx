@@ -1,3 +1,4 @@
+import {WalkingSpeedOption} from './WalkingSpeedOption';
 import {levitateMovementActive} from '../../../shared/levitate-movement';
 import {selfConfusionMovementIssue} from '../../../shared/self-confusion';
 import {useState} from 'react';
@@ -13,6 +14,7 @@ type Props={character:CharacterRecord;zh:boolean;busy:boolean;onAction:(a:Charac
 export function ShadowTransformControls({character,zh,busy,onAction,ability}:Props){
  const l=(a:string,b:string)=>zh?a:b,combat=readCombatState(character.combat_state_json),state=combat.classState.sorcerer,form=state.umbral,active=activeUmbral(character,combat),resolution=useCombatResolution(character,busy,onAction);
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[feet,setFeet]=useState(30),[origin,setOrigin]=useState<'dim'|'darkness'>('dim'),[destination,setDestination]=useState<'dim'|'darkness'>('dim'),[visible,setVisible]=useState(false);
+ const [walkingSpeed,setWalkingSpeed]=useState(false);
  const [fixedSupport,setFixedSupport]=useState(false);
  const [route,setRoute]=useState(''),[move,setMove]=useState(5),[available,setAvailable]=useState(false),[inside,setInside]=useState(false),[position,setPosition]=useState(false),[seconds,setSeconds]=useState(6),[elapsed,setElapsed]=useState(false);
  const turnBlocked=busy||cannotAct(character,combat)||!combat.classState.ownTurn||(character.current_hp??0)<=0,bonusBlocked=turnBlocked||sorceryBonusUsed(combat);
@@ -42,8 +44,9 @@ export function ShadowTransformControls({character,zh,busy,onAction,ability}:Pro
  <label className="block space-y-1">{l('穿越距离（尺）','Distance through (ft)')}<input data-testid="umbral-feet" className={combatInput} type="number" min={1} value={move} onChange={e=>setMove(Number(e.target.value))}/></label>
  {checkbox('umbral-available',available,setAvailable,l('确认有足够的剩余移动距离支付费用','Confirm enough movement remains to pay the cost'))}
  {checkbox('umbral-inside',inside,setInside,l('移动结束仍在物体内','Movement ends inside an object'))}
+ {levitateMovementActive(combat)&&<WalkingSpeedOption zh={zh} value={walkingSpeed} onChange={setWalkingSpeed}/>}
  {levitateMovementActive(combat)&&<label className="flex min-h-11 gap-2"><input data-testid="passage-support" type="checkbox" checked={fixedSupport} onChange={e=>setFixedSupport(e.target.checked)}/>{l('浮空中：通过触及的固定物体或表面推拉移动','Levitated: push or pull against fixed support within reach')}</label>}
- <button data-testid="umbral-move" className={combatButton} disabled={turnBlocked||(levitateMovementActive(combat)&&!fixedSupport)||!!selfConfusionMovementIssue(combat)||!route.trim()||!available||move<=0} onClick={()=>void resolution.run({ability:'umbral-move',fixedSupport,feet:move,route,movementAvailable:true,endsInsideObject:inside}).then(ok=>{if(ok)setAvailable(false);})}>{l('记录穿越移动','Record movement through')}</button>
+ <button data-testid="umbral-move" className={combatButton} disabled={turnBlocked||(levitateMovementActive(combat)&&!fixedSupport)||!!selfConfusionMovementIssue(combat)||!route.trim()||!available||move<=0} onClick={()=>void resolution.run({ability:'umbral-move',fixedSupport,walkingSpeed,feet:move,route,movementAvailable:true,endsInsideObject:inside}).then(ok=>{if(ok)setAvailable(false);})}>{l('记录穿越移动','Record movement through')}</button>
  {form?.move&&<p data-testid="umbral-move-receipt">{l(`上次穿越${form.move.feet}尺，消耗${form.move.cost}尺移动：`,`Last moved ${form.move.feet} ft, costing ${form.move.cost} ft movement: `)}{form.move.route}</p>}
  </>}
  {form&&<>
