@@ -1,3 +1,4 @@
+import {levitatePassageCost} from './levitate-movement.js';
 import {selfConfusionMovementIssue,selfConfusionTurnIssue} from './self-confusion.js';
 import {z} from 'zod';
 import type {CharacterRecord} from './character-document.js';
@@ -8,8 +9,8 @@ import {activeConditions,cannotAct} from './conditions.js';
 import {sorceryBonusUsed,SORCERY_POINTS} from './sorcerer-combat.js';
 import {shadowTransformSelections} from './shadow-transform-state.js';
 import {spendMovement} from './movement-budget.js';
-import {bardCombatStats} from './bard-weapons.js';
-import {projectDruidCharacter} from './druid-view.js';
+
+
 export const UMBRAL_RESISTANCES=DAMAGE_TYPES.filter(type=>type!=='force'&&type!=='radiant'&&type!=='healing');
 export const SHADOW_WALK='shadow-magic--shadow-walk--lvl14',UMBRAL_FORM='shadow-magic--umbral-form--lvl18';
 export const hasShadowWalk=(c:CharacterRecord)=>ownsSorcererOriginFeature(c,'shadow-magic',14,SHADOW_WALK);
@@ -28,8 +29,8 @@ export function resolveShadowTransform(c:CharacterRecord,current:CharacterRuntim
   const issue=selfConfusionMovementIssue(combat);if(issue)throw new CharacterRuntimeError(issue);
   if(!activeUmbral(c,combat)||!form)throw new CharacterRuntimeError('An active Umbral Form is required');
   const conditions=activeConditions(c,combat);if(conditions.has('grappled')||conditions.has('restrained'))throw new CharacterRuntimeError('Your movement is currently prevented');
-  const cost=s.feet*(conditions.has('prone')?3:2);
-  spendMovement(combat,{id,source:'umbral',cost,speed:bardCombatStats(projectDruidCharacter(c),combat).speed});
+  const {cost,speed}=levitatePassageCost(c,combat,s.feet,true,s.fixedSupport);
+  spendMovement(combat,{id,source:'umbral',cost,speed});
   form.move={id,at,feet:s.feet,cost,route:s.route};form.insideObject=s.endsInsideObject;
   return result(`穿过生物／物体${s.feet}尺，消耗${cost}尺移动：${s.route}；${s.endsInsideObject?'仍在物体内':'已到物体外'}`,`Moved through creatures/objects ${s.feet} ft, costing ${cost} ft movement: ${s.route}; ${s.endsInsideObject?'still inside an object':'outside objects'}`);
  }

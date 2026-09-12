@@ -56,6 +56,7 @@ try:
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-move').click()
    assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('aerial-move')).to_be_disabled();expect(panel.get_by_test_id('aerial-movement-budget')).to_contain_text('20');expect(panel.get_by_test_id('aerial-movement-budget')).to_contain_text('10');overflow(page);panel.screenshot(path=str(artifacts/f'levitate-{en}-{width}.png'))
    panel.get_by_test_id('aerial-location').fill('Along bridge pillar');panel.get_by_text('Move against a fixed surface' if en else '借助固定表面移动',exact=True).click();panel.get_by_test_id('aerial-support-confirm').check()
+   panel.get_by_test_id('aerial-difficult').check();expect(panel.get_by_test_id('aerial-support')).to_be_disabled();panel.get_by_test_id('aerial-difficult').uncheck()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-support').click()
    assert response.value.status==200,response.value.text();expect(panel).to_contain_text('Along bridge pillar');expect(panel.get_by_test_id('aerial-movement-budget')).to_contain_text('30');expect(panel.get_by_test_id('aerial-support')).to_be_disabled()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-time').click()

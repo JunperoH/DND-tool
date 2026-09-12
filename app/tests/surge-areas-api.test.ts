@@ -86,6 +86,12 @@ try{
    await act(subject,{...move,mode:'other',locomotion:'fly'},400);
    await act(subject,{...move,locomotion:'swim',feet:30,cost:30},400);
    await act(subject,{...move,mode:'umbral',endsInsideObject:false},400);
+   // A saved simultaneous Levitate effect must constrain this real pending Confusion behavior.
+   const lifted=combat(rolled.after),liftCast={...lifted.classState.spellSaves[0].cast,id:crypto.randomUUID(),spellId:'levitate',name:'Levitate',nameEn:'Levitate',baseLevel:2,castLevel:2};
+   lifted.classState.sorcerer.surge!.aerial=[{cast:liftCast,seconds:600,location:'At wall',weight:100,heightChange:20,affected:true,moves:[]}];
+   const floating=await create(3,{combat_state_json:JSON.stringify(lifted)});
+   await act(floating,move,400);await act(floating,{...move,locomotion:'climb'},400);await act(floating,{...move,locomotion:'fly',fixedSupport:true},400);
+   const supported=await act(floating,{...move,locomotion:'climb',fixedSupport:true,basis:'Pushing against fixed support; ordinary climbing cost'});assert.equal(combat(supported.after).classState.movement!.spent,30);
    // The same pending own-turn behavior must use the current speed and existing shared spend.
    for(const flying of [false,true]){
     const seed=combat(rolled.after);seed.classState.movement={turn:seed.classState.turn,spent:10,dashes:[],entries:[]};

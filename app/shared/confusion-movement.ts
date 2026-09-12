@@ -1,3 +1,4 @@
+import {levitateMovementActive} from './levitate-movement.js';
 import type {z} from 'zod';
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
@@ -17,6 +18,7 @@ export function resolveConfusionMovement(character:CharacterRecord,combat:Combat
  if(self&&(!combat.classState.ownTurn||behavior.ownTurn!==combat.classState.turn))throw new CharacterRuntimeError('Resolve your Confusion movement during its recorded own turn');
  if(s.cost>s.budget||s.cost<s.feet||(s.cost<s.budget&&!s.obstacle.trim())||(s.feet===0&&s.cost!==0))throw new CharacterRuntimeError('Account for the whole movement budget, including any obstacle preventing further movement');
  if(self){
+  if(levitateMovementActive(combat)&&(!s.fixedSupport||s.locomotion!=='climb'))throw new CharacterRuntimeError('Resolve Levitate movement as climbing against fixed support');
   const conditions=activeConditions(character,combat),immobile=(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(c=>conditions.has(c));
   if(immobile&&(s.feet>0||s.cost>0))throw new CharacterRuntimeError('This condition prevents movement; record the obstacle instead');
   const movement=currentMovement(combat),locomotion=movementLocomotion(character,combat,s.locomotion);
