@@ -171,7 +171,7 @@ await test('Fighter 1 / Wizard 1 uses one max hit die and first-class saves', as
   assert.deepEqual(result.spellSlots, [2, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.ok(result.armorProfs.includes('heavy'));
   assert.deepEqual(result.weaponAttacks[0], {
-    equipmentId: 'longsword', name: '长剑', nameEn: 'Longsword',
+    equipmentId: 'longsword', name: '长剑', nameEn: 'Longsword', attackType: 'melee',
     ability: 'str', proficient: true, attackBonus: 2, damageDice: '1d8',
     damageBonus: 0, damageType: 'slashing', properties: ['versatile'],
     range: { normal: 5 }, isEquipped: true,
@@ -275,6 +275,50 @@ await test('custom background contributes skills, tools, languages and borrowed 
   assert.ok(result.toolProfs.includes('calligraphers-supplies'));
   assert.ok(result.languages.includes('elvish'));
   assert.ok(result.features.some((feature) => feature.source === 'custom-background'));
+});
+
+await test('Regular slots follow a lone casting class table and combine only actual Spellcasting sources', async () => {
+  for (const id of ['ranger', 'paladin', 'artificer', 'rogue']) {
+    classes.set(id, { ...classes.get('fighter')!, id,
+      spellcasting_type: id === 'rogue' ? 'none' : id === 'artificer' ? 'artificer' : 'half',
+      spellcasting_ability_id: id === 'ranger' ? 'wis' : id === 'paladin' ? 'cha' : 'int' });
+  }
+  const cases: [CharacterInput['classes'], number[]][] = [
+    [[{ classId: 'ranger', level: 9 }], [4,3,2]],
+    [[{ classId: 'paladin', level: 5 }], [4,2]],
+    [[{ classId: 'fighter', subclassId: 'eldritch-knight', level: 7 }], [4,2]],
+    [[{ classId: 'rogue', subclassId: 'arcane-trickster', level: 7 }], [4,2]],
+    [[{ classId: 'ranger', level: 9 }, { classId: 'fighter', level: 1 }], [4,3,2]],
+    [[{ classId: 'ranger', level: 9 }, { classId: 'paladin', level: 1 }], [4,3,2]],
+    [[{ classId: 'ranger', level: 9 }, { classId: 'warlock', level: 1 }], [4,3,2]],
+    [[{ classId: 'ranger', level: 9 }, { classId: 'wizard', level: 1 }], [4,3,2]],
+    [[{ classId: 'ranger', level: 9 }, { classId: 'paladin', level: 3 }], [4,3,2]],
+    [[{ classId: 'fighter', subclassId: 'eldritch-knight', level: 7 }, { classId: 'wizard', level: 1 }], [4,2]],
+    [[{ classId: 'artificer', level: 3 }, { classId: 'wizard', level: 1 }], [4,2]],
+    [[{ classId: 'paladin', level: 1 }], []],
+  ];
+  for (const [characterClasses, expected] of cases) {
+    const result = await buildCharacter({ ...baseInput, name: 'Spell slot regression', raceId: 'human', classes: characterClasses }, {
+      ...provider,
+      async getSubclass(id) { return { id, class_id: id === 'eldritch-knight' ? 'fighter' : 'rogue', name_en: id, name_zh: null, unlock_level: 3 }; },
+    });
+    assert.deepEqual(result.spellSlots, [...expected, ...Array(9 - expected.length).fill(0)], JSON.stringify(characterClasses));
+  }
+});
+
+await test('Shadow Magic grants 120 ft vision only through its real subclass feature', async()=>{
+ const shadowProvider:RuleDataProvider={...provider,
+  async getClass(id){return id==='sorcerer'?{...classes.get('wizard')!,id:'sorcerer',spellcasting_ability_id:'cha'}:provider.getClass(id);},
+  async getSubclass(id){return {id,class_id:'sorcerer',name_en:id,name_zh:null,unlock_level:1};},
+  async getSubclassFeatures(id){return id==='shadow-magic'?[{id:'shadow-magic--eyes-of-the-dark--lvl1',class_id:'sorcerer',subclass_id:id,name_en:'Eyes of the Dark',name_zh:null,level:1,description_en:'',description_zh:'',choices_json:null,feature_type:'subclass'}]:[];}
+ };
+ for(const subclassId of ['shadow-magic','draconic']){
+  const result=await buildCharacter({...baseInput,name:'Shadow vision',raceId:'human',classes:[{classId:'sorcerer',subclassId,level:1}]},shadowProvider);
+  assert.equal(result.visions.includes('shadow-darkvision-120'),subclassId==='shadow-magic');
+  assert.ok(!result.grantedSpells.some(s=>s.id==='darkness'));
+  const upgraded=await buildCharacter({...baseInput,name:'Shadow level 3',raceId:'human',classes:[{classId:'sorcerer',subclassId,level:3}]},shadowProvider);
+  assert.equal(upgraded.grantedSpells.filter(s=>s.id==='darkness').length,subclassId==='shadow-magic'?1:0);
+ }
 });
 
 console.log(`\nCharacter builder results: ${passed} passed, ${failed} failed`);

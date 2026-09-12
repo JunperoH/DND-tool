@@ -1,3 +1,5 @@
+import {readCombatState} from '../../shared/combat';
+import {hasMetamagicAdept} from '../../shared/metamagic-points';
 import { useWorkflowLocale } from '@/lib/workflow-locale';
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -40,7 +42,8 @@ export default function CreateCharacter() {
         ), racialBonuses)
         if (cancelled) return
         store.hydrate(editable)
-        useWizardStore.setState({ editingBuildRevision: character.build_revision ?? 1 })
+        const learning=readCombatState(character.combat_state_json).classState.sorcerer.adeptLearning
+        useWizardStore.setState({ editingBuildRevision: character.build_revision ?? 1,editingAdept:learning?{learning,active:hasMetamagicAdept(character)}:null })
         setLoading(false)
       })
       .catch(() => {

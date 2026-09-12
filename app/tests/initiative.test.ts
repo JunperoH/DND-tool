@@ -1,0 +1,88 @@
+import { HELM_AWARENESS, WINDING_BOOTS } from '../shared/infusion-attunement.js';
+import { initiativePlan, rollInitiative, wornAwarenessHelm, currentInitiative, isSurprised, initiativeTurnBoundary, closeInitiative } from '../shared/initiative.js';
+import { selfEffectSchema } from '../shared/effect-state.js';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import initSqlJs from 'sql.js';
+import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { queryOne } from '../server/db.js';
+import { emptyCombatState, readCombatState } from '../shared/combat.js';
+import { createArcaneArmor } from '../shared/arcane-armor.js';
+import { ARCANE_ARMOR, ARMORER_TOOLS, ARMOR_MODEL } from '../shared/arcane-armor-state.js';
+import { chooseArmorModel } from '../shared/armor-model.js';
+import { ARMOR_MODIFICATIONS, type ArmorComponent } from '../shared/armor-infusions.js';
+import { INFUSE_ITEM, infusionKinds, type InfusionKind } from '../shared/infusion-state.js';
+import { infusionFeatureId, infusionCapacity, infusionTargets, infusionReplacementIds, resolveInfusion, planInfusion } from '../shared/artificer-infusions.js';
+import { buildRollActions } from '../shared/combat-rolls.js';
+
+const SQL = await initSqlJs(), db = new SQL.Database(), rules = new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db', import.meta.url)));
+db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf-8'));
+const c = loadCharacterRecord(db, createCharacterRecord(db, {name: 'Armor Infusions rules', class_id: 'artificer', level: 10, max_hp: 40, current_hp: 40,
+  ability_scores_json: '{"str":13,"dex":14,"con":14,"int":18,"wis":13,"cha":13}',
+  _classes: [{class_id: 'artificer', subclass_id: 'armorer', level: 10}],
+  _features: [ARCANE_ARMOR, ARMORER_TOOLS, ARMOR_MODEL, ARMOR_MODIFICATIONS, INFUSE_ITEM, 'artificer--magic-item-adept--lvl10', ...infusionKinds.map(infusionFeatureId)].map(feature_id => ({feature_id, name: feature_id})),
+  _inventory: ['plate-armor', 'smiths-tools', 'shield', 'longsword', 'handaxe', 'robes'].map((equipment_id, i) => ({equipment_id, quantity: 1, is_equipped: Number(i === 0)}))}, rules), false)!;
+for (const item of c.inventory) Object.assign(item, queryOne(rules, 'SELECT category,subcategory,name_zh,name_en,properties_json FROM equipment WHERE id=?', [item.equipment_id]));
+const key = c.inventory[0].instance_id!, toolKey = c.inventory[1].instance_id!;
+const base = emptyCombatState(), armor = createArcaneArmor(c, base, key, toolKey, crypto.randomUUID());
+chooseArmorModel(c, base, {armorId: armor.id, model: 'guardian', launcher: 'chest', toolKey});
+base.classState.artificer.infusions.restId = crypto.randomUUID();
+
+let combat = structuredClone(base);
+assert.equal(infusionTargets(c, combat, HELM_AWARENESS)[0].component, 'helmet');
+const choice = (kind: InfusionKind, index: number, component?: ArmorComponent) => {
+  const target = {itemKey: c.inventory[index].instance_id!, component};
+  return {ability: 'infuse-item' as const, kind, ...target, restId: combat.classState.artificer.infusions.restId!, helmetConfirmed: true as const, bootsConfirmed: true as const, attuneNow: kind === HELM_AWARENESS || kind === WINDING_BOOTS, otherAttunedItems: ['Ring', 'Amulet'], nonmagical: true as const, touched: true as const, endedIds: infusionReplacementIds(c, combat, kind, target)};
+};
+for (const level of [2, 6, 9]) assert.throws(() => planInfusion({...c, classes: [{...c.classes[0], level}]}, combat, choice(HELM_AWARENESS, 0, 'helmet')), /prerequisite/);
+for (const level of [10, 14, 18, 20]) assert.ok(planInfusion({...c, classes: [{...c.classes[0], level}]}, combat, choice(HELM_AWARENESS, 0, 'helmet')));
+assert.throws(() => planInfusion(c, combat, {...choice(HELM_AWARENESS, 0, 'helmet'), helmetConfirmed: undefined}), /helmet/);
+for (const [kind, index, component] of [['enhanced-defense', 0, 'chest'], ['enhanced-weapon', 0, 'weapon'], [WINDING_BOOTS, 0, 'boots'], [HELM_AWARENESS, 0, 'helmet'], ['returning-weapon', 4], ['mind-sharpener', 5]] as const) resolveInfusion(c, combat, choice(kind, index, component), crypto.randomUUID());
+assert.equal(combat.classState.artificer.infusions.items.length, 6); assert.equal(infusionCapacity(c), 6);
+assert.equal(combat.classState.artificer.infusions.attunement.bonds.length, 2);
+assert.ok(wornAwarenessHelm(c, combat));
+const init = {ability: 'roll-initiative' as const, newCombat: true as const, surprised: true, rolls: [3, 17]};
+assert.equal(initiativePlan(c, combat, init).mode, 'advantage'); assert.equal(initiativePlan(c, combat, init).bonus, 2);
+for (const otherMode of ['disadvantage', 'both'] as const) assert.equal(initiativePlan(c, combat, {...init, otherMode}).mode, 'normal');
+const poison = structuredClone(combat); poison.selfEffects.push(selfEffectSchema.parse({id:'poison', name:'Poison', kind:'poison', conditions:['poisoned']}));
+assert.equal(initiativePlan(c, poison, init).mode, 'normal');
+const stunned = structuredClone(combat); stunned.selfEffects.push(selfEffectSchema.parse({id:'stun', name:'Stun', kind:'other', conditions:['stunned']}));
+assert.equal(initiativePlan(c, stunned, init).mode, 'advantage'); assert.equal(initiativePlan(c, stunned, init).protects, false);
+const retracted = structuredClone(combat); retracted.classState.artificer.arcaneArmor.current!.helmet = false;
+assert.equal(wornAwarenessHelm(c, retracted), undefined);
+const doffed = {...c, inventory:c.inventory.map(i => ({...i, is_equipped:0}))}; assert.equal(wornAwarenessHelm(doffed, combat), undefined);
+const unbonded = structuredClone(combat); unbonded.classState.artificer.infusions.attunement.bonds = [];
+assert.equal(wornAwarenessHelm(c, unbonded), undefined);
+const before = structuredClone(combat);
+assert.throws(() => rollInitiative(c, combat, {...init, rolls:[3]}, crypto.randomUUID(), () => 10), /raw d20/); assert.deepEqual(combat, before);
+assert.throws(() => rollInitiative(c, combat, {...init, extraBonus:5}, crypto.randomUUID(), () => 10), /Explain/); assert.deepEqual(combat, before);
+const protectedRoll = rollInitiative(c, combat, init, crypto.randomUUID(), () => 10);
+assert.equal(protectedRoll.total, 19); assert.equal(protectedRoll.encounter.surprise, 'prevented');
+assert.equal(combat.history[0].formula, '2d20kh1 + 2'); assert.equal(combat.classState.abilityChecks[0].opportunity, false);
+assert.equal(combat.classState.ownTurn, false);
+assert.throws(() => rollInitiative(c, combat, init, crypto.randomUUID(), () => 10), /current combat/);
+combat.classState.artificer.arcaneArmor.current!.helmet = false; assert.equal(isSurprised(combat), false, 'protection at the start is frozen');
+assert.deepEqual(readCombatState(JSON.stringify(combat)).initiative, combat.initiative);
+const priorRecord = structuredClone(combat); delete priorRecord.initiative!.encounters[0].originalResult;
+assert.equal(readCombatState(JSON.stringify(priorRecord)).initiative!.active, combat.initiative!.active, 'earlier initiative records remain readable without the new original-result snapshot');
+assert.equal(readCombatState(JSON.stringify(emptyCombatState())).initiative, undefined);
+closeInitiative(combat, {ability:'close-initiative-encounter', encounterId:protectedRoll.encounter.id, combatEnded:true});
+assert.equal(currentInitiative(combat), undefined); assert.ok(combat.initiative!.encounters[0].closedAt);
+combat = structuredClone(unbonded); combat.concentration = 'Existing concentration';
+rollInitiative(c, combat, {...init, rolls:[8]}, crypto.randomUUID(), () => 10);
+assert.ok(isSurprised(combat)); assert.equal(combat.concentration, 'Existing concentration'); assert.ok(combat.classState.reactionUsed);
+initiativeTurnBoundary(combat, false); assert.ok(isSurprised(combat), 'another turn cannot end surprise before the first own turn');
+combat.classState.reactionUsed = false; initiativeTurnBoundary(combat, true); assert.ok(combat.classState.reactionUsed);
+initiativeTurnBoundary(combat, false); assert.equal(isSurprised(combat), false); assert.equal(combat.classState.reactionUsed, false);
+combat = structuredClone(unbonded); combat.classState.reactionUsed = true;
+const closing = rollInitiative(c, combat, {...init, rolls:[8]}, crypto.randomUUID(), () => 10);
+closeInitiative(combat, {ability:'close-initiative-encounter', encounterId:closing.encounter.id, combatEnded:true}); assert.equal(combat.classState.reactionUsed, true, 'closing early does not refund an earlier reaction');
+const overridden = {...c, custom_overrides_json:'{"initiative":12}'}; assert.equal(initiativePlan(overridden, before, init).bonus, 12);
+const jack = {...c, classes:[...c.classes, {...c.classes[0], class_id:'bard', level:2}], features:[...c.features, {...c.features[0], feature_id:'jack-of-all-trades', is_custom:0}]};
+assert.equal(initiativePlan(jack, before, init).bonus, 4, 'Jack of All Trades applies half proficiency once');
+const barbarian = {...c, inventory:[], classes:[{...c.classes[0], class_id:'barbarian', level:7}], features:[{...c.features[0], feature_id:'feral-instinct', is_custom:0}]};
+assert.equal(initiativePlan(barbarian, emptyCombatState(), init).mode, 'advantage');
+assert.equal(initiativePlan({...barbarian, classes:[{...barbarian.classes[0], level:6}]}, emptyCombatState(), init).mode, 'normal');
+assert.equal(buildRollActions(c).find(a => a.sourceId === 'combat:initiative')!.category, 'other');
+console.log('PASS Initiative rules: level gates, six armor/ordinary infusions, four attunements, helmet wear/deployment, frozen protection, raw dice/bonus/cancellation, stunned distinction, first-turn surprise/reactions, close/reload/legacy, override and multiclass check bonuses');
+db.close(); rules.close();

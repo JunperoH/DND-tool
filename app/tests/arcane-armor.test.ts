@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import initSqlJs from 'sql.js';
+import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { queryOne } from '../server/db.js';
+import { emptyCombatState } from '../shared/combat.js';
+import { arcaneArmor, arcaneArmorOptions, createArcaneArmor, reconcileArcaneArmor, armorerHeavyProficiency } from '../shared/arcane-armor.js';
+import { ARCANE_ARMOR, ARMORER_TOOLS } from '../shared/arcane-armor-state.js';
+import { resolveArtificerFocus, proficientArtificerTool } from '../shared/artificer-focus.js';
+import { featureActionCategory } from '../shared/feature-action-category.js';
+const SQL = await initSqlJs(), db = new SQL.Database(), rules = new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db', import.meta.url)));
+db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf-8'));
+const c = loadCharacterRecord(db, createCharacterRecord(db, {name: 'Arcane armor rules', class_id: 'artificer', level: 3, max_hp: 30, current_hp: 30,
+  _classes: [{class_id: 'artificer', subclass_id: 'armorer', level: 3}], _features: [ARCANE_ARMOR, ARMORER_TOOLS].map(feature_id => ({feature_id, name: feature_id})),
+  _inventory: [{equipment_id: 'plate-armor', quantity: 1, is_equipped: 1}, {equipment_id: 'smiths-tools', quantity: 1}, {equipment_id: 'shield', quantity: 1}]}, rules), false)!;
+for (const item of c.inventory) Object.assign(item, queryOne(rules, 'SELECT category,subcategory,name_zh,name_en FROM equipment WHERE id=?', [item.equipment_id]));
+const key = c.inventory[0].instance_id!, smith = c.inventory[1].instance_id!, combat = emptyCombatState();
+assert.equal(arcaneArmorOptions(c).length, 1); assert.equal(featureActionCategory(ARCANE_ARMOR), 'action');
+assert.ok(armorerHeavyProficiency(c)); assert.ok(proficientArtificerTool(c, c.inventory[1]));
+const wrongSubclass = {...c, classes: [{...c.classes[0], subclass_id: 'alchemist'}]};
+assert.equal(armorerHeavyProficiency(wrongSubclass), false); assert.equal(proficientArtificerTool(wrongSubclass, c.inventory[1]), false);
+for (const level of [0, 1, 2]) assert.throws(() => createArcaneArmor({...c, classes: [{...c.classes[0], level}]}, emptyCombatState(), key, smith, crypto.randomUUID()), /actual Armorer/);
+for (const level of [3, 5, 9, 15, 20]) {const q = {...c, classes: [{...c.classes[0], level}]}, state = emptyCombatState(); createArcaneArmor(q, state, key, smith, crypto.randomUUID()); assert.ok(arcaneArmor(q, state));}
+for (const q of [{...c, classes: [{...c.classes[0], subclass_id: 'alchemist'}]}, {...c, features: c.features.map(f => ({...f, is_custom: 1}))}, {...c, current_hp: 0}]) assert.throws(() => createArcaneArmor(q, emptyCombatState(), key, smith, crypto.randomUUID()), /actual Armorer/);
+assert.throws(() => createArcaneArmor(c, combat, c.inventory[2].instance_id!, smith, crypto.randomUUID()), /Wear one suit/);
+const record = createArcaneArmor(c, combat, key, smith, crypto.randomUUID());
+const focus = resolveArtificerFocus(c, combat, {material: null}, {itemKey: key, held: false, worn: true});
+assert.equal(focus.receipt.kind, 'arcane-armor'); assert.equal(focus.receipt.armorId, record.id); assert.equal(focus.receipt.held, false);
+assert.throws(() => resolveArtificerFocus(c, combat, {material: 'a pearl worth 100 gp'}, {itemKey: key, held: false, worn: true}), /priced or consumed/);
+const doffed = {...c, inventory: c.inventory.map(i => ({...i, is_equipped: 0}))};
+reconcileArcaneArmor(doffed, combat); assert.equal(combat.classState.artificer.arcaneArmor.current!.id, record.id); assert.equal(arcaneArmor(doffed, combat), null);
+assert.ok(arcaneArmor(c, combat));
+reconcileArcaneArmor({...c, life_status: 'dead'}, combat); assert.equal(combat.classState.artificer.arcaneArmor.current, null);
+reconcileArcaneArmor(c, combat); assert.equal(arcaneArmor(c, combat), null); assert.equal(combat.classState.artificer.arcaneArmor.history[0].reason, 'death');
+const translated = queryOne(rules, 'SELECT description_zh FROM class_features WHERE id=?', [ARCANE_ARMOR])!.description_zh as string;
+assert.match(translated, /仅脱下它不会结束/); assert.match(translated, /附赠动作/); assert.doesNotMatch(translated, /一套重甲/);
+assert.doesNotMatch(String(queryOne(rules, "SELECT description_zh FROM class_features WHERE id='armorer--extra-attack--lvl5'")!.description_zh), /戏法/);
+assert.match(String(queryOne(rules, "SELECT description_zh FROM class_features WHERE id='armorer--perfected-armor--lvl15'")!.description_zh), /最多25尺/);
+console.log('PASS Arcane Armor rules: actual subclass/levels, worn suit and smith tools, action classification, armor focus and material restrictions, doff persistence, death expiry and corrected translations');
+db.close(); rules.close();

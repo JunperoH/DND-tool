@@ -1,4 +1,5 @@
 import type { CharacterRuntimeAction, ResourceReset } from './character-runtime.js';
+import type { ClassCombatCommand } from './class-combat.js';
 
 export const CHARACTER_OVERRIDE_KEYS = [
   'armorClass',
@@ -10,7 +11,7 @@ export const CHARACTER_OVERRIDE_KEYS = [
 
 export type CharacterOverrideKey = typeof CHARACTER_OVERRIDE_KEYS[number];
 
-export type CharacterAction = CharacterRuntimeAction
+export type CharacterAction = CharacterRuntimeAction | ClassCombatCommand
   | {
     type: 'configureResource';
     resourceId: string;

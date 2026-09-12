@@ -28,8 +28,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchIcon, XIcon } from 'lucide-react';
 import {
   getSingleClassSlots,
-  calculateMulticlassSpellSlots,
-  calculateEffectiveCasterLevel,
+  calculateRegularSpellSlots,
   calculatePactSlots,
   getSpellsKnownCount,
   getCantripCount,
@@ -51,6 +50,7 @@ import {
 import { ruleSourceLabel } from '@/lib/source-labels';
 import { localizeSpellCastingTime, localizeSpellDuration, localizeSpellRange } from '@/lib/spell-presentation';
 import { useSpellEquipmentLocale } from './spell-equipment-locale';
+import { divineAffinityOwner } from '../../../shared/sorcerer-origin';
 
 // ---- Constants ----
 
@@ -64,6 +64,7 @@ const CASTER_LABEL: Record<string, string> = {
 };
 
 const SPELL_CHOICE_LABELS: Record<string, string> = {
+  'Spell, Divine Magic': '神圣魔法额外法术',
   'Additional Magic Secrets': '额外魔法秘密',
   'Acolyte of Nature': '自然侍僧戏法',
   'Bonus Cantrip (Druid)': '额外德鲁伊戏法',
@@ -377,6 +378,8 @@ export default function SpellStep() {
       (item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`,
     ),
     ...selectedFeatIds,
+    ...casterInfos.map(caster => `${caster.classId}:spell-level:${caster.maxSpellLevel}`),
+    ...selectedOptionIdsByType(featureChoices, 'class_feature').filter(divineAffinityOwner).sort(),
     databaseLoadAttempt,
   ].join('|');
 
@@ -394,8 +397,8 @@ export default function SpellStep() {
       classes.forEach((wizardClass, index) => {
         const visible = (featureLists[index] as FeatureSummary[]).filter(
           (feature) =>
-            !feature.subclass_id
-            || feature.subclass_id === wizardClass.subclassId,
+            (!feature.subclass_id || feature.subclass_id === wizardClass.subclassId)
+            && (!divineAffinityOwner(feature.id) || selectedOptionIdsByType(featureChoices, 'class_feature').includes(feature.id)),
         );
         for (const feature of visible) {
           for (const choice of feature.choices ?? []) {
@@ -429,18 +432,21 @@ export default function SpellStep() {
         entries.map((entry) => [entry.choice.id, entry]),
       ).values()];
       const groups = await Promise.all(uniqueEntries.map(async (entry) => {
-        if ((entry.choice.options?.length ?? 0) > 0) {
+        if ((entry.choice.options?.length ?? 0) > 0 && !divineAffinityOwner(entry.choice.owner_id)) {
           return {
             ...entry,
             options: entry.choice.options ?? [],
             warnings: [],
           };
         }
-        const result = await api.resolveRuleChoice(entry.choice.id);
+        const divine = divineAffinityOwner(entry.choice.owner_id);
+        const caster = casterInfos.find(item => item.classId === entry.classId);
+        const result = await api.resolveRuleChoice(entry.choice.id, divine ? { maxSpellLevel: caster?.maxSpellLevel ?? 1 } : undefined);
         return {
           ...entry,
           options: result.resolution.status === 'resolved'
-            ? result.options.filter((option) => option.option_type === 'spell')
+            ? result.options.filter((option) => option.option_type === 'spell'
+              && (!divine || (caster?.level ?? 1) > 1 || option.is_default === 1))
             : [],
           warnings: result.resolution.warnings,
         };
@@ -458,6 +464,8 @@ export default function SpellStep() {
         if (defaults.length === 0) continue;
         const currentSelections =
           useWizardStore.getState().featureChoices[group.choice.id] ?? [];
+        if (divineAffinityOwner(group.choice.owner_id) && currentSelections.length === group.choice.choose_count
+          && currentSelections.every(selected => group.options.some(option => option.option_id === selected.id))) continue;
         if (defaults.every((option) =>
           currentSelections.some((selected) => selected.id === option.option_id))) {
           continue;
@@ -559,9 +567,8 @@ export default function SpellStep() {
         const ci = casterInfos.find((c) => c.classId === wc.classId);
         return ci && ci.spellcastingType !== 'pact';
       })
-      .map((wc) => ({ classId: wc.classId, level: wc.level }));
-    const effectiveLevel = calculateEffectiveCasterLevel(charClasses, classDataMap);
-    return calculateMulticlassSpellSlots(effectiveLevel);
+      .map((wc) => ({ classId: wc.classId, level: wc.level, subclassId: wc.subclassId || undefined }));
+    return calculateRegularSpellSlots(charClasses, classDataMap);
   }, [casterInfos, classes, allClasses]);
 
   // Pact magic slots (warlock only, always separate per D&D 5e rules)
@@ -586,14 +593,15 @@ export default function SpellStep() {
   // offering that spell can cast that level. A shared global slot ceiling is
   // not sufficient (for example, Wizard 1 / Cleric 5 cannot learn a 3rd-level
   // wizard spell just because the cleric levels provide 3rd-level slots).
+  const shadowBonus=classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=3);
   const availableSpells = useMemo(() => {
     const classSpellIds = spellResult?.key === spellLoadKey
       ? spellResult.classSpellIds
       : {};
     return spells.filter((spell) => casterInfos.some((caster) =>
-      (classSpellIds[caster.classId] ?? []).includes(spell.id)
+      !(shadowBonus&&caster.classId==='sorcerer'&&spell.id==='darkness') && (classSpellIds[caster.classId] ?? []).includes(spell.id)
       && (spell.level === 0 || spell.level <= caster.maxSpellLevel)));
-  }, [casterInfos, spellLoadKey, spellResult, spells]);
+  }, [casterInfos, spellLoadKey, spellResult, spells, shadowBonus]);
   const availableSpellMap = useMemo(
     () => new Map(availableSpells.map((spell) => [spell.id, spell])),
     [availableSpells],
@@ -794,6 +802,7 @@ export default function SpellStep() {
 
   return (
     <div className="space-y-5">
+      {shadowBonus&&<p data-testid="shadow-darkness-grant" className="text-sm">{isZh?'幽暗之瞳赠送黑暗术，不占下方术士已知法术名额；无需重复选择。':'Eyes of the Dark grants Darkness in addition to your sorcerer spells known; no separate selection is needed.'}</p>}
       {/* ===== Header: caster info + budget ===== */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -899,7 +908,7 @@ export default function SpellStep() {
           </div>
           {databaseGroups.map((group) => {
             const selected = featureChoices[group.choice.id] ?? [];
-            const forced = group.options.some(
+            const forced = (!divineAffinityOwner(group.choice.owner_id) || (casterInfos.find(caster => caster.classId === group.classId)?.level ?? 1) === 1) && group.options.some(
               (option) => option.is_default === 1,
             );
             const selectedElsewhere = new Set([
@@ -913,7 +922,7 @@ export default function SpellStep() {
                 .map((choice) => choice.id),
             ]);
             return (
-              <Card key={group.choice.id}>
+              <Card key={group.choice.id} data-testid={divineAffinityOwner(group.choice.owner_id) ? 'divine-magic-choice' : undefined}>
                 <CardHeader className="pb-2">
                   <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
                     {ruleName({ ...group.choice, name_zh: group.choice.name_zh || SPELL_CHOICE_LABELS[group.choice.name_en] })}
@@ -950,7 +959,7 @@ export default function SpellStep() {
                         const isSelected = selected.some(
                           (choice) => choice.id === option.option_id,
                         );
-                        const isForced = option.is_default === 1;
+                        const isForced = forced && option.is_default === 1;
                         const duplicate = !isSelected
                           && selectedElsewhere.has(option.option_id);
                         const atMax = !isSelected
@@ -973,6 +982,7 @@ export default function SpellStep() {
                           <button
                             type="button"
                             key={option.option_id}
+                            data-testid={`choice-spell-${option.option_id}`}
                             disabled={disabled}
                             onClick={() =>
                               toggleFeatureChoice(
@@ -1154,6 +1164,7 @@ export default function SpellStep() {
                     return (
                       <Card
                         key={spell.id}
+                        data-testid={`creation-spell-${spell.id}`}
                         role="button"
                         tabIndex={canSelect ? 0 : -1}
                         aria-label={`${ruleName(spell)} · ${levelLabel(spell.level, isZh)}`}

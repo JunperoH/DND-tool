@@ -1,3 +1,4 @@
+import { selectedFavoredFoe, FAVORED_ENEMY_FEATURES, effectiveRangerChoices } from '../../shared/ranger-feature-choice.js';
 // ============================================================
 // Feature Collection — gather features from all sources
 // ============================================================
@@ -22,6 +23,7 @@ export async function collectFeatures(
   selectedFeatIds: string[] = [],
   customBackground?: CustomBackgroundDefinition,
 ): Promise<ResolvedFeatureData[]> {
+  selectedOptions = effectiveRangerChoices(selectedOptions);
   const features: ResolvedFeatureData[] = [];
   const selectedFeatureIds = new Set(
     selectedOptions
@@ -81,6 +83,7 @@ export async function collectFeatures(
     for (const f of classFeatures) {
       // Only include base class features (not subclass features)
       if (f.subclass_id) continue;
+      if (cls.classId === 'ranger' && selectedFavoredFoe(selectedOptions) && FAVORED_ENEMY_FEATURES.includes(f.id)) continue;
       if ((f.is_optional || optionFeatureIds.has(f.id))
           && !selectedFeatureIds.has(f.id)) {
         continue;

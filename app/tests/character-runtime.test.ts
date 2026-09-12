@@ -34,19 +34,19 @@ console.log('\n=== Character Runtime State Machine ===');
 
 {
   const features = ['second-wind', 'action-surge-1-use', 'ki'];
-  const resources = reconcileFeatureResources([{ class_id: 'fighter', level: 3 }, { class_id: 'monk', level: 2 }], features, 0, {});
+  const resources = reconcileFeatureResources([{ class_id: 'fighter', level: 3 }, { class_id: 'monk', level: 2 }], features, { cha: 0, wis: 0 }, {});
   assert.equal(resources['rule:fighter:second-wind'].max, 1);
   assert.equal(resources['rule:monk:ki'].max, 2);
   resources['rule:monk:ki'].used = 1;
   resources.custom = { name: 'Session', max: 2, used: 1, reset: 'long' };
-  const upgraded = reconcileFeatureResources([{ class_id: 'fighter', level: 3 }, { class_id: 'monk', level: 5 }], features, 0, resources);
+  const upgraded = reconcileFeatureResources([{ class_id: 'fighter', level: 3 }, { class_id: 'monk', level: 5 }], features, { cha: 0, wis: 0 }, resources);
   assert.equal(upgraded['rule:monk:ki'].max, 5);
   assert.equal(upgraded['rule:monk:ki'].used, 1);
   assert.deepEqual(upgraded.custom, resources.custom);
-  assert.equal(reconcileFeatureResources([], [], 0, upgraded)['rule:monk:ki'], undefined);
-  const shared = reconcileFeatureResources([{ class_id: 'paladin', level: 3 }, { class_id: 'cleric', level: 1 }], ['channel-divinity'], 0, {});
+  assert.deepEqual(reconcileFeatureResources([], [], { cha: 0, wis: 0 }, upgraded)['rule:monk:ki'], {...upgraded['rule:monk:ki'], max: 0, inactive: true});
+  const shared = reconcileFeatureResources([{ class_id: 'paladin', level: 3 }, { class_id: 'cleric', level: 1 }], ['channel-divinity'], { cha: 0, wis: 0 }, {});
   shared['rule:channel-divinity'].used = 1;
-  const multiclass = reconcileFeatureResources([{ class_id: 'paladin', level: 3 }, { class_id: 'cleric', level: 2 }], ['channel-divinity', 'channel-divinity-1-rest'], 0, shared);
+  const multiclass = reconcileFeatureResources([{ class_id: 'paladin', level: 3 }, { class_id: 'cleric', level: 2 }], ['channel-divinity', 'channel-divinity-1-rest'], { cha: 0, wis: 0 }, shared);
   assert.equal(multiclass['rule:channel-divinity'].used, 1, 'shared Channel Divinity keeps its identity on multiclass level up');
 }
 

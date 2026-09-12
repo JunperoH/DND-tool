@@ -1,3 +1,9 @@
+import type { ArcaneRecoveryChoice } from './wizard-state.js';
+import type { TempHpSource } from './temp-hp-state.js';
+import { relentlessThreshold } from './druid-battle-state.js';
+import { emptyCreatedSpellSlots, type CreatedSpellSlots } from './spell-slots.js';
+import type { WildShapeForm } from './wild-shape-forms.js';
+
 export type ResourceReset = 'short' | 'long';
 export type CharacterLifeStatus = 'alive' | 'dying' | 'stable' | 'dead';
 
@@ -11,30 +17,49 @@ export interface CharacterResourceState {
   name?: string;
   nameEn?: string;
   sourceId?: string;
+  /** A removed rule pool retains spending until its normal recovery. */
+  inactive?: boolean;
   max: number;
   used: number;
   reset: ResourceReset;
 }
 
-export interface HitDiePool { die: number; total: number; used: number }
+export interface HitDiePool { die: number; total: number; used: number; inactive?: boolean }
 export type HitDicePools = Record<string, HitDiePool>;
+
+export type OriginalFormLife = Pick<CharacterRuntimeState,
+  'maxHp' | 'currentHp' | 'lifeStatus' | 'deathSaveSuccesses' | 'deathSaveFailures'
+  | 'hitDiceTotal' | 'hitDiceUsed' | 'hitDicePools' | 'constitutionModifier'>;
+export interface WildShapeLife {
+  relentlessUsed?: boolean;
+  formId: string;
+  remainingSeconds: number;
+  original: OriginalFormLife;
+}
 
 export function reconcileHitDicePools(
   classes: Array<{ id: string; level: number; hitDie: number }>,
   previous: HitDicePools | null,
   aggregateUsed: number,
 ): HitDicePools {
-  return Object.fromEntries(classes.map((cls) => [cls.id, {
+  const present = new Set(classes.map(cls => cls.id));
+  const retained = Object.entries(previous ?? {}).filter(([id, pool]) => !present.has(id) && pool.used > 0)
+    .map(([id, pool]) => [id, {...pool, total: 0, inactive: true}] as const);
+  const legacy = !previous || !Object.keys(previous).length;
+  return Object.fromEntries([...retained, ...classes.map((cls) => [cls.id, {
     die: cls.hitDie, total: cls.level,
-    used: Math.min(cls.level, previous?.[cls.id]?.used ?? (classes.length === 1 ? aggregateUsed : 0)),
-  }]));
+    used: previous?.[cls.id]?.used ?? (legacy && classes.length === 1 ? aggregateUsed : 0),
+  }])]);
 }
 
 export interface CharacterRuntimeState {
+  /** Active HP/Hit Dice live at the top level; the original form stays isolated here. */
+  wildShape?: WildShapeLife;
   maxHp: number;
   currentHp: number;
   lifeStatus?: CharacterLifeStatus;
   tempHp: number;
+  tempHpSource?: TempHpSource;
   deathSaveSuccesses: number;
   deathSaveFailures: number;
   hitDiceTotal: number;
@@ -43,6 +68,7 @@ export interface CharacterRuntimeState {
   constitutionModifier?: number;
   spellSlotsTotal: number[];
   spellSlotsUsed: number[];
+  createdSpellSlots?: CreatedSpellSlots;
   pactSlotsTotal: number;
   pactSlotsUsed: number;
   featureResources: Record<string, CharacterResourceState>;
@@ -60,17 +86,17 @@ export type CharacterRuntimeAction =
     outcome: 'success' | 'failure' | 'criticalSuccess' | 'criticalFailure';
   }
   | { type: 'resetDeathSaves' }
-  | { type: 'spendSpellSlot'; pool: 'regular'; level: number }
+  | { type: 'spendSpellSlot'; pool: 'regular' | 'created'; level: number }
   | { type: 'spendSpellSlot'; pool: 'pact' }
-  | { type: 'returnSpellSlot'; pool: 'regular'; level: number }
+  | { type: 'returnSpellSlot'; pool: 'regular' | 'created'; level: number }
   | { type: 'returnSpellSlot'; pool: 'pact' }
-  | { type: 'spendHitDie'; healing: number }
-  | { type: 'spendHitDie'; classId: string; roll: number }
+  | { type: 'spendHitDie'; healing: number; requestId?: string; expectedRevision?: number }
+  | { type: 'spendHitDie'; classId: string; roll: number; requestId?: string; expectedRevision?: number }
   | { type: 'allocateHitDice'; used: Record<string, number> }
   | { type: 'useFeatureResource'; resourceId: string; amount?: number }
   | { type: 'returnFeatureResource'; resourceId: string; amount?: number }
-  | { type: 'shortRest' }
-  | { type: 'longRest'; recoverHitDice?: Record<string, number> };
+  | { type: 'shortRest'; requestId?:string;expectedRevision?:number;arcaneRecovery?:ArcaneRecoveryChoice;songOfRest?: { roll?: number } }
+  | { type: 'longRest'; recoverHitDice?: Record<string, number>; requestId?: string; expectedRevision?: number };
 
 export class CharacterRuntimeError extends Error {
   constructor(message: string) {
@@ -88,9 +114,14 @@ function positiveInteger(value: number, label: string) {
 function cloneState(state: CharacterRuntimeState): CharacterRuntimeState {
   return {
     ...state,
+    ...(state.tempHpSource ? {tempHpSource: {...state.tempHpSource}} : {}),
+    ...(state.wildShape ? { wildShape: { ...state.wildShape, original: { ...state.wildShape.original,
+      hitDicePools: state.wildShape.original.hitDicePools && Object.fromEntries(Object.entries(state.wildShape.original.hitDicePools).map(([id, pool]) => [id, { ...pool }])),
+    } } } : {}),
     hitDicePools: state.hitDicePools && Object.fromEntries(Object.entries(state.hitDicePools).map(([id, pool]) => [id, { ...pool }])),
     spellSlotsTotal: [...state.spellSlotsTotal],
     spellSlotsUsed: [...state.spellSlotsUsed],
+    ...(state.createdSpellSlots ? { createdSpellSlots: state.createdSpellSlots.map((slot) => ({ ...slot })) } : {}),
     featureResources: Object.fromEntries(
       Object.entries(state.featureResources).map(([id, resource]) => [id, { ...resource }]),
     ),
@@ -108,6 +139,53 @@ function restoreResources(state: CharacterRuntimeState, rest: ResourceReset) {
   }
 }
 
+function restoreOriginalForm(state: CharacterRuntimeState) {
+  if (!state.wildShape) return;
+  Object.assign(state, state.wildShape.original);
+  delete state.wildShape;
+  state.lifeStatus = characterLifeStatus(state.currentHp, state.deathSaveFailures, state.lifeStatus);
+}
+
+/** Source eligibility and resource payment belong to the class command, before assuming its life pool. */
+export function assumeWildShapeLife(current: CharacterRuntimeState, form: Pick<WildShapeForm, 'id' | 'maxHp' | 'hitDice' | 'abilityScores'>, durationSeconds: number): CharacterRuntimeState {
+  if (current.currentHp <= 0 || current.lifeStatus === 'dead') throw new CharacterRuntimeError('Wild Shape requires a living, conscious character');
+  positiveInteger(form.maxHp, 'Form HP'); positiveInteger(form.hitDice.count, 'Form Hit Dice'); positiveInteger(durationSeconds, 'Form duration');
+  if (![4, 6, 8, 10, 12, 20].includes(form.hitDice.sides) || !Number.isInteger(form.abilityScores.con) || form.abilityScores.con < 1 || form.abilityScores.con > 30) {
+    throw new CharacterRuntimeError('Invalid form Hit Dice or Constitution');
+  }
+  const state = cloneState(current);
+  const { maxHp, currentHp, lifeStatus, deathSaveSuccesses, deathSaveFailures, hitDiceTotal, hitDiceUsed, hitDicePools, constitutionModifier } = state;
+  // Transforming again replaces the active form, never nesting or refreshing the original body.
+  const original = state.wildShape?.original ?? { maxHp, currentHp, lifeStatus, deathSaveSuccesses, deathSaveFailures, hitDiceTotal, hitDiceUsed, hitDicePools, constitutionModifier };
+  state.wildShape = { formId: form.id, remainingSeconds: durationSeconds, original, ...(relentlessThreshold(form.id) ? { relentlessUsed: false } : {}) };
+  state.maxHp = form.maxHp; state.currentHp = form.maxHp; state.lifeStatus = 'alive';
+  state.hitDiceTotal = form.hitDice.count; state.hitDiceUsed = 0;
+  state.hitDicePools = { [`wild-shape:${form.id}`]: { die: form.hitDice.sides, total: form.hitDice.count, used: 0 } };
+  state.constitutionModifier = Math.floor((form.abilityScores.con - 10) / 2);
+  clearDeathSaves(state);
+  return state;
+}
+
+/** Also used by expiry and unconsciousness; neither causes overflow damage. */
+export function revertWildShapeLife(current: CharacterRuntimeState): CharacterRuntimeState {
+  const state = cloneState(current);
+  restoreOriginalForm(state);
+  return state;
+}
+
+function elapseFormTime(state: CharacterRuntimeState, seconds: number) {
+  if (!state.wildShape) return;
+  state.wildShape.remainingSeconds = Math.max(0, state.wildShape.remainingSeconds - seconds);
+  if (!state.wildShape.remainingSeconds) restoreOriginalForm(state);
+}
+
+export function advanceWildShapeLife(current: CharacterRuntimeState, seconds: number): CharacterRuntimeState {
+  positiveInteger(seconds, 'Elapsed seconds');
+  const state = cloneState(current);
+  elapseFormTime(state, seconds);
+  return state;
+}
+
 export function applyCharacterRuntimeAction(
   current: CharacterRuntimeState,
   action: CharacterRuntimeAction,
@@ -123,7 +201,20 @@ export function applyCharacterRuntimeAction(
       positiveInteger(action.amount, 'Damage');
       const absorbed = Math.min(state.tempHp, action.amount);
       state.tempHp -= absorbed;
-      const remainingDamage = action.amount - absorbed;
+      if (state.tempHp === 0) delete state.tempHpSource;
+      let remainingDamage = action.amount - absorbed;
+      if (state.wildShape && remainingDamage >= state.currentHp) {
+        const threshold = relentlessThreshold(state.wildShape.formId);
+        if (threshold && !state.wildShape.relentlessUsed && action.amount <= threshold) {
+          state.currentHp = 1; state.wildShape.relentlessUsed = true;
+          return state;
+        }
+        remainingDamage -= state.currentHp;
+        restoreOriginalForm(state);
+        // The same damage event already consumed temp HP and underwent mitigation.
+        // Resolve only the overflow against the original body, including its massive-damage threshold.
+        if (remainingDamage === 0) return state;
+      }
       if (state.currentHp === 0) {
         // Temporary HP absorbs HP loss, but damage at 0 HP still breaks
         // stability and causes death-save failures (2014 combat rules).
@@ -152,10 +243,12 @@ export function applyCharacterRuntimeAction(
       return state;
     case 'gainTempHp':
       positiveInteger(action.amount, 'Temporary HP');
+      if (action.replace || action.amount > state.tempHp) delete state.tempHpSource;
       state.tempHp = action.replace ? action.amount : Math.max(state.tempHp, action.amount);
       return state;
     case 'clearTempHp':
       state.tempHp = 0;
+      delete state.tempHpSource;
       return state;
     case 'stabilize':
       if (state.currentHp !== 0) throw new CharacterRuntimeError('Stabilization requires 0 HP');
@@ -209,6 +302,13 @@ export function applyCharacterRuntimeAction(
       }
       positiveInteger(action.level, 'Spell slot level');
       const index = action.level - 1;
+      if (action.pool === 'created') {
+        const slot = state.createdSpellSlots?.[index];
+        if (!slot || slot.total <= 0) throw new CharacterRuntimeError('No created spell slots at that level');
+        if (returning ? slot.used <= 0 : slot.used >= slot.total) throw new CharacterRuntimeError(returning ? 'No spent created slots to return' : 'No created spell slots remaining');
+        slot.used += returning ? -1 : 1;
+        return state;
+      }
       const total = state.spellSlotsTotal[index];
       if (total === undefined || total <= 0) {
         throw new CharacterRuntimeError('Invalid spell slot level');
@@ -228,7 +328,7 @@ export function applyCharacterRuntimeAction(
       let total = 0;
       for (const [id, pool] of Object.entries(pools)) {
         const used = action.used[id] ?? 0;
-        if (!Number.isInteger(used) || used < 0 || used > pool.total) throw new CharacterRuntimeError('Invalid hit-die allocation');
+        if (!Number.isInteger(used) || used < pool.used || used > 20) throw new CharacterRuntimeError('Preserve known spending when allocating legacy hit dice');
         pool.used = used;
         total += used;
       }
@@ -245,18 +345,21 @@ export function applyCharacterRuntimeAction(
       if ('classId' in action) {
         const pool = Object.hasOwn(pools, action.classId) ? pools[action.classId] : undefined;
         if (!pool || !Number.isInteger(action.roll) || action.roll < 1 || action.roll > pool.die) throw new CharacterRuntimeError('Invalid hit-die roll');
-        if (pool.used >= pool.total) throw new CharacterRuntimeError('No hit dice remaining in this class');
+        if (pool.inactive || pool.used >= pool.total) throw new CharacterRuntimeError('No hit dice remaining in this class');
         pool.used += 1;
         healing = Math.max(0, action.roll + (state.constitutionModifier ?? 0));
       } else {
         if (poolEntries.length > 1) throw new CharacterRuntimeError('Choose a class hit-die pool');
-        if (poolEntries.length === 1) poolEntries[0][1].used += 1;
+        if (poolEntries.length === 1) {
+          if (poolEntries[0][1].inactive || poolEntries[0][1].used >= poolEntries[0][1].total) throw new CharacterRuntimeError('No hit dice remaining in this class');
+          poolEntries[0][1].used += 1;
+        }
         healing = action.healing;
       }
       if (!Number.isInteger(healing) || healing < 0) {
         throw new CharacterRuntimeError('Hit-die healing must be a non-negative integer');
       }
-      if (state.hitDiceUsed >= state.hitDiceTotal) {
+      if (!poolEntries.length && state.hitDiceUsed >= state.hitDiceTotal) {
         throw new CharacterRuntimeError('No hit dice remaining');
       }
       state.hitDiceUsed += 1;
@@ -274,6 +377,7 @@ export function applyCharacterRuntimeAction(
       const amount = action.amount ?? 1;
       positiveInteger(amount, 'Resource amount');
       const returning = action.type === 'returnFeatureResource';
+      if (!returning && resource.inactive) throw new CharacterRuntimeError('This rule resource is currently unavailable');
       if (returning && amount > resource.used) throw new CharacterRuntimeError('Cannot return more than spent');
       if (!returning && resource.used + amount > resource.max) {
         throw new CharacterRuntimeError('No feature resource uses remaining');
@@ -282,16 +386,22 @@ export function applyCharacterRuntimeAction(
       return state;
     }
     case 'shortRest':
+      elapseFormTime(state, 60 * 60);
+      if (state.wildShape?.relentlessUsed) state.wildShape.relentlessUsed = false;
       state.pactSlotsUsed = 0;
       restoreResources(state, 'short');
       return state;
     case 'longRest': {
       if (state.currentHp === 0) throw new CharacterRuntimeError('Long rest requires at least 1 HP at its start');
+      elapseFormTime(state, 8 * 60 * 60);
+      if (state.wildShape?.relentlessUsed) state.wildShape.relentlessUsed = false;
       state.currentHp = state.maxHp;
       state.lifeStatus = 'alive';
       state.tempHp = 0;
+      delete state.tempHpSource;
       clearDeathSaves(state);
       state.spellSlotsUsed = state.spellSlotsTotal.map(() => 0);
+      if (state.createdSpellSlots) state.createdSpellSlots = emptyCreatedSpellSlots();
       state.pactSlotsUsed = 0;
       const restoredHitDice = Math.max(1, Math.floor(state.hitDiceTotal / 2));
       const pools = state.hitDicePools ?? {};

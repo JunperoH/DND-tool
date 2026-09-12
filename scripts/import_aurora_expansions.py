@@ -398,7 +398,25 @@ def import_artificer(conn: sqlite3.Connection, roots: list[tuple[Pack, Path, ET.
                 upsert_feature(conn, feature_id, "artificer", None, feature, level, pack, loc, "class")
                 process_rules(conn, "class_feature", feature_id, feature.find("rules"), level, pack, loc)
                 add_provenance(conn, "class_feature", feature_id, pack, loc, commit)
+    correct_artificer_infusion_schedule(conn)
     return raw_to_feature
+
+
+def correct_artificer_infusion_schedule(conn: sqlite3.Connection) -> None:
+    """Fix Aurora's level-16 select typo against its own class table (18).
+
+    Keep the opaque choice ID so saved selections and option relations retain
+    their identity. Eligibility and display use the corrected level/name fields.
+    The cached upstream XML remains untouched for provenance and rebuild tests.
+    """
+    conn.execute(
+        """UPDATE feature_choices SET level=18,
+                  name_en='Artificer Infusion (Level 18)', name_zh='奇械师注法（18 级）'
+           WHERE id='choice--class-feature--artificer-infuse-item-lvl2--16--5'
+             AND owner_type='class_feature' AND owner_id='artificer--infuse-item--lvl2'
+             AND source_document_id='community-aurora-tcoe'
+             AND choice_type='Class Feature' AND choose_count=2 AND level IN (16,18)"""
+    )
 
 
 def import_spells(conn: sqlite3.Connection, roots: list[tuple[Pack, Path, ET.Element]], commit: str) -> dict[str, str]:
@@ -919,6 +937,21 @@ def import_backgrounds(conn: sqlite3.Connection, roots: list[tuple[Pack, Path, E
             add_provenance(conn, "background", bid, pack, loc, commit)
 
 
+def materialize_swords_styles(conn: sqlite3.Connection) -> None:
+    """The Swords select uses an OR of two raw core IDs, not a support group."""
+    choice_id = "choice--class-feature--swords-fighting-style-lvl3--3--1"
+    if not conn.execute("SELECT 1 FROM feature_choices WHERE id=?", (choice_id,)).fetchone():
+        return
+    conn.execute("UPDATE feature_choices SET name_zh=? WHERE id=?", ("战斗风格（剑舞学院）", choice_id))
+    for order, option_id in enumerate(("fighter-fighting-style-dueling", "fighter-fighting-style-two-weapon-fighting")):
+        row = conn.execute("SELECT name_en,name_zh FROM class_features WHERE id=?", (option_id,)).fetchone()
+        if row:
+            conn.execute("""INSERT OR REPLACE INTO feature_choice_options
+                (choice_id,option_type,option_id,name_en,name_zh,sort_order,metadata_json)
+                VALUES (?,?,?,?,?,?,?)""", (choice_id, "class_feature", option_id, row[0], row[1], order,
+                core.json_text({"source": "installed", "group": "fighting-style", "min_level": 3})))
+
+
 def import_class_options(
     conn: sqlite3.Connection, roots: list[tuple[Pack, Path, ET.Element]], commit: str,
 ) -> dict[str, str]:
@@ -1148,6 +1181,8 @@ def import_class_options(
                  core.json_text({"source": "installed", "group": group, "min_level": min_level})),
             )
 
+    materialize_swords_styles(conn)
+
     for raw_id, fid in raw_to_feature.items():
         if not raw_id:
             continue
@@ -1373,6 +1408,14 @@ def validate(conn: sqlite3.Connection) -> tuple[dict[str, Any], list[str]]:
         actual = conn.execute(query).fetchone()[0]
         if actual < expected:
             errors.append(f"{label}不完整：{actual}/{expected}")
+    infusion_schedule = conn.execute(
+        """SELECT level,choose_count FROM feature_choices
+           WHERE owner_id='artificer--infuse-item--lvl2'
+             AND choice_type='Class Feature' AND name_en LIKE 'Artificer Infusion (Level %'
+           ORDER BY level"""
+    ).fetchall()
+    if [tuple(row) for row in infusion_schedule] != [(2, 4), (6, 2), (10, 2), (14, 2), (18, 2)]:
+        errors.append("奇械师已知注法学习等级／数量与职业表不一致")
     fk = conn.execute("PRAGMA foreign_key_check").fetchall()
     if fk:
         errors.append(f"外键错误：{len(fk)}")

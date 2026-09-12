@@ -1,3 +1,8 @@
+import {CLOCKWORK_MAGIC,defaultClockworkSpells} from '../../shared/clockwork-spells.js';
+import {PSIONIC_SPELLS,defaultPsionicSpells} from '../../shared/psionic-spells.js';
+import {EYES_OF_THE_DARK,SHADOW_DARKVISION} from '../../shared/shadow-magic.js';
+import { effectiveRangerChoices } from '../../shared/ranger-feature-choice.js';
+import { resolveFightingStyles, duelingDamage } from '../../shared/weapon-styles.js';
 // ============================================================
 // Character Builder — Main Entry Point
 // ============================================================
@@ -8,10 +13,11 @@ import {
   parseJson,
 } from './types.js';
 import { computeFinalAbilityScores, computeModifiers } from './ability-scores.js';
+import { isMonkWeapon, martialArtsDie } from '../../shared/martial-arts.js';
 import { calculateMaxHp } from './hit-points.js';
 import { calculateProficiencyBonus, calculateTotalLevel } from './proficiency.js';
 import {
-  calculateEffectiveCasterLevel, calculateMulticlassSpellSlots,
+  calculateEffectiveCasterLevel, calculateRegularSpellSlots,
   calculatePactSlots, determineSpellcastingAbility, getSpellcastingType,
 } from './spell-slots.js';
 import { collectFeatures } from './features.js';
@@ -41,6 +47,7 @@ export async function buildCharacter(
   input: CharacterInput,
   provider: RuleDataProvider
 ): Promise<ComputedCharacter> {
+  input = { ...input, ruleChoices: effectiveRangerChoices(input.ruleChoices ?? []) };
   const warnings: string[] = [];
 
   // ---- Load core rule data ----
@@ -202,11 +209,16 @@ export async function buildCharacter(
     selectedFeatIds,
     input.customBackground,
   );
+  if (input.classes.some((entry) => entry.classId === 'monk' && entry.level >= 14) && features.some((feature) => feature.id === 'diamond-soul')) {
+    for (const ability of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const) {
+      savingThrowProfs.add(ability);
+    }
+  }
 
   // ---- 6. Spellcasting ----
   const spellcastingAbility = determineSpellcastingAbility(input.classes, classDataMap);
   const effectiveCasterLevel = calculateEffectiveCasterLevel(input.classes, classDataMap);
-  const spellSlots = calculateMulticlassSpellSlots(effectiveCasterLevel);
+  const spellSlots = calculateRegularSpellSlots(input.classes, classDataMap);
 
   // Pact magic (warlock) — separate from multiclass slots
   const warlockClass = input.classes.find(c => {
@@ -246,7 +258,7 @@ export async function buildCharacter(
   // Process inventory
   if (input.inventory) {
     for (const entry of input.inventory) {
-      if (!entry.equipmentId) continue;
+      if (!entry.equipmentId || entry.quantity <= 0) continue;
       try {
         const equip = await provider.getEquipment(entry.equipmentId);
         equipmentMap.set(equip.id, equip);
@@ -321,7 +333,8 @@ export async function buildCharacter(
     isMonkUnarmored && !equippedArmor,
   );
   if (!equippedArmor && statNumeric('ac:calculation') > 0) {
-    armorClass = Math.max(armorClass, statNumeric('ac:calculation'));
+    // Alternative unarmored formulas replace base AC; an equipped shield still adds its bonus.
+    armorClass = Math.max(armorClass, statNumeric('ac:calculation') + (hasShield ? 2 : 0));
   }
   armorClass += statNumeric('ac:misc');
 
@@ -388,6 +401,8 @@ export async function buildCharacter(
     languages.push(...input.customBackground.languages);
   }
   languages.push(...ruleInterpretation.languages);
+  if(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='draconic'&&c.level>=1)&&features.some(f=>f.id==='dragon-ancestor'))languages.push('draconic');
+  if(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='storm-sorcery'&&c.level>=1)&&features.some(f=>f.id==='storm-sorcery--wind-speaker--lvl1'))languages.push('primordial');
   if (armorProfs.includes('all-armor')) {
     armorProfs.push('light', 'medium', 'heavy');
   }
@@ -481,6 +496,11 @@ export async function buildCharacter(
   }
 
   const normalizedWeaponProfs = [...new Set(weaponProfs)];
+  const monkLevel = input.classes.find((entry) => entry.classId === 'monk')?.level ?? 0;
+  const monkDie = monkLevel > 0 && features.some((feature) => feature.id === 'martial-arts')
+    && !equippedArmor && !hasShield && equippedWeapons.every(isMonkWeapon) ? martialArtsDie(monkLevel) : 0;
+  const styles = resolveFightingStyles(classLevels, new Set(features.map((entry) => entry.id)), input.ruleChoices ?? []);
+  const equippedWeaponQuantity = (input.inventory ?? []).reduce((sum, entry) => sum + (entry.isEquipped && entry.quantity > 0 && equippedWeapons.some((weapon) => weapon.id === entry.equipmentId) ? entry.quantity : 0), 0);
   const weaponAttacks = inventoryWeapons.map(({ equipment, isEquipped }) =>
     calculateWeaponAttackProfile(
       equipment,
@@ -488,10 +508,13 @@ export async function buildCharacter(
       proficiencyBonus,
       normalizedWeaponProfs,
       isEquipped,
+      monkDie,
+      duelingDamage(equipment, 'one', isEquipped && equippedWeaponQuantity === 1, styles.dueling),
     ));
 
   // ---- Assemble output ----
   return {
+    size: race.size,
     input,
     abilityScores: finalAbilityScores,
     abilityModifiers: mods,
@@ -513,9 +536,9 @@ export async function buildCharacter(
     features,
     ruleInterpretation,
     resistances: ruleInterpretation.resistances,
-    visions: ruleInterpretation.visions,
+    visions: [...new Set([...ruleInterpretation.visions,...(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=1)&&features.some(f=>f.id===EYES_OF_THE_DARK)?[SHADOW_DARKVISION]:[])])],
     capabilities: ruleInterpretation.capabilities,
-    grantedSpells: ruleInterpretation.spells,
+    grantedSpells: [...input.classes.filter(c=>c.classId==='sorcerer'&&c.subclassId==='clockwork-soul'&&features.some(f=>f.id===CLOCKWORK_MAGIC)).flatMap(c=>defaultClockworkSpells(c.level).map(s=>({id:s.spell,prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:CLOCKWORK_MAGIC}))),...ruleInterpretation.spells.filter(s=>s.grantOwnerId!==EYES_OF_THE_DARK&&s.grantOwnerId!==PSIONIC_SPELLS&&s.grantOwnerId!==CLOCKWORK_MAGIC),...input.classes.filter(c=>c.classId==='sorcerer'&&c.subclassId==='aberrant-mind'&&features.some(f=>f.id===PSIONIC_SPELLS)).flatMap(c=>defaultPsionicSpells(c.level).map(s=>({id:s.spell,prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:PSIONIC_SPELLS}))),...(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=3)&&features.some(f=>f.id===EYES_OF_THE_DARK)?[{id:'darkness',prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:EYES_OF_THE_DARK}]:[])],
     spellcastingAbility,
     spellcastingStats: input.classes.flatMap((entry) => {
       const data = classDataMap.get(entry.classId);

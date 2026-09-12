@@ -15,6 +15,7 @@ import {
   buildStructuredFeatureResult,
   deriveActiveFeatureIds,
   isFeatureStepChoice,
+  isActiveFeatureChoice,
   isStructuredFeatureChoice,
   selectedOptionIdsOutsideChoice,
   type StructuredFeatureChoiceGroup,
@@ -61,6 +62,7 @@ function visibleFeatures(
 async function resolveMissingFeatureOptions(
   features: FeatureSummary[],
   activeFeatureIds: ReadonlySet<string>,
+  classLevel: number,
 ): Promise<{
   options: Map<string, RuleChoiceOptionSummary[]>
   customChoiceIds: Set<string>
@@ -71,6 +73,8 @@ async function resolveMissingFeatureOptions(
     .flatMap((feature) => feature.choices ?? [])
   const missing = choices.filter((choice) =>
     isFeatureStepChoice(choice)
+    && choice.level <= classLevel
+    && isActiveFeatureChoice(choice, activeFeatureIds)
     && (choice.options?.length ?? 0) === 0)
 
   const options = new Map<string, RuleChoiceOptionSummary[]>()
@@ -181,6 +185,7 @@ export default function FeaturesStep() {
       const resolved = await resolveMissingFeatureOptions(
         visible,
         activeFeatureIds,
+        wizardClass.level,
       )
       const className = classData.name_en
       const structured = buildStructuredFeatureResult(
@@ -454,7 +459,7 @@ export default function FeaturesStep() {
                     group.choiceId,
                   )
                   return (
-                    <Card key={group.choiceId}>
+                    <Card key={group.choiceId} data-testid={`feature-choice-${group.choiceId}`}>
                       <CardHeader className="px-4 pb-2 pt-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <CardTitle className="text-sm">
@@ -491,6 +496,7 @@ export default function FeaturesStep() {
                         </div>
                       </CardHeader>
                       <CardContent className="space-y-3 px-4 pb-3">
+                        {group.ownerId === 'artificer--infuse-item--lvl2' && group.name_en.startsWith('Artificer Infusion (Level ') && <p className="text-xs text-muted-foreground">{label('每获得一个新的奇械师等级可替换一项已知注法。删除知识不会返还学习位置；开始跑团操作后，本级未使用的替换机会结束。', 'Each new artificer level permits one replacement. Removing knowledge does not free its learned slot; starting sheet actions closes the unused replacement opportunity for this level.')}</p>}
                         {group.options.length > 0 && (
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                           {group.options.map((option) => {
@@ -520,6 +526,8 @@ export default function FeaturesStep() {
                               <div key={option.id} className="min-w-0">
                               <button
                                 type="button"
+                                data-testid={`feature-option-${option.id}`}
+                                aria-pressed={isSelected}
                                 disabled={disabled}
                                 onClick={() =>
                                   toggleFeatureChoice(
@@ -527,7 +535,7 @@ export default function FeaturesStep() {
                                     storedChoice,
                                   )}
                                 className={[
-                                  'w-full rounded-lg border p-2.5 text-left transition-colors',
+                                  'min-h-11 w-full rounded-lg border p-2.5 text-left transition-colors',
                                   isSelected
                                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                     : disabled

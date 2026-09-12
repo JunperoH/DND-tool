@@ -89,7 +89,31 @@ export function isStructuredFeatureChoice(choice: RuleChoiceSummary): boolean {
 }
 
 export function isFeatureStepChoice(choice: RuleChoiceSummary): boolean {
-  return choice.choice_type !== 'Spell'
+  // Subclasses have their own selector; ASIs belong to the Feats step.
+  return !['Spell', 'Archetype', 'Ability Score Improvement'].includes(choice.choice_type)
+    && choice.name_en !== 'Ability Score Improvement'
+}
+
+export function isActiveFeatureChoice(choice: RuleChoiceSummary, activeFeatureIds: ReadonlySet<string>): boolean {
+  // Tasha's Infuse Item owns twelve conditional item selectors. Only the
+  // selector belonging to an actually learned Replicate Magic Item is active.
+  if (choice.owner_id !== 'artificer--infuse-item--lvl2') return true
+  const condition = JSON.parse(choice.condition_json ?? '{}') as { requirements?: string }
+  const match = condition.requirements?.match(/^ID_WOTC_TCOE_CLASS_FEATURE_ARTIFICER_INFUSION_REPLICATE_MAGIC_ITEM(_\d+)?$/)
+  return !match || activeFeatureIds.has(`tcoe2020--artificer-infusion-replicate-magic-item${match[1]?.replace('_', '-') ?? ''}`)
+}
+
+export function abilityImprovementOpportunities(features: FeatureSummary[], classLevel: number): Array<{ featureId: string; level: number }> {
+  const opportunities = new Map<number, string>()
+  for (const feature of features) {
+    if (feature.subclass_id || feature.level > classLevel || !feature.name_en.includes('Ability Score Improvement')) continue
+    // Some sources repeat feature rows; others put later grants in choices.
+    const levels = [feature.level, ...(feature.choices ?? [])
+      .filter(choice => choice.choice_type === 'Ability Score Improvement' || choice.name_en === 'Ability Score Improvement')
+      .map(choice => choice.level)]
+    for (const level of levels) if (level <= classLevel) opportunities.set(level, feature.id)
+  }
+  return [...opportunities].sort(([left], [right]) => left - right).map(([level, featureId]) => ({ featureId, level }))
 }
 
 function optionsForChoice(
@@ -152,8 +176,14 @@ export function buildStructuredFeatureResult(
   for (const owner of features) {
     if (!activeFeatureIds.has(owner.id)) continue
     for (const choice of owner.choices ?? []) {
-      if (!isFeatureStepChoice(choice)) continue
-      const options = optionsForChoice(choice, resolvedOptions)
+      if (!isFeatureStepChoice(choice) || !isActiveFeatureChoice(choice, activeFeatureIds)) continue
+      const infusionLearning = owner.id === 'artificer--infuse-item--lvl2' && choice.name_en.startsWith('Artificer Infusion (Level ')
+      // A level-up replacement may change an earlier learned infusion to an
+      // option unlocked now; the server accounts for the replacement event.
+      const options = infusionLearning
+        ? [...new Map((owner.choices ?? []).filter(row => row.name_en.startsWith('Artificer Infusion (Level '))
+          .flatMap(row => optionsForChoice(row, resolvedOptions)).map(option => [option.option_id, option])).values()]
+        : optionsForChoice(choice, resolvedOptions)
       for (const option of options) {
         if (option.option_type === 'class_feature') {
           optionFeatureIds.add(option.option_id)
@@ -164,7 +194,7 @@ export function buildStructuredFeatureResult(
         optionMinimumLevel(
           option,
           featureById.get(option.option_id),
-        ) <= choice.level)
+        ) <= (infusionLearning ? classLevel : choice.level))
       const allowCustom = customChoiceIds.has(choice.id)
       if (
         choice.level > classLevel

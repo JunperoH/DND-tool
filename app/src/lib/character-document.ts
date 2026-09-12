@@ -1,3 +1,5 @@
+import { inventoryItemKey } from '../../shared/inventory-identity';
+import { DIVINE_MAGIC, divineAffinityOwner } from '../../shared/sorcerer-origin';
 import { createComputedSnapshot } from '../../shared/computed-character';
 import type { ComputedCharacter } from '@/engine/types';
 import type { AbilityBonus, AbilityScores, LevelChoice } from '@/engine/types';
@@ -23,6 +25,7 @@ export type RuntimeCharacterState = Partial<Pick<CharacterSaveDocument,
   | 'pact_slots_used'
   | 'feature_resources_json'
   | 'custom_overrides_json'
+  | 'combat_state_json'
   | 'custom_ability_scores_json'
   | 'custom_proficiency_bonus'
   | 'portrait_data_url'
@@ -69,6 +72,8 @@ interface StoredSpellRecord {
 }
 
 interface StoredInventoryRecord {
+  id?: number;
+  instance_id?: string | null;
   equipment_id?: string | null;
   custom_name?: string | null;
   custom_weight?: number | null;
@@ -149,7 +154,8 @@ function migrateStoredSnapshot(
 export function restoreCharacterDocument(
   character: StoredCharacterDocument,
 ): WizardSnapshot {
-  const liveInventory = character.inventory.map((item) => ({
+  const liveInventory = character.inventory.map((item, index) => ({
+    ...(item.instance_id || item.id !== undefined ? { instanceId: inventoryItemKey(item, index) } : {}),
     equipmentId: item.equipment_id ?? '',
     ...(item.custom_name ? { customName: item.custom_name } : {}),
     customWeight: item.custom_weight ?? null,
@@ -299,10 +305,9 @@ export function buildCharacterDocument({
     existing?.spell_slots_used_json,
     [],
   );
-  const persistedSpellSlotsUsed = computed.spellSlots.length > 0
-    ? JSON.stringify(computed.spellSlots.map((total, index) => (
-      Math.min(total, Math.max(0, previousSpellSlotsUsed[index] ?? 0))
-    )))
+  const slotCount = Math.max(computed.spellSlots.length, previousSpellSlotsUsed.length);
+  const persistedSpellSlotsUsed = slotCount > 0
+    ? JSON.stringify(Array.from({length: slotCount}, (_, index) => Math.max(0, previousSpellSlotsUsed[index] ?? 0)))
     : null;
   const persistedSpells = new Map<string, CharacterSpellDocument>(
     selectedSpells.map((spellId) => [
@@ -312,7 +317,7 @@ export function buildCharacterDocument({
         is_prepared: 0,
         is_always_prepared: 0,
         casting_origin: 'class' as const,
-        spellcasting_source: null,
+        spellcasting_source: snapshot.classes.length === 1 && snapshot.classes[0].classId === 'sorcerer' && snapshot.classes[0].subclassId === 'divine-soul' ? 'sorcerer' : null,
         grant_owner_type: null,
         grant_owner_id: null,
       },
@@ -329,6 +334,15 @@ export function buildCharacterDocument({
       grant_owner_type: spell.grantOwnerType,
       grant_owner_id: spell.grantOwnerId,
     });
+  }
+  if (snapshot.classes.some(cls => cls.classId === 'sorcerer' && cls.subclassId === 'divine-soul')
+      && computed.features.some(feature => feature.id === DIVINE_MAGIC)) {
+    for (const choice of Object.values(snapshot.featureChoices).flat()) {
+      if (choice.optionType !== 'spell' || choice.ownerType !== 'class_feature' || !divineAffinityOwner(choice.ownerId)
+          || !computed.features.some(feature => feature.id === choice.ownerId) || !persistedSpells.has(choice.id)) continue;
+      persistedSpells.set(choice.id, {spell_id: choice.id, is_prepared: 0, is_always_prepared: 0,
+        casting_origin: 'feature', spellcasting_source: 'sorcerer', grant_owner_type: 'class_feature', grant_owner_id: choice.ownerId});
+    }
   }
   const baseFeatures = computed.features.map((feature) => ({
     feature_id: feature.id,
@@ -395,13 +409,14 @@ export function buildCharacterDocument({
     temp_hp: existing?.temp_hp ?? 0,
     death_save_successes: persistedCurrentHp === 0 ? existing?.death_save_successes ?? 0 : 0,
     death_save_failures: persistedCurrentHp === 0 ? existing?.death_save_failures ?? 0 : 0,
-    hit_dice_used: Math.min(totalLevel, existing?.hit_dice_used ?? 0),
+    hit_dice_used: Math.max(0, existing?.hit_dice_used ?? 0),
     hit_dice_pools_json: existing?.hit_dice_pools_json ?? null,
     custom_proficiency_bonus: existing?.custom_proficiency_bonus ?? null,
     spell_slots_used_json: persistedSpellSlotsUsed,
-    pact_slots_used: Math.min(computed.pactSlots, existing?.pact_slots_used ?? 0),
+    pact_slots_used: Math.max(0, existing?.pact_slots_used ?? 0),
     feature_resources_json: existing?.feature_resources_json ?? '{}',
     custom_overrides_json: existing?.custom_overrides_json ?? '{}',
+    combat_state_json: existing?.combat_state_json ?? null,
     notes: existing?.notes ?? null,
     proficiency_bonus: computed.proficiencyBonus,
     spellcasting_ability_id: computed.spellcastingAbility,
@@ -426,6 +441,7 @@ export function buildCharacterDocument({
     })),
     _spells: [...persistedSpells.values()],
     _inventory: snapshot.inventory.map((item) => ({
+      ...(item.instanceId ? { instance_id: item.instanceId } : {}),
       equipment_id: item.equipmentId || null,
       ...(item.customName ? { custom_name: item.customName } : {}),
       custom_weight: item.customWeight ?? null,

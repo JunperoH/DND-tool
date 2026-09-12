@@ -106,7 +106,7 @@ try:
         page.goto(f"{UI_BASE}/characters/{character_id}", wait_until="networkidle")
 
         expect(page.get_by_test_id("stat-armorClass")).to_have_text("18")
-        expect(page.get_by_test_id("weapon-attack-longsword")).to_have_text("d20 +6")
+        expect(page.get_by_test_id("weapon-attack-longsword")).to_have_text("+6")
         expect(page.get_by_test_id("weapon-damage-longsword")).to_have_text("1d8 +3")
         page.get_by_test_id("character-tab-equipment").click()
         page.get_by_test_id("toggle-equipment-shield").click()
@@ -126,6 +126,7 @@ try:
         expect(page.get_by_test_id("regular-remaining-1")).to_have_text("1 / 2")
         page.get_by_test_id("spend-pact").click()
         expect(page.get_by_test_id("pact-remaining")).to_have_text("1 / 2")
+        page.get_by_test_id("rest-controls").locator("summary").first.click()
         page.get_by_test_id("short-rest").click()
         expect(page.get_by_test_id("rest-preview")).to_be_visible()
         expect(page.get_by_test_id("pact-remaining")).to_have_text("1 / 2")
@@ -207,7 +208,7 @@ try:
 
         page.get_by_role("button", name="Switch to English", exact=True).click()
         page.get_by_test_id("character-tab-combat").click()
-        expect(page.get_by_role("heading", name="Combat & Movement", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Actions & dice", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Take Damage", exact=True)).to_be_visible()
         expect(page.get_by_test_id("life-status")).to_have_text("Alive")
         page.get_by_test_id("character-tab-equipment").click()
@@ -220,6 +221,7 @@ try:
         })
         try:
             page.goto(f"{UI_BASE}/characters/{mixed['id']}", wait_until='networkidle')
+            page.get_by_test_id("rest-controls").locator("summary").first.click()
             assignment = page.get_by_test_id('hit-dice-allocation')
             assignment.get_by_role('spinbutton').nth(0).fill('1')
             assignment.get_by_role('spinbutton').nth(1).fill('1')
@@ -238,6 +240,7 @@ try:
             expect(page.get_by_test_id('hp-current')).to_have_text('30')
             expect(resource).to_contain_text('1 / 1')
             page.reload(wait_until='networkidle')
+            page.get_by_test_id('rest-controls').locator('summary').first.click()
             expect(page.get_by_test_id('hit-dice-fighter')).to_contain_text('2/3')
             expect(page.get_by_test_id('hit-dice-wizard')).to_contain_text('2/2')
             page.set_viewport_size({'width': 390, 'height': 844})
@@ -255,7 +258,9 @@ try:
             edit_id = edit_ids[0]
             before = api(f"/characters/{edit_id}")
             scores_before = json.loads(before["ability_scores_json"])
-            api(f"/characters/{edit_id}", "PUT", {"input_json": None})
+            api(f"/characters/{edit_id}", "PUT", {"input_json": None, "hit_dice_used": 15,
+                "hit_dice_pools_json": json.dumps({"fighter": {"die": 10, "total": before["level"], "used": 0}}),
+                "spell_slots_used_json": "[4,3]", "pact_slots_used": 4})
             api(f"/characters/{edit_id}/actions", "POST", {"type": "setCurrency", "gold": 137, "silver": 3, "copper": 4})
             api(f"/characters/{edit_id}/actions", "POST", {"type": "addInventory", "customName": "Session loot", "quantity": 2, "customWeight": 1.5, "notes": "Keep this"})
             api(f"/characters/{edit_id}/actions", "POST", {"type": "takeDamage", "amount": before["current_hp"]})
@@ -274,11 +279,15 @@ try:
             saved = api(f"/characters/{edit_id}")
             assert saved["gold"] == 200, saved["gold"]
             assert saved["life_status"] == "stable", saved["life_status"]
+            assert saved["hit_dice_used"] == 15, saved["hit_dice_used"]
+            saved_slots = json.loads(saved["spell_slots_used_json"])
+            assert saved_slots[:2] == [4, 3] and not any(saved_slots[2:]), saved_slots
+            assert saved["pact_slots_used"] == 4, saved["pact_slots_used"]
             assert json.loads(saved["ability_scores_json"]) == scores_before
             loot = next(item for item in saved["inventory"] if item.get("custom_name") == "Session loot")
             assert loot["quantity"] == 2 and loot["notes"] == "Keep this"
             assert loot['custom_weight'] == 1.5
-            print("PASS legacy edit preserves attributes, loot, concurrent currency and stable state")
+            print("PASS legacy edit preserves attributes, loot, concurrent currency, stable state and historical Hit Dice/ordinary/Pact spending")
         finally:
             for edit_id in edit_ids:
                 api(f"/characters/{edit_id}", "DELETE")

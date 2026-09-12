@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readCombatState} from '../shared/combat.js';
+import {advanceSurgeTime} from '../shared/wild-surge-state.js';
+import {createSurgePiercing,applySurgePiercing,surgePiercingActive} from '../shared/surge-piercing.js';
+const choice={others:[{name:'Edge',feet:30}],allCreaturesInRange:true as const},c=readCombatState(null);
+createSurgePiercing(c,choice,crypto.randomUUID(),crypto.randomUUID());advanceSurgeTime(c,30);
+createSurgePiercing(c,{...choice,others:[]},crypto.randomUUID(),crypto.randomUUID());advanceSurgeTime(c,30);assert.ok(surgePiercingActive(c));assert.deepEqual(c.classState.sorcerer.surge!.piercing!.map(r=>r.seconds),[30,0]);
+advanceSurgeTime(c,30);assert.equal(surgePiercingActive(c),false);assert.deepEqual(readCombatState(JSON.stringify(c)).classState.sorcerer.surge,JSON.parse(JSON.stringify(c.classState.sorcerer.surge)));
+const full=readCombatState(null);for(let i=0;i<40;i++)createSurgePiercing(full,choice,crypto.randomUUID(),crypto.randomUUID());advanceSurgeTime(full,60);
+const before=JSON.stringify(full);assert.throws(()=>createSurgePiercing(full,choice,crypto.randomUUID(),crypto.randomUUID()),/Resolve existing/);assert.equal(JSON.stringify(full),before,'Expired unresolved targets are retained');
+const r=full.classState.sorcerer.surge!.piercing![0];applySurgePiercing(full,{ability:'wild-surge-piercing-applied',id:r.id,index:0,appliedOnTarget:true});assert.throws(()=>applySurgePiercing(full,{ability:'wild-surge-piercing-applied',id:r.id,index:0,appliedOnTarget:true}));
+createSurgePiercing(full,choice,crypto.randomUUID(),crypto.randomUUID());assert.equal(full.classState.sorcerer.surge!.piercing!.length,40);assert.ok(!full.classState.sorcerer.surge!.piercing!.some(e=>e.id===r.id));
+console.log('PASS surge piercing: overlapping durations, serialization, pending capacity, duplicate receipt and completed history pruning');

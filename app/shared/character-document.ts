@@ -50,6 +50,7 @@ export interface CharacterSpellDocument {
 }
 
 export interface CharacterInventoryDocument {
+  instance_id?: string | null;
   equipment_id: string | null;
   custom_name?: string | null;
   custom_weight?: number | null;
@@ -101,6 +102,7 @@ export interface CharacterSaveDocument {
   input_json: string | null;
   computed_snapshot_json: string | null;
   custom_overrides_json: string | null;
+  combat_state_json?: string | null;
   _classes: CharacterClassDocument[];
   _level_choices: CharacterLevelChoiceDocument[];
   _features: CharacterFeatureDocument[];
@@ -124,6 +126,7 @@ export const CHARACTER_MAIN_FIELDS = [
   'custom_traits_json', 'gold', 'silver', 'copper', 'notes',
   'data_version', 'input_json', 'computed_snapshot_json',
   'custom_overrides_json',
+  'combat_state_json',
 ] as const satisfies readonly (keyof CharacterSaveDocument)[];
 
 export const CHARACTER_RELATION_FIELDS = [
@@ -175,6 +178,9 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
   }>;
   ruleChoices: Array<CharacterRuleChoiceDocument & { id?: number; character_id?: number }>;
   spells: Array<CharacterSpellDocument & {
+    listed_classes?: string[];
+    dc_json?: string | null;
+    damage_json?: string | null;
     id?: number;
     character_id?: number;
     name_en?: string;
@@ -205,6 +211,8 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
     weapon_range_json?: string | null;
     armor_class?: number | null;
     dex_bonus_max?: number | null;
+    str_minimum?: number;
+    stealth_disadvantage?: number;
   }>;
 }
 

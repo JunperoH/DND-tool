@@ -1,0 +1,3 @@
+import {z} from 'zod';
+export const graveChoice=z.object({saveMode:z.enum(['normal','advantage','disadvantage']).default('normal'),rolls:z.array(z.number().int().min(1).max(20)).min(1).max(2).optional(),adjustment:z.object({bonus:z.number().int().min(-100).max(100),reason:z.string().trim().min(1).max(120)}).optional()});
+export const graveState=z.object({used:z.boolean(),last:z.object({id:z.string().uuid(),at:z.string().datetime(),damage:z.number().int().positive(),dc:z.number().int().positive(),total:z.number().int(),passed:z.boolean(),dice:z.array(z.number().int().min(1).max(20)),mode:z.enum(['normal','advantage','disadvantage']),bonus:z.number().int(),manual:z.boolean()}).optional()});

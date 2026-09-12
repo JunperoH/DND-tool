@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS characters (
     input_json      TEXT,
     computed_snapshot_json TEXT,
     custom_overrides_json TEXT,
+    combat_state_json TEXT,
     created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -124,6 +125,7 @@ CREATE TABLE IF NOT EXISTS character_inventory (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     character_id    INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     equipment_id    TEXT,
+    instance_id     TEXT,
     custom_name     TEXT,
     custom_weight   REAL,
     quantity        INTEGER DEFAULT 1,

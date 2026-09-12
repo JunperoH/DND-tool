@@ -13,6 +13,7 @@ import {
 import { buildCharacterDocument, restoreCharacterDocument } from '@/lib/character-document';
 import {
   api,
+  RuleValidationError,
   type RaceSummary,
   type ClassSummary,
   type BackgroundSummary,
@@ -345,6 +346,7 @@ export default function ConfirmStep() {
         abilityScores: finalScores,
         armorProficiencies,
         canCastSpell,
+        hasSpellcastingFeature: hasClassSpellcastingCapability(store.classes, prerequisiteClassMap),
         raceIds: [store.raceId, store.subraceId],
       }),
     }))
@@ -532,7 +534,7 @@ export default function ConfirmStep() {
               wizardClass.subclassId,
             );
             if (maxSpellLevel === 0 && cantripCount === 0) return [];
-            const spells = await api.getSpells({ class: wizardClass.classId });
+            const spells = await api.getSpells({ class: wizardClass.classId, subclass: wizardClass.subclassId });
             return spells
               .filter((spell) => spell.level === 0
                 ? cantripCount > 0
@@ -607,7 +609,7 @@ export default function ConfirmStep() {
         navigate('/characters');
       }
     } catch (err: unknown) {
-      const message = err instanceof Error && err.message === 'character-conflict'
+      const message = err instanceof RuleValidationError ? err.message : err instanceof Error && err.message === 'character-conflict'
         ? '角色已在另一页面更新。请重新载入编辑页面，再应用本次修改。'
         : '保存角色失败，请检查连接后重试。';
       setError(message);
@@ -713,7 +715,7 @@ export default function ConfirmStep() {
 
           {/* ---- Ability Scores ---- */}
           <Section title={tx("属性值")}>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
               {ABILITY_KEYS.map((key) => {
                 const base = store.baseAbilityScores[key];
                 const score = finalScores[key];
@@ -721,8 +723,8 @@ export default function ConfirmStep() {
                 const modStr = mod >= 0 ? `+${mod}` : `${mod}`;
                 const racialDiff = score - base;
                 return (
-                  <div key={key} className="flex items-baseline gap-2 text-sm">
-                    <span className="min-w-0 text-muted-foreground">
+                  <div key={key} data-testid="confirm-ability-score" className="flex flex-wrap items-baseline gap-2 text-sm">
+                    <span className="shrink-0 text-muted-foreground">
                       {tx(ABILITY_LABELS[key])}
                     </span>
                     <span className="font-mono font-medium">{score}</span>
@@ -906,7 +908,7 @@ export default function ConfirmStep() {
 
       {/* Error message */}
       {error && (
-        <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error === 'invalid-feats' ? invalidFeats.map(({ feat, check }) => `${ruleName(feat)}: ${check.reasons.map((reason) => featPrerequisiteMessage(reason, feat, language)).join('; ')}`).join('; ') : tx(error)}
         </div>
       )}

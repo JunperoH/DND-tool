@@ -1,4 +1,7 @@
+import { arcaneRecoveryChoiceSchema } from './wizard-state.js';
 import { z } from 'zod';
+import { combatStateSchema } from './combat.js';
+import { classCombatCommandSchema } from './class-combat.js';
 import {
   CHARACTER_DATA_VERSION,
   CHARACTER_EXPORT_FORMAT,
@@ -27,8 +30,9 @@ const jsonObject = z.record(z.string(), z.unknown());
 const resources = z.record(z.string(), z.object({
   nameEn: z.string().optional(),
   sourceId: z.string().optional(),
+  inactive: z.boolean().optional(),
   name: z.string().optional(), max: z.number().int().min(0), used: z.number().int().min(0), reset: z.enum(['short', 'long']),
-}).refine((resource) => resource.used <= resource.max));
+}).refine((resource) => !!resource.sourceId || resource.used <= resource.max));
 const computedSnapshot = z.object({
   version: z.union([z.literal(1), z.literal(2)]).optional(),
   abilityScores: scores.optional(), abilityModifiers: scores.optional(),
@@ -41,7 +45,7 @@ const computedSnapshot = z.object({
   armorClass: z.number().optional(), initiative: z.number().optional(),
   spellcastingAbility: z.string().nullable().optional(), effectiveCasterLevel: z.number().optional(),
   pactLevel: z.number().int().min(0).max(9).optional(),
-  totalWeight: z.number().optional(), carryingCapacity: z.number().optional(),
+  size: z.string().max(100).optional(), totalWeight: z.number().optional(), carryingCapacity: z.number().optional(),
   weaponAttacks: z.array(z.object({
     equipmentId: z.string(), name: z.string(), nameEn: z.string().optional(),
     ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), proficient: z.boolean(),
@@ -81,7 +85,7 @@ const wizardInput = z.object({
     optionType: z.string(), classId: z.string().optional(), level: z.number().int().min(0),
     name_zh: z.string().nullable(), name_en: z.string(), metadata_json: jsonString.nullable(),
   }))).optional(),
-  inventory: z.array(z.object({ equipmentId: z.string(), customName: z.string().optional(), customWeight: z.number().nonnegative().nullable().optional(), notes: z.string().nullable().optional(), quantity: z.number().int().positive(), isEquipped: z.boolean() })).optional(),
+  inventory: z.array(z.object({ instanceId: z.string().max(100).optional(), equipmentId: z.string(), customName: z.string().optional(), customWeight: z.number().nonnegative().nullable().optional(), notes: z.string().nullable().optional(), quantity: z.number().int().positive(), isEquipped: z.boolean() })).optional(),
   levelChoices: z.array(z.object({ classId: z.string(), level: z.number().int().min(1).max(20), type: z.enum(['asi', 'feat']), abilityIncreases: scores.partial().optional(), featId: z.string().optional() })).optional(),
   customRacialBonuses: z.array(z.object({ ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), bonus: z.number().int() })).optional(),
   selectedSpells: names.optional(), skillProficiencies: names.optional(),
@@ -139,6 +143,7 @@ export const characterSpellDocumentSchema = z.object({
 });
 
 export const characterInventoryDocumentSchema = z.object({
+  instance_id: z.string().trim().min(1).max(100).nullable().optional(),
   equipment_id: z.string().min(1).nullable().optional(),
   custom_name: z.string().min(1).nullable().optional(),
   custom_weight: z.number().nonnegative().nullable().optional(),
@@ -168,8 +173,9 @@ const characterPayloadShape = {
   death_save_failures: z.number().int().min(0).max(3).optional(),
   hit_dice_used: z.number().int().min(0).nullable().optional(),
   hit_dice_pools_json: encodedJson(z.record(z.string(), z.object({
+    inactive: z.boolean().optional(),
     die: z.number().int().min(1).max(100), total: z.number().int().min(0).max(20), used: z.number().int().min(0).max(20),
-  }).refine((pool) => pool.used <= pool.total))).nullable().optional(),
+  }))).nullable().optional(),
   proficiency_bonus: z.number().int().nullable().optional(),
   custom_proficiency_bonus: z.number().int().nullable().optional(),
   skill_prof_json: encodedJson(names).nullable().optional(),
@@ -192,6 +198,7 @@ const characterPayloadShape = {
   input_json: encodedJson(wizardInput).nullable().optional(),
   computed_snapshot_json: encodedJson(computedSnapshot).nullable().optional(),
   custom_overrides_json: encodedJson(z.record(z.string(), z.number())).nullable().optional(),
+  combat_state_json: encodedJson(combatStateSchema).nullable().optional(),
   _classes: z.array(characterClassDocumentSchema).optional(),
   _level_choices: z.array(characterLevelChoiceDocumentSchema).optional(),
   _features: z.array(characterFeatureDocumentSchema).optional(),
@@ -243,20 +250,21 @@ const runtimeActionSchemas = [
     outcome: z.enum(['success', 'failure', 'criticalSuccess', 'criticalFailure']),
   }),
   z.object({ type: z.literal('resetDeathSaves') }),
-  z.object({ type: z.literal('spendSpellSlot'), pool: z.literal('regular'), level: positiveInteger.max(9) }),
+  z.object({ type: z.literal('spendSpellSlot'), pool: z.enum(['regular', 'created']), level: positiveInteger.max(9) }),
   z.object({ type: z.literal('spendSpellSlot'), pool: z.literal('pact') }),
-  z.object({ type: z.literal('returnSpellSlot'), pool: z.literal('regular'), level: positiveInteger.max(9) }),
+  z.object({ type: z.literal('returnSpellSlot'), pool: z.enum(['regular', 'created']), level: positiveInteger.max(9) }),
   z.object({ type: z.literal('returnSpellSlot'), pool: z.literal('pact') }),
-  z.object({ type: z.literal('spendHitDie'), healing: z.number().int().min(0) }),
-  z.object({ type: z.literal('spendHitDie'), classId: resourceId, roll: positiveInteger.max(100) }),
+  z.object({ type: z.literal('spendHitDie'), healing: z.number().int().min(0), requestId: z.string().uuid().optional(), expectedRevision: positiveInteger.optional() }),
+  z.object({ type: z.literal('spendHitDie'), classId: resourceId, roll: positiveInteger.max(100), requestId: z.string().uuid().optional(), expectedRevision: positiveInteger.optional() }),
   z.object({ type: z.literal('allocateHitDice'), used: z.record(z.string(), z.number().int().min(0).max(20)) }),
   z.object({ type: z.literal('useFeatureResource'), resourceId, amount: positiveInteger.optional() }),
   z.object({ type: z.literal('returnFeatureResource'), resourceId, amount: positiveInteger.optional() }),
-  z.object({ type: z.literal('shortRest') }),
-  z.object({ type: z.literal('longRest'), recoverHitDice: z.record(z.string(), z.number().int().min(0).max(20)).optional() }),
+  z.object({ type: z.literal('shortRest'),requestId:z.string().uuid().optional(),expectedRevision:z.number().int().positive().optional(),arcaneRecovery:arcaneRecoveryChoiceSchema.optional(), songOfRest: z.object({ roll: z.number().int().min(1).max(12).optional() }).optional() }).refine(action=>(!action.arcaneRecovery&&!action.requestId&&action.expectedRevision===undefined)||(!!action.requestId&&action.expectedRevision!==undefined),'Arcane Recovery needs a request ID and expected revision'),
+  z.object({ type: z.literal('longRest'), recoverHitDice: z.record(z.string(), z.number().int().min(0).max(20)).optional(), requestId: z.string().uuid().optional(), expectedRevision: positiveInteger.optional() }),
 ] as const;
 
 export const characterActionSchema = z.union([
+  classCombatCommandSchema,
   ...runtimeActionSchemas,
   z.object({
     type: z.literal('configureResource'),

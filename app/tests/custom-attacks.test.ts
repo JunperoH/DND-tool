@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import initSqlJs from 'sql.js';
+import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { emptyCombatState, combatStateSchema } from '../shared/combat.js';
+import { newPreset, makePart } from '../shared/combat-rolls.js';
+import { resolveCustomAttack, customAttackIssue, customDamageParts, resolveCustomAttackResult } from '../shared/custom-attacks.js';
+import type { CharacterRuntimeState } from '../shared/character-runtime.js';
+import { selfEffectSchema } from '../shared/effect-state.js';
+const SQL = await initSqlJs(), db = new SQL.Database();
+db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));
+const c = loadCharacterRecord(db, createCharacterRecord(db, {name: 'Custom rules', class_id: 'fighter', level: 2, max_hp: 40, current_hp: 40,
+  ability_scores_json: '{"str":14,"dex":14,"con":14,"int":18,"wis":14,"cha":14}', _classes: [{class_id: 'fighter', level: 2}]}), false)!;
+const preset = {...newPreset(), name: 'Test', attack: true, attackAbility: 'int' as const, parts: [makePart({id: 'base', bonus: 2, ability: 'int', die: 6})]};
+const runtime: CharacterRuntimeState = {maxHp:40,currentHp:40,tempHp:0,lifeStatus:'alive',deathSaveSuccesses:0,deathSaveFailures:0,hitDiceTotal:2,hitDiceUsed:0,spellSlotsTotal:[],spellSlotsUsed:[],pactSlotsTotal:0,pactSlotsUsed:0,featureResources:{}};
+const fresh = () => {const combat = emptyCombatState(); combat.presets = [structuredClone(preset)]; return combat;};
+const input = {ability: 'custom-preset-attack' as const, presetId: preset.id, target: 'Ogre'};
+try {
+  const hidden=fresh();hidden.classState.sorcerer.surge={records:[],invisibility:{sourceId:crypto.randomUUID(),seconds:60}};
+  const invisibleAttack=resolveCustomAttack(c,hidden,{...input,rolls:[4,17]},crypto.randomUUID(),()=>1);
+  assert.equal(invisibleAttack.mode,'advantage');assert.equal(hidden.classState.sorcerer.surge.invisibility!.ended,'attack');
+  let combat = fresh(); combat.selfEffects = [selfEffectSchema.parse({id: 'test', name: 'test', kind: 'other', conditions: ['poisoned']})];
+  let r = resolveCustomAttack(c, combat, {...input, rolls: [3, 16]}, crypto.randomUUID(), () => 1);
+  assert.equal(r.mode, 'disadvantage'); assert.equal(r.total, 7);
+  combat = fresh(); combat.selfEffects = [selfEffectSchema.parse({id: 'test', name: 'test', kind: 'other', conditions: ['poisoned']})]; r = resolveCustomAttack(c, combat, {...input, mode: 'advantage', rolls: [10]}, crypto.randomUUID(), () => 1);
+  assert.equal(r.mode, 'normal');
+  combat = fresh(); combat.selfEffects = [selfEffectSchema.parse({id: 'test', name: 'test', kind: 'other', conditions: ['charmed']})]; assert.throws(() => resolveCustomAttack(c, combat, input, crypto.randomUUID(), () => 10), /charmer/);
+  r = resolveCustomAttack(c, combat, {...input, targetNotCharmer: true}, crypto.randomUUID(), () => 10); assert.equal(r.total, 14);
+  combat = fresh(); combat.selfEffects = [selfEffectSchema.parse({id: 'test', name: 'test', kind: 'other', conditions: ['incapacitated']})]; assert.ok(customAttackIssue(c, combat, preset));
+  combat = fresh(); combat.presets[0].parts[0].id = 'mark:hex'; assert.throws(() => resolveCustomAttack(c, combat, input, crypto.randomUUID(), () => 10), /Automatic rider/);
+  combat = fresh(); r = resolveCustomAttack(c, combat, input, crypto.randomUUID(), () => 20);
+  combat.history = []; combat.presets = [];
+  const result = resolveCustomAttackResult(c, runtime, combat, {ability: 'custom-preset-result', attackId: r.attackId, outcome: 'critical', rolls: [[2, 3]]}, crypto.randomUUID(), () => 1);
+  assert.equal(result.record.damage!.total, 11, 'frozen ability bonus survives missing preset and attack history');
+  assert.equal(combatStateSchema.safeParse(combat).success, true);
+  combat = fresh(); r = resolveCustomAttack(c, combat, input, crypto.randomUUID(), () => 10);
+  r.markAttack.mark = {castId: crypto.randomUUID(), spellId: 'hunters-mark', name: '印记', nameEn: "Hunter's Mark"};
+  assert.equal(customDamageParts(combat, r, []).length, 1, 'unverified custom attacks cannot claim weapon-only riders');
+  r.markAttack.mark.spellId = 'hex'; assert.equal(customDamageParts(combat, r, []).length, 2);
+  r.creature = false; r.markAttack.creature = false; assert.equal(customDamageParts(combat, r, []).length, 1);
+  combat = fresh(); combat.classState.ownTurn = false; assert.ok(customAttackIssue(c, combat, preset));
+  assert.ok(customAttackIssue(c, combat, {...preset, category: 'other'}));
+  assert.equal(customAttackIssue(c, combat, {...preset, category: 'other'}, 'normal', true), null);
+  assert.ok(customAttackIssue(c, combat, {...preset, category: 'reaction'}, 'surge'));
+  console.log('PASS custom attack rules: condition disadvantage/cancellation/charm, incapacitation, reserved rider IDs, frozen result after history pruning, verified rider scope, turn and free-action gates');
+} finally {db.close();}

@@ -1,6 +1,9 @@
+import { activeArtificerCantrips } from '../../shared/artificer-cantrips.js';
+import { artificerAlwaysPrepared, artificerPreparedList } from '../../shared/artificer-preparation.js';
 import { Router } from 'express';
 import {
   getCharactersDb,
+  getDnd5eDb,
   queryAll,
   queryOne,
   saveCharactersDb,
@@ -10,6 +13,8 @@ import {
   applyCharacterAction,
   CharacterActionError,
   CharacterConflictError,
+  InfusionLearningError,
+  SorcererLearningError,
   loadCharacterRecord,
   normalizeArmor,
   makeExportDocument,
@@ -23,8 +28,28 @@ import {
 } from '../../shared/character-schema.js';
 import type { CharacterPatchDocument } from '../../shared/character-document.js';
 import { withCharacterDerivation } from '../character-derivation.js';
+import { getWildShapeForms } from '../wild-shape-catalog.js';
+import { wildShapeLimits, wildShapeFormIssues } from '../../shared/wild-shape-forms.js';
+import { getInfusionReview, planInfusionRepair, InfusionReviewError } from '../infusion-review.js';
+import { infusionReviewSelectionSchema, infusionRepairSchema } from '../../shared/infusion-review.js';
+import { repairInfusionLearningRecord } from '../character-store.js';
 
 const router = Router();
+
+const infusionErrorDetails = (error: unknown) => error instanceof SorcererLearningError ? {code:'invalid-sorcerer-learning',messages:error.messages} : error instanceof InfusionLearningError || error instanceof InfusionReviewError
+  ? { code: 'invalid-infusion-learning', messages: error.messages } : {};
+
+// A read-only selection preview; every eventual transformation must validate the same rules again.
+router.get('/:id/wild-shape-forms', (req, res) => {
+  const id = characterId(req.params.id);
+  const character = id === null ? null : loadCharacterRecord(getCharactersDb(), id, false);
+  if (!character) { res.status(404).json({ error: 'Character not found' }); return; }
+  const limits = wildShapeLimits(character);
+  res.json({ revision: character.revision, limits, forms: getWildShapeForms(getDnd5eDb()).map(form => ({
+    form, issues: wildShapeFormIssues(character, form), seenConfirmationRequired: form.type === 'beast',
+    uses: limits.unlimited ? 0 : form.type === 'elemental' ? 2 : 1,
+  })) });
+});
 
 function characterId(value: string): number | null {
   const parsed = Number(value);
@@ -35,6 +60,38 @@ function saveAndLoad(id: number) {
   saveCharactersDb();
   return withCharacterDerivation(loadCharacterRecord(getCharactersDb(), id));
 }
+
+router.get('/:id/infusion-review', (req, res) => {
+  const id = characterId(req.params.id), rules = getDnd5eDb();
+  const character = id === null ? null : loadCharacterRecord(getCharactersDb(), id, false);
+  if (!character) { res.status(404).json({error: 'Character not found'}); return; }
+  if (!rules) { res.status(503).json({error: 'Rules unavailable'}); return; }
+  res.json(getInfusionReview(character, rules));
+});
+
+router.post('/:id/infusion-review/:operation', async (req, res) => {
+  const id = characterId(req.params.id), rules = getDnd5eDb(), preview = req.params.operation === 'preview';
+  if (!preview && req.params.operation !== 'confirm') { res.sendStatus(404); return; }
+  const character = id === null ? null : loadCharacterRecord(getCharactersDb(), id, false);
+  if (!character) { res.status(404).json({error: 'Character not found'}); return; }
+  if (!rules) { res.status(503).json({error: 'Rules unavailable'}); return; }
+  try {
+    if (preview) {
+      const parsed = infusionReviewSelectionSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({error: 'Invalid review selection'}); return; }
+      if (parsed.data.expectedRevision !== character.revision) throw new CharacterConflictError('Character changed; review again');
+      res.json(planInfusionRepair(character, rules, parsed.data.keep).preview);
+    } else {
+      const parsed = infusionRepairSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({error: 'Invalid repair confirmation'}); return; }
+      repairInfusionLearningRecord(getCharactersDb(), character.id, parsed.data);
+      res.json(await saveAndLoad(character.id));
+    }
+  } catch (error) {
+    res.status(error instanceof CharacterConflictError ? 409 : error instanceof InfusionReviewError || error instanceof CharacterActionError ? 400 : 500)
+      .json({error: error instanceof Error ? error.message : 'Repair failed', ...infusionErrorDetails(error)});
+  }
+});
 
 // GET /api/characters — list all characters
 router.get('/', (_req, res) => {
@@ -65,7 +122,7 @@ router.post('/import', async (req, res) => {
     const id = createCharacterRecord(getCharactersDb(), parsed.data as CharacterPatchDocument);
     res.status(201).json(await saveAndLoad(id));
   } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Import failed' });
+    res.status(error instanceof CharacterActionError ? 400 : 500).json({ error: error instanceof Error ? error.message : 'Import failed', ...infusionErrorDetails(error) });
   }
 });
 
@@ -109,7 +166,7 @@ router.post('/:id/copy', async (req, res) => {
     const newId = createCharacterRecord(getCharactersDb(), payload);
     res.status(201).json(await saveAndLoad(newId));
   } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Copy failed' });
+    res.status(error instanceof CharacterActionError ? 400 : 500).json({ error: error instanceof Error ? error.message : 'Copy failed', ...infusionErrorDetails(error) });
   }
 });
 
@@ -135,7 +192,7 @@ router.post('/', async (req, res) => {
     const id = createCharacterRecord(getCharactersDb(), parsed.data as CharacterPatchDocument);
     res.status(201).json(await saveAndLoad(id));
   } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Create failed' });
+    res.status(error instanceof CharacterActionError ? 400 : 500).json({ error: error instanceof Error ? error.message : 'Create failed', ...infusionErrorDetails(error) });
   }
 });
 
@@ -166,7 +223,7 @@ router.put('/:id', async (req, res) => {
     });
     res.json(await saveAndLoad(id));
   } catch (error) {
-    res.status(error instanceof CharacterConflictError ? 409 : 500).json({ code: error instanceof CharacterConflictError ? 'character-conflict' : 'update-failed', error: error instanceof Error ? error.message : 'Update failed' });
+    res.status(error instanceof CharacterConflictError ? 409 : error instanceof CharacterActionError ? 400 : 500).json({ code: error instanceof CharacterConflictError ? 'character-conflict' : error instanceof CharacterActionError ? 'invalid-character-state' : 'update-failed', error: error instanceof Error ? error.message : 'Update failed', ...infusionErrorDetails(error) });
   }
 });
 
@@ -194,11 +251,15 @@ router.post('/:id/actions', async (req, res) => {
     return;
   }
   try {
-    applyCharacterAction(getCharactersDb(), id, parsed.data);
+    // Derivation may await rule reads, so finish it before entering the SQL
+    // transaction and verify its revision again inside that transaction.
+    const prepared = ['resolveClassAction', 'spendSpellSlot', 'returnSpellSlot', 'shortRest', 'longRest'].includes(parsed.data.type)
+      ? await withCharacterDerivation(loadCharacterRecord(getCharactersDb(), id)) : null;
+    applyCharacterAction(getCharactersDb(), id, parsed.data, prepared ? { revision: prepared.revision!, derived: prepared.derived } : undefined);
     res.json(await saveAndLoad(id));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Character action failed';
-    res.status(error instanceof CharacterActionError ? 400 : 500).json({ error: message });
+    res.status(error instanceof CharacterConflictError ? 409 : error instanceof CharacterActionError ? 400 : 500).json({ error: message, ...infusionErrorDetails(error) });
   }
 });
 
@@ -220,31 +281,31 @@ router.post('/:id/classes', (req, res) => {
 });
 
 router.post('/:id/spells', (req, res) => {
-  const db = getCharactersDb();
-  const id = characterId(req.params.id);
-  if (id === null) { res.status(400).json({ error: 'Invalid character id' }); return; }
-  const { spell_id, is_prepared, is_always_prepared } = req.body;
-  db.run(`
-    INSERT INTO character_spells (
-      character_id, spell_id, is_prepared, is_always_prepared
-    ) VALUES (?, ?, ?, ?)
-  `, [id, spell_id, is_prepared ?? 1, is_always_prepared ?? 0]);
-  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
-  saveCharactersDb();
-  const rowId = queryOne(db, 'SELECT last_insert_rowid() AS id')?.id;
-  res.status(201).json(queryOne(db, 'SELECT * FROM character_spells WHERE id = ?', [rowId]));
+  const db = getCharactersDb(), id = characterId(req.params.id);
+  if (id === null) { res.status(400).json({error: 'Invalid character id'}); return; }
+  const character = loadCharacterRecord(db, id, false);
+  if (!character) {res.status(404).json({error: 'Character not found'}); return;}
+  try {
+    const payload = characterPayloadSchema.parse({_spells: [...(toPortablePayload(character)._spells ?? []), {
+      spell_id: req.body.spell_id, is_prepared: req.body.is_prepared ?? 1, is_always_prepared: req.body.is_always_prepared ?? 0,
+    }]});
+    updateCharacterRecord(db, id, {_spells: payload._spells?.map(spell => ({...spell, is_prepared: spell.is_prepared ?? 0, is_always_prepared: spell.is_always_prepared ?? 0}))}); saveCharactersDb();
+    res.status(201).json(queryOne(db, 'SELECT * FROM character_spells WHERE character_id=? AND spell_id=?', [id,req.body.spell_id]));
+  } catch (error) {res.status(400).json({error: error instanceof Error ? error.message : 'Invalid spell'});}
 });
 
 router.delete('/:id/spells/:spellId', (req, res) => {
-  const id = characterId(req.params.id);
-  if (id === null) { res.status(400).json({ error: 'Invalid character id' }); return; }
-  getCharactersDb().run(
-    'DELETE FROM character_spells WHERE character_id = ? AND spell_id = ?',
-    [id, req.params.spellId],
-  );
-  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
-  saveCharactersDb();
-  res.json({ success: true });
+  const db = getCharactersDb(), id = characterId(req.params.id);
+  if (id === null) { res.status(400).json({error: 'Invalid character id'}); return; }
+  const character = loadCharacterRecord(db, id, false);
+  if (!character) {res.status(404).json({error: 'Character not found'}); return;}
+  if ([...activeArtificerCantrips(character), ...artificerPreparedList(character), ...artificerAlwaysPrepared(character)].includes(String(req.params.spellId))) {
+    res.status(400).json({error: 'Use artificer spell preparation or cantrip learning to change this spell; subclass grants follow their feature'}); return;
+  }
+  try {
+    updateCharacterRecord(db, id, {_spells: toPortablePayload(character)._spells?.filter(spell => spell.spell_id !== req.params.spellId)});
+    saveCharactersDb(); res.json({success: true});
+  } catch (error) {res.status(400).json({error: error instanceof Error ? error.message : 'Invalid spell edit'});}
 });
 
 router.post('/:id/inventory', (req, res) => {
@@ -268,13 +329,11 @@ router.delete('/:id/inventory/:itemId', (req, res) => {
   const id = characterId(req.params.id);
   const itemId = characterId(req.params.itemId);
   if (id === null || itemId === null) { res.status(400).json({ error: 'Invalid id' }); return; }
-  getCharactersDb().run(
-    'DELETE FROM character_inventory WHERE id = ? AND character_id = ?',
-    [itemId, id],
-  );
-  getCharactersDb().run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
-  saveCharactersDb();
-  res.json({ success: true });
+  try {
+    applyCharacterAction(getCharactersDb(), id, {type: 'removeInventory', itemId});
+    saveCharactersDb(); res.json({success: true});
+  } catch (error) {res.status(400).json({error: error instanceof Error ? error.message : 'Inventory removal failed'});}
+
 });
 
 router.post('/:id/features', (req, res) => {

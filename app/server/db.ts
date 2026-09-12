@@ -18,6 +18,7 @@ const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['input_json', 'TEXT'],
   ['computed_snapshot_json', 'TEXT'],
   ['custom_overrides_json', 'TEXT'],
+  ['combat_state_json', 'TEXT'],
   ['death_save_successes', 'INTEGER NOT NULL DEFAULT 0'],
   ['death_save_failures', 'INTEGER NOT NULL DEFAULT 0'],
   ['pact_slots_used', 'INTEGER NOT NULL DEFAULT 0'],
@@ -56,6 +57,9 @@ function migrateCharactersSchema() {
   const inventoryColumns = queryAll(charactersDb, 'PRAGMA table_info(character_inventory)');
   if (!inventoryColumns.some((column) => column.name === 'custom_weight')) {
     charactersDb.run('ALTER TABLE character_inventory ADD COLUMN custom_weight REAL');
+  }
+  if (!inventoryColumns.some((column) => column.name === 'instance_id')) {
+    charactersDb.run('ALTER TABLE character_inventory ADD COLUMN instance_id TEXT');
   }
   for (const [name, definition] of CHARACTER_SPELL_COLUMNS) {
     if (!spellColumns.has(name)) {

@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/5e-bits/5e-database",
+  "commit": "0b171af231d8325e1567c431ae6176a5b8866e7e",
+  "edition": "2014",
+  "downloadedOn": "2026-09-08",
+  "files": {
+    "5e-SRD-Monsters.json": {
+      "path": "src/2014/en/5e-SRD-Monsters.json",
+      "sha256": "cbf1b6d0a94f6e13afd1480d647d288c61ba0ddc3d3a7842d1501852dc954237"
+    },
+    "LICENSE.md": {
+      "path": "LICENSE.md",
+      "sha256": "86271294069a91d9f43d9e902d9710719998fe8dd040d607737c85617617baa9"
+    }
+  }
+}

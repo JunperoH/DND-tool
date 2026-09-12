@@ -1,3 +1,9 @@
+import {hasPsychicDefenses} from '../shared/psychic-defenses.js';
+import { activeArmorModel } from '../shared/armor-model.js';
+import { arcaneArmor } from '../shared/arcane-armor.js';
+import { activeEnemies } from '../shared/ranger-enemies.js';
+import { infusionArmorBonus } from '../shared/artificer-infusions.js';
+import { readCombatState } from '../shared/combat.js';
 import type { Database } from 'sql.js';
 import { getDnd5eDb, queryAll, queryOne } from './db.js';
 import { attachRuleRelations, attachRuleRelationsToAll } from './rule-relations.js';
@@ -9,7 +15,7 @@ import type { CharacterRecord } from '../shared/character-document.js';
 
 /** The live sheet and creation wizard consume the same engine and rule relations. */
 export class SqlRuleDataProvider implements RuleDataProvider {
-  constructor(private db: Database) {}
+  constructor(private db: Database, private arcaneArmorId: string | null = null, private excludedFeatures:readonly string[] = []) {}
   private async entity<T>(table: string, id: string, owner: string): Promise<T> {
     const row = queryOne(this.db, `SELECT * FROM ${table} WHERE id = ?`, [id]);
     if (!row) throw new Error(`Missing ${owner}: ${id}`);
@@ -20,13 +26,13 @@ export class SqlRuleDataProvider implements RuleDataProvider {
   getSubrace(id: string) { return this.entity<SubraceData>('subraces', id, 'subrace'); }
   getClass(id: string) { return this.entity<ClassData>('classes', id, 'class'); }
   getSubclass(id: string) { return this.entity<SubclassData>('subclasses', id, 'subclass'); }
-  getEquipment(id: string) { return this.entity<EquipmentData>('equipment', id, 'equipment'); }
+  async getEquipment(id: string) { const item = await this.entity<EquipmentData>('equipment', id, 'equipment'); return id === this.arcaneArmorId ? {...item, str_minimum: 0} : item; }
   getBackground(id: string) { return this.entity<BackgroundData>('backgrounds', id, 'background'); }
   getFeat(id: string) { return this.entity<FeatData>('feats', id, 'feat'); }
   getSpell(id: string) { return this.entity<SpellData>('spells', id, 'spell'); }
   async getSkills() { return queryAll(this.db, 'SELECT * FROM skills') as unknown as SkillData[]; }
-  async getClassFeatures(id: string, maxLevel: number) { return attachRuleRelationsToAll(this.db, queryAll(this.db, 'SELECT * FROM class_features WHERE class_id = ? AND level <= ? ORDER BY level, id', [id, maxLevel]), 'class_feature') as unknown as ClassFeatureData[]; }
-  async getSubclassFeatures(id: string, maxLevel: number) { return attachRuleRelationsToAll(this.db, queryAll(this.db, 'SELECT * FROM class_features WHERE subclass_id = ? AND level <= ? ORDER BY level, id', [id, maxLevel]), 'class_feature') as unknown as ClassFeatureData[]; }
+  async getClassFeatures(id: string, maxLevel: number) { return (attachRuleRelationsToAll(this.db, queryAll(this.db, 'SELECT * FROM class_features WHERE class_id = ? AND level <= ? ORDER BY level, id', [id, maxLevel]), 'class_feature') as unknown as ClassFeatureData[]).filter(feature=>!this.excludedFeatures.includes(feature.id)); }
+  async getSubclassFeatures(id: string, maxLevel: number) { return (attachRuleRelationsToAll(this.db, queryAll(this.db, 'SELECT * FROM class_features WHERE subclass_id = ? AND level <= ? ORDER BY level, id', [id, maxLevel]), 'class_feature') as unknown as ClassFeatureData[]).filter(feature=>!this.excludedFeatures.includes(feature.id)); }
   async resolveRuleChoiceOptions(id: string) { return resolveChoiceOptions(this.db, id)?.options ?? []; }
 }
 
@@ -42,7 +48,7 @@ export function liveCharacterInput(character: CharacterRecord): CharacterInput {
     selectedFeatIds: character.features.flatMap((feature) => feature.source_type === 'feat' && feature.feature_id ? [feature.feature_id] : []),
     ruleChoices: character.ruleChoices.map((choice) => ({ choiceId: choice.choice_id, optionType: choice.option_type, optionId: choice.option_id, ownerType: choice.owner_type ?? undefined, ownerId: choice.owner_id ?? undefined, classId: choice.class_id ?? undefined, level: choice.level, metadataJson: choice.metadata_json })),
     skillProficiencies: parseJson<string[]>(character.skill_prof_json, []),
-    toolProficiencies: parseJson<string[]>(character.tool_prof_json, []), languages: parseJson<string[]>(character.language_json, []),
+    toolProficiencies: parseJson<string[]>(character.tool_prof_json, []), languages: [...new Set([...parseJson<string[]>(character.language_json, []), ...activeEnemies(character,readCombatState(character.combat_state_json)).flatMap(row=>row.speaks&&row.language?[row.language]:[])])],
     inventory: character.inventory.map((item) => ({ equipmentId: item.equipment_id ?? undefined, customName: item.custom_name ?? undefined, customWeight: item.custom_weight, quantity: item.quantity, isEquipped: item.is_equipped === 1 })),
   };
 }
@@ -51,7 +57,7 @@ export async function withCharacterDerivation(character: CharacterRecord | null)
   if (!character || !character.race_id || !(character.classes.length || character.class_id)) return character;
   try {
     const input = liveCharacterInput(character);
-    const provider = new SqlRuleDataProvider(getDnd5eDb());
+    const provider = new SqlRuleDataProvider(getDnd5eDb(), arcaneArmor(character)?.armor.equipmentId ?? null, hasPsychicDefenses(character)?[]:['aberrant-mind--psychic-defenses--lvl6']);
     const baseline = await buildCharacter(input, provider);
     const overrides = parseJson<Record<string, number>>(character.custom_overrides_json, {});
     const proficiency = overrides.proficiencyBonus ?? character.custom_proficiency_bonus;
@@ -59,9 +65,11 @@ export async function withCharacterDerivation(character: CharacterRecord | null)
     const snapshot = createComputedSnapshot(computed);
     const stored = parseJson<{ maxHp?: number; pactSlots?: number; pactLevel?: number }>(character.computed_snapshot_json, {});
     // Existing max-HP defaults include the player's saved hit-die decisions.
-    const defaults = { armorClass: baseline.armorClass, speed: baseline.speed, initiative: baseline.initiative, maxHp: stored.maxHp ?? baseline.maxHp, proficiencyBonus: baseline.proficiencyBonus };
-    snapshot.armorClass = overrides.armorClass ?? snapshot.armorClass;
-    snapshot.speed = overrides.speed ?? snapshot.speed;
+    const armorBonus = infusionArmorBonus(character);
+    const armorSpeed = activeArmorModel(character)?.model === 'infiltrator' ? 5 : 0;
+    const defaults = { armorClass: baseline.armorClass + armorBonus, speed: baseline.speed + armorSpeed, initiative: baseline.initiative, maxHp: stored.maxHp ?? baseline.maxHp, proficiencyBonus: baseline.proficiencyBonus };
+    snapshot.armorClass = overrides.armorClass ?? snapshot.armorClass + armorBonus;
+    snapshot.speed = overrides.speed ?? snapshot.speed + armorSpeed;
     snapshot.initiative = overrides.initiative ?? snapshot.initiative;
     // Resource limits are persisted at construction time and are also the
     // authority used by runtime commands (including imported character sheets).

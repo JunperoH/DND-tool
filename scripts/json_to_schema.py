@@ -529,6 +529,8 @@ def import_class_features(conn):
                 if prereq.get("type") == "level" and "level" in prereq:
                     level = prereq["level"]
         
+        # SRD ancestry rows are alternatives, never ten simultaneous passives.
+        ancestry_option = subclass_id == "draconic" and item["index"].startswith("dragon-ancestor-")
         rows.append((
             item["index"],
             item["index"],
@@ -541,8 +543,8 @@ def import_class_features(conn):
             text_from_desc(item.get("desc")),
             None,
             None,  # choices_json
-            0,     # is_optional
-            "class" if subclass_id is None else "subclass",
+            int(ancestry_option),  # is_optional
+            "subclass_option" if ancestry_option else "class" if subclass_id is None else "subclass",
             item.get("url", "")
         ))
     conn.executemany(
@@ -681,7 +683,7 @@ def import_equipment(conn):
                 dex_bonus_max = ac.get("max_bonus")
             elif dex_bonus is False:
                 dex_bonus_max = 0
-            stealth_dis = 1 if ac.get("stealth_disadvantage") else 0
+            stealth_dis = 1 if item.get("stealth_disadvantage") else 0
         str_min = item.get("str_minimum", 0)
         
         rows.append((
@@ -1023,6 +1025,9 @@ def main():
     # 法术位表
     import_spell_slots(conn)
     
+    from import_wild_shape_forms import catalog, import_forms
+    import_forms(conn, catalog())
+    conn.commit()
     conn.close()
     print("\n=== Import Complete ===")
 

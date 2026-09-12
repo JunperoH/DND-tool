@@ -9,6 +9,7 @@ import type {
   WeaponRange,
 } from './types.js';
 import { parseJson } from './types.js';
+import { isMonkWeapon, martialArtsDamage } from '../../shared/martial-arts.js';
 
 function normalized(value: string): string {
   return value.toLowerCase().replace(/[_\s]+/g, '-');
@@ -42,12 +43,15 @@ export function calculateWeaponAttackProfile(
   proficiencyBonus: number,
   weaponProficiencies: string[],
   isEquipped = false,
+  monkDie = 0,
+  styleDamageBonus = 0,
 ): WeaponAttackProfile {
   const properties = parseJson<string[]>(weapon.properties_json, [])
     .map(normalized);
   const subcategory = normalized(weapon.subcategory ?? '');
   let ability: AbilityKey = subcategory.includes('ranged') ? 'dex' : 'str';
-  if (properties.includes('finesse') && abilityModifiers.dex > abilityModifiers.str) {
+  const martial = monkDie > 0 && isMonkWeapon(weapon);
+  if ((properties.includes('finesse') || martial) && abilityModifiers.dex > abilityModifiers.str) {
     ability = 'dex';
   }
   const proficient = weaponIsProficient(weapon, weaponProficiencies);
@@ -56,13 +60,14 @@ export function calculateWeaponAttackProfile(
 
   return {
     equipmentId: weapon.id,
+    attackType: subcategory.includes('ranged') ? 'ranged' : 'melee',
     name: weapon.name_zh || weapon.name_en,
     nameEn: weapon.name_en,
     ability,
     proficient,
     attackBonus: abilityBonus + (proficient ? proficiencyBonus : 0),
-    damageDice: weapon.damage_dice || '1',
-    damageBonus: abilityBonus,
+    damageDice: martialArtsDamage(weapon.damage_dice || '1', martial ? monkDie : 0),
+    damageBonus: abilityBonus + styleDamageBonus,
     damageType: weapon.damage_type_id,
     properties,
     range,

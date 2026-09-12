@@ -1,0 +1,11 @@
+import {surgeSightChoice} from './surge-sight-state.js';
+import {z} from 'zod';
+const kind=z.enum(['attack','ability-check','saving-throw']);
+export const bendLuckSelections=[
+ z.object({ability:z.literal('bend-luck'),target:z.string().trim().min(1).max(100),kind,original:z.number().int().min(-1000).max(1000),direction:z.enum(['bonus','penalty']),surgeSight:surgeSightChoice.optional(),otherVisibleCreature:z.literal(true),beforeEffects:z.literal(true),targetNotCharmer:z.boolean().default(false),roll:z.number().int().min(1).max(4).optional()}),
+ z.object({ability:z.literal('bend-luck-applied'),id:z.string().uuid(),appliedToRoll:z.literal(true)})
+] as const;
+export const bendLuckSchema=z.discriminatedUnion('ability',bendLuckSelections);
+export type BendLuckSelection=z.input<typeof bendLuckSchema>;
+export const isBendLuckSelection=(s:{ability:string}):s is BendLuckSelection=>bendLuckSelections.some(v=>v.shape.ability.value===s.ability);
+export const bendLuckRecords=z.array(z.object({id:z.string().uuid(),at:z.string().datetime(),target:z.string().min(1).max(100),surgeSightSourceId:z.string().uuid().optional(),kind,original:z.number().int(),direction:z.enum(['bonus','penalty']),die:z.number().int().min(1).max(4),total:z.number().int(),manual:z.boolean(),applied:z.boolean()})).max(40);

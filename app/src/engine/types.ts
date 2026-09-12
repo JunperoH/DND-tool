@@ -172,6 +172,9 @@ export interface ClassFeatureData extends RuleRelationsData {
 }
 
 export interface SpellData {
+  attack_type?: 'melee' | 'ranged' | '' | null;
+  dc_json?: string | null;
+  damage_json?: string | null;
   id: string;
   name_en: string;
   name_zh: string | null;
@@ -214,6 +217,7 @@ export interface WeaponRange {
 
 export interface WeaponAttackProfile {
   equipmentId: string;
+  attackType?: 'melee' | 'ranged';
   name: string;
   nameEn: string;
   ability: AbilityKey;
@@ -330,6 +334,7 @@ export interface CharacterSpellEntry {
 }
 
 export interface InventoryEntry {
+  instanceId?: string;
   equipmentId?: string;
   customName?: string;
   customWeight?: number | null;
@@ -340,6 +345,8 @@ export interface InventoryEntry {
 // ---- Computed Character Output ----
 
 export interface ComputedCharacter {
+  /** Base racial size; optional for older snapshots. */
+  size?: string;
   input: CharacterInput;
 
   // Computed abilities

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Copy, FileUp, PencilLine, ScrollText, Shield, Trash2, UserRoundPlus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { api, type CharacterExportDocument } from '@/lib/api'
+import { api, RuleValidationError, type CharacterExportDocument } from '@/lib/api'
 
 interface CharacterSummary {
   id: number
@@ -59,8 +59,8 @@ export default function Characters() {
     try {
       const copy = await api.copyCharacter(id)
       navigate(`/characters/${copy.id}`)
-    } catch {
-      setError('charactersPage.copyError')
+    } catch (error) {
+      setError(error instanceof RuleValidationError ? error.message : 'charactersPage.copyError')
     }
   }
 
@@ -71,8 +71,8 @@ export default function Characters() {
       const document = JSON.parse(await file.text()) as CharacterExportDocument
       const character = await api.importCharacter(document)
       navigate(`/characters/${character.id}`)
-    } catch {
-      setError('charactersPage.importError')
+    } catch (error) {
+      setError(error instanceof RuleValidationError ? error.message : 'charactersPage.importError')
     } finally {
       if (importInput.current) importInput.current.value = ''
     }
@@ -119,7 +119,7 @@ export default function Characters() {
 
       {error && (
         <p role="alert" className="rounded-sm border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive">
-          {t(error)}
+          {error.startsWith('charactersPage.') ? t(error) : error}
         </p>
       )}
 
@@ -163,7 +163,7 @@ export default function Characters() {
                       <span className="absolute text-xs font-bold tabular-nums">{char.level}</span>
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">等级 {char.level}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">{t('character.level')} {char.level}</p>
                       <h2 className="mt-1 truncate text-xl font-semibold tracking-[-0.02em] group-hover:text-primary">{char.name}</h2>
                       <p className="mt-2 text-sm text-foreground/78">
                         {formatId(char.race_id)} · {formatId(char.class_id)} · Lv.{char.level}

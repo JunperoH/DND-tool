@@ -1,0 +1,880 @@
+{
+  "scope": "Only registered action dispatch and ownership/level gates; not full feature or subclass acceptance.",
+  "bindings": [
+    {
+      "featureId": "armorer--arcane-armor--lvl3",
+      "classId": "artificer",
+      "ability": "arcane-armor",
+      "baseCategory": "action",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "armorer--armor-model--lvl3",
+      "classId": "artificer",
+      "ability": "armor-model",
+      "baseCategory": "other",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "artificer--flash-of-genius--lvl7",
+      "classId": "artificer",
+      "ability": "flash-of-genius",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 7
+    },
+    {
+      "featureId": "artificer--infuse-item--lvl2",
+      "classId": "artificer",
+      "ability": "infuse-item",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "artificer--magical-tinkering--lvl1",
+      "classId": "artificer",
+      "ability": "magical-tinkering",
+      "baseCategory": "action",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "tcoe2020--artificer-infusion-mind-sharpener",
+      "classId": "artificer",
+      "ability": "mind-sharpener",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "rage",
+      "classId": "barbarian",
+      "ability": "rage",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "reckless-attack",
+      "classId": "barbarian",
+      "ability": "reckless-attack",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "bardic-inspiration-d10",
+      "classId": "bard",
+      "ability": "bardic-inspiration",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "bardic-inspiration-d12",
+      "classId": "bard",
+      "ability": "bardic-inspiration",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "bardic-inspiration-d6",
+      "classId": "bard",
+      "ability": "bardic-inspiration",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "bardic-inspiration-d8",
+      "classId": "bard",
+      "ability": "bardic-inspiration",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "countercharm",
+      "classId": "bard",
+      "ability": "countercharm",
+      "baseCategory": "action",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "creation--animating-performance--lvl6",
+      "classId": "bard",
+      "ability": "animating-performance",
+      "baseCategory": "action",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "creation--performance-of-creation--lvl3",
+      "classId": "bard",
+      "ability": "performance-of-creation",
+      "baseCategory": "action",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "cutting-words",
+      "classId": "bard",
+      "ability": "cutting-words",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "eloquence--infectious-inspiration--lvl14",
+      "classId": "bard",
+      "ability": "infectious-inspiration",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "eloquence--silver-tongue--lvl3",
+      "classId": "bard",
+      "ability": "silver-tongue",
+      "baseCategory": "other",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "eloquence--universal-speech--lvl6",
+      "classId": "bard",
+      "ability": "universal-speech",
+      "baseCategory": "action",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "eloquence--unsettling-words--lvl3",
+      "classId": "bard",
+      "ability": "unsettling-words",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "glamour--enthralling-performance--lvl3",
+      "classId": "bard",
+      "ability": "enthralling-performance",
+      "baseCategory": "other",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "glamour--mantle-of-inspiration--lvl3",
+      "classId": "bard",
+      "ability": "mantle-of-inspiration",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "glamour--mantle-of-majesty--lvl6",
+      "classId": "bard",
+      "ability": "mantle-of-majesty",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "glamour--unbreakable-majesty--lvl14",
+      "classId": "bard",
+      "ability": "unbreakable-majesty",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "peerless-skill",
+      "classId": "bard",
+      "ability": "peerless-skill",
+      "baseCategory": "other",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "song-of-rest-d10",
+      "classId": "bard",
+      "ability": "song-of-rest",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "song-of-rest-d12",
+      "classId": "bard",
+      "ability": "song-of-rest",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "song-of-rest-d6",
+      "classId": "bard",
+      "ability": "song-of-rest",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "song-of-rest-d8",
+      "classId": "bard",
+      "ability": "song-of-rest",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "superior-inspiration",
+      "classId": "bard",
+      "ability": "superior-inspiration",
+      "baseCategory": "other",
+      "minimumClassLevel": 20
+    },
+    {
+      "featureId": "swords--blade-flourish--lvl3",
+      "classId": "bard",
+      "ability": "blade-flourish",
+      "baseCategory": "other",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "whispers--mantle-of-whispers--lvl6",
+      "classId": "bard",
+      "ability": "mantle-of-whispers",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "whispers--psychic-blades--lvl3",
+      "classId": "bard",
+      "ability": "psychic-blades",
+      "baseCategory": "other",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "whispers--shadow-lore--lvl14",
+      "classId": "bard",
+      "ability": "shadow-lore",
+      "baseCategory": "action",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "whispers--words-of-terror--lvl3",
+      "classId": "bard",
+      "ability": "words-of-terror",
+      "baseCategory": "other",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "channel-divinity-preserve-life",
+      "classId": "cleric",
+      "ability": "preserve-life",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "channel-divinity-turn-undead",
+      "classId": "cleric",
+      "ability": "turn-undead",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "divine-intervention",
+      "classId": "cleric",
+      "ability": "divine-intervention",
+      "baseCategory": "action",
+      "minimumClassLevel": 10
+    },
+    {
+      "featureId": "divine-strike",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "forge--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "grave--channel-divinity-path-to-the-grave--lvl2",
+      "classId": "cleric",
+      "ability": "path-to-grave",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "grave--keeper-of-souls--lvl17",
+      "classId": "cleric",
+      "ability": "keeper-of-souls",
+      "baseCategory": "other",
+      "minimumClassLevel": 17
+    },
+    {
+      "featureId": "grave--sentinel-at-death-door--lvl6",
+      "classId": "cleric",
+      "ability": "sentinel-death-door",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "light--channel-divinity-radiance-of-the-dawn--lvl2",
+      "classId": "cleric",
+      "ability": "radiance-dawn",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "nature--channel-divinity-charm-animals-and-plants--lvl2",
+      "classId": "cleric",
+      "ability": "charm-animals",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "nature--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "order--channel-divinity-order-demand--lvl2",
+      "classId": "cleric",
+      "ability": "orders-demand",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "order--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "peace--channel-divinity-balm-of-peace--lvl2",
+      "classId": "cleric",
+      "ability": "balm-peace",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "tempest--channel-divinity-destructive-wrath--lvl2",
+      "classId": "cleric",
+      "ability": "destructive-wrath",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "tempest--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "tempest--wrath-of-the-storm--lvl1",
+      "classId": "cleric",
+      "ability": "wrath-of-the-storm",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "trickery--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "twilight--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "war--channel-divinity-guided-strike--lvl2",
+      "classId": "cleric",
+      "ability": "guided-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "war--channel-divinity-war-god-blessing--lvl6",
+      "classId": "cleric",
+      "ability": "war-god-blessing",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "war--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
+      "featureId": "war--war-priest--lvl1",
+      "classId": "cleric",
+      "ability": "war-priest",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "moon--combat-wild-shape--lvl2",
+      "classId": "druid",
+      "ability": "wild-shape",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "moon--elemental-wild-shape--lvl10",
+      "classId": "druid",
+      "ability": "wild-shape",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "wild-shape-cr-1-2-or-below-no-flying-speed",
+      "classId": "druid",
+      "ability": "wild-shape",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "wild-shape-cr-1-4-or-below-no-flying-or-swim-speed",
+      "classId": "druid",
+      "ability": "wild-shape",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "wild-shape-cr-1-or-below",
+      "classId": "druid",
+      "ability": "wild-shape",
+      "baseCategory": "action",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "action-surge-1-use",
+      "classId": "fighter",
+      "ability": "action-surge",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "action-surge-2-uses",
+      "classId": "fighter",
+      "ability": "action-surge",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "indomitable-1-use",
+      "classId": "fighter",
+      "ability": "indomitable",
+      "baseCategory": "other",
+      "minimumClassLevel": 9
+    },
+    {
+      "featureId": "indomitable-2-uses",
+      "classId": "fighter",
+      "ability": "indomitable",
+      "baseCategory": "other",
+      "minimumClassLevel": 9
+    },
+    {
+      "featureId": "indomitable-3-uses",
+      "classId": "fighter",
+      "ability": "indomitable",
+      "baseCategory": "other",
+      "minimumClassLevel": 9
+    },
+    {
+      "featureId": "second-wind",
+      "classId": "fighter",
+      "ability": "second-wind",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "deflect-missiles",
+      "classId": "monk",
+      "ability": "deflect-missiles",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 3
+    },
+    {
+      "featureId": "diamond-soul",
+      "classId": "monk",
+      "ability": "diamond-soul",
+      "baseCategory": "other",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "empty-body",
+      "classId": "monk",
+      "ability": "empty-body",
+      "baseCategory": "action",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "flurry-of-blows",
+      "classId": "monk",
+      "ability": "flurry-of-blows",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "martial-arts",
+      "classId": "monk",
+      "ability": "martial-arts",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "monk-evasion",
+      "classId": "monk",
+      "ability": "monk-evasion",
+      "baseCategory": "other",
+      "minimumClassLevel": 7
+    },
+    {
+      "featureId": "patient-defense",
+      "classId": "monk",
+      "ability": "patient-defense",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "perfect-self",
+      "classId": "monk",
+      "ability": "perfect-self",
+      "baseCategory": "other",
+      "minimumClassLevel": 20
+    },
+    {
+      "featureId": "slow-fall",
+      "classId": "monk",
+      "ability": "slow-fall",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 4
+    },
+    {
+      "featureId": "step-of-the-wind",
+      "classId": "monk",
+      "ability": "step-of-the-wind",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "stillness-of-mind",
+      "classId": "monk",
+      "ability": "stillness-of-mind",
+      "baseCategory": "action",
+      "minimumClassLevel": 7
+    },
+    {
+      "featureId": "stunning-strike",
+      "classId": "monk",
+      "ability": "stunning-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 5
+    },
+    {
+      "featureId": "cleansing-touch",
+      "classId": "paladin",
+      "ability": "cleansing-touch",
+      "baseCategory": "action",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "divine-smite",
+      "classId": "paladin",
+      "ability": "divine-smite",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "lay-on-hands",
+      "classId": "paladin",
+      "ability": "lay-on-hands",
+      "baseCategory": "action",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "favored-enemy-1-type",
+      "classId": "ranger",
+      "ability": "favored-enemy",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "favored-enemy-2-types",
+      "classId": "ranger",
+      "ability": "favored-enemy",
+      "baseCategory": "other",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "favored-enemy-3-enemies",
+      "classId": "ranger",
+      "ability": "favored-enemy",
+      "baseCategory": "other",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "foe-slayer",
+      "classId": "ranger",
+      "ability": "foe-slayer",
+      "baseCategory": "other",
+      "minimumClassLevel": 20
+    },
+    {
+      "featureId": "hunter--option--evasion",
+      "classId": "ranger",
+      "ability": "superior-hunters-defense-evasion",
+      "baseCategory": "other",
+      "minimumClassLevel": 15
+    },
+    {
+      "featureId": "superior-hunters-defense-evasion",
+      "classId": "ranger",
+      "ability": "superior-hunters-defense-evasion",
+      "baseCategory": "other",
+      "minimumClassLevel": 15
+    },
+    {
+      "featureId": "tcoe2020--ranger-favored-foe",
+      "classId": "ranger",
+      "ability": "favored-foe",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "cunning-action",
+      "classId": "rogue",
+      "ability": "cunning-action",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "rogue-evasion",
+      "classId": "rogue",
+      "ability": "rogue-evasion",
+      "baseCategory": "other",
+      "minimumClassLevel": 7
+    },
+    {
+      "featureId": "sneak-attack",
+      "classId": "rogue",
+      "ability": "sneak-attack",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "uncanny-dodge",
+      "classId": "rogue",
+      "ability": "uncanny-dodge",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 5
+    },
+    {
+      "featureId": "aberrant-mind--revelation-in-flesh--lvl14",
+      "classId": "sorcerer",
+      "ability": "revelation-in-flesh",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "aberrant-mind--telepathic-speech--lvl1",
+      "classId": "sorcerer",
+      "ability": "telepathic-speech",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "aberrant-mind--warping-implosion--lvl18",
+      "classId": "sorcerer",
+      "ability": "warping-implosion",
+      "baseCategory": "action",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "clockwork-soul--bastion-of-law--lvl6",
+      "classId": "sorcerer",
+      "ability": "bastion-of-law",
+      "baseCategory": "action",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "clockwork-soul--clockwork-cavalcade--lvl18",
+      "classId": "sorcerer",
+      "ability": "clockwork-cavalcade",
+      "baseCategory": "action",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "clockwork-soul--restore-balance--lvl1",
+      "classId": "sorcerer",
+      "ability": "restore-balance",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "clockwork-soul--trance-of-order--lvl14",
+      "classId": "sorcerer",
+      "ability": "trance-of-order",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "divine-soul--otherworldly-wings--lvl14",
+      "classId": "sorcerer",
+      "ability": "otherworldly-wings",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "divine-soul--unearthly-recovery--lvl18",
+      "classId": "sorcerer",
+      "ability": "unearthly-recovery",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "draconic-presence",
+      "classId": "sorcerer",
+      "ability": "draconic-presence",
+      "baseCategory": "action",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "dragon-wings",
+      "classId": "sorcerer",
+      "ability": "dragon-wings",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "flexible-casting-converting-spell-slot",
+      "classId": "sorcerer",
+      "ability": "convert-spell-slot",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "flexible-casting-creating-spell-slots",
+      "classId": "sorcerer",
+      "ability": "create-spell-slot",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "font-of-magic",
+      "classId": "sorcerer",
+      "ability": "font-of-magic",
+      "baseCategory": "other",
+      "minimumClassLevel": 2
+    },
+    {
+      "featureId": "shadow-magic--hound-of-ill-omen--lvl6",
+      "classId": "sorcerer",
+      "ability": "hound-of-ill-omen",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "shadow-magic--shadow-walk--lvl14",
+      "classId": "sorcerer",
+      "ability": "shadow-walk",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "shadow-magic--umbral-form--lvl18",
+      "classId": "sorcerer",
+      "ability": "umbral-form",
+      "baseCategory": "bonus",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "sorcerous-restoration",
+      "classId": "sorcerer",
+      "ability": "sorcerous-restoration",
+      "baseCategory": "other",
+      "minimumClassLevel": 20
+    },
+    {
+      "featureId": "storm-sorcery--storm-fury--lvl14",
+      "classId": "sorcerer",
+      "ability": "storm-fury",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 14
+    },
+    {
+      "featureId": "storm-sorcery--storm-guide--lvl6",
+      "classId": "sorcerer",
+      "ability": "storm-guide",
+      "baseCategory": "other",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "storm-sorcery--wind-soul--lvl18",
+      "classId": "sorcerer",
+      "ability": "wind-soul",
+      "baseCategory": "action",
+      "minimumClassLevel": 18
+    },
+    {
+      "featureId": "tcoe2020--sorcerer-magical-guidance",
+      "classId": "sorcerer",
+      "ability": "magical-guidance",
+      "baseCategory": "other",
+      "minimumClassLevel": 5
+    },
+    {
+      "featureId": "wild-magic--bend-luck--lvl6",
+      "classId": "sorcerer",
+      "ability": "bend-luck",
+      "baseCategory": "reaction",
+      "minimumClassLevel": 6
+    },
+    {
+      "featureId": "wild-magic--tides-of-chaos--lvl1",
+      "classId": "sorcerer",
+      "ability": "tides-of-chaos",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "wild-magic--wild-magic-surge--lvl1",
+      "classId": "sorcerer",
+      "ability": "wild-magic-surge",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "dark-ones-blessing",
+      "classId": "warlock",
+      "ability": "dark-ones-blessing",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "fiend--dark-one-blessing--lvl1",
+      "classId": "warlock",
+      "ability": "dark-ones-blessing",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "arcane-recovery",
+      "classId": "wizard",
+      "ability": "arcane-recovery",
+      "baseCategory": "other",
+      "minimumClassLevel": 1
+    },
+    {
+      "featureId": "signature-spell",
+      "classId": "wizard",
+      "ability": "signature-spell",
+      "baseCategory": "other",
+      "minimumClassLevel": 20
+    },
+    {
+      "featureId": "spell-mastery",
+      "classId": "wizard",
+      "ability": "spell-mastery",
+      "baseCategory": "other",
+      "minimumClassLevel": 18
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+import {z} from 'zod';
+export const alliedHealingSchema=z.array(z.object({id:z.string().uuid(),sourceRollId:z.string().uuid(),turn:z.number().int(),caster:z.string().min(1).max(100),spellId:z.string(),name:z.string(),nameEn:z.string(),level:z.number().int(),targets:z.array(z.string()).min(1).max(6),withinFiveFeet:z.literal(true),sides:z.number().int(),bonus:z.number().int(),original:z.array(z.number().int()),values:z.array(z.number().int()),selected:z.array(z.number().int()),total:z.number().int().min(0),applied:z.boolean()})).max(40).default([]);

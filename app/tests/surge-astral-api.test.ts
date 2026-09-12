@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {readCombatState} from '../shared/combat.js';
+const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
+const ids:number[]=[];
+const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const read=async(id:number)=>(await req(`/characters/${id}`)).json();
+const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json','pact_slots_used'])assert.equal(after[k],before[k],k);return {after,command};}
+async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Wild Surge acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level}],_features:['font-of-magic','flexible-casting-creating-spell-slots','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1','wild-magic--controlled-chaos--lvl14'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step','shield'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+
+
+
+const surge=(r:{combat_state_json:string})=>combat(r).classState.sorcerer.surge!;
+async function cast(id:number){await act(id,{ability:'cast-spell',spellId:'misty-step',pool:'regular',slotLevel:2});return surge(await read(id)).window!.castId;}
+const check=(castId:string,extra={})=>({ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1,...extra});
+try{
+ for(const roll of [31,32]){
+  const subject=await create(3);await act(subject,check(await cast(subject)));const source=surge(await read(subject)).records[0].id;await act(subject,{ability:'wild-surge-roll',id:source,rolls:[roll]});
+  const own=roll===31;if(!own)await act(subject,{ability:'next-turn'});
+  const choice={plane:'Material',location:'Bridge center',transportedInScene:true},selection={ability:'wild-surge-effect',id:source,astral:choice};
+  await act(subject,{...selection,astral:undefined},400);await act(subject,{...selection,astral:{...choice,location:''}},400);
+  const before=await read(subject),done=await act(subject,selection),r=surge(done.after).astral![0];
+  assert.equal(r.ownEnds,own?2:1);assert.equal(done.after.spell_slots_used_json,before.spell_slots_used_json);assert.deepEqual(combat(done.after).classState.attacks,combat(before).classState.attacks);
+  assert.equal((await req(`/characters/${subject}/actions`,'POST',done.command)).status,200);await act(subject,selection,400);
+  const ret={ability:'wild-surge-astral-return',id:r.id,location:r.location,originalOccupied:false,nearestUnoccupied:true,returnedInScene:true};await act(subject,ret,400);
+  if(own)await act(subject,{ability:'next-turn'});
+  assert.equal(surge(await read(subject)).astral![0].ownEnds,1);
+  await act(subject,{ability:'next-turn'});assert.equal(surge(await read(subject)).astral![0].ownEnds,1,'other creature turns do not advance return');
+  await act(subject,{ability:'start-own-turn'});assert.equal(surge(await read(subject)).astral![0].ownEnds,1,'start is not return time');await act(subject,ret,400);
+  const doc=await(await req(`/characters/${subject}/export`)).json(),imported=await(await req('/characters/import','POST',doc)).json();ids.push(imported.id);assert.deepEqual(surge(imported).astral,surge(await read(subject)).astral);
+  await act(subject,{ability:'next-turn'});assert.equal(surge(await read(subject)).astral![0].ownEnds,0);
+  await act(subject,{...ret,location:'Another location'},400);await act(subject,{...ret,originalOccupied:true},400);
+  await req(`/characters/${subject}/actions`,'POST',{type:'takeDamage',amount:100});
+  const returned=await act(subject,own?ret:{...ret,location:'Nearest free square',originalOccupied:true});assert.equal(surge(returned.after).astral![0].returned!.id,returned.command.requestId);
+  await act(subject,ret,400);
+ }
+ console.log('PASS Astral surge API: both entries, own/off-turn timing, no early return, destination gates, replay, persistence and unconscious return');
+}finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}

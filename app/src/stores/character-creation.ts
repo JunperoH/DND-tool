@@ -1,3 +1,4 @@
+import type {AdeptLearning} from '../../shared/adept-advancement';
 // ============================================================
 // Character Creation Wizard — Zustand Store
 // ============================================================
@@ -48,6 +49,7 @@ export interface FeatureChoice {
 }
 
 export interface WizardInventoryItem {
+  instanceId?: string;
   equipmentId: string;
   customName?: string;
   customWeight?: number | null;
@@ -87,6 +89,7 @@ export interface WizardSnapshot {
 
 export interface WizardState {
   editingBuildRevision: number | null;
+  editingAdept: {learning:NonNullable<AdeptLearning>;active:boolean}|null;
   // Navigation
   currentStep: number;
   totalSteps: number;
@@ -353,6 +356,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   // Navigation
   currentStep: 0,
   editingBuildRevision: null,
+  editingAdept: null,
   totalSteps: 11,
   furthestStep: 0,
   stepValidation: {},
@@ -790,6 +794,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   // Reset
   reset: () => set((s) => ({
     editingBuildRevision: null,
+    editingAdept: null,
     currentStep: 0,
     furthestStep: 0,
     stepValidation: {},

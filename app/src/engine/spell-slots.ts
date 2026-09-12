@@ -160,6 +160,25 @@ export function calculateMulticlassSpellSlots(
   return [...FULL_CASTER_SLOTS[levelIndex]];
 }
 
+/** Use the class table unless at least two classes actually grant Spellcasting. */
+export function calculateRegularSpellSlots(
+  classes: CharacterClass[],
+  classDataMap: Map<string, ClassData>,
+): number[] {
+  const casters = classes.filter(cls => {
+    const data = classDataMap.get(cls.classId);
+    if (!data) return false;
+    const type = getSpellcastingType(cls, data);
+    return (type === 'full' || type === 'artificer') ? cls.level >= 1
+      : type === 'half' ? cls.level >= 2 : type === 'tertiary' && cls.level >= 3;
+  });
+  if (casters.length === 1) {
+    const cls = casters[0];
+    return getSingleClassSlots(classDataMap.get(cls.classId)!, cls.level, cls.subclassId);
+  }
+  return calculateMulticlassSpellSlots(calculateEffectiveCasterLevel(casters, classDataMap));
+}
+
 /**
  * Calculate pact magic slots (warlock only).
  * Returns { slots: number, slotLevel: number }

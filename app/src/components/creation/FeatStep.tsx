@@ -1,3 +1,5 @@
+import {adeptReplacementPreview} from '../../../shared/adept-advancement';
+import {ADEPT_CHOICE} from '../../../shared/metamagic-points';
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useWizardStore, type FeatureChoice } from '@/stores/character-creation'
@@ -19,6 +21,7 @@ import {
 } from '@/engine/types'
 import { fetchDefaultRacialBonuses } from '@/lib/racial'
 import { activeRaceChoices } from '@/lib/race-choice-groups'
+import { abilityImprovementOpportunities } from '@/lib/feature-choice-groups'
 import {
   selectedOptionIdsByType,
 } from '@/lib/rule-choice-selections'
@@ -78,10 +81,6 @@ interface FeatChildGroup {
   choice: RuleChoiceSummary
   options: RuleChoiceOptionSummary[]
   warnings: string[]
-}
-
-function isAsiFeature(feature: FeatureSummary): boolean {
-  return feature.name_en.includes('Ability Score Improvement')
 }
 
 function levelChoiceFor(
@@ -172,18 +171,14 @@ export default function FeatStep() {
           const classSummary = classes.find(
             (item) => item.id === wizardClass.classId,
           )
-          return (featureLists[index] ?? [])
-            .filter((feature) =>
-              !feature.subclass_id
-              && feature.level <= wizardClass.level
-              && isAsiFeature(feature))
-            .map((feature) => ({
-              featureId: feature.id,
+          return abilityImprovementOpportunities(featureLists[index] ?? [], wizardClass.level)
+            .map((opportunity) => ({
+              featureId: opportunity.featureId,
               classId: wizardClass.classId,
               className: classSummary?.name_zh
                 ?? classSummary?.name_en
                 ?? wizardClass.classId,
-              level: feature.level,
+              level: opportunity.level,
             }))
         })
 
@@ -392,10 +387,19 @@ export default function FeatStep() {
         abilityScores: currentScores,
         armorProficiencies,
         canCastSpell,
+        hasSpellcastingFeature: hasClassSpellcastingCapability(store.classes, classDataMap),
         raceIds: [store.raceId, store.subraceId],
       }),
     ]),
   )
+  const racialPrerequisiteMap = new Map(prerequisiteMap)
+  const firstClass = store.classes[0]
+  if (!firstClass || !hasClassSpellcastingCapability([{ ...firstClass, level: 1 }], classDataMap)) {
+    racialPrerequisiteMap.set('metamagic-adept', {
+      met: false,
+      reasons: [label('种族超魔专长要求首职业在1级已获得施法或契约魔法；后续等级或兼职不能补足', 'A racial Metamagic Adept feat requires Spellcasting or Pact Magic from your first class at level 1; later levels or multiclassing do not qualify.')],
+    })
+  }
 
   const updateAsi = (
     opportunity: AsiOpportunity,
@@ -452,7 +456,7 @@ export default function FeatStep() {
   const raceFeatComplete = !current?.raceFeatChoice || (
     raceFeatSelections.length === current.raceFeatChoice.choose_count
     && raceFeatSelections.every(
-      (choice) => prerequisiteMap.get(choice.id)?.met ?? false,
+      (choice) => racialPrerequisiteMap.get(choice.id)?.met ?? false,
     )
   )
   const opportunitiesComplete = (current?.opportunities ?? []).every(
@@ -472,6 +476,7 @@ export default function FeatStep() {
       (store.featureChoices[group.choice.id] ?? []).length
         === group.choice.choose_count)
   )
+  const adeptPreview=store.editingAdept&&chosenFeatIds.includes('metamagic-adept')?adeptReplacementPreview(store.editingAdept.learning,store.classes.map(cls=>({class_id:cls.classId,level:cls.level})),(store.featureChoices[ADEPT_CHOICE]??[]).map(option=>option.id),store.editingAdept.active):null
   const stepValidation = (() => {
     if (store.classes.length === 0) return { valid: false, message: '请先选择职业' }
     if (loading) return { valid: false, message: '正在加载属性提升与专长…' }
@@ -483,6 +488,7 @@ export default function FeatStep() {
       return { valid: false, message: '专长附带选择加载失败，请重新加载' }
     }
     if (!childChoicesComplete) return { valid: false, message: '请完成全部专长附带选择' }
+    if(adeptPreview&&!adeptPreview.valid)return {valid:false,message:label('超魔专长替换数量超过本次升级机会，请保留更多原选项。','Too many Metamagic Adept replacements; retain more original options.')}
     return { valid: true }
   })()
 
@@ -570,7 +576,7 @@ export default function FeatStep() {
                 store.featureChoices[current.raceFeatChoice.id]?.[0]?.id
               }
               chosenFeatIds={chosenFeatIds}
-              prerequisites={prerequisiteMap}
+              prerequisites={racialPrerequisiteMap}
               onSelect={(featId) => {
                 const option = current.raceFeatOptions.find(
                   (item) => item.option_id === featId,
@@ -604,7 +610,7 @@ export default function FeatStep() {
         const choice = levelChoiceFor(store.levelChoices, opportunity)
         const asiPoints = totalAsiPoints(choice)
         return (
-          <Card key={opportunity.featureId}>
+          <Card key={`${opportunity.classId}:${opportunity.level}:${opportunity.featureId}`}>
             <CardHeader className="pb-3">
               <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                 {featureStepName(classMap.get(opportunity.classId) ?? {}, locale, opportunity.className)} {label('属性值提升', 'Ability Score Improvement')}
@@ -767,7 +773,7 @@ export default function FeatStep() {
               store.levelChoices,
             )
             return (
-              <Card key={group.choice.id}>
+              <Card key={group.choice.id} data-testid={`feat-choice-${group.choice.id}`}>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
                     {featureStepName(group.feat, locale)}
@@ -787,6 +793,8 @@ export default function FeatStep() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {group.feat.id === 'metamagic-adept' && adeptPreview && <p data-testid="adept-replacement-preview" role={adeptPreview.valid?'status':'alert'} className="mb-3 text-sm">{label(`可用替换机会 ${adeptPreview.available}；当前更换 ${adeptPreview.changes} 项。${adeptPreview.valid?'':'请保留更多原选项。'}`,`Replacement opportunities: ${adeptPreview.available}; changed options: ${adeptPreview.changes}. ${adeptPreview.valid?'':'Retain more original options.'}`)}</p>}
+                  {group.feat.id === 'metamagic-adept' && <p className="mb-3 text-sm text-muted-foreground">{label('首次选择两项；以后每个新获得属性值提升的职业等级只能替换一项。休息、降级重升或移除专长不会恢复机会。', 'Choose two options initially. Each newly reached class level granting Ability Score Improvement permits one replacement. Resting, regaining levels or removing the feat does not restore opportunities.')}</p>}
                   {group.options.length === 0 ? (
                     <p className="text-sm text-amber-700">
                       {group.warnings.map((warning) => featureChoiceWarning(warning, locale)).join(zh ? '；' : ' ') || label('当前选择没有可用候选项', 'No options are available for this choice.')}
@@ -815,6 +823,7 @@ export default function FeatStep() {
                           <button
                             type="button"
                             key={`${option.option_type}:${option.option_id}`}
+                            data-testid={`feat-option-${option.option_id}`}
                             disabled={atMax}
                             onClick={() =>
                               store.toggleFeatureChoice(group.choice.id, stored)}

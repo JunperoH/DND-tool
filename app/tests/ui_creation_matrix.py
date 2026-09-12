@@ -339,7 +339,7 @@ def select_class(page: Page, case: CreationCase) -> None:
 def select_background(page: Page, case: CreationCase) -> None:
     content = current_content(page)
     card = content.locator('[role="button"]').filter(
-        has_text=re.compile(re.escape(case.background_name), re.I),
+        has=page.get_by_text(case.background_name, exact=True),
     ).first
     expect(card).to_be_visible(timeout=15_000)
     card.click()

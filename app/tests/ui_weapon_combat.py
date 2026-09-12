@@ -1,0 +1,143 @@
+"""Acceptance of combined class damage and persistent Barbarian effects."""
+import json
+import os
+import uuid
+import urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+API = os.environ['API_BASE_URL']
+UI = os.environ['UI_BASE_URL']
+assert ':3001/' not in API and ':5173' not in UI
+artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
+artifacts.mkdir(parents=True, exist_ok=True)
+
+def api(path, method='GET', body=None):
+    data = None if body is None else json.dumps(body).encode()
+    with urllib.request.urlopen(urllib.request.Request(API + path, data=data, method=method, headers={'Content-Type': 'application/json'})) as response:
+        return json.load(response)
+
+character = api('/characters', 'POST', {
+    'name': 'Weapon combination acceptance', 'race_id': 'human', 'class_id': 'barbarian',
+    'level': 20, 'max_hp': 100, 'current_hp': 100,
+    'ability_scores_json': '{"str":18,"dex":14,"con":14,"int":14,"wis":14,"cha":14}',
+    '_classes': [{'class_id': 'barbarian', 'level': 11}, {'class_id': 'rogue', 'level': 5}, {'class_id': 'paladin', 'level': 2}, {'class_id': 'wizard', 'level': 2}],
+    '_features': [{'feature_id': id, 'name': id} for id in ['rage', 'reckless-attack', 'relentless-rage', 'brutal-critical-1-die', 'sneak-attack', 'divine-smite']],
+    '_inventory': [{'equipment_id': 'rapier', 'quantity': 1, 'is_equipped': 1}],
+    '_spells': [{'spell_id': 'hex', 'is_prepared': 1}, {'spell_id': 'shield', 'is_prepared': 1}],
+    'spell_slots_total_json': '[4,2]', 'spell_slots_used_json': '[0,0]',
+})
+id = character['id']
+
+def state():
+    return json.loads(api(f'/characters/{id}')['combat_state_json'])
+
+try:
+    api(f'/characters/{id}/actions', 'POST', {'type': 'resolveClassAction', 'requestId': str(uuid.uuid4()), 'expectedRevision': character['revision'], 'selection': {'ability': 'cast-spell', 'spellId': 'hex', 'pool': 'regular', 'slotLevel': 1}})
+    with sync_playwright() as pw:
+        exe = next(str(path) for path in [Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'), Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')] if path.exists())
+        browser = pw.chromium.launch(headless=True, executable_path=exe)
+        page = browser.new_page(viewport={'width': 1440, 'height': 1000})
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
+        rage = page.get_by_test_id('class-controls-rage')
+        rage.get_by_role('button', name='进入狂暴', exact=True).dblclick()
+        expect(rage).to_contain_text('狂暴中，剩余 10 轮')
+        assert state()['concentration'] == ''
+        assert json.loads(api(f'/characters/{id}')['feature_resources_json'])['rule:barbarian:rage']['used'] == 1
+        expect(page.get_by_test_id('combat-effects')).to_contain_text('不能施法或专注')
+        reckless = page.get_by_test_id('class-controls-reckless-attack')
+        reckless.get_by_role('checkbox').check()
+        reckless.get_by_test_id('resolve-class-action').click()
+        expect(page.get_by_test_id('combat-effects')).to_contain_text('敌人攻击你有优势')
+        weapon = page.get_by_test_id('combat-action-weapon:rapier')
+        expect(weapon.get_by_test_id('quick-damage')).to_contain_text('1d8 +7')
+        weapon.get_by_test_id('quick-options').click()
+        weapon.get_by_label('加入偷袭（每回合一次）', exact=True).check()
+        weapon.get_by_label('加入至圣斩', exact=True).check()
+        weapon.get_by_label('至圣斩法术位', exact=True).select_option('regular:2')
+        expect(weapon.get_by_test_id('quick-damage')).to_be_disabled()
+        weapon.get_by_label('命中情况', exact=True).select_option('critical')
+        expect(weapon.get_by_test_id('quick-damage')).to_contain_text('6d6')
+        expect(weapon.get_by_test_id('quick-damage')).to_contain_text('6d8')
+        weapon.get_by_label('实体骰录入', exact=True).check()
+        for field, value in zip(weapon.get_by_role('spinbutton').all(), ['15', '5', '24', '30'], strict=True):
+            field.fill(value)
+        weapon.get_by_role('button', name='记录并结算', exact=True).dblclick()
+        expect(weapon.get_by_test_id('quick-result')).to_contain_text('74')
+        assert len(state()['history']) == 1, 'Double click must settle the combined roll once'
+        assert [row['bonus'] for row in state()['history'][0]['rows']] == [7, 0, 0, 0]
+        assert json.loads(api(f'/characters/{id}')['spell_slots_used_json']) == [1, 1]
+        expect(weapon.get_by_test_id('quick-damage')).to_be_disabled()
+        weapon.get_by_role('button', name='保存组合预设', exact=True).click()
+        expect(page.get_by_test_id('preset-source-preview')).to_contain_text('1d8 +7')
+        expect(page.get_by_test_id('preset-source-preview')).to_contain_text('偷袭 · 3d6')
+        expect(page.get_by_test_id('preset-source-preview')).to_contain_text('至圣斩 · 3d8')
+        page.get_by_test_id('preset-name').fill('细剑附伤组合')
+        page.get_by_test_id('save-dice-preset').click()
+        expect(page.get_by_role('dialog')).not_to_be_visible()
+        assert state()['presets'][0]['weaponOptions']['sneak']
+        assert state()['presets'][0]['weaponOptions']['smite']['level'] == 2
+        assert not state()['presets'][0]['weaponOptions']['critical'], 'Critical is a per-hit decision'
+        expect(rage).to_be_visible()
+        expect(weapon).to_be_visible()
+        assert 'feature:rage' in state()['favorites'], 'Saving a first preset preserves the default action list'
+        page.get_by_role('button', name='下一回合', exact=True).click()
+        expect(page.get_by_test_id('combat-effects')).to_contain_text('剩余 10 轮')
+        page.get_by_role('button', name='我的回合开始', exact=True).click()
+        expect(page.get_by_test_id('combat-effects')).to_contain_text('剩余 9 轮')
+        expect(page.get_by_test_id('combat-effects')).not_to_contain_text('敌人攻击你有优势')
+        modifiers = page.get_by_test_id('damage-modifiers')
+        modifiers.locator('summary').click()
+        modifiers.get_by_label('伤害类型', exact=True).select_option('slashing')
+        page.get_by_test_id('hp-amount').fill('11')
+        page.get_by_test_id('take-damage').click()
+        expect(page.get_by_test_id('hp-current')).to_have_text('95')
+        page.get_by_test_id('combat-effects').scroll_into_view_if_needed()
+        page.screenshot(path=str(artifacts / 'barbarian-effects-desktop.png'))
+        # Set up a low-HP trigger only on the isolated fixture, then verify its real controls.
+        api(f'/characters/{id}', 'PUT', {'current_hp': 2})
+        page.reload(wait_until='networkidle')
+        modifiers.locator('summary').click()
+        modifiers.get_by_label('伤害类型', exact=True).select_option('fire')
+        modifiers.get_by_label('坚韧狂暴 d20（留空自动掷骰）', exact=True).fill('2')
+        page.get_by_test_id('hp-amount').fill('5')
+        page.get_by_test_id('take-damage').click()
+        expect(page.get_by_test_id('hp-current')).to_have_text('1')
+        assert state()['classState']['effects']['relentlessUses'] == 1
+        expect(page.get_by_test_id('class-action-log')).to_contain_text('DC 10')
+        page.get_by_role('button', name='Switch to English', exact=True).click()
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.reload(wait_until='networkidle')
+        preset = page.get_by_test_id(f"combat-action-preset:{state()['presets'][0]['id']}")
+        preset.get_by_test_id('quick-options').click()
+        expect(preset.get_by_label('Add Sneak Attack (once per turn)', exact=True)).to_be_checked()
+        expect(preset.get_by_label('Add Divine Smite', exact=True)).to_be_checked()
+        expect(preset.get_by_label('Divine Smite slot', exact=True)).to_have_value('regular:2')
+        expect(preset.get_by_label('Attack outcome', exact=True)).to_have_value('pending')
+        preset.get_by_label('Attack mode', exact=True).select_option('advantage')
+        preset.get_by_label('Attack outcome', exact=True).select_option('hit')
+        preset.get_by_test_id('quick-damage').dblclick()
+        expect(preset.get_by_test_id('quick-result')).to_be_visible()
+        assert json.loads(api(f'/characters/{id}')['spell_slots_used_json']) == [1, 2]
+        expect(preset.get_by_test_id('quick-damage')).to_be_disabled()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.get_by_role('dialog').count() == 0
+        preset.get_by_test_id('quick-attack').scroll_into_view_if_needed()
+        page.screenshot(path=str(artifacts / 'weapon-combination-mobile.png'))
+        # An intentionally empty list must survive refresh instead of restoring defaults.
+        listed = state()
+        listed['favorites'] = [f"preset:{listed['presets'][0]['id']}"]
+        api(f'/characters/{id}', 'PUT', {'combat_state_json': json.dumps(listed)})
+        page.reload(wait_until='networkidle')
+        preset.get_by_role('button', name='Unfavorite 细剑附伤组合', exact=True).click()
+        expect(page.get_by_role('button', name='Show all actions', exact=True)).to_be_visible()
+        page.reload(wait_until='networkidle')
+        expect(page.get_by_role('button', name='Show all actions', exact=True)).to_be_visible()
+        assert state()['favorites'] == [] and state()['favoritesConfigured']
+        assert not errors, errors
+        browser.close()
+        print('PASS weapon UI: Rage/concentration, Reckless, combined critical physical dice, one-time costs, saved options, own turns, resistance, Relentless, reload, English and mobile')
+finally:
+    api(f'/characters/{id}', 'DELETE')

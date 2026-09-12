@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 
 from import_phb2014 import non_phb_snapshot
+from import_wild_shape_forms import catalog as wild_shape_catalog, import_forms, verify_database as verify_wild_shape_database
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,9 +100,24 @@ def check_expansion_translations(database: Path) -> None:
     print("OK: all 1002 expansion rule rows have complete Chinese display fields")
 
 
+def check_armor_properties(database: Path) -> None:
+    equipment = json.loads((ROOT / "data/external/5e-SRD-Equipment.json").read_text(encoding="utf-8"))
+    with closing(sqlite3.connect(database)) as connection:
+        for item in equipment:
+            if item.get("equipment_category", {}).get("index") != "armor":
+                continue
+            actual = connection.execute("SELECT stealth_disadvantage, str_minimum FROM equipment WHERE id=?", (item["index"],)).fetchone()
+            expected = (int(bool(item.get("stealth_disadvantage"))), item.get("str_minimum", 0))
+            if actual != expected:
+                raise RuntimeError(f"Armor properties mismatch for {item['index']}: {actual} != {expected}")
+    print("OK: all 2014 armor stealth and Strength properties match the fixed source")
+
+
 def validate(database: Path) -> None:
     run([sys.executable, str(VALIDATOR), str(database)])
     check_foreign_keys(database)
+    check_armor_properties(database)
+    verify_wild_shape_database(database)
 
 
 def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
@@ -116,6 +132,10 @@ def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
         rebuilt_report = scratch_path / "phb2014_import_report.json"
         shutil.copy2(DATABASE, rebuilt_database)
         with closing(sqlite3.connect(rebuilt_database)) as connection:
+            # Prove the new catalog is rebuildable, instead of merely preserving the copied table.
+            connection.execute("DROP TABLE IF EXISTS wild_shape_forms")
+            import_forms(connection, wild_shape_catalog())
+            connection.commit()
             expansion_before = non_phb_snapshot(connection)
         run([
             sys.executable,

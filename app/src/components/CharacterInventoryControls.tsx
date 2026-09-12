@@ -1,3 +1,7 @@
+import { ArmorNotice } from './combat/ArmorNotice';
+import { druidEquipmentMode } from '../../shared/druid-equipment';
+import { inventoryItemKey, inventoryItemLabel } from '../../shared/inventory-identity';
+import { DruidEquipmentRecords } from './combat/DruidEquipmentControls';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type EquipmentSummary, type CharacterRecord, type CharacterAction } from '@/lib/api';
@@ -16,23 +20,24 @@ function useLabels() {
   return { t, zh, label: (cn: string, en: string) => zh ? cn : en };
 }
 
-function InventoryRow({ item, busy, onAction, toggleTestId }: { item: CharacterRecord['inventory'][number]; toggleTestId: string } & Pick<Props, 'busy' | 'onAction'>) {
-  const { t, zh, label } = useLabels();
+function InventoryRow({ item, busy, onAction, toggleTestId, formMode, displayName }: { displayName: string; formMode: ReturnType<typeof druidEquipmentMode>; item: CharacterRecord['inventory'][number]; toggleTestId: string } & Pick<Props, 'busy' | 'onAction'>) {
+  const { t, label } = useLabels();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [weight, setWeight] = useState('');
   const [notes, setNotes] = useState('');
-  const title = item.custom_name || (zh ? item.name_zh || item.name_en : item.name_en || item.name_zh) || item.equipment_id;
+  const title = displayName;
   const quantityValue = number(quantity, true);
   const valid = quantityValue !== null && quantityValue > 0 && (weight === '' || number(weight) !== null) && (Boolean(item.equipment_id) || Boolean(name.trim()));
   return <div className="space-y-2 rounded border border-border p-3 text-sm" data-testid={`inventory-row-${item.id}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 break-words"><strong>{title}</strong> × {item.quantity} · {item.custom_weight ?? item.weight ?? 0} lb {item.is_equipped ? `· ${t('charView.equipped')}` : ''}
+        {formMode !== 'retained' && <p className="text-muted-foreground">{formMode === 'merged' ? label('已融入形态，暂时无法使用', 'Merged into the form; unavailable') : formMode === 'dropped' ? label('物品在地上，需要先取回', 'On the ground; retrieve before use') : label('需确认此形态能够携带或使用', 'Confirm this form can carry or use it')}</p>}
         {item.notes && <p className="whitespace-pre-wrap text-muted-foreground">{item.notes}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <button className={button} data-testid={toggleTestId} disabled={busy || !item.id} onClick={() => item.id && void onAction({ type: 'updateInventory', itemId: item.id, isEquipped: !item.is_equipped })}>{t(item.is_equipped ? 'charView.unequip' : 'charView.equip')}</button>
+        <button className={button} data-testid={toggleTestId} disabled={busy || !item.id || formMode !== 'retained'} onClick={() => item.id && void onAction({ type: 'updateInventory', itemId: item.id, isEquipped: !item.is_equipped })}>{t(item.is_equipped ? 'charView.unequip' : 'charView.equip')}</button>
         <button className={button} disabled={busy} onClick={() => { setName(item.custom_name ?? ''); setQuantity(String(item.quantity)); setWeight(item.custom_weight == null ? '' : String(item.custom_weight)); setNotes(item.notes ?? ''); setEditing(true); }}>{label('修改', 'Edit')}</button>
         <button className={button} disabled={busy || !item.id} onClick={() => item.id && void onAction({ type: 'removeInventory', itemId: item.id })}>{t('charView.remove')}</button>
       </div>
@@ -75,7 +80,9 @@ export function CharacterInventoryControls({ character, busy, onAction }: Props)
     }
   }
   return <div className="space-y-3">
-    {character.inventory.map((item) => <InventoryRow key={item.id} item={item} busy={busy} onAction={onAction} toggleTestId={`toggle-equipment-${item.equipment_id && character.inventory.filter((other) => other.equipment_id === item.equipment_id).length === 1 ? item.equipment_id : item.id}`} />)}
+    <ArmorNotice character={character} zh={zh} />
+    {character.inventory.map((item, index) => <InventoryRow key={item.id} item={item} formMode={druidEquipmentMode(character, inventoryItemKey(item, index))} displayName={inventoryItemLabel(character.inventory, inventoryItemKey(item, index), zh)} busy={busy} onAction={onAction} toggleTestId={`toggle-equipment-${item.equipment_id && character.inventory.filter((other) => other.equipment_id === item.equipment_id).length === 1 ? item.equipment_id : item.id}`} />)}
+    <DruidEquipmentRecords character={character} zh={zh} busy={busy} onAction={onAction} />
     {!character.inventory.length && <p className="text-sm text-muted-foreground">{t('charView.noEquipment')}</p>}
     <fieldset disabled={busy} className="grid gap-3 border-t border-border pt-3 text-sm sm:grid-cols-2">
       <legend className="font-medium">{t('charView.addItem')}</legend>

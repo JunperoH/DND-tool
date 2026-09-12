@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readCombatState} from '../shared/combat.js';
+import {createSurgePoison,applySurgePoison,advanceSurgePoison} from '../shared/surge-poison.js';
+const c=readCombatState(null),choice={candidates:[{name:'Self',feet:0,self:true},{name:'Enemy',feet:60,self:false}],allCreaturesInRange:true as const};
+const dice:number[]=[];
+createSurgePoison(c,choice,crypto.randomUUID(),crypto.randomUUID(),n=>{dice.push(n);return n;});
+assert.deepEqual(dice,[2,4]);const r=c.classState.sorcerer.surge!.poison![0];assert.equal(r.targetRoll,2);assert.equal(r.seconds,14400);assert.equal(c.selfEffects.length,0);
+applySurgePoison(c,{ability:'wild-surge-poison-applied',id:r.id,immune:true,appliedOnTarget:true});assert.equal(r.immune,true);
+const selfId=crypto.randomUUID();createSurgePoison(c,{...choice,targetRoll:1,hoursRoll:4},crypto.randomUUID(),selfId,()=>{throw Error('Physical dice');});
+assert.equal(c.selfEffects[0].id,selfId);c.selfEffects=[];advanceSurgePoison(c,1);assert.equal(c.selfEffects.length,0,'Cured poison does not reappear');
+const laterId=crypto.randomUUID();createSurgePoison(c,{...choice,targetRoll:1,hoursRoll:1},crypto.randomUUID(),laterId,()=>1);advanceSurgePoison(c,3599);assert.ok(c.selfEffects.some(e=>e.id===laterId));advanceSurgePoison(c,1);assert.equal(c.selfEffects.length,0);
+assert.deepEqual(readCombatState(JSON.stringify(c)).classState.sorcerer.surge,c.classState.sorcerer.surge);
+const full=readCombatState(null);for(let i=0;i<40;i++)createSurgePoison(full,{...choice,targetRoll:2,hoursRoll:1},crypto.randomUUID(),crypto.randomUUID(),()=>1);
+const before=JSON.stringify(full);assert.throws(()=>createSurgePoison(full,choice,crypto.randomUUID(),crypto.randomUUID(),()=>{throw Error('Must not roll');}),/Resolve existing/);assert.equal(JSON.stringify(full),before);
+advanceSurgePoison(full,3600);assert.throws(()=>createSurgePoison(full,choice,crypto.randomUUID(),crypto.randomUUID(),()=>1),/Resolve existing/,'Expired but unconfirmed results retained');
+const old=full.classState.sorcerer.surge!.poison![0];applySurgePoison(full,{ability:'wild-surge-poison-applied',id:old.id,immune:false,appliedOnTarget:true});createSurgePoison(full,{...choice,targetRoll:2,hoursRoll:1},crypto.randomUUID(),crypto.randomUUID(),()=>1);assert.equal(full.classState.sorcerer.surge!.poison!.length,40);assert.ok(!full.classState.sorcerer.surge!.poison!.some(r=>r.id===old.id));
+console.log('PASS surge poison: random dice, durations, cure, expiry, serialization, pending capacity and no rerolls on failure');

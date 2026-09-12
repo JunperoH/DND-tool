@@ -9,11 +9,23 @@ import type {
 import type { CharacterAction } from '../../shared/character-action';
 import { useWizardStore } from '@/stores/character-creation';
 import { isExpansionRuleSource } from '@/lib/source-labels';
+import i18n from '@/i18n';
+import type { InfusionReview, InfusionRepair, InfusionRepairPreview } from '../../shared/infusion-review';
 
 export type { CharacterExportDocument, CharacterRecord } from '../../shared/character-document';
 export type { CharacterAction } from '../../shared/character-action';
 
 const BASE = '/api';
+
+export class RuleValidationError extends Error {}
+async function responseError(response: Response, fallback: string): Promise<Error> {
+  const detail = await response.json().catch(() => null) as { code?: string; messages?: Array<{ zh: string; en: string }> } | null;
+  if (detail && ['invalid-infusion-learning','invalid-sorcerer-learning'].includes(detail.code ?? '') && Array.isArray(detail.messages)) {
+    const zh = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh');
+    return new RuleValidationError(detail.messages.map(message => zh ? message.zh : message.en).join(zh ? '；' : '; '));
+  }
+  return new Error(fallback);
+}
 
 interface SourcedRuleEntity {
   source?: string | null;
@@ -48,7 +60,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`API POST ${path}: ${res.status}`);
+  if (!res.ok) throw await responseError(res, `API POST ${path}: ${res.status}`);
   return res.json() as Promise<T>;
 }
 
@@ -64,7 +76,7 @@ async function put<T>(path: string, body: unknown, expected?: { revision?: numbe
     headers: { 'Content-Type': 'application/json', ...(expected?.revision !== undefined ? { 'If-Match': String(expected.revision) } : {}), ...(expected?.buildRevision !== undefined ? { 'If-Unmodified-Build': String(expected.buildRevision) } : {}) },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(res.status === 409 ? 'character-conflict' : `API PUT ${path}: ${res.status}`);
+  if (!res.ok) throw await responseError(res, res.status === 409 ? 'character-conflict' : `API PUT ${path}: ${res.status}`);
   return res.json() as Promise<T>;
 }
 
@@ -410,6 +422,7 @@ export interface CharacterComputedSnapshot {
   pactSlots: number;
   pactLevel: number;
   totalWeight: number;
+  size?: string;
   carryingCapacity: number;
   weaponAttacks?: CharacterWeaponAttackSnapshot[];
   warnings: string[];
@@ -529,6 +542,9 @@ export const api = {
   // Characters
   getCharacters: () => get<CharacterRecord[]>('/characters'),
   getCharacter: (id: number) => get<CharacterRecord>(`/characters/${id}`),
+  getInfusionReview: (id: number) => get<InfusionReview>(`/characters/${id}/infusion-review`),
+  previewInfusionRepair: (id: number, expectedRevision: number, keep: string[]) => post<InfusionRepairPreview>(`/characters/${id}/infusion-review/preview`, {expectedRevision, keep}),
+  repairInfusions: (id: number, repair: InfusionRepair) => post<CharacterRecord>(`/characters/${id}/infusion-review/confirm`, repair),
   createCharacter: (data: CharacterPatchDocument) => post<CharacterRecord>('/characters', data),
   updateCharacter: (id: number, data: CharacterPatchDocument, expected?: { revision?: number; buildRevision?: number }) =>
     put<CharacterRecord>(`/characters/${id}`, data, expected),
@@ -542,3 +558,5 @@ export const api = {
     post<CharacterRecord>('/characters/import', document),
   deleteCharacter: (id: number) => del<{ success: boolean }>(`/characters/${id}`),
 };
+
+export const getWildShapeForms = () => get<import('../../shared/wild-shape-forms').WildShapeForm[]>('/rules/wild-shape-forms');

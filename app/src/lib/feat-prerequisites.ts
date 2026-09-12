@@ -42,6 +42,7 @@ export interface FeatPrerequisiteContext {
   abilityScores: AbilityScores
   armorProficiencies: ReadonlySet<string>
   canCastSpell: boolean
+  hasSpellcastingFeature?: boolean
   raceIds?: readonly string[]
 }
 
@@ -170,6 +171,11 @@ export function checkFeatPrerequisites(
       met,
       reasons: met ? [] : [`需要${label}熟练`],
     }
+  }
+
+  if (/^Spellcasting or Pact Magic feature$/i.test(prerequisite)) {
+    const met = context.hasSpellcastingFeature === true
+    return { met, reasons: met ? [] : ['需要拥有施法或契约魔法特性'] }
   }
 
   if (/ability to cast at least one spell/i.test(prerequisite)) {

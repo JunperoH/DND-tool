@@ -1,0 +1,20 @@
+import {advancePsionicLearning,replacePsionicSpell,validatePsionicLearning} from '../shared/psionic-learning.js';
+import assert from 'node:assert/strict';
+import {defaultPsionicSpells,isPsionicReplacement,psionicSpellTable} from '../shared/psionic-spells.js';
+assert.deepEqual([0,1,2,3,5,7,9,20].map(l=>defaultPsionicSpells(l).length),[0,3,3,5,7,9,11,11]);
+assert.equal(psionicSpellTable.filter(s=>s.level===0).length,1);
+for(const school of ['divination','enchantment'])for(const cls of ['sorcerer','warlock','wizard'])assert.ok(isPsionicReplacement(1,{level:1,school,classes:[cls]}));
+assert.ok(isPsionicReplacement(0,{level:0,school:'enchantment',classes:['wizard']}));
+for(const spell of [{level:2,school:'enchantment',classes:['wizard']},{level:1,school:'conjuration',classes:['sorcerer']},{level:1,school:'divination',classes:['cleric']}])assert.equal(isPsionicReplacement(1,spell),false);
+console.log('PASS Psionic Spells level gates, eleven grants and same-level replacement eligibility');
+
+const lookup=(id:string)=>({level:id==='friends'?0:1,school:'enchantment',classes:['wizard']});
+let learning=advancePsionicLearning(undefined,1);learning=advancePsionicLearning(learning,4);
+assert.deepEqual(learning.pending,[2,3,4]);
+learning=replacePsionicSpell(learning,2,'arms-of-hadar','charm-person',lookup);
+assert.throws(()=>replacePsionicSpell(learning,2,'dissonant-whispers','sleep',lookup));
+learning=replacePsionicSpell(learning,3,'mind-sliver','friends',lookup);
+assert.throws(()=>validatePsionicLearning({...learning,pending:[2,4]},lookup));
+const regained=advancePsionicLearning(advancePsionicLearning(learning,1),4);assert.deepEqual(regained.pending,[]);
+assert.equal(regained.changes.length,2);
+console.log('PASS Psionic learning: independent per-level credit, cantrip replacement, invalid history and no regained credit');

@@ -1,0 +1,32 @@
+import {useState} from 'react';
+import type {CharacterRecord} from '../../../shared/character-document';
+import type {CharacterAction} from '../../../shared/character-action';
+import type {SpellSaveSession} from '../../../shared/spell-save-state';
+import {readCombatState} from '../../../shared/combat';
+import {confusionDirections} from '../../../shared/confusion-turn-state';
+import {selfConfusionActive} from '../../../shared/self-confusion';
+import {useCombatResolution} from './useCombatResolution';
+import {combatInput,combatButton} from './styles';
+type Behavior=NonNullable<SpellSaveSession['targets'][number]['confusionTurns']>[number];
+export function ConfusionMovementControls({character,session,index,behavior,zh,busy,onAction}:{character:CharacterRecord;session:SpellSaveSession;index:number;behavior:Behavior;zh:boolean;busy:boolean;onAction:(a:CharacterAction)=>Promise<boolean>}){
+ const l=(a:string,b:string)=>zh?a:b,resolution=useCombatResolution(character,busy,onAction),combat=readCombatState(character.combat_state_json),receipt=behavior.movement;
+ const [budget,setBudget]=useState(''),[feet,setFeet]=useState(''),[cost,setCost]=useState(''),[route,setRoute]=useState(''),[basis,setBasis]=useState(''),[obstacle,setObstacle]=useState(''),[confirmed,setConfirmed]=useState(false),[mode,setMode]=useState<'walk'|'umbral'|'pliable'|'other'>('walk'),[inside,setInside]=useState(false);
+ const valid=[budget,feet,cost].every(v=>v.trim()&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=10000)&&Number(cost)<=Number(budget)&&Number(cost)>=Number(feet)&&(Number(cost)===Number(budget)||!!obstacle.trim());
+ const active=!receipt&&!behavior.applied&&behavior.ownTurn===combat.classState.turn&&combat.classState.ownTurn&&selfConfusionActive(combat,session.cast.id);
+ return <div data-testid="confusion-movement" className="space-y-2">
+ {receipt&&<p data-testid="confusion-movement-receipt">{l('移动','Movement')}: {receipt.feet} ft · {l('消耗','Spent')} {receipt.cost}/{receipt.budget} ft · {receipt.route} · {receipt.obstacle}</p>}
+ {active&&<><p>{l(`按地图向${confusionDirections[behavior.direction!-1][0]}用尽本回合移动力；地形、爬行、移动方式与障碍需在桌上核对。`,`Use this turn’s movement toward ${confusionDirections[behavior.direction!-1][1]} on the map. Verify terrain, crawling, movement modes and obstacles at the table.`)}</p>
+ <label>{l('移动方式','Movement mode')}<select className={combatInput} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="walk">{l('步行／爬行','Walking / crawling')}</option><option value="umbral">{l('幽暗形态穿越','Umbral passage')}</option><option value="pliable">{l('血肉启示狭缝','Pliable-body passage')}</option><option value="other">{l('其他已核对方式（如飞行）','Other verified mode (e.g. flight)')}</option></select></label>
+ <label>{l('本回合全部可用移动力（尺）','Total movement available this turn (ft)')}<input data-testid="confusion-move-budget" className={combatInput} value={budget} onChange={e=>setBudget(e.target.value)}/></label>
+ <label>{l('实际移动距离（尺）','Distance moved (ft)')}<input data-testid="confusion-move-feet" className={combatInput} value={feet} onChange={e=>setFeet(e.target.value)}/></label>
+ <label>{l('移动消耗（尺）','Movement spent (ft)')}<input data-testid="confusion-move-cost" className={combatInput} value={cost} onChange={e=>setCost(e.target.value)}/></label>
+ <label>{l('路线与终点','Route and destination')}<input data-testid="confusion-move-route" className={combatInput} maxLength={300} value={route} onChange={e=>setRoute(e.target.value)}/></label>
+ <label>{l('移动力及消耗依据','Basis for movement budget and cost')}<input data-testid="confusion-move-basis" className={combatInput} maxLength={300} value={basis} onChange={e=>setBasis(e.target.value)}/></label>
+ <label>{l('无法继续移动的障碍（未用尽时必填）','Obstacle preventing further movement (required if movement remains)')}<input className={combatInput} maxLength={300} value={obstacle} onChange={e=>setObstacle(e.target.value)}/></label>
+ {mode==='umbral'&&<label><input type="checkbox" checked={inside} onChange={e=>setInside(e.target.checked)}/>{l('结束时仍在物体内','Ends inside an object')}</label>}
+ <label className="flex gap-2"><input data-testid="confusion-move-confirm" type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('已按指定方向结算地图移动，全部移动额度或阻挡原因已核对','Resolved movement in the required direction on the map; all movement or blocking obstacles accounted for')}</label>
+ <button data-testid="confusion-move-save" className={combatButton} disabled={busy||!valid||!route.trim()||!basis.trim()||!confirmed} onClick={()=>void resolution.run({ability:'spell-confusion-move',castId:session.cast.id,index,behaviorId:behavior.id,direction:behavior.direction!,mode,budget:Number(budget),feet:Number(feet),cost:Number(cost),route,basis,obstacle,endsInsideObject:mode==='umbral'?inside:undefined,allMovementAccounted:true})}>{l('保存指定方向移动','Save required-direction movement')}</button>
+ </>}
+ {resolution.error&&<p role="alert">{l('未保存，请核对移动方向、消耗、当前状态与依据。','Not saved; check direction, costs, current state and basis.')}</p>}
+ </div>;
+}

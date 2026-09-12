@@ -1,0 +1,26 @@
+import {z} from 'zod';
+import type {CombatState} from './combat.js';
+import {CharacterRuntimeError} from './character-runtime.js';
+const place=z.string().trim().min(1).max(160);
+export const astralChoice=z.object({plane:place,location:place,transportedInScene:z.literal(true)});
+export const astralRecord=z.object({id:z.string().uuid(),sourceId:z.string().uuid(),plane:place,location:place,ownEnds:z.number().int().min(0).max(2),returned:z.object({id:z.string().uuid(),location:place,originalOccupied:z.boolean()}).optional()});
+export const astralReturn=z.object({ability:z.literal('wild-surge-astral-return'),id:z.string().uuid(),location:place,originalOccupied:z.boolean(),nearestUnoccupied:z.literal(true),returnedInScene:z.literal(true)});
+export function createAstral(combat:CombatState,input:z.input<typeof astralChoice>,sourceId:string,id:string){
+ const s=astralChoice.parse(input),state=combat.classState.sorcerer.surge??={records:[]},records=state.astral??[],pending=records.filter(r=>!r.returned);
+ if(pending.length>=40)throw new CharacterRuntimeError('Resolve pending Astral return records first');
+ if(pending.some(r=>r.ownEnds>0)&&s.plane.toLowerCase()!=='astral')throw new CharacterRuntimeError('You are already in the Astral Plane; record Astral as the new origin plane');
+ state.astral=[astralRecord.parse({id,sourceId,plane:s.plane,location:s.location,ownEnds:combat.classState.ownTurn?2:1}),...pending,...records.filter(r=>r.returned)].slice(0,40);
+ return {summary:`浪涌：从${s.plane}的${s.location}前往星界，下一自己回合结束返回`,summaryEn:`Surge: transported from ${s.location} on ${s.plane} to the Astral Plane until the end of your next turn`};
+}
+export function endAstralTurn(combat:CombatState){
+ if(!combat.classState.ownTurn)return;
+ for(const record of combat.classState.sorcerer.surge?.astral??[])if(record.ownEnds>0)record.ownEnds--;
+}
+export function recordAstralReturn(combat:CombatState,input:z.input<typeof astralReturn>,id:string){
+ const s=astralReturn.parse(input),record=combat.classState.sorcerer.surge?.astral?.find(r=>r.id===s.id);
+ if(!record||record.ownEnds>0||record.returned)throw new CharacterRuntimeError('Return is recorded only after the end of your next turn');
+ if(!s.originalOccupied&&s.location!==record.location)throw new CharacterRuntimeError('Return to the original space when it is unoccupied');
+ if(s.originalOccupied&&s.location===record.location)throw new CharacterRuntimeError('Choose the nearest unoccupied space when the original is occupied');
+ record.returned={id,location:s.location,originalOccupied:s.originalOccupied};
+ return {summary:`已返回${record.plane}：${s.location}`,summaryEn:`Returned to ${s.location} on ${record.plane}`};
+}

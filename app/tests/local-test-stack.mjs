@@ -70,7 +70,7 @@ export async function run(command, args, env = {}) {
   }
 }
 
-export async function withLocalStack({ ui = false } = {}, callback) {
+export async function withLocalStack({ ui = false, seed } = {}, callback) {
   const apiPort = Number(process.env.TEST_API_PORT ?? 3101);
   const uiPort = Number(process.env.TEST_UI_PORT ?? 5174);
   const scratch = await mkdtemp(join(tmpdir(), 'dnd5e-test-'));
@@ -80,6 +80,7 @@ export async function withLocalStack({ ui = false } = {}, callback) {
   let vite;
 
   try {
+    if (seed) await seed(join(scratch, 'characters.db'));
     api = start(process.execPath, [
       '--import', NODE_SHIM,
       '--import', 'tsx',

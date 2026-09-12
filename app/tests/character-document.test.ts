@@ -95,6 +95,7 @@ const document = buildCharacterDocument({
     hit_dice_used: 1,
     spell_slots_used_json: '[1,0,0,0,0,0,0,0,0]',
     custom_overrides_json: '{"armorClass":18}',
+    combat_state_json: '{"version":1,"presets":[],"favorites":["spell:eldritch-blast"],"history":[],"concentration":"hex"}',
     pact_slots_used: 1,
     feature_resources_json: '{"second-wind":{"max":1,"used":1,"reset":"short"}}',
   },
@@ -107,9 +108,10 @@ assert.equal(document.temp_hp, 3);
 assert.equal(document.death_save_successes, 0);
 assert.equal(document.death_save_failures, 0);
 assert.equal(document.hit_dice_used, 1);
-assert.equal(document.spell_slots_used_json, null);
+assert.equal(document.spell_slots_used_json, '[1,0,0,0,0,0,0,0,0]');
 assert.equal(document.custom_overrides_json, '{"armorClass":18}');
-assert.equal(document.pact_slots_used, 0);
+assert.equal(document.combat_state_json, '{"version":1,"presets":[],"favorites":["spell:eldritch-blast"],"history":[],"concentration":"hex"}');
+assert.equal(document.pact_slots_used, 1);
 assert.equal(document.feature_resources_json, '{"second-wind":{"max":1,"used":1,"reset":"short"}}');
 
 console.log('PASS editing preserves character runtime state');
@@ -123,9 +125,9 @@ const clamped = buildCharacterDocument({
     temp_hp: 3,
     death_save_successes: 2,
     death_save_failures: 2,
-    hit_dice_used: 99,
-    spell_slots_used_json: '[9,9,9]',
-    pact_slots_used: 9,
+    hit_dice_used: 15,
+    spell_slots_used_json: '[4,3,2]',
+    pact_slots_used: 4,
     feature_resources_json: '{}',
     custom_overrides_json: '{"maxHp":15}',
   },
@@ -134,10 +136,14 @@ assert.equal(clamped.max_hp, 15);
 assert.equal(clamped.current_hp, 15);
 assert.equal(clamped.death_save_successes, 0);
 assert.equal(clamped.death_save_failures, 0);
-assert.equal(clamped.hit_dice_used, 2);
-assert.equal(clamped.spell_slots_used_json, '[2,1]');
-assert.equal(clamped.pact_slots_used, 2);
-console.log('PASS rebuild clamps preserved runtime state to the new computed limits');
+assert.equal(clamped.hit_dice_used, 15);
+assert.equal(clamped.spell_slots_used_json, '[4,3,2]');
+assert.equal(clamped.pact_slots_used, 4);
+const noCasting = buildCharacterDocument({snapshot, computed: {...computed, spellSlots: [], pactSlots: 0}, selectedSpells: [], existing: clamped});
+assert.equal(noCasting.hit_dice_used, 15);
+assert.equal(noCasting.spell_slots_used_json, '[4,3,2]');
+assert.equal(noCasting.pact_slots_used, 4);
+console.log('PASS rebuild caps current HP but preserves spent Hit Dice and ordinary/Pact slots across capacity or casting removal');
 
 const cleared = buildCharacterDocument({
   snapshot,
@@ -291,6 +297,14 @@ assert.deepEqual([liveInput.gold, liveInput.silver, liveInput.copper], [37, 3, 4
 const resavedLive = buildCharacterDocument({ snapshot: liveInput, computed, selectedSpells: [] });
 assert.deepEqual(resavedLive._inventory, liveCharacter.inventory);
 console.log('PASS edit roundtrip retains live currency, custom loot, notes and equipped state');
+const keyedInput = restoreCharacterDocument({ ...liveCharacter, inventory: [
+  { ...liveCharacter.inventory[0], id: 51, instance_id: 'saved-item-key' },
+  { ...liveCharacter.inventory[1], id: 52, instance_id: null },
+] });
+const keyedDocument = buildCharacterDocument({ snapshot: keyedInput, computed, selectedSpells: [] });
+assert.deepEqual(keyedDocument._inventory.map(item => item.instance_id), ['saved-item-key', 'legacy:52']);
+console.log('PASS editing retains portable inventory identities and supplies legacy row references');
+
 
 const editableLegacy = await prepareLegacyCharacterForEditing({
   ...restored,
@@ -315,3 +329,17 @@ assert.equal(legacyWithRace.racialBonusMode, 'default');
 assert.equal(legacyWithRace.baseAbilityScores.str, 13);
 assert.equal(computeFinalAbilityScores(legacyWithRace.baseAbilityScores, [{ ability: 'str', bonus: 1 }], legacyWithRace.levelChoices, []).str, 16);
 console.log('PASS legacy racial rebase uses a valid allocation without double-applying its bonus');
+
+const divineOwner = 'divine-soul--option--good';
+const divineSpellChoice = 'choice--class-feature--divine-soul-option-good--1--1';
+const divineDocument = buildCharacterDocument({
+ snapshot: {...snapshot, classes:[{classId:'sorcerer',subclassId:'divine-soul',level:3}], selectedSpells:['healing-word'],
+  featureChoices:{[divineSpellChoice]:[{id:'aid',choiceId:divineSpellChoice,ownerType:'class_feature',ownerId:divineOwner,optionType:'spell',classId:'sorcerer',level:1,name_en:'Aid',name_zh:'援助术',metadata_json:null}]}},
+ computed:{...computed,features:['divine-soul--divine-magic--lvl1',divineOwner].map(id=>({id,name:id,nameEn:id,description:'',descriptionEn:'',source:'class',level:1}))},
+ selectedSpells:['healing-word','aid'],
+});
+assert.equal(divineDocument._spells?.find(spell=>spell.spell_id==='aid')?.grant_owner_id,divineOwner);
+assert.equal(divineDocument._spells?.find(spell=>spell.spell_id==='aid')?.spellcasting_source,'sorcerer');
+assert.equal(divineDocument._spells?.find(spell=>spell.spell_id==='aid')?.casting_origin,'feature');
+assert.deepEqual(restoreCharacterDocument({...divineDocument, classes:divineDocument._classes ?? [], levelChoices:divineDocument._level_choices ?? [], ruleChoices:divineDocument._rule_choices ?? [], spells:divineDocument._spells ?? [], inventory:[]}).selectedSpells,['healing-word']);
+console.log('PASS Divine Magic bonus spell keeps class casting provenance outside the normal known-spell budget');

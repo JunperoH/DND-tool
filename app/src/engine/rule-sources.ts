@@ -1,3 +1,4 @@
+import { selectedFavoredFoe, FAVORED_ENEMY_FEATURES, effectiveRangerChoices } from '../../shared/ranger-feature-choice.js';
 import type {
   CharacterInput,
   ClassFeatureData,
@@ -65,7 +66,7 @@ function relationsSource(
 }
 
 function selectedOptions(input: CharacterInput): SelectedRuleOptionData[] {
-  return input.ruleChoices ?? [];
+  return effectiveRangerChoices(input.ruleChoices ?? []);
 }
 
 /**
@@ -172,6 +173,7 @@ export async function collectRuleSources(
         ? feature.subclass_id === characterClass.subclassId
         : true;
       if (!belongsToSelectedSubclass) continue;
+      if (characterClass.classId === 'ranger' && selectedFavoredFoe(options) && FAVORED_ENEMY_FEATURES.includes(feature.id)) continue;
       if ((feature.is_optional || optionFeatureIds.has(feature.id))
           && !selectedFeatureIds.has(feature.id)) {
         continue;
@@ -206,6 +208,7 @@ export async function collectRuleSources(
   }
 
   for (const selectedId of selectedFeatureIds) {
+    if (selectedFavoredFoe(options) && FAVORED_ENEMY_FEATURES.includes(selectedId)) continue;
     const match = featureMaps
       .flatMap((entry) =>
         entry.features.map((feature) => ({ entry, feature })))

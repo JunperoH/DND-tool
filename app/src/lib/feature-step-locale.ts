@@ -73,6 +73,7 @@ export function featPrerequisiteMessage(reason: string, feat: FeatSummary, local
   if (ability) return `Requires ${ABILITY_NAMES[ability[1]] ?? ability[1]} ${ability[2]} or higher (currently ${ability[3]}).`
   const armor = reason.match(/^需要(轻甲|中甲|重甲)熟练$/u)
   if (armor) return `Requires proficiency with ${{ 轻甲: 'light', 中甲: 'medium', 重甲: 'heavy' }[armor[1]]} armor.`
+  if (reason === '需要拥有施法或契约魔法特性') return 'Requires the Spellcasting or Pact Magic feature.'
   if (reason === '需要能够施展至少一个法术') return 'Requires the ability to cast at least one spell.'
   if (reason === '需要地底侏儒种族') return 'Requires the Deep Gnome race.'
   if (reason.startsWith('暂时无法自动验证先决条件')) return `This prerequisite cannot be verified automatically: ${feat.prerequisite_en || 'consult the feat rules'}`

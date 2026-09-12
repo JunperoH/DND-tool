@@ -9,6 +9,7 @@ export function createComputedSnapshot(computed: ComputedCharacter, generatedAt 
     abilityModifiers: computed.abilityModifiers,
     maxHp: computed.maxHp,
     proficiencyBonus: computed.proficiencyBonus,
+    size: computed.size,
     speed: computed.speed,
     armorClass: computed.armorClass,
     initiative: computed.initiative,

@@ -14,6 +14,17 @@ try:
             zh = browser.new_page(viewport={'width': 1440, 'height': 1100})
             matrix.run_case(zh, case, ids)
             print('PASS Chinese reference build')
+            zh.get_by_test_id('character-tab-abilities').click()
+            for label in ['轻甲', '中甲', '重甲', '盾牌', '简易武器', '军用武器', '种族：半兽人', '黑暗视觉']:
+                expect(zh.get_by_text(label, exact=True)).to_be_visible()
+            for label in ['Light', 'Medium', 'Heavy', 'Shields', 'Simple Weapons', 'Martial Weapons', 'Race Half Orc', 'Darkvision']:
+                expect(zh.get_by_text(label, exact=True)).to_have_count(0)
+            zh.get_by_role('button', name='Switch to English', exact=True).click()
+            for label in ['Light Armor', 'Medium Armor', 'Heavy Armor', 'Shields', 'Simple Weapons', 'Martial Weapons', 'Race: Half-Orc', 'Darkvision']:
+                expect(zh.get_by_text(label, exact=True)).to_be_visible()
+            zh.get_by_role('button', name='切换为中文', exact=True).click()
+            expect(zh.get_by_text('种族：半兽人', exact=True)).to_be_visible()
+            print('PASS ability proficiency and race tags switch between Chinese and English')
             expected = matrix.request_json(f'/characters/{ids[0]}')
             matrix.UI_LANGUAGE = 'en'
             en = browser.new_page(viewport={'width': 390, 'height': 844})
@@ -122,6 +133,7 @@ try:
         expect(en.get_by_test_id('regular-remaining-1')).to_have_text('3 / 4')
         en.get_by_test_id('spend-pact').click()
         expect(en.get_by_test_id('pact-remaining')).to_have_text('1 / 2')
+        en.get_by_test_id('rest-controls').locator('summary').first.click()
         en.get_by_test_id('short-rest').click(); en.get_by_test_id('confirm-rest').click()
         expect(en.get_by_test_id('regular-remaining-1')).to_have_text('3 / 4')
         expect(en.get_by_test_id('pact-remaining')).to_have_text('2 / 2')

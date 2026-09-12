@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readCombatState} from '../shared/combat.js';
+import {createSurgeNecrotic} from '../shared/surge-necrotic.js';
+const c=readCombatState(null),choice={others:[{name:'Enemy',feet:30}],allCreaturesInRange:true as const,roll:5};
+c.classState.sorcerer.surge={records:[],nextDamage:{sourceId:crypto.randomUUID(),seconds:60},nextSave:{sourceId:crypto.randomUUID(),seconds:60}};
+for(let i=0;i<40;i++)createSurgeNecrotic(c,choice,crypto.randomUUID(),crypto.randomUUID(),()=>{throw Error('Physical dice');});
+assert.equal(c.classState.sorcerer.surge.nextDamage!.seconds,60);assert.equal(c.classState.sorcerer.surge.nextSave!.seconds,60);
+const before=JSON.stringify(c);assert.throws(()=>createSurgeNecrotic(c,choice,crypto.randomUUID(),crypto.randomUUID(),()=>1),/Resolve pending/);assert.equal(JSON.stringify(c),before);
+const r=c.classState.sorcerer.surge.necrotic![0];r.selfDamage=5;r.others[0].damage=5;r.healing={total:10,restored:10,dead:false};
+createSurgeNecrotic(c,{...choice,roll:undefined},crypto.randomUUID(),crypto.randomUUID(),n=>{assert.equal(n,10);return 10;});assert.equal(c.classState.sorcerer.surge.necrotic![0].roll,10);assert.ok(!c.classState.sorcerer.surge.necrotic!.some(e=>e.id===r.id));assert.equal(c.classState.sorcerer.surge.necrotic!.length,40);
+assert.deepEqual(readCombatState(JSON.stringify(c)).classState.sorcerer.surge,c.classState.sorcerer.surge);
+console.log('PASS surge necrotic: no spell preparation consumption, pending capacity, single d10, completed history pruning and serialization');
