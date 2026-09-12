@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {recordAerialLocation} from './surge-aerial-state.js';
 import type {CombatState} from './combat.js';
 import {CharacterRuntimeError} from './character-runtime.js';
 const place=z.string().trim().min(1).max(160);
@@ -25,6 +26,7 @@ export function recordAstralReturn(combat:CombatState,input:z.input<typeof astra
  if(!s.originalOccupied&&s.location!==record.location)throw new CharacterRuntimeError('Return to the original space when it is unoccupied');
  if(s.originalOccupied&&s.location===record.location)throw new CharacterRuntimeError('Choose the nearest unoccupied space when the original is occupied');
  record.returned={id,location:s.location,originalOccupied:s.originalOccupied};
+ recordAerialLocation(combat,s.location);
  combat.classState.sorcerer.surge!.planarPosition={plane:isAstralPlane(record.plane)?'Astral':record.plane,location:s.location,eventId:id,reason:'astral-return'};
  return {summary:`已返回${record.plane}：${s.location}`,summaryEn:`Returned to ${s.location} on ${record.plane}`};
 }
