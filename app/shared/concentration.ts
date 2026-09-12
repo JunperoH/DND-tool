@@ -1,3 +1,4 @@
+import {reconcileHasteConcentration} from './haste-state.js';
 import { ritualRecords } from './ritual-progress.js';
 import { FAVORED_FOE } from './ranger-feature-choice.js';
 import type { CombatState } from './combat.js';
@@ -21,6 +22,7 @@ export function setConcentration(combat: CombatState, name: string, castId: stri
   combat.concentration = name;
   combat.concentrationCastId = name ? castId : null;
   combat.concentrationElapsedSeconds = 0;
+  reconcileHasteConcentration(combat);
 }
 
 export function advanceTargetMarkTime(combat: CombatState, seconds: number) {

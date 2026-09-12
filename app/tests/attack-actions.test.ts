@@ -92,7 +92,7 @@ f.resolve({ ability: 'action-surge' }); start(f, 'surge'); assert.equal(f.combat
 assert.equal(f.runtime.featureResources['rule:fighter:action-surge'].used, 1);
 f.resolve({ ability: 'finish-attack-action', sequenceId: f.combat.classState.attacks.action!.id });
 assert.throws(() => start(f, 'surge'), /Action Surge/);
-start(f, 'haste'); assert.equal(f.combat.classState.attacks.action!.strikes.length, 1);
+f.resolve({ability:'haste-receive',caster:'Scene caster',remainingSeconds:60,willingSelfAndSpellResolved:true,concentrationMaintained:true});start(f, 'haste'); assert.equal(f.combat.classState.attacks.action!.strikes.length, 1);
 assert.throws(() => f.resolve({ ability: 'sequence-maneuver', sequenceId: f.combat.classState.attacks.action!.id, index: 0, maneuver: 'shove', target: 'Orc', outcome: 'success', resolvedAtTable: true }), /only permits weapon/);
 f.resolve(strike(f, 0, 'miss')); assert.throws(() => start(f, 'haste'), /already used/);
 const multi = fixture([{ class_id: 'fighter', level: 11 },{ class_id: 'monk', level: 5 }], ['extra-attack-1','monk-extra-attack']); assert.equal(attackProfile(multi.character).count, 3);
@@ -109,7 +109,7 @@ assert.throws(() => bladesinger.resolve(replace(bladesinger, 0, 'thunderwave', {
 bladesinger.resolve(replace(bladesinger, 0)); assert.equal(bladesinger.combat.classState.attacks.action!.strikes[0].outcome, 'spell');
 assert.throws(() => bladesinger.resolve(replace(bladesinger, 1, 'fire-bolt')), /one-action cantrip/);
 bladesinger.resolve(strike(bladesinger, 1, 'damage'));assert.equal(bladesinger.combat.classState.attacks.completedAction,true);
-start(bladesinger,'haste');assert.throws(() => bladesinger.resolve(replace(bladesinger,0)), /cannot replace/);
+bladesinger.resolve({ability:'haste-receive',caster:'Scene caster',remainingSeconds:60,willingSelfAndSpellResolved:true,concentrationMaintained:true});start(bladesinger,'haste');assert.throws(() => bladesinger.resolve(replace(bladesinger,0)), /cannot replace/);
 const bard = fixture([{ class_id: 'bard', level: 14 }], [BATTLE_MAGIC]);
 assert.equal(bard.combat.classState.attacks.magic,null);
 bard.resolve(cast('vicious-mockery')); assert.equal(bard.combat.classState.attacks.magic!.featureId, BATTLE_MAGIC);

@@ -3,6 +3,7 @@ import type {CombatState} from './combat.js';
 export const hasteRecordSchema=z.object({
  id:z.string().uuid(),castId:z.string().uuid().optional(),caster:z.string().trim().min(1).max(100),
  seconds:z.number().int().min(0).max(120),initialSeconds:z.number().int().min(1).max(120),
+ lastAction:z.object({turn:z.number().int().min(0),action:z.enum(['dash','disengage','hide','object']),note:z.string().min(1).max(300)}).optional(),
  ended:z.enum(['expired','dispelled','concentration-ended']).optional(),
  lethargy:z.object({untilTurn:z.number().int().min(0),seconds:z.number().int().min(1).max(12)}).optional(),
 });

@@ -1,3 +1,4 @@
+import {hasteLethargy} from './haste-state.js';
 import { formHasTrait } from './druid-battle-state.js';
 import type { CharacterRecord } from './character-document.js';
 import type { CombatState } from './combat.js';
@@ -24,6 +25,7 @@ export function naturalPayment(character: CharacterRecord, combat: CombatState, 
     if (single.payment?.kind === 'rampage' && combat.classState.druid.rampage?.id !== single.payment.id) fail('The paid Rampage attack has expired');
     return single.payment;
   }
+  if(hasteLethargy(combat)&&input.source!=='reaction')fail('Haste lethargy prevents taking an Attack action');
   if (cannotAct(character, combat)) fail('A natural attack requires the ability to act');
   if (input.source === 'reaction') {
     if (!input.creature || !naturalMelee(action) || !input.opportunityConfirmed || combat.classState.reactionUsed) fail('Confirm an eligible opportunity attack with one melee attack and an available reaction');

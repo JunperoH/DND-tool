@@ -1,3 +1,4 @@
+import {activeHaste,hasteLethargy} from './haste-state.js';
 import {longstriderBonus} from './longstrider-state.js';
 import { z } from 'zod';
 import type { CharacterRecord } from './character-document.js';
@@ -27,9 +28,9 @@ export function bardCombatStats(character: CharacterRecord, combat: CombatState)
   const baseAc = overrides.armorClass ?? snapshot.armorClass;
   const baseSpeed = overrides.speed ?? snapshot.speed;
   const conditions = activeConditions(character, combat);
-  const stopped = (['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'] as const).some((key) => conditions.has(key));
-  return { armorClass: typeof baseAc !== 'number' ? null : baseAc + combat.classState.bard.flourishAc + ((combat.classState.sorcerer.surge?.shield?.seconds??0)>0?2:0),
-    speed: stopped ? 0 : typeof baseSpeed !== 'number' ? null : Math.max(0, baseSpeed + longstriderBonus(combat) + (combat.classState.bard.flourishSpeed ? 10 : 0) + combat.classState.bard.creation.dance.filter((entry) => entry.self).reduce((sum, entry) => sum + entry.delta, 0)) };
+  const stopped = hasteLethargy(combat) || (['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'] as const).some((key) => conditions.has(key));
+  return { armorClass: typeof baseAc !== 'number' ? null : baseAc + (activeHaste(combat)?2:0) + combat.classState.bard.flourishAc + ((combat.classState.sorcerer.surge?.shield?.seconds??0)>0?2:0),
+    speed: stopped ? 0 : typeof baseSpeed !== 'number' ? null : (activeHaste(combat)?2:1)*Math.max(0, baseSpeed + longstriderBonus(combat) + (combat.classState.bard.flourishSpeed ? 10 : 0) + combat.classState.bard.creation.dance.filter((entry) => entry.self).reduce((sum, entry) => sum + entry.delta, 0)) };
 }
 type Options = { psychic?: boolean; flourish?: { kind: 'defensive' | 'slashing' | 'mobile'; master: boolean }; critical: boolean };
 export function bardWeaponParts(character: CharacterRecord, options: Options, damageType: DicePart['damageType'], unarmed: boolean, missile: boolean): DicePart[] {

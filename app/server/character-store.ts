@@ -4,6 +4,7 @@ import type {ReincarnationPlan} from './reincarnation-plan.js';
 import {prepareLinkedInspiration,applyLinkedInspiration,settleLinkedInspiration} from '../shared/inspiration-save-linked.js';
 import {prepareLinkedBendLuck,applyLinkedBendLuck} from '../shared/bend-luck-linked.js';
 import {preserveSelfConfusionEvidence} from '../shared/self-confusion.js';
+import {advanceHasteTime} from '../shared/haste-state.js';
 import {advanceLongstriderTime} from '../shared/longstrider-state.js';
 import {advanceSurgeTime} from '../shared/wild-surge-state.js';
 import {advanceAdeptLearning} from '../shared/adept-advancement.js';
@@ -841,6 +842,7 @@ export function applyCharacterAction(
           combat.classState.monk = emptyMonkCombatState();
           if(action.type==='longRest'&&combat.classState.sorcerer.grave)combat.classState.sorcerer.grave.used=false;
           if(combat.classState.sorcerer.windSoul){combat.classState.sorcerer.windSoul.used=false;if(combat.classState.sorcerer.windSoul.share)combat.classState.sorcerer.windSoul.share.remaining=0;}
+          advanceHasteTime(combat, action.type==='longRest'?28800:3600);
           advanceLongstriderTime(combat, action.type==='longRest'?28800:3600);
           advanceSurgeTime(combat, action.type==='longRest'?28800:3600);
           advanceSpeechTime(combat, action.type==='longRest'?28800:3600);
@@ -986,6 +988,7 @@ export function updateCharacterRecord(
       edited.classState.sorcerer.surge=structuredClone(before.classState.sorcerer.surge);
       edited.classState.movement=structuredClone(before.classState.movement);
       edited.classState.longstrider=structuredClone(before.classState.longstrider);
+      edited.classState.haste=structuredClone(before.classState.haste);
       edited.classState.bard.grants=structuredClone(before.classState.bard.grants);
       edited.classState.bard.infectious=structuredClone(before.classState.bard.infectious);
       preserveSelfConfusionEvidence(before,edited);

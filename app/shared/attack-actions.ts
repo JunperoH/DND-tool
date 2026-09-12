@@ -1,3 +1,5 @@
+import {consumeHasteAction} from './haste.js';
+import {hasteLethargy} from './haste-state.js';
 import {availableSurgeActions,isSurgeAttack,consumeSurgeAction} from './surge-actions.js';
 import {endSurgeInvisibility} from './wild-surge-state.js';
 import {creatureSizes,effectiveCreatureSize,maneuverSizeAllowed} from './creature-size.js';
@@ -56,6 +58,7 @@ const complete = (combat: CombatState) => {
 };
 /** Start the same Attack action for an inventory weapon, unarmed strike or natural weapon. */
 export function beginAttackAction(character: CharacterRecord, combat: CombatState, selection: { wildActionId?:string; source: 'normal' | 'surge' | 'haste' | 'other'; reason?: string; pactOnly?: string | null }, requestId: string) {
+  if(hasteLethargy(combat))fail('Haste lethargy prevents taking an Attack action');
   const state = combat.classState.attacks, action = state.action;
   if (action && !action.expired && action.strikes.some(strike => !strike.damageId)) fail('Resolve or finish the current Attack action first');
   if (combat.classState.druid.singleAttacks.some(a => a.turn === combat.classState.turn && !a.damageId) || (combat.classState.druid.sequence?.turn === combat.classState.turn && combat.classState.druid.sequence.strikes.some(s => !s.damageId))) fail('Finish pending form attacks first');
@@ -70,7 +73,7 @@ export function beginAttackAction(character: CharacterRecord, combat: CombatStat
   const count = selection.source === 'haste' ? 1 : Math.max(attackProfile(character).count, selection.pactOnly ? 2 : 1);
   if (selection.source === 'normal') state.normalUsed = true;
   if (selection.source === 'surge') state.surgeAvailable = false;
-  if (selection.source === 'haste') state.hasteUsed = true;
+  if (selection.source === 'haste') consumeHasteAction(combat);
   state.action = { id: requestId, source: selection.source, reason: selection.reason ?? '', pactOnly: selection.pactOnly ?? null, expired: false, cantripUsed: false, strikes: Array.from({ length: count }, newAttackStrike) };
   if (hasCombatFeature(character, 'bard', 3, BLADE_FLOURISH)) combat.classState.bard.flourishSpeed = true;
   return count;

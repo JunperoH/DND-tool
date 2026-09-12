@@ -1,3 +1,4 @@
+import {hasteLethargy} from '../../../shared/haste-state';
 import {useState} from 'react';
 import type {CharacterRecord} from '../../../shared/character-document';
 import type {CharacterAction} from '../../../shared/character-action';
@@ -13,7 +14,7 @@ import {combatInput,combatButton} from './styles';
 export function MovementActionControls(props:{character:CharacterRecord;zh:boolean;busy:boolean;onAction:(a:CharacterAction)=>Promise<boolean>}){
  const {character,zh,busy}=props,l=(cn:string,en:string)=>zh?cn:en,combat=readCombatState(character.combat_state_json),resolution=useCombatResolution(character,busy,props.onAction);
  const [source,setSource]=useState('normal'),[canStand,setCanStand]=useState(false),wild=source!=='normal'&&source!=='surge',choice={source:source==='surge'?'surge' as const:'normal' as const,wildActionId:wild?source:undefined};
- const dashReady=(combat.classState.ownTurn||wild)&&!cannotAct(character,combat)&&!isSurprised(combat)&&!selfConfusionTurnIssue(combat)&&actionSourceAvailable(combat,choice);
+ const dashReady=!hasteLethargy(combat)&&(combat.classState.ownTurn||wild)&&!cannotAct(character,combat)&&!isSurprised(combat)&&!selfConfusionTurnIssue(combat)&&actionSourceAvailable(combat,choice);
  const standing=standingCost(character,combat),ledger=currentMovement(combat),prone=activeConditions(character,combat).has('prone'),standReady=combat.classState.ownTurn&&!isSurprised(combat)&&!selfConfusionMovementIssue(combat)&&standing.speed!==null&&standing.speed>0&&standing.cost!==null&&ledger.spent+standing.cost<=standing.speed*(1+ledger.dashes.length);
  return <div className="space-y-2 border-b border-border pb-3"><label className="block">{l('疾走动作来源','Action source for Dash')}<select data-testid="dash-source" className={combatInput} value={source} onChange={e=>setSource(e.target.value)}><option value="normal">{l('普通动作','Normal action')}</option><option value="surge" disabled={!combat.classState.attacks.surgeAvailable}>{l('动作如潮','Action Surge')}</option>{availableSurgeActions(combat).map(r=><option key={r.sourceId} value={r.sourceId}>{l('浪涌立即额外动作','Immediate Wild Magic action')} · {r.sourceId.slice(0,8)}</option>)}</select></label>
  <button data-testid="movement-dash" className={combatButton} disabled={busy||!dashReady} onClick={()=>void resolution.run({ability:'ordinary-dash',...choice})}>{l('使用动作疾走','Use action to Dash')}</button>

@@ -498,6 +498,7 @@ natural(economy, 'Bite', 'damage', [2, 3]);
 assert.ok(current(economy).classState.attacks.action!.strikes[0].damageId);
 assert.throws(() => natural(economy, 'Claws', 'damage', [2, 3]), /already used/);
 assert.throws(() => economy.act({ ability: 'wild-shape-multiattack', shapeId: current(economy).classState.druid.shape!.id, actionId: formAction(economy, 'Multiattack').id }), /not available/);
+economy.act({ability:'haste-receive',caster:'Scene caster',remainingSeconds:60,willingSelfAndSpellResolved:true,concentrationMaintained:true});
 natural(economy, 'Claws', 'damage', [2, 3], { source: 'haste', actionAvailable: true });
 assert.equal(current(economy).classState.attacks.action!.strikes.length, 1);
 assert.throws(() => natural(economy, 'Claws', 'damage', [2, 3], { source: 'haste', actionAvailable: true }), /already used/);

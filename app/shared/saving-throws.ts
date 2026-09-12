@@ -1,3 +1,4 @@
+import {activeHaste} from './haste-state.js';
 import {tranceMinimum} from './trance-order-state.js';
 import {resolveBalance} from './restore-balance.js';
 import type {CharacterRuntimeState} from './character-runtime.js';
@@ -24,7 +25,7 @@ export function savingThrowMode(c: CharacterRecord, combat: CombatState, save: s
     && !conditions.has('blinded') && !conditions.has('deafened') && !conditions.has('incapacitated');
   // Dodge's sight requirement applies to incoming attacks, not Dexterity saves.
   const dodge = save === 'dex' && combat.classState.monk.dodge && !conditions.has('incapacitated') && !conditions.has('grappled') && !conditions.has('restrained');
-  const advantage = psychicSaveAdvantage(c,mentalEffect) || tidesReady(c,combat,'save') || additionalAdvantage || input === 'advantage' || dangerSense || dodge || (save === 'str' && isRaging(c, combat) && !wearsHeavyArmor(c));
+  const advantage = (save==='dex'&&activeHaste(combat)) || psychicSaveAdvantage(c,mentalEffect) || tidesReady(c,combat,'save') || additionalAdvantage || input === 'advantage' || dangerSense || dodge || (save === 'str' && isRaging(c, combat) && !wearsHeavyArmor(c));
   const disadvantage = additionalDisadvantage || input === 'disadvantage' || armorDisadvantage(c, save) || (save === 'dex' && conditions.has('restrained'));
   return advantage === disadvantage ? 'normal' : advantage ? 'advantage' : 'disadvantage';
 }
