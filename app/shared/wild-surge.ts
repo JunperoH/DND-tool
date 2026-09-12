@@ -1,3 +1,4 @@
+import {surgeCastingFailure} from './surge-cast-failure.js';
 import {resolvePolymorphSaveSpell} from './save-spell-adjustment.js';
 import {resolvePolymorphSave} from './surge-polymorph-save.js';
 import {createGlow,resolveGlow} from './surge-glow.js';
@@ -132,7 +133,6 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   }else if(s.ability==='wild-surge-effect'){
    if(r.choice===null||!r.rolls.length)throw new CharacterRuntimeError('Roll and choose the surge result first');
    const result=r.rolls[r.choice];
-   if(combat.classState.polymorph&&(surgeAreaSpell(result)||[7,8,9,10,45,46,77,78,85,86,87,88].includes(result)))throw new CharacterRuntimeError('Polymorph prevents spellcasting, including spells triggered by Wild Magic');
    if(s.polymorph&&result!==77&&result!==78)throw new CharacterRuntimeError('This surge does not cast Polymorph');
    if(s.glow&&result!==75&&result!==76)throw new CharacterRuntimeError('This surge does not create blinding light');
    if(s.veil&&result!==69&&result!==70)throw new CharacterRuntimeError('This surge does not make nearby creatures invisible');
@@ -150,6 +150,13 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    if(s.lightning&&result!==65&&result!==66)throw new CharacterRuntimeError('This surge does not deal the chosen lightning damage');
    if(s.relocation&&result!==29&&result!==30)throw new CharacterRuntimeError('This surge does not resolve an immediate teleport');
    if(s.pool&&result!==59&&result!==60)throw new CharacterRuntimeError('This surge does not restore a spell slot');
+   const failure=surgeCastingFailure(c,combat,result,rules);
+   if(failure){
+    r.castingFailure=failure;r.applied=true;
+    summary=`浪涌施法失败：${failure.message}；本次结果已结束`;summaryEn=`Surge casting failed: ${failure.messageEn}; this result is resolved`;
+    r.note=`${summary} / ${summaryEn}`;
+    return {name:'狂野魔法浪涌',nameEn:'Wild Magic Surge',summary,summaryEn,runtime};
+   }
    const alteration=alterationForRoll(result);
    const appearance=appearanceForRoll(result);
    const manifestation=manifestationForRoll(result);
@@ -317,6 +324,10 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
  if(s.ability==='wild-surge-roll'||s.ability==='wild-surge-choose'){
   const chosen=state.records.find(r=>r.id===s.id)!;
   if(chosen.reason==='recurring'&&chosen.choice!==null&&chosen.rolls[chosen.choice]<=2){chosen.applied=true;chosen.note='回合浪涌忽略01–02 / Turn-start surge ignores 01–02';summary+='；忽略01–02';summaryEn+='; ignore 01–02';}
+  if(!chosen.applied&&chosen.choice!==null){
+   const failure=surgeCastingFailure(c,combat,chosen.rolls[chosen.choice],rules);
+   if(failure){chosen.castingFailure=failure;chosen.applied=true;chosen.note=`浪涌施法失败：${failure.message} / Surge casting failed: ${failure.messageEn}`;summary+=`；${failure.message}，本次结果已结束`;summaryEn+=`; ${failure.messageEn}; this result is resolved`;}
+  }
  }
  return {name:'狂野魔法浪涌',nameEn:'Wild Magic Surge',summary,summaryEn,runtime};
 }

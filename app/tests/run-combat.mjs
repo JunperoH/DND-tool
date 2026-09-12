@@ -38,6 +38,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/bend-luck-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/tides-chaos-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/wild-surge-api.test.ts'], { API_BASE: apiBase });
+  await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-cast-failure-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-actions-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-areas-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-creatures-api.test.ts'], { API_BASE: apiBase });
@@ -192,6 +193,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_adept_points.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_tides_chaos.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_wild_surge.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_surge_cast_failure.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_psychic_defenses.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_telepathic_speech.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_revelation_flesh.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });

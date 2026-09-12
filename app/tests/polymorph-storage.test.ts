@@ -105,4 +105,15 @@ assert.equal(paid.history[0].total,7,'an existing wolf hit still deals its print
 assert(paid.classState.druid.singleAttacks[0].damageId);
 assert.equal(paid.classState.polymorph!.currentHp,3);
 assert.throws(()=>receiptCommand({...damage,singleId:single.id}),/no longer available/,'the original hit cannot be paid twice');
+for(const sheepActive of [true,false]){
+ const source=crypto.randomUUID(),blocked=fixture(true,combat=>{
+  if(!sheepActive)combat.classState.polymorph=undefined;
+  combat.classState.sorcerer.surge={records:[{id:source,castId:crypto.randomUUID(),at:new Date().toISOString(),name:'Recurring',nameEn:'Recurring',reason:'recurring',controlled:false,tidesId:null,d20:null,rolls:[],choice:null,applied:false,note:''}]};
+ });
+ const cast=(selection:ClassCombatSelection)=>blocked.act({type:'resolveClassAction',selection,requestId:crypto.randomUUID(),expectedRevision:blocked.read().revision!});
+ cast({ability:'wild-surge-roll',id:source,rolls:[7]});
+ const failure=readCombatState(blocked.read().combat_state_json).classState.sorcerer.surge!.records[0];
+ assert(failure.applied);assert.equal(failure.castingFailure!.reason,sheepActive?'polymorph':'wild-shape');
+ assert.throws(()=>cast({ability:'wild-surge-effect',id:source}),/pending surge record is unavailable/);
+}
 db.close();rules.close();console.log('PASS Polymorph storage: transactional active HP, healing, overflow, original body, underlying form, rest and unconsciousness');
