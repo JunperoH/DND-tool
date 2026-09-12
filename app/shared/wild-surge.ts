@@ -1,3 +1,4 @@
+import {beginReincarnationWindow} from './reincarnation.js';
 import {surgeCastingFailure} from './surge-cast-failure.js';
 import {resolvePolymorphSaveSpell} from './save-spell-adjustment.js';
 import {resolvePolymorphSave} from './surge-polymorph-save.js';
@@ -133,6 +134,7 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   }else if(s.ability==='wild-surge-effect'){
    if(r.choice===null||!r.rolls.length)throw new CharacterRuntimeError('Roll and choose the surge result first');
    const result=r.rolls[r.choice];
+   if(s.reincarnation&&result!==91&&result!==92)throw new CharacterRuntimeError('This surge does not grant Reincarnate');
    if(s.polymorph&&result!==77&&result!==78)throw new CharacterRuntimeError('This surge does not cast Polymorph');
    if(s.glow&&result!==75&&result!==76)throw new CharacterRuntimeError('This surge does not create blinding light');
    if(s.veil&&result!==69&&result!==70)throw new CharacterRuntimeError('This surge does not make nearby creatures invisible');
@@ -295,6 +297,10 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    }else if(result===71||result===72){
     if(s.rolls)throw new CharacterRuntimeError('This surge does not roll healing dice');
     state.resistance={sourceId:r.id,seconds:60};summary='浪涌：1分钟内对所有伤害具有抗性';summaryEn='Surge: resistance to all damage for one minute';
+   }else if(result===91||result===92){
+    if(!s.reincarnation||s.rolls)throw new CharacterRuntimeError('Record the Reincarnate repeat ruling');
+    state.reincarnation=beginReincarnationWindow(state.reincarnation??{windows:[],events:[]},{id,sourceId:r.id,repeat:s.reincarnation.repeat});
+    summary='浪涌：一分钟内真正死亡时立即进入转生结算';summaryEn='Surge: immediately resolve Reincarnate on actual death within one minute';
    }else if(result===39||result===40){
     const rolls=s.rolls??[die(10),die(10)],before=runtime.currentHp;
     runtime=applyCharacterRuntimeAction(runtime,{type:'heal',amount:rolls[0]+rolls[1]});

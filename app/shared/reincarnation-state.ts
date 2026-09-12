@@ -6,13 +6,13 @@ export const reincarnationBodyChoice=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('dm'),body:reincarnationBody,ruling:z.string().trim().min(1).max(500)}),
 ]);
 export const reincarnationSoulChoice=z.discriminatedUnion('returns',[
- z.object({returns:z.literal(false),reason:z.enum(['soul-not-free','unwilling'])}),
- z.object({returns:z.literal(true),soulFree:z.literal(true),willing:z.literal(true),body:reincarnationBodyChoice}),
+ z.object({returns:z.literal(false),reason:z.enum(['not-humanoid','soul-not-free','unwilling'])}),
+ z.object({returns:z.literal(true),humanoid:z.literal(true).optional(),soulFree:z.literal(true),willing:z.literal(true),body:reincarnationBodyChoice}),
 ]);
 const selectedBody=z.object({body:reincarnationBody,roll:z.number().int().min(1).max(100).nullable(),ruling:z.string().max(500).nullable()});
 const eventBase=z.object({
  id:z.string().uuid(),windowId:z.string().uuid(),sourceId:z.string().uuid(),at:z.string().datetime(),turn:z.number().int().nonnegative(),
- cause:z.string().min(1).max(160),originalBody:reincarnationBody,humanoid:z.boolean(),
+ cause:z.string().min(1).max(160),originalBody:reincarnationBody,humanoid:z.boolean().nullable(),
 });
 export const reincarnationEvent=z.discriminatedUnion('status',[
  eventBase.extend({status:z.literal('pending-soul')}),

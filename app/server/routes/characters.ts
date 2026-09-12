@@ -27,7 +27,15 @@ import {
   characterPayloadSchema,
 } from '../../shared/character-schema.js';
 import type { CharacterPatchDocument } from '../../shared/character-document.js';
-import { withCharacterDerivation } from '../character-derivation.js';
+import { withCharacterDerivation,SqlRuleDataProvider } from '../character-derivation.js';
+import {prepareReincarnationPlan} from '../reincarnation-plan.js';
+import {prepareReincarnationBasis} from '../reincarnation-basis.js';
+import {applyReincarnationRecord} from '../character-store.js';
+import {reincarnationAction,reincarnationPreviewInput} from '../../shared/reincarnation-action.js';
+import {CharacterRuntimeError} from '../../shared/character-runtime.js';
+import {readCombatState} from '../../shared/combat.js';
+import {pendingReincarnation} from '../../shared/reincarnation.js';
+import {reincarnationRaceChoices} from '../../shared/reincarnation-build.js';
 import { getWildShapeForms } from '../wild-shape-catalog.js';
 import { wildShapeLimits, wildShapeFormIssues } from '../../shared/wild-shape-forms.js';
 import { getInfusionReview, planInfusionRepair, InfusionReviewError } from '../infusion-review.js';
@@ -35,6 +43,45 @@ import { infusionReviewSelectionSchema, infusionRepairSchema } from '../../share
 import { repairInfusionLearningRecord } from '../character-store.js';
 
 const router = Router();
+
+// Legacy relation endpoints must not alter the body while immediate return is unresolved.
+router.use('/:id',(req,res,next)=>{
+ if(req.method==='GET'||req.method==='HEAD'||req.path==='/actions'||req.path==='/copy'||req.path.startsWith('/reincarnation')||(req.method==='DELETE'&&req.path==='/')){next();return;}
+ const id=characterId(req.params.id),raw=id===null?null:queryOne(getCharactersDb(),'SELECT combat_state_json FROM characters WHERE id=?',[id]);
+ const state=readCombatState(raw?.combat_state_json as string|null).classState.sorcerer.surge?.reincarnation;
+ if(state&&pendingReincarnation(state)){res.status(400).json({error:'Resolve immediate Reincarnate before editing'});return;}
+ next();
+});
+
+router.get('/:id/reincarnation/sources',async(req,res)=>{
+ const id=characterId(req.params.id),character=id===null?null:loadCharacterRecord(getCharactersDb(),id,false);
+ if(!character){res.status(404).json({error:'Character not found'});return;}
+ try{const source=await prepareReincarnationBasis(character,new SqlRuleDataProvider(getDnd5eDb()));res.json({revision:source.revision,known:source.known,uncertain:source.uncertain,removedSpells:source.removedSpells,ready:source.ready});}
+ catch(error){res.status(400).json({error:error instanceof Error?error.message:'Source review failed'});}
+});
+router.post('/:id/reincarnation/preview',async(req,res)=>{
+ const id=characterId(req.params.id),character=id===null?null:loadCharacterRecord(getCharactersDb(),id,false),parsed=reincarnationPreviewInput.safeParse(req.body);
+ if(!character){res.status(404).json({error:'Character not found'});return;}
+ if(!parsed.success){res.status(400).json({error:'Invalid Reincarnate preview'});return;}
+ try{const plan=await prepareReincarnationPlan(character,new SqlRuleDataProvider(getDnd5eDb()),parsed.data);res.json({revision:plan.revision,eventId:plan.eventId,ready:plan.ready,source:plan.source,missing:plan.missing,snapshot:plan.snapshot,body:plan.body,maxHp:plan.maxHp});}
+ catch(error){res.status(400).json({error:error instanceof Error?error.message:'Reincarnate preview failed'});}
+});
+router.post('/:id/reincarnation',async(req,res)=>{
+ const id=characterId(req.params.id),character=id===null?null:loadCharacterRecord(getCharactersDb(),id,false),parsed=reincarnationAction.safeParse(req.body);
+ if(!character){res.status(404).json({error:'Character not found'});return;}
+ if(!parsed.success){res.status(400).json({error:'Invalid Reincarnate action',details:parsed.error.issues});return;}
+ try{
+  const action=parsed.data;
+  // Replays must not require a pending body that the original successful request already consumed.
+  const replay=readCombatState(character.combat_state_json).classState.requests.includes(action.requestId);
+  if(!replay&&action.type==='soul'&&action.choice.returns&&action.choice.body.kind==='dm'){
+   try{await reincarnationRaceChoices(action.choice.body.body,new SqlRuleDataProvider(getDnd5eDb()));}
+   catch(error){throw new CharacterActionError(error instanceof Error?error.message:'Choose an available new body');}
+  }
+  const plan=action.type==='finish'&&!replay?await prepareReincarnationPlan(character,new SqlRuleDataProvider(getDnd5eDb()),action):undefined;
+  applyReincarnationRecord(getCharactersDb(),character.id,action,plan);res.json(await saveAndLoad(character.id));
+ }catch(error){res.status(error instanceof CharacterConflictError?409:error instanceof CharacterActionError||error instanceof CharacterRuntimeError?400:500).json({error:error instanceof Error?error.message:'Reincarnate failed'});}
+});
 
 const infusionErrorDetails = (error: unknown) => error instanceof SorcererLearningError ? {code:'invalid-sorcerer-learning',messages:error.messages} : error instanceof InfusionLearningError || error instanceof InfusionReviewError
   ? { code: 'invalid-infusion-learning', messages: error.messages } : {};

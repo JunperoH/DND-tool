@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, unlinkSync, rmdirSync } from 'node:fs';
+import {tmpdir} from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import initSqlJs from 'sql.js';
-import {
-  createCharacterRecord,
-  loadCharacterRecord,
-  makeExportDocument,
-  toPortablePayload,
-  updateCharacterRecord,
-} from '../server/character-store.js';
-import { queryAll } from '../server/db.js';
 
+
+const fixtureDir=mkdtempSync(resolve(tmpdir(),'dnd-character-store-'));
+const priorDatabasePath=process.env.CHARACTERS_DB_PATH;
+process.env.CHARACTERS_DB_PATH=resolve(fixtureDir,'characters.db');
+const {initDatabases,closeDatabases,queryAll}=await import('../server/db.js');
+try{
+await initDatabases();
+const {createCharacterRecord,loadCharacterRecord,makeExportDocument,toPortablePayload,updateCharacterRecord}=await import('../server/character-store.js');
 const here = dirname(fileURLToPath(import.meta.url));
 const SQL = await initSqlJs();
 const db = new SQL.Database();
@@ -153,4 +154,6 @@ await test('failed related-row insert rolls the whole character back', () => {
 
 db.close();
 console.log(`\nCharacter persistence results: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+if (failed > 0) process.exitCode=1;
+
+}finally{closeDatabases();if(priorDatabasePath===undefined)delete process.env.CHARACTERS_DB_PATH;else process.env.CHARACTERS_DB_PATH=priorDatabasePath;unlinkSync(resolve(fixtureDir,'characters.db'));rmdirSync(fixtureDir);}

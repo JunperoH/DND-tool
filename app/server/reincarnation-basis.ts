@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import {reincarnationSourceReview} from '../shared/reincarnation-action.js';
+export {reincarnationSourceReview} from '../shared/reincarnation-action.js';
 import type {CharacterRecord} from '../shared/character-document.js';
 import {CharacterRuntimeError} from '../shared/character-runtime.js';
 import {readCombatState} from '../shared/combat.js';
@@ -10,7 +12,6 @@ import {parseJson,type RuleDataProvider} from '../src/engine/types.js';
 
 const ids=z.array(z.string().min(1).max(160)).max(200);
 const scores=z.object({str:z.number().int().positive(),dex:z.number().int().positive(),con:z.number().int().positive(),int:z.number().int().positive(),wis:z.number().int().positive(),cha:z.number().int().positive()});
-export const reincarnationSourceReview=z.object({confirmed:z.literal(true),skills:ids,tools:ids,languages:ids,spells:ids,legacyBaseScores:scores.optional()});
 const savedSource=z.object({raceId:z.string(),subraceId:z.string().optional(),classes:z.array(z.object({classId:z.string(),subclassId:z.string().optional(),level:z.number()})),skillProficiencies:ids.optional(),baseAbilityScores:scores.optional(),abilityScoresAreFinal:z.boolean().optional(),racialBonusMode:z.string().optional(),customRacialBonuses:z.array(z.object({ability:z.enum(['str','dex','con','int','wis','cha']),bonus:z.number().int().positive()})).optional()});
 type SelectionSets={skills:string[];tools:string[];languages:string[];spells:string[]};
 const unique=(values:Iterable<string>)=>[...new Set(values)].sort();

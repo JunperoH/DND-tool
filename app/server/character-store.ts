@@ -1,3 +1,6 @@
+import {captureReincarnationDeath,pendingReincarnation,chooseReincarnationBody,finishReincarnation} from '../shared/reincarnation.js';
+import type {ReincarnationAction} from '../shared/reincarnation-action.js';
+import type {ReincarnationPlan} from './reincarnation-plan.js';
 import {prepareLinkedInspiration,applyLinkedInspiration,settleLinkedInspiration} from '../shared/inspiration-save-linked.js';
 import {prepareLinkedBendLuck,applyLinkedBendLuck} from '../shared/bend-luck-linked.js';
 import {preserveSelfConfusionEvidence} from '../shared/self-confusion.js';
@@ -684,6 +687,11 @@ export function applyCharacterAction(
     persistArtificerPreparation(db, characterId);
     const character = loadCharacterRecord(db, characterId, false);
     if (!character) throw new CharacterActionError('Character not found');
+    const reincarnation=readCombatState(character.combat_state_json).classState.sorcerer.surge?.reincarnation;
+    if(reincarnation&&pendingReincarnation(reincarnation)){
+      if(action.type==='resolveClassAction'&&readCombatState(character.combat_state_json).classState.requests.includes(action.requestId)){db.run('COMMIT');return;}
+      throw new CharacterActionError('Resolve immediate Reincarnate before continuing');
+    }
     if(action.type!=='resolveClassAction'&&readCombatState(character.combat_state_json).classState.sorcerer.surge?.polymorphs?.some(r=>r.outcome==='pending-save'))throw new CharacterActionError('Resolve the pending Polymorph saving throw before continuing');
     if(action.type==='updateInventory'&&action.isEquipped!==undefined&&readCombatState(character.combat_state_json).classState.polymorph)throw new CharacterActionError('Equipment is merged into the Polymorph form; it cannot be equipped or removed');
     if((action.type==='shortRest'||action.type==='longRest'||action.type==='spendHitDie')&&(action.requestId||action.expectedRevision!==undefined||(action.type==='shortRest'&&action.arcaneRecovery))){
@@ -912,6 +920,7 @@ export function applyCharacterAction(
         db.run('UPDATE characters SET combat_state_json=? WHERE id=?', [JSON.stringify(combat), characterId]);
       }
     }
+    captureStoredReincarnationDeath(db,characterId,character,action.type==='resolveClassAction'?action.selection.ability:action.type);
     db.run('UPDATE characters SET revision = revision + 1, updated_at = ? WHERE id = ?', [new Date().toISOString(), characterId]);
     db.run('COMMIT');
   } catch (error) {
@@ -945,6 +954,8 @@ export function updateCharacterRecord(
     persistArtificerPreparation(db, characterId);
     const current = queryOne(db, 'SELECT revision, build_revision, combat_state_json FROM characters WHERE id = ?', [characterId]);
     const previousCharacter = loadCharacterRecord(db, characterId, false);
+    const reincarnation=readCombatState(current?.combat_state_json as string|null).classState.sorcerer.surge?.reincarnation;
+    if(reincarnation&&pendingReincarnation(reincarnation))throw new CharacterActionError('Resolve immediate Reincarnate before editing');
     if(readCombatState(current?.combat_state_json as string|null).classState.sorcerer.surge?.polymorphs?.some(r=>r.outcome==='pending-save'))throw new CharacterActionError('Resolve the pending Polymorph saving throw before editing the character');
     if ((expected.revision !== undefined && expected.revision !== current?.revision)
       || (expected.buildRevision !== undefined && expected.buildRevision !== current?.build_revision)) {
@@ -1079,6 +1090,7 @@ export function updateCharacterRecord(
     persistEquipmentAvailability(db, characterId);
     const buildChanged = ['input_json', '_classes', '_level_choices', '_rule_choices', '_features', '_spells', 'ability_scores_json', 'custom_ability_scores_json', 'race_id', 'subrace_id', 'class_id', 'subclass_id', 'background_id', 'level'].some((field) => Object.hasOwn(payload, field));
     db.run('UPDATE characters SET revision = revision + 1, build_revision = build_revision + ? WHERE id = ?', [buildChanged ? 1 : 0, characterId]);
+    if(previousCharacter)captureStoredReincarnationDeath(db,characterId,previousCharacter,'character-edit');
     db.run('COMMIT');
   } catch (error) {
     db.run('ROLLBACK');
@@ -1339,4 +1351,45 @@ export function makeExportDocument(character: CharacterRecord): CharacterExportD
     exportedAt: new Date().toISOString(),
     character: toPortablePayload(character),
   };
+}
+
+/** Capture only the final persisted transition, including edits and nested-form overflow. */
+function captureStoredReincarnationDeath(db:Database,characterId:number,before:CharacterRecord,cause:string){
+ const prior=readCombatState(before.combat_state_json).classState.sorcerer.surge?.reincarnation;
+ if(!prior?.windows.some(window=>window.seconds>0&&(window.repeat==='within-minute'||window.triggered===0)))return;
+ const after=loadCharacterRecord(db,characterId,false);if(!after)return;
+ const combat=readCombatState(after.combat_state_json),state=combat.classState.sorcerer.surge?.reincarnation;if(!state)return;
+ const next=captureReincarnationDeath(state,runtimeStateFromRecord(before),runtimeStateFromRecord(after),{id:randomUUID(),at:new Date().toISOString(),turn:combat.classState.turn,cause,originalBody:{raceId:after.race_id??'',subraceId:after.subrace_id??null},humanoid:null});
+ if(JSON.stringify(next)===JSON.stringify(state))return;
+ combat.classState.sorcerer.surge!.reincarnation=next;
+ if(!combatStateSchema.safeParse(combat).success)throw new CharacterActionError('Invalid Reincarnate death record');
+ db.run('UPDATE characters SET combat_state_json=? WHERE id=?',[JSON.stringify(combat),characterId]);
+}
+
+/** Apply the frozen body and server-derived ancestry patch in one transaction. */
+export function applyReincarnationRecord(db:Database,characterId:number,action:ReincarnationAction,plan?:ReincarnationPlan){
+ db.run('BEGIN');
+ try{
+  const character=loadCharacterRecord(db,characterId,false);if(!character)throw new CharacterActionError('Character not found');
+  const combat=readCombatState(character.combat_state_json),state=combat.classState.sorcerer.surge?.reincarnation;
+  if(combat.classState.requests.includes(action.requestId)){db.run('COMMIT');return;}
+  if(action.expectedRevision!==character.revision)throw new CharacterConflictError('Character changed; reload before Reincarnate');
+  if(!state||pendingReincarnation(state)?.id!==action.eventId)throw new CharacterActionError('This immediate Reincarnate event is unavailable');
+  if(action.type==='soul')combat.classState.sorcerer.surge!.reincarnation=chooseReincarnationBody(state,action.eventId,action.choice,()=>randomInt(1,101));
+  else{
+   if(!plan||plan.characterId!==characterId||plan.revision!==character.revision||plan.eventId!==action.eventId)throw new CharacterConflictError('Reincarnate derivation is stale');
+   if(!plan.ready)throw new CharacterActionError('Complete source review and required racial choices before returning');
+   const revived=finishReincarnation(state,action.eventId,runtimeStateFromRecord(character),{...plan.body,maxHp:plan.maxHp,constitutionModifier:plan.constitutionModifier,hitPoints:action.hitPoints,hpRuling:action.hpRuling});
+   const fields=CHARACTER_MAIN_FIELDS.filter(field=>Object.hasOwn(plan.patch,field));
+   db.run(`UPDATE characters SET ${fields.map(field=>`${field}=?`).join(',')} WHERE id=?`,[...fields.map(field=>plan.patch[field]??null),characterId]);
+   replaceRelations(db,characterId,plan.patch);persistRuntimeState(db,characterId,revived.runtime);
+   combat.classState.sorcerer.surge!.reincarnation=revived.state;
+   applyConditionConsequences({...character,current_hp:revived.runtime.currentHp,life_status:'alive'},combat);
+   db.run('UPDATE characters SET build_revision=build_revision+1 WHERE id=?',[characterId]);
+  }
+  combat.classState.requests=[...combat.classState.requests,action.requestId].slice(-64);
+  if(!combatStateSchema.safeParse(combat).success)throw new CharacterActionError('Invalid Reincarnate record');
+  db.run('UPDATE characters SET combat_state_json=?,revision=revision+1,updated_at=? WHERE id=?',[JSON.stringify(combat),new Date().toISOString(),characterId]);
+  db.run('COMMIT');
+ }catch(error){db.run('ROLLBACK');if(error instanceof CharacterRuntimeError)throw new CharacterActionError(error.message);throw error;}
 }

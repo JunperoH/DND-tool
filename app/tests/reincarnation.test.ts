@@ -68,4 +68,6 @@ const wolf=getWildShapeForm(db,'wolf')!,sheep=surgeSheepForm(getWildShapeForm(db
 const shaped=assumeWildShapeLife(runtime,wolf,3600),nested=polymorphRuntime(assumePolymorphLife(shaped,sheep,crypto.randomUUID()));
 const formOnly=applyCharacterRuntimeAction(nested,{type:'takeDamage',amount:8});assert.equal(captureReincarnationDeath(started,nested,formOnly,death()).events.length,0);
 const bodyDeath=applyCharacterRuntimeAction(nested,{type:'takeDamage',amount:70});assert.equal(bodyDeath.lifeStatus,'dead');assert(!bodyDeath.polymorph);assert(!bodyDeath.wildShape);assert.equal(captureReincarnationDeath(started,nested,bodyDeath,death()).events.length,1);
+const fullHistory={...window(),events:Array.from({length:100},()=>({...captured.events[0],id:crypto.randomUUID(),status:'failed' as const,reason:'unwilling' as const}))};
+const afterFull=captureReincarnationDeath(fullHistory,runtime,killed,death());assert.equal(afterFull.events.length,100);assert.equal(afterFull.events[0].status,'pending-soul');assert.equal(fullHistory.events[0].status,'failed','receipt rotation must not mutate saved input or prevent a new death');
 db.close();console.log('PASS Reincarnate core: all d100 entries, timed death transitions, repeat rulings, overlaps, soul/body freeze, explicit HP, resource preservation and nested form death');

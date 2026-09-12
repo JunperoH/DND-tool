@@ -42,23 +42,25 @@ export function advanceReincarnationTime(current:ReincarnationState,seconds:numb
  const state=structuredClone(current);for(const window of state.windows)window.seconds=Math.max(0,window.seconds-seconds);return state;
 }
 /** Called on the final death transition, after defenses and form overflow have settled. */
-export function captureReincarnationDeath(current:ReincarnationState,before:CharacterRuntimeState,after:CharacterRuntimeState,input:{id:string;at:string;turn:number;cause:string;originalBody:ReincarnationBody;humanoid:boolean}):ReincarnationState{
+export function captureReincarnationDeath(current:ReincarnationState,before:CharacterRuntimeState,after:CharacterRuntimeState,input:{id:string;at:string;turn:number;cause:string;originalBody:ReincarnationBody;humanoid:boolean|null}):ReincarnationState{
  if(current.events.some(event=>event.id===input.id)||dead(before)||!dead(after))return structuredClone(current);
  idle(current);
  const state=structuredClone(current),window=state.windows.find(window=>window.seconds>0&&(window.repeat==='within-minute'||window.triggered===0));
  if(!window)return state;
- if(state.events.length>=100)fail('Archive resolved Reincarnate records before another death');
- const event=reincarnationEvent.parse({...input,windowId:window.id,sourceId:window.sourceId,...(input.humanoid?{status:'pending-soul'}:{status:'failed',reason:'not-humanoid'})});
+ // A full receipt history must never prevent a real death from being committed.
+ state.events=state.events.slice(0,99);
+ const event=reincarnationEvent.parse({...input,windowId:window.id,sourceId:window.sourceId,...(input.humanoid!==false?{status:'pending-soul'}:{status:'failed',reason:'not-humanoid'})});
  window.triggered++;state.events.unshift(event);return state;
 }
 /** The body result is frozen separately from racial choices; rerolling is not an edit. */
 export function chooseReincarnationBody(current:ReincarnationState,eventId:string,input:z.input<typeof reincarnationSoulChoice>,die:()=>number):ReincarnationState{
  const choice=reincarnationSoulChoice.parse(input),state=structuredClone(current),index=state.events.findIndex(event=>event.id===eventId),event=state.events[index];
  if(!event||event.status!=='pending-soul')fail('Choose an unresolved Reincarnate soul decision');
- if(!choice.returns){state.events[index]={...event,status:'failed',reason:choice.reason};return state;}
+ if(!choice.returns){state.events[index]={...event,humanoid:choice.reason==='not-humanoid'?false:event.humanoid,status:'failed',reason:choice.reason};return state;}
+ if(event.humanoid!==true&&!choice.humanoid)fail('Confirm that the settled dead creature is a humanoid');
  const roll=choice.body.kind==='roll'?choice.body.roll??die():null;
  const body=choice.body.kind==='roll'?reincarnationBodyForRoll(roll!):choice.body.body;
- state.events[index]={...event,status:'pending-body',selected:{body,roll,ruling:choice.body.kind==='dm'?choice.body.ruling:null}};
+ state.events[index]={...event,humanoid:true,status:'pending-body',selected:{body,roll,ruling:choice.body.kind==='dm'?choice.body.ruling:null}};
  return state;
 }
 /** The caller must derive and persist the selected race and choices in the same transaction. */
