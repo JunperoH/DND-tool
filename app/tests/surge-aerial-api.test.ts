@@ -1,3 +1,4 @@
+import {activeConditions} from '../shared/conditions.js';
 import assert from 'node:assert/strict';
 import {movementSpeeds} from '../shared/movement-speeds.js';
 import {controllingAerial} from '../shared/surge-aerial-state.js';
@@ -25,6 +26,15 @@ try{
   if(passive){const hp=(await read(surprised)).current_hp;await act(surprised,{ability:'wild-surge-time',seconds:600,elapsedInGame:true});await act(surprised,{ability:'wild-surge-aerial-settled',castId:aerialId,location:'Ground below',gentlyReachedGround:true});assert.equal((await read(surprised)).current_hp,hp);}
   else{await act(surprised,{ability:'next-turn'});await act(surprised,{ability:'start-own-turn'});await act(surprised,vertical);await act(surprised,support);assert.equal(combat(await read(surprised)).classState.movement!.spent,20);}
  }
+ const focused=await create(3,{_spells:['invisibility','misty-step'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'}))});await act(focused,{ability:'cast-spell',spellId:'invisibility',pool:'regular',slotLevel:2});const priorFocus=combat(await read(focused)).concentrationCastId;await act(focused,{ability:'next-turn'});await act(focused,{ability:'start-own-turn'});const focusLift=await lift(focused,'Original ledge');assert.equal(combat(await read(focused)).concentrationCastId,priorFocus);assert.equal(combat(await read(focused)).concentration,'invisibility');assert.equal(combat(await read(focused)).classState.movement?.spent??0,0,'initial rise does not spend turn movement');
+ const focusMove={ability:'wild-surge-levitate-move',castId:focusLift,delta:1,location:'One foot higher',movementAvailable:true,pathClear:true},focusSupport={ability:'wild-surge-levitate-support',castId:focusLift,feet:1,location:'Along railing',fixedSupport:true,movementAvailable:true,pathClear:true};
+ for(const condition of ['grappled','restrained','paralyzed','petrified','stunned','unconscious']){
+  const applied=await act(focused,{ability:'apply-self-effect',name:condition,kind:'other',conditions:[condition]}),effect=combat(applied.after).selfEffects.find(e=>e.name===condition)!;
+  await act(focused,focusMove,400);await act(focused,focusSupport,400);assert.equal(surge(await read(focused)).aerial![0].seconds,600,'movement restrictions do not end concentration-free Levitate');await act(focused,{ability:'end-self-effect',effectId:effect.id});
+ }
+ assert.equal(activeConditions(await read(focused),combat(await read(focused))).has('prone'),true,'unconsciousness leaves the character prone after waking');
+ for(const condition of ['incapacitated','blinded']){const applied=await act(focused,{ability:'apply-self-effect',name:condition,kind:'other',conditions:[condition]}),effect=combat(applied.after).selfEffects.find(e=>e.name===condition)!;await act(focused,focusMove);await act(focused,focusSupport);await act(focused,{ability:'end-self-effect',effectId:effect.id});}
+ assert.equal(combat(await read(focused)).classState.movement!.spent,8,'incapacitated alone and blinded allow movement; supported crawling still costs three feet per foot');
  const older=await lift(overlap,'First height');await act(overlap,{ability:'wild-surge-time',seconds:10,elapsedInGame:true});await act(overlap,{ability:'next-turn'});await act(overlap,{ability:'start-own-turn'});const newer=await lift(overlap,'Second height');
  assert.equal(controllingAerial(combat(await read(overlap)))!.cast.id,newer);
  const timedDoc=await(await req(`/characters/${overlap}/export`)).json(),timed=await(await req('/characters/import','POST',timedDoc)).json();ids.push(timed.id);
