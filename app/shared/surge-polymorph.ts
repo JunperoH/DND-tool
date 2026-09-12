@@ -28,7 +28,7 @@ export function castSurgePolymorph(c:CharacterRecord,combat:CombatState,input:z.
  if(immune&&s.rolls)throw new CharacterRuntimeError('An immune target does not roll a Polymorph save');
  const roll=immune?null:ownSaveRoll(c,combat,'wis',{saveMode:s.saveMode,rolls:s.rolls,additionalDisadvantage:!!surgeSaveId},id,die,'浪涌变形术感知豁免','Surge Polymorph Wisdom save');
  const outcome=immune??'pending-save';
- if(roll)roll.geniusSaveWindow={save:'wis',dc,open:true};
+ if(roll){roll.geniusSaveWindow={save:'wis',dc,open:true};roll.polymorphSaveId=id;}
  state.polymorphs=[surgePolymorphRecord.parse({cast,componentsAvailable:s.componentsAvailable,dc,outcome,save:roll?{id:roll.id,mode:roll.mode,dice:roll.rows[0].dice,bonus:roll.rows[0].bonus,total:roll.total}:null}),...(state.polymorphs??[])].slice(0,40);
  if(roll)combat.history=[roll,...combat.history].slice(0,20);
  if(surgeSaveId&&nextSave)nextSave.seconds=0;

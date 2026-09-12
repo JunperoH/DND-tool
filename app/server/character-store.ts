@@ -1,3 +1,4 @@
+import {prepareLinkedBendLuck,applyLinkedBendLuck} from '../shared/bend-luck-linked.js';
 import {preserveSelfConfusionEvidence} from '../shared/self-confusion.js';
 import {advanceSurgeTime} from '../shared/wild-surge-state.js';
 import {advanceAdeptLearning} from '../shared/adept-advancement.js';
@@ -702,11 +703,20 @@ export function applyCharacterAction(
         persistInfusionLearning(db, characterId);
         character.combat_state_json = queryOne(db, 'SELECT combat_state_json FROM characters WHERE id=?', [characterId])?.combat_state_json as string | null;
       }
+      const linkedSelection=action.selection.ability==='bend-luck'&&action.selection.targetSave&&!deathReplay?action.selection:null;
+      const linkedTarget=linkedSelection?.targetSave?loadCharacterRecord(db,linkedSelection.targetSave.characterId,false):null;
+      if(linkedSelection&&!linkedTarget)throw new CharacterActionError('The Bend Luck target character is unavailable');
+      const linked=linkedSelection&&linkedTarget?prepareLinkedBendLuck(character,linkedTarget,linkedSelection):null;
       const result = resolveClassCombat(character, runtimeStateFromRecord(character), action, (sides) => randomInt(1, sides + 1),
         { form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM equipment WHERE id = ?', [id]) as unknown as EquipmentData | null,
           spell: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
           spellClasses: (id) => queryAll(getDnd5eDb(), 'SELECT class_id FROM spell_classes WHERE spell_id = ?', [id]).map((row) => String(row.class_id)) });
       if (result.replay) { db.run('COMMIT'); return; }
+      if(linked&&linkedTarget){
+        applyLinkedBendLuck(character,result.combat,linked,action.requestId);
+        if(!combatStateSchema.safeParse(linked.combat).success)throw new CharacterActionError('The linked saving throw exceeds combat history limits');
+        db.run('UPDATE characters SET combat_state_json=?,revision=revision+1,updated_at=? WHERE id=?',[JSON.stringify(linked.combat),new Date().toISOString(),linkedTarget.id!]);
+      }
       if (result.infusionSplit) {
         const split = result.infusionSplit;
         const item = character.inventory.find((entry, index) => inventoryItemKey(entry, index) === split.itemKey);

@@ -1,3 +1,4 @@
+import {bendLuckSaveEvidence} from './bend-luck-state.js';
 import {incomingAttackEvidence} from './incoming-attack-state.js';
 import { customAttackStateSchema } from './custom-attack-state.js';
 import { initiativeStateSchema } from './initiative-state.js';
@@ -56,6 +57,8 @@ export const dicePresetSchema = z.object({
 }).refine((value) => value.sourceType === 'custom' || value.sourceId.length > 0)
   .refine((value) => new Set(value.parts.map((part) => part.id)).size === value.parts.length);
 export const rollRecordSchema = z.object({
+  polymorphSaveId:z.string().uuid().optional(),
+  externalSaveAdjustments:z.array(bendLuckSaveEvidence).max(40).optional(),
   incomingAttack:incomingAttackEvidence.optional(),
   d20Minimum:z.number().int().min(1).max(20).optional(),
   restoreBalanceId:z.string().uuid().optional(), psychicDefense:z.enum(['charmed','frightened']).optional(),

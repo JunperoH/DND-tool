@@ -11,6 +11,7 @@ export const pendingPolymorphSave=(combat:CombatState)=>combat.classState.sorcer
 /** Follow only the saved roll's actual adjustment chain, never an unrelated save. */
 export function currentPolymorphSave(combat:CombatState):RollRecord|undefined {
  const pending=pendingPolymorphSave(combat);if(!pending?.save)return;
+ const linked=combat.history.find(r=>r.polymorphSaveId===pending.cast.id);if(linked)return linked;
  let current=combat.history.find(r=>r.id===pending.save!.id);
  const seen=new Set<string>();
  while(current&&!seen.has(current.id)){
@@ -39,6 +40,7 @@ export function resolvePolymorphSave(combat:CombatState,s:{castId:string;rollId:
   combat.classState.polymorph=polymorphStateSchema.parse({id:pending.cast.id,sourceId:pending.cast.surgeCasting!.sourceId,form,currentHp:form.maxHp,hitDiceUsed:0,remainingSeconds:3600});
  }
  pending.outcome=failed?'transformed':'saved';
+ pending.externalAdjustments=structuredClone(roll.externalSaveAdjustments);
  pending.save={id:roll.id,mode:roll.mode,dice:roll.rows[0].dice,bonus:roll.rows[0].bonus,total:roll.total};
  for(const record of combat.history)if(record.geniusSaveWindow)record.geniusSaveWindow.open=false;
  return {runtime,name:'浪涌变形术豁免',nameEn:'Surge Polymorph save',summary:`豁免 ${roll.total} / DC ${pending.dc}：${failed?'变为绵羊，持续一小时':'成功，未变形'}`,summaryEn:`Save ${roll.total} / DC ${pending.dc}: ${failed?'sheep form for one hour':'succeeded; no transformation'}`};
