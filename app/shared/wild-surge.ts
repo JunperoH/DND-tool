@@ -1,3 +1,4 @@
+import {createVeil,resolveVeil} from './surge-veil.js';
 import {castSurgeFly,resolveSurgeFlight} from './surge-flight.js';
 import {castSurgeLevitate,resolveAerial} from './surge-aerial.js';
 import {createAstral,recordAstralReturn} from './surge-astral.js';
@@ -52,6 +53,7 @@ export function closeSurgeWindow(combat:CombatState,selection:{ability:string;ca
 const isSurgeCommand=(key:string)=>['wild-surge-flumph-count','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-effect','wild-surge-applied'].includes(key);
 export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:{spell:(id:string)=>SpellData|null}){
  const s=surgeSchema.parse(input),state=combat.classState.sorcerer.surge??={records:[]};let summary:string,summaryEn:string;
+ if(s.ability==='wild-surge-veil-sync'||s.ability==='wild-surge-veil-ended')return {runtime,name:'浪涌范围隐形',nameEn:'Surge area invisibility',...resolveVeil(combat,s,id)};
  if(s.ability==='wild-surge-flight-applied'||s.ability==='wild-surge-flight-dispelled'||s.ability==='wild-surge-flight-land')return {name:'浪涌飞行术',nameEn:'Surge Fly',...resolveSurgeFlight(c,combat,s,runtime,id,die)};
  if(s.ability==='wild-surge-levitate-support'||s.ability==='wild-surge-levitate-move'||s.ability==='wild-surge-aerial-dispelled'||s.ability==='wild-surge-aerial-settled')return {runtime,name:'浪涌浮空术',nameEn:'Surge Levitate',...resolveAerial(c,combat,s,id)};
  if(s.ability==='wild-surge-astral-return')return {runtime,name:'星界返回',nameEn:'Astral return',...recordAstralReturn(combat,s,id)};
@@ -118,6 +120,7 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   }else if(s.ability==='wild-surge-effect'){
    if(r.choice===null||!r.rolls.length)throw new CharacterRuntimeError('Roll and choose the surge result first');
    const result=r.rolls[r.choice];
+   if(s.veil&&result!==69&&result!==70)throw new CharacterRuntimeError('This surge does not make nearby creatures invisible');
    if(s.flight&&result!==87&&result!==88)throw new CharacterRuntimeError('This surge does not cast Fly');
    if(s.levitate&&result!==45&&result!==46)throw new CharacterRuntimeError('This surge does not cast Levitate');
    if(s.astral&&result!==31&&result!==32)throw new CharacterRuntimeError('This surge does not transport you to the Astral Plane');
@@ -135,7 +138,10 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    const alteration=alterationForRoll(result);
    const appearance=appearanceForRoll(result);
    const manifestation=manifestationForRoll(result);
-   if(result===87||result===88){
+   if(result===69||result===70){
+    if(s.rolls||!s.veil)throw new CharacterRuntimeError('List all other creatures within 30 feet');
+    const created=createVeil(combat,s.veil,c.name,r.id,id);summary=created.summary;summaryEn=created.summaryEn;
+   }else if(result===87||result===88){
     if(s.rolls||!s.flight)throw new CharacterRuntimeError('Record all Fly candidates and willingness before random selection');
     const created=castSurgeFly(c,combat,s.flight,r.id,id,rules?.spell('fly'),die);summary=created.summary;summaryEn=created.summaryEn;
    }else if(result===45||result===46){

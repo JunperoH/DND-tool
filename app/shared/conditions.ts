@@ -1,3 +1,4 @@
+import {veilSelfActive} from './surge-veil-state.js';
 import {endSurgePlant} from './wild-surge-state.js';
 import {tidesReady} from './tides-chaos.js';
 import { availableGlimmer } from './infiltrator-glimmer.js';
@@ -33,7 +34,7 @@ export function activeConditions(character: CharacterRecord, combat = readCombat
   if ((character.current_hp ?? character.max_hp ?? 0) <= 0 || character.life_status === 'dead') result.add('unconscious');
   if (combat.classState.monk.emptyBodyRounds > 0 && hasCombatFeature(character, 'monk', 18, 'empty-body')) result.add('invisible');
   if(combat.classState.sorcerer.surge?.plant?.active)result.add('incapacitated');
-  if((combat.classState.sorcerer.surge?.invisibility?.seconds??0)>0)result.add('invisible');
+  if(veilSelfActive(combat)||(combat.classState.sorcerer.surge?.invisibility?.seconds??0)>0)result.add('invisible');
   if (incapacitating.some((condition) => result.has(condition))) result.add('incapacitated');
   return result;
 }

@@ -1,3 +1,4 @@
+import {VeilChoice} from './SurgeVeil';
 import {FlightChoice} from './SurgeFlight';
 import {LevitateChoice} from './SurgeAerial';
 import {AstralChoice} from './SurgeAstral';
@@ -88,6 +89,7 @@ export function WildSurgeControls({character,zh,busy,onAction}:{character:Charac
  {!record.applied&&!record.rolls.length&&<><label className="block space-y-1">{record.controlled?l('操控混沌：两个d100原值（空格分隔，留空自动）','Controlled Chaos: two d100 results (space-separated, blank for automatic)'):l('d100原值（留空自动）','d100 result (blank for automatic)')}<input data-testid="surge-percent" className={combatInput} value={percent} onChange={e=>setPercent(e.target.value)}/></label><button data-testid="surge-roll" className={combatPrimary} disabled={busy||!valid100} onClick={()=>void resolution.run({ability:'wild-surge-roll',id:record.id,rolls})}>{record.controlled?l('掷两次浪涌表','Roll twice on surge table'):l('掷浪涌表','Roll on surge table')}</button></>}
  {record.rolls.length>0&&record.choice===null&&<div className="flex flex-wrap gap-2">{record.rolls.map((v,index)=><button data-testid={`surge-choose-${index}`} key={index} className={combatButton} disabled={busy} onClick={()=>void resolution.run({ability:'wild-surge-choose',id:record.id,index})}>{l('选择','Choose')} {v}</button>)}</div>}
  {record.choice!==null&&<><p data-testid="surge-chosen">{l('采用结果','Chosen result')}: {record.rolls[record.choice]} · {l('按2014浪涌表处理该项效果。','Resolve this entry on the 2014 surge table.')}</p><p>{l('使用按钮结算已支持的效果，其余效果需在桌面处理。浪涌施放的法术不应用超魔，无需专注并持续完整时长。','Use the available buttons to resolve supported effects; other effects require resolution at the table. Surge spells cannot use Metamagic and last their full duration without concentration.')}</p>
+ {!record.applied&&(chosenRoll===69||chosenRoll===70)&&<VeilChoice key={record.id} recordId={record.id} character={character} zh={zh} busy={busy} onAction={onAction}/>}
  {!record.applied&&(chosenRoll===87||chosenRoll===88)&&<FlightChoice key={record.id} recordId={record.id} character={character} zh={zh} busy={busy} onAction={onAction}/>}
  {!record.applied&&(chosenRoll===45||chosenRoll===46)&&<LevitateChoice key={record.id} recordId={record.id} character={character} zh={zh} busy={busy} onAction={onAction}/>}
  {!record.applied&&(chosenRoll===31||chosenRoll===32)&&<AstralChoice key={record.id} recordId={record.id} character={character} zh={zh} busy={busy} onAction={onAction}/>}
