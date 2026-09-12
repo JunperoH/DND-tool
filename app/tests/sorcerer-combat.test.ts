@@ -190,6 +190,13 @@ const winged = (origin = 'divine-soul', level = 14) => fixture([{ class_id: 'sor
 });
 const manifest = { ability: 'otherworldly-wings', manifest: true, bonusAvailable: true } as const;
 const dismiss = { ...manifest, manifest: false };
+const boostedAngel=winged();boostedAngel.resolve(manifest);
+boostedAngel.resolve({ability:'longstrider-receive',caster:'Druid',remainingSeconds:3600,selfTargetAndSpellResolved:true});assert.equal(divineFlightSpeed(boostedAngel.character,boostedAngel.combat),40);
+boostedAngel.resolve({ability:'haste-receive',caster:'Wizard',remainingSeconds:60,willingSelfAndSpellResolved:true,concentrationMaintained:true});assert.equal(divineFlightSpeed(boostedAngel.character,boostedAngel.combat),80);
+boostedAngel.resolve({ability:'haste-receive',caster:'Second wizard',remainingSeconds:60,willingSelfAndSpellResolved:true,concentrationMaintained:true});assert.equal(divineFlightSpeed(boostedAngel.character,boostedAngel.combat),80);
+boostedAngel.resolve({ability:'haste-end',id:boostedAngel.combat.classState.haste![0].id,reason:'dispelled',resolvedAtTable:true});assert.equal(divineFlightSpeed(boostedAngel.character,boostedAngel.combat),0);
+boostedAngel.resolve({ability:'haste-time',seconds:12,elapsedInGame:true});assert.equal(divineFlightSpeed(boostedAngel.character,boostedAngel.combat),80);
+console.log('PASS Divine Soul wings: Longstrider and Haste, no stacking, overlapping lethargy and recovery');
 const angel = winged(); angel.resolve(manifest);
 assert.equal(angel.combat.classState.sorcerer.wings?.appearance, 'eagle');
 assert.equal(divineFlightSpeed(angel.character, angel.combat), 30);

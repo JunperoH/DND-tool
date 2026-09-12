@@ -1,3 +1,5 @@
+import {receiveHaste} from '../shared/haste.js';
+import {resolveLongstrider} from '../shared/longstrider.js';
 import {readFileSync} from 'node:fs';
 import initSqlJs from 'sql.js';
 import {createCharacterRecord,loadCharacterRecord} from '../server/character-store.js';
@@ -72,4 +74,13 @@ try{
  console.log('PASS native vs walking climb/swim: distinct allowances, fallback costs, shared spend and saved source');
  const controller=controllingAerial(lift)!,position=controller.location;
  castSurgeLevitate(lift,crypto.randomUUID(),crypto.randomUUID(),await new SqlRuleDataProvider(rules).getSpell('levitate'),{weight:501,rise:20,location:'Not reached',spaceConfirmed:true});assert.equal(controllingAerial(lift)!.cast.id,controller.cast.id);assert.equal(controller.location,position,'a newer failed spell neither takes control nor moves the existing target');
+ const boosted=emptyCombatState();resolveLongstrider(boosted,{ability:'longstrider-receive',caster:'Druid',remainingSeconds:3600,selfTargetAndSpellResolved:true},crypto.randomUUID());receiveHaste(boosted,{caster:'Wizard',remainingSeconds:60,willingSelfAndSpellResolved:true,concentrationMaintained:true},crypto.randomUUID());
+ assert.equal(movementSpeeds(storm,boosted).fly,140,'fixed Wind Soul 60 + 10, doubled once');
+ const origin=(subclass_id:string,feature_id:string)=>({...storm,classes:[{class_id:'sorcerer',subclass_id,level:18}],subclass_id,features:[{feature_id,name:feature_id}]});
+ boosted.classState.sorcerer.wings={appearance:'eagle',at:new Date().toISOString()};assert.equal(movementSpeeds(origin('divine-soul','divine-soul--otherworldly-wings--lvl14'),boosted).fly,80,'fixed Divine Soul 30 + 10, doubled once');
+ boosted.classState.sorcerer.dragonWings={at:new Date().toISOString(),armorKeys:[],clothing:'adapted'};assert.equal(movementSpeeds(origin('draconic','dragon-wings'),boosted).fly,80,'Dragon Wings derive the boosted walking speed once');
+ boosted.classState.sorcerer.flesh=[{id:crypto.randomUUID(),at:new Date().toISOString(),remaining:600,benefits:['flight','swim']}];const flesh=movementSpeeds(origin('aberrant-mind','aberrant-mind--revelation-in-flesh--lvl14'),boosted);assert.equal(flesh.fly,80);assert.equal(flesh.swim,160,'Revelation swim is twice the boosted walking speed');
+ boosted.classState.druid=druidStateSchema.parse({shape:{id:crypto.randomUUID(),form:panther,currentHp:panther.maxHp,hitDiceUsed:0,remainingSeconds:3600,equipment:'merged'}});assert.equal(movementSpeeds(character,boosted).climb,100,'native climb 40 + 10, doubled once');assert.equal(movementSpeeds(character,boosted).walk,120);
+ boosted.classState.polymorph=structuredClone(shaped.classState.polymorph);assert.equal(movementSpeeds(storm,boosted).fly,null);assert.equal(movementSpeeds(storm,boosted).walk,80);assert.equal(movementSpeeds(storm,boosted).climb,null);
+ console.log('PASS speed grant matrix: fixed wings/Wind Soul, walking-derived Dragon/Flesh, native climbing and Polymorph, Longstrider plus Haste applied once');
 }finally{db.close();rules.close();}

@@ -1,3 +1,5 @@
+import {activeHaste,hasteLethargy} from './haste-state.js';
+import {longstriderBonus} from './longstrider-state.js';
 import {bardCombatStats} from './bard-weapons.js';
 import {projectDruidCharacter} from './druid-view.js';
 import type { CharacterRecord } from './character-document.js';
@@ -10,8 +12,8 @@ export function divineFlightSpeed(character: CharacterRecord, combat: CombatStat
   if (!combat.classState.sorcerer.wings || !ownsSorcererOriginFeature(character, 'divine-soul', 14, OTHERWORLDLY_WINGS)) return null;
   const conditions = activeConditions(character, combat);
   if (conditions.has('incapacitated')) return null;
-  if (conditions.has('grappled') || conditions.has('restrained')) return 0;
-  return 30;
+  if (hasteLethargy(combat) || conditions.has('grappled') || conditions.has('restrained')) return 0;
+  return (30 + longstriderBonus(combat)) * (activeHaste(combat) ? 2 : 1);
 }
 
 /** Dragon Wings persist until dismissed; immobilizing conditions affect movement, not their existence. */

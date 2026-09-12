@@ -76,6 +76,16 @@ try:
     page.reload(wait_until='networkidle');assert state(id)['classState']['movement']['spent']==100;assert state(id)['classState']['haste'][0]['lethargy']
     turn(id);assert state(id)['classState']['haste'][0]['lethargy'];action(id,{'ability':'next-turn'});assert 'lethargy' not in state(id)['classState']['haste'][0]
     overflow(page);page.close()
+  for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
+    id=create(14,subclass_id='divine-soul',_classes=[{'class_id':'sorcerer','subclass_id':'divine-soul','level':14}],_features=[{'feature_id':f,'name':f} for f in ['divine-soul--otherworldly-wings--lvl14','divine-soul--option--good']]);action(id,{'ability':'otherworldly-wings','manifest':True,'bonusAvailable':True});action(id,{'ability':'longstrider-receive','caster':'Druid','remainingSeconds':3600,'selfTargetAndSpellResolved':True});action(id,{'ability':'haste-receive','caster':'Wizard','remainingSeconds':60,'willingSelfAndSpellResolved':True,'concentrationMaintained':True})
+    page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
+    expect(page.get_by_test_id('divine-flight-status')).to_contain_text('80');movement=page.get_by_test_id('movement-controls');movement.locator('summary').first.click();movement.get_by_test_id('movement-mode').select_option('fly');expect(movement.get_by_test_id('movement-remaining')).to_contain_text('80')
+    movement.get_by_test_id('movement-feet').fill('80');movement.get_by_test_id('movement-route').fill('Along tower');movement.get_by_test_id('movement-confirm').check()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:movement.get_by_test_id('movement-save').click()
+    assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==80
+    panel=page.get_by_test_id('haste-controls');panel.locator('summary').click()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('haste-end').click()
+    assert response.value.status==200,response.value.text();expect(page.get_by_test_id('divine-flight-status')).to_contain_text('0');expect(movement.get_by_test_id('movement-remaining')).to_contain_text('0');overflow(page);page.screenshot(path=str(artifacts/f'haste-wings-{en}-{width}.png'),full_page=True);page.close()
   browser.close()
  print('PASS Haste UI: own and scene casting, Dash, Levitate support, lethargy, turn boundary and reload, bilingual desktop/mobile')
 finally:
