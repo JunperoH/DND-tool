@@ -1,3 +1,4 @@
+import {longstriderBonus} from './longstrider-state.js';
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
 import {activeConditions} from './conditions.js';
@@ -17,8 +18,9 @@ export function movementSpeeds(character:CharacterRecord,combat:CombatState){
  const current={...character,combat_state_json:JSON.stringify(combat)},body=druidMovement(current);
  const walk=bardCombatStats(projectDruidCharacter(current),combat).speed;
  const maximum=(values:Array<number|null|undefined>)=>{const known=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0);return known.length?Math.max(...known):null;};
+ const boost=(speed:number|null|undefined)=>typeof speed==='number'&&speed>0?speed+longstriderBonus(combat):speed;
  const polymorphed=!!combat.classState.polymorph;
- const speeds={walk,climb:maximum([body?.climb]),swim:maximum([body?.swim,polymorphed?null:fleshSpeed(current,combat,'swim')]),fly:maximum([body?.fly,surgeFlightSpeed(current,combat),...(polymorphed?[]:[divineFlightSpeed(current,combat),dragonFlightSpeed(current,combat),windSoulFlight(current,combat),fleshSpeed(current,combat,'flight')])])};
+ const speeds={walk,climb:maximum([boost(body?.climb)]),swim:maximum([boost(body?.swim),polymorphed?null:fleshSpeed(current,combat,'swim')]),fly:maximum([boost(body?.fly),boost(surgeFlightSpeed(current,combat)),...(polymorphed?[]:[divineFlightSpeed(current,combat),dragonFlightSpeed(current,combat),boost(windSoulFlight(current,combat)),fleshSpeed(current,combat,'flight')])])};
  const conditions=activeConditions(current,combat);
  if((['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(c=>conditions.has(c)))return {walk:0,climb:0,swim:0,fly:0};
  return speeds;

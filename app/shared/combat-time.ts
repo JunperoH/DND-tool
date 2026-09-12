@@ -1,3 +1,4 @@
+import {advanceLongstriderTime} from './longstrider-state.js';
 import {advanceSurgeTime} from './wild-surge-state.js';
 import {advanceTranceTime} from './trance-order-state.js';
 import {advanceFleshTime} from './revelation-flesh-state.js';
@@ -18,6 +19,7 @@ import { advanceInfusionTime } from './artificer-infusions.js';
 /** Advance declared game time, not wall-clock time. Rest-specific resets stay in the store. */
 export function advanceCombatTime(combat: CombatState, seconds: number) {
   if(seconds>0)combat.classState.sorcerer.tempestuousWindow=undefined;
+  advanceLongstriderTime(combat,seconds);
   advanceSurgeTime(combat,seconds);
   advanceTranceTime(combat,seconds);
   advanceSpeechTime(combat,seconds);
