@@ -1,3 +1,4 @@
+import {prepareLinkedInspiration,applyLinkedInspiration,settleLinkedInspiration} from '../shared/inspiration-save-linked.js';
 import {prepareLinkedBendLuck,applyLinkedBendLuck} from '../shared/bend-luck-linked.js';
 import {preserveSelfConfusionEvidence} from '../shared/self-confusion.js';
 import {advanceSurgeTime} from '../shared/wild-surge-state.js';
@@ -707,6 +708,10 @@ export function applyCharacterAction(
       const linkedTarget=linkedSelection?.targetSave?loadCharacterRecord(db,linkedSelection.targetSave.characterId,false):null;
       if(linkedSelection&&!linkedTarget)throw new CharacterActionError('The Bend Luck target character is unavailable');
       const linked=linkedSelection&&linkedTarget?prepareLinkedBendLuck(character,linkedTarget,linkedSelection):null;
+      const inspirationSelection=action.selection.ability==='use-inspiration'&&action.selection.targetSave&&!deathReplay?action.selection:null;
+      const inspiredTarget=inspirationSelection?.targetSave?loadCharacterRecord(db,inspirationSelection.targetSave.characterId,false):null;
+      if(inspirationSelection&&!inspiredTarget)throw new CharacterActionError('The inspiration recipient is unavailable');
+      const inspired=inspirationSelection&&inspiredTarget?prepareLinkedInspiration(character,inspiredTarget,inspirationSelection):null;
       const result = resolveClassCombat(character, runtimeStateFromRecord(character), action, (sides) => randomInt(1, sides + 1),
         { form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM equipment WHERE id = ?', [id]) as unknown as EquipmentData | null,
           spell: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
@@ -716,6 +721,25 @@ export function applyCharacterAction(
         applyLinkedBendLuck(character,result.combat,linked,action.requestId);
         if(!combatStateSchema.safeParse(linked.combat).success)throw new CharacterActionError('The linked saving throw exceeds combat history limits');
         db.run('UPDATE characters SET combat_state_json=?,revision=revision+1,updated_at=? WHERE id=?',[JSON.stringify(linked.combat),new Date().toISOString(),linkedTarget.id!]);
+      }
+      if(inspired&&inspiredTarget&&inspirationSelection){
+        const evidence=applyLinkedInspiration(character,result.combat,inspired,inspirationSelection,action.requestId);
+        if(evidence.moteHp&&evidence.moteChoice==='replace'){
+          const targetRuntime=applyCharacterRuntimeAction(runtimeStateFromRecord(inspiredTarget),{type:'gainTempHp',amount:evidence.moteHp,replace:true});
+          syncDefensiveField(inspired.combat,targetRuntime);persistRuntimeState(db,inspiredTarget.id!,targetRuntime);
+        }
+        if(!combatStateSchema.safeParse(inspired.combat).success)throw new CharacterActionError('The linked inspiration exceeds combat history limits');
+        db.run('UPDATE characters SET combat_state_json=?,revision=revision+1,updated_at=? WHERE id=?',[JSON.stringify(inspired.combat),new Date().toISOString(),inspiredTarget.id!]);
+      }
+      if(action.selection.ability==='wild-surge-polymorph-resolve'){
+        const castId=action.selection.castId,entry=result.combat.classState.sorcerer.surge?.polymorphs?.find(r=>r.cast.id===castId),evidence=entry?.inspiration;
+        if(evidence){
+          const source=loadCharacterRecord(db,evidence.sourceCharacterId,false);
+          if(source&&source.id!==characterId){
+            const sourceCombat=readCombatState(source.combat_state_json);
+            if(settleLinkedInspiration(source,sourceCombat,evidence,characterId,castId,entry!.outcome==='saved',action.requestId))db.run('UPDATE characters SET combat_state_json=?,revision=revision+1,updated_at=? WHERE id=?',[JSON.stringify(sourceCombat),new Date().toISOString(),source.id!]);
+          }
+        }
       }
       if (result.infusionSplit) {
         const split = result.infusionSplit;
@@ -942,6 +966,8 @@ export function updateCharacterRecord(
       edited.classState.sorcerer.stormGuide=structuredClone(before.classState.sorcerer.stormGuide);
       edited.classState.sorcerer.speech=structuredClone(before.classState.sorcerer.speech);
       edited.classState.sorcerer.surge=structuredClone(before.classState.sorcerer.surge);
+      edited.classState.bard.grants=structuredClone(before.classState.bard.grants);
+      edited.classState.bard.infectious=structuredClone(before.classState.bard.infectious);
       preserveSelfConfusionEvidence(before,edited);
       edited.classState.sorcerer.tides=structuredClone(before.classState.sorcerer.tides);
       edited.classState.sorcerer.bombardmentTurn=before.classState.sorcerer.bombardmentTurn;

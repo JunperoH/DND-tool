@@ -1,3 +1,4 @@
+import {inspirationSaveLink} from './inspiration-save-state.js';
 import { savingThrowMode } from './saving-throws.js';
 import { MOTE, commandDancingItem } from './bard-creation.js';
 import { dancingOrderSchema } from './creation-state.js';
@@ -18,7 +19,7 @@ const base = z.number().int().min(-1000).max(100000);
 export const bardSelectionSchemas = [
   z.object({ ability: z.literal('song-of-rest'), target, roll: physicalDie, eligibleTarget: z.literal(true) }),
   z.object({ ability: z.literal('bardic-inspiration'), target, eligibleTarget: z.literal(true), mote: z.boolean().default(true), dancingCommand: dancingOrderSchema.optional() }),
-  z.object({ ability: z.literal('use-inspiration'), grantId: z.string().uuid(), purpose: inspirationUseSchema, base,
+  z.object({ ability: z.literal('use-inspiration'), targetSave:inspirationSaveLink.optional(), moteHp:z.enum(['keep','replace']).optional(), grantId: z.string().uuid(), purpose: inspirationUseSchema, base,
     roll: physicalDie, timingConfirmed: z.literal(true), reactionAvailable: z.boolean().default(false), spellTarget: target.optional(),
     moteReroll: z.boolean().default(false), moteKeep: z.enum(['higher', 'lower', 'first', 'second']).default('higher'), secondRoll: physicalDie, moteAttack: z.object({ target, nearby: z.array(target).max(39).default([]), visibleWithin5: z.literal(true) }).optional() }),
   z.object({ ability: z.literal('inspiration-outcome'), grantId: z.string().uuid(), rollId: z.string().uuid(), succeeded: z.boolean() }),
@@ -147,6 +148,7 @@ export function resolveBardCombat(character: CharacterRecord, current: Character
     case 'inspiration-outcome': {
       const grant = state.grants.find((entry) => entry.id === selection.grantId);
       if (!grant || !grant.pending || grant.pending.id !== selection.rollId) throw new CharacterRuntimeError('No matching pending inspiration roll');
+      if(grant.pending.targetSave)throw new CharacterRuntimeError('The linked saving throw must determine this inspiration outcome');
       if (selection.succeeded || !grant.unfailing) state.grants = state.grants.filter((entry) => entry.id !== grant.id);
       else grant.pending = null;
       if (selection.succeeded && hasCombatFeature(character, 'bard', 14, 'eloquence--infectious-inspiration--lvl14')) state.infectious = { id: requestId, target: grant.target };

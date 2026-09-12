@@ -42,6 +42,7 @@ export function resolvePolymorphSave(combat:CombatState,s:{castId:string;rollId:
  pending.outcome=failed?'transformed':'saved';
  pending.externalAdjustments=structuredClone(roll.externalSaveAdjustments);
  pending.spellAdjustments=structuredClone(roll.saveSpellAdjustments);
+ pending.inspiration=roll.inspirationSave?{...structuredClone(roll.inspirationSave),outcome:failed&&roll.inspirationSave.unfailing?'retained':'consumed'}:undefined;
  pending.save={id:roll.id,mode:roll.mode,dice:roll.rows[0].dice,bonus:roll.rows[0].bonus,total:roll.total};
  for(const record of combat.history)if(record.geniusSaveWindow)record.geniusSaveWindow.open=false;
  return {runtime,name:'浪涌变形术豁免',nameEn:'Surge Polymorph save',summary:`豁免 ${roll.total} / DC ${pending.dc}：${failed?'变为绵羊，持续一小时':'成功，未变形'}`,summaryEn:`Save ${roll.total} / DC ${pending.dc}: ${failed?'sheep form for one hour':'succeeded; no transformation'}`};

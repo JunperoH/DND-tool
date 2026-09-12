@@ -1,3 +1,4 @@
+import {inspirationSaveLink} from './inspiration-save-state.js';
 import { z } from 'zod';
 import { creationStateSchema, emptyCreationState } from './creation-state.js';
 import { bardSocialStateSchema, emptyBardSocialState } from './bard-social-state.js';
@@ -14,7 +15,7 @@ export const bardStateSchema = z.object({
     roundsLeft: z.number().int().min(1).max(100),
     mote: z.boolean().default(false),
     valor: z.boolean(), magical: z.boolean(), unfailing: z.boolean(),
-    pending: z.object({ id: z.string().uuid(), total: z.number().int(), bonus: z.number().int().min(1).max(12),
+    pending: z.object({ targetSave:inspirationSaveLink.optional(), id: z.string().uuid(), total: z.number().int(), bonus: z.number().int().min(1).max(12),
       purpose: inspirationUseSchema }).nullable(),
   })).max(40).default([]),
   flourishAc: z.number().int().min(0).max(12).default(0),

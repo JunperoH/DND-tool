@@ -1,3 +1,4 @@
+import {inspirationSaveEvidence} from './inspiration-save-state.js';
 import {saveSpellAdjustmentSchema} from './save-spell-adjustment-state.js';
 import {bendLuckSaveEvidence} from './bend-luck-state.js';
 import {incomingAttackEvidence} from './incoming-attack-state.js';
@@ -58,6 +59,7 @@ export const dicePresetSchema = z.object({
 }).refine((value) => value.sourceType === 'custom' || value.sourceId.length > 0)
   .refine((value) => new Set(value.parts.map((part) => part.id)).size === value.parts.length);
 export const rollRecordSchema = z.object({
+  inspirationSave:inspirationSaveEvidence.optional(),
   saveSpellAdjustments:z.array(saveSpellAdjustmentSchema).max(3).optional(),
   polymorphSaveId:z.string().uuid().optional(),
   externalSaveAdjustments:z.array(bendLuckSaveEvidence).max(40).optional(),
