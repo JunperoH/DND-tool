@@ -55,6 +55,7 @@ export function resolveDruidAttack(character: CharacterRecord, combat: CombatSta
   const shape = combat.classState.druid.shape;
   if (!shape || shape.id !== input.shapeId) throw new CharacterRuntimeError('The form changed; choose its current action');
   if (input.ability === 'wild-shape-recharge') {
+    if (combat.classState.polymorph) throw new CharacterRuntimeError('The covered form cannot recharge its natural actions');
     const action = shape.form.actions.find(action => action.id === input.actionId), spent = shape.spentActions[input.actionId];
     if (!combat.classState.ownTurn || !spent || combat.classState.turn <= spent.spentTurn || spent.rechargeTurn === combat.classState.turn) throw new CharacterRuntimeError('Check recharge once at the start of a later turn');
     if (action?.usage?.type !== 'recharge on roll' || action.usage.dice !== '1d6' || !action.usage.min_value) throw new CharacterRuntimeError('This action has no supported recharge roll');
@@ -109,6 +110,7 @@ export function resolveDruidAttack(character: CharacterRecord, combat: CombatSta
   const single = 'singleId' in input && input.singleId ? combat.classState.druid.singleAttacks.find(attack => attack.id === input.singleId) : undefined;
   if ('singleId' in input && input.singleId && (!single || single.shapeId !== shape.id || single.turn !== combat.classState.turn || single.damageId || input.sequenceId || input.bonusId || input.index !== undefined)) throw new CharacterRuntimeError('That recorded attack is no longer available');
   const strike = bonus ?? single ?? (input.sequenceId ? sequence?.strikes[input.index ?? -1] : undefined);
+  if (combat.classState.polymorph && input.ability === 'wild-shape-roll' && input.kind === 'damage' && !strike?.attackId) throw new CharacterRuntimeError('Only damage from an already recorded attack can be resolved for the covered form');
   if (input.sequenceId && (!sequence || sequence.id !== input.sequenceId || sequence.shapeId !== shape.id || sequence.turn !== combat.classState.turn || !strike || strike.damageId)) throw new CharacterRuntimeError('That Multiattack strike is no longer available');
   if (input.ability === 'wild-shape-miss') {
     if (!strike) throw new CharacterRuntimeError('Choose a pending Multiattack strike');

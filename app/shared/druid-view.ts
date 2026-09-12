@@ -87,7 +87,9 @@ export function projectDruidCharacter(source: CharacterRecord, lookup?: (id: str
 }
 
 export function druidMovement(character: CharacterRecord, lookup?: (id: string) => EquipmentData | null) {
-  const shape = readCombatState(character.combat_state_json).classState.druid.shape;
+  const state = readCombatState(character.combat_state_json).classState;
+  if (state.polymorph) return { ...state.polymorph.form.speeds };
+  const shape = state.druid.shape;
   const form = shape?.form;
   if (!form) return null;
   const worn = druidEquipmentInventory(originalDruidCharacter(character)).filter(item => item.quantity > 0 && item.is_equipped).map(item => equipmentData(item, lookup));
