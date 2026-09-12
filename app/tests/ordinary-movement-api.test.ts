@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {grantSurgeAction} from '../shared/surge-actions.js';
+import {readCombatState} from '../shared/combat.js';
+const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
+const ids:number[]=[];
+const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const read=async(id:number)=>(await req(`/characters/${id}`)).json();
+const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json','pact_slots_used'])assert.equal(after[k],before[k],k);return {after,command};}
+async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Wild Surge acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level}],_features:['font-of-magic','flexible-casting-creating-spell-slots','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1','wild-magic--controlled-chaos--lvl14'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step','shield'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+const move=(feet:number,locomotion='walk',difficult=false)=>({ability:'ordinary-move',feet,locomotion,difficult,route:'Across the courtyard',pathConfirmed:true});
+async function turn(id:number){await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});}
+try{
+ const id=await create(18,{subclass_id:'storm-sorcery',_classes:[{class_id:'sorcerer',subclass_id:'storm-sorcery',level:18}],_features:[{feature_id:'storm-sorcery--wind-soul--lvl18',name:'Wind Soul'}]});
+ const before=combat(await read(id));const result=await act(id,move(10));
+ assert.deepEqual(combat(result.after).classState.attacks,before.classState.attacks,'movement does not spend an action');
+ assert.equal((await req(`/characters/${id}/actions`,'POST',result.command)).status,200);assert.equal(combat(await read(id)).classState.movement!.spent,10);
+ await act(id,move(20,'fly'));await act(id,move(1),400);await act(id,move(30,'fly'));await act(id,move(1,'fly'),400);
+ const exported=await(await req(`/characters/${id}/export`)).json(),imported=await(await req('/characters/import','POST',exported)).json();ids.push(imported.id);
+ await act(imported.id,move(1,'fly'),400);await turn(imported.id);await act(imported.id,move(15,'swim'));assert.equal(combat(await read(imported.id)).classState.movement!.spent,30);
+ await turn(id);await act(id,{ability:'apply-self-effect',name:'Prone for movement',kind:'other',conditions:['prone']});
+ await act(id,move(1,'fly'),400);await act(id,move(10,'walk',true));assert.equal(combat(await read(id)).classState.movement!.spent,30);
+ await act(id,move(1),400);await turn(id);await act(id,{ability:'apply-self-effect',name:'Held',kind:'other',conditions:['grappled']});await act(id,move(1),400);
+ const walker=await create(3);await act(walker,move(1,'fly'),400);await act(walker,move(0),400);await act(walker,{...move(1),pathConfirmed:false},400);
+ await act(walker,{ability:'next-turn'});await act(walker,move(1),400);
+ await act(walker,{ability:'start-own-turn'});const seed=combat(await read(walker));grantSurgeAction(seed,crypto.randomUUID());
+ const immediate=await create(3,{combat_state_json:JSON.stringify(seed)});await act(immediate,move(1000),400);assert.equal(combat(await read(immediate)).classState.sorcerer.surge!.actions![0].expired,false);
+ await act(immediate,move(5));assert.equal(combat(await read(immediate)).classState.sorcerer.surge!.actions![0].expired,true,'moving closes an unused immediate action');
+ console.log('PASS ordinary movement API: shared walk/flight, terrain and crawling, swimming, source/condition/turn gates, no action cost, replay, import and turn reset');
+}finally{for(const id of ids.reverse())await req(`/characters/${id}`,'DELETE');}

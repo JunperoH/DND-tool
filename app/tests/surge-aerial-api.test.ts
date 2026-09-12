@@ -24,6 +24,7 @@ try{
   assert.equal((await req(`/characters/${subject}/actions`,'POST',result.command)).status,200);await act(subject,selection,400);
   const move={ability:'wild-surge-levitate-move',castId:entry.cast.id,delta:10,location:'30 ft above bridge',movementAvailable:true,pathClear:true};
   if(weight>500){await act(subject,move,400);continue;}
+  await act(subject,{ability:'ordinary-move',feet:5,locomotion:'walk',difficult:false,route:'Across bridge',pathConfirmed:true},400);
   const doc=await(await req(`/characters/${subject}/export`)).json(),imported=await(await req('/characters/import','POST',doc)).json();ids.push(imported.id);assert.deepEqual(surge(imported).aerial,[entry]);
   await act(subject,{...move,delta:0},400);await act(subject,move);await act(subject,{...move,delta:11},400);await act(subject,move);await act(subject,move,400);
   const support={ability:'wild-surge-levitate-support',castId:entry.cast.id,feet:5,location:'Along bridge pillar',fixedSupport:true,movementAvailable:true,pathClear:true};

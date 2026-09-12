@@ -1,3 +1,4 @@
+import {MovementControls} from './MovementControls';
 import {SurgeReincarnation} from './SurgeReincarnation';
 import type {ReincarnationAction} from '../../../shared/reincarnation-action';
 import {SurgeGlow} from './SurgeGlow';
@@ -157,6 +158,7 @@ export function CombatBoard({ character: originalCharacter, zh, busy, health, re
       <SurgePolymorph character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeVeil character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeFlight character={character} zh={zh} busy={busy} onAction={onAction}/>
+      <MovementControls character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeAerial character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeAstral character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeCreatures character={character} zh={zh} busy={busy} onAction={onAction}/>

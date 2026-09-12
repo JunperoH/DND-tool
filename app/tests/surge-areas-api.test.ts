@@ -65,6 +65,7 @@ try{
   assert.equal(selfConfusionTurnIssue(combat(await read(subject))),'Resolve your start-of-turn Confusion behavior first');
   await act(subject,{ability:'cast-spell',spellId:'fire-bolt'},400);
   const rolled=await act(subject,behavior),record=combat(rolled.after).classState.spellSaves[0].targets[0].confusionTurns![0];
+  await act(subject,{ability:'ordinary-move',feet:5,locomotion:'walk',difficult:false,route:'Chosen route',pathConfirmed:true},ending==='dispelled'?200:400);
   assert.equal(record.ownTurn,combat(rolled.after).classState.turn);
   assert.equal(selfConfusionMovementIssue(combat(rolled.after)),ending==='dispelled'?null:ending==='save'?'Resolve all movement in the recorded Confusion direction':'Confusion prevents movement this turn');
   for(const form of ['shadow','flesh']){
