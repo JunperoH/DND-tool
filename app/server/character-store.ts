@@ -52,6 +52,7 @@ import { setConcentration } from '../shared/concentration.js';
 import { druidEquipmentMode, reconcileDruidEquipment } from '../shared/druid-equipment.js';
 import { inventoryItemKey } from '../shared/inventory-identity.js';
 import { loadDruidRuntime, syncDruidRuntime, reconcileDruidLife, recordDruidRuntime } from '../shared/druid-runtime.js';
+import {originalBodyRuntime} from '../shared/polymorph-storage.js';
 import { getWildShapeForm } from './wild-shape-catalog.js';
 import { resolveSorcererRest } from '../shared/sorcerer-combat.js';
 import { reconcileSorcererLearning } from './sorcerer-learning.js';
@@ -481,7 +482,8 @@ function runtimeStateFromRecord(character: CharacterRecord): CharacterRuntimeSta
 }
 
 function persistRuntimeState(db: Database, id: number, state: CharacterRuntimeState) {
-  const body = state.wildShape?.original ?? state;
+  const underlying=originalBodyRuntime(state);
+  const body = underlying.wildShape?.original ?? underlying;
   db.run(`
     UPDATE characters SET
       current_hp = ?, temp_hp = ?, death_save_successes = ?, death_save_failures = ?, life_status = ?,

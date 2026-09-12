@@ -6,22 +6,24 @@ import { activeConditions, cannotAct } from './conditions.js';
 import { reconcileNaturalTargets } from './druid-hit-effects.js';
 import { reconcileDruidSpecials } from './druid-special-effects.js';
 import { reconcileDruidTraits, advanceDruidTraitTime } from './druid-trait-state.js';
+import {loadPolymorphRuntime,syncPolymorphRuntime} from './polymorph-storage.js';
 
 /** Reconstitute active vitals from the form while keeping current stored base-body values separate. */
 export function loadDruidRuntime(character: CharacterRecord, base: CharacterRuntimeState): CharacterRuntimeState {
   const shape = readCombatState(character.combat_state_json).classState.druid.shape;
-  if (!shape || base.lifeStatus === 'dead') return base;
+  if (!shape || base.lifeStatus === 'dead') return loadPolymorphRuntime(character,base);
   const { maxHp, currentHp, lifeStatus, deathSaveSuccesses, deathSaveFailures, hitDiceTotal, hitDiceUsed, hitDicePools, constitutionModifier } = base;
-  return { ...base, maxHp: shape.form.maxHp, currentHp: shape.currentHp, lifeStatus: 'alive', deathSaveSuccesses: 0, deathSaveFailures: 0,
+  return loadPolymorphRuntime(character,{ ...base, maxHp: shape.form.maxHp, currentHp: shape.currentHp, lifeStatus: 'alive', deathSaveSuccesses: 0, deathSaveFailures: 0,
     hitDiceTotal: shape.form.hitDice.count, hitDiceUsed: shape.hitDiceUsed,
     hitDicePools: { [`wild-shape:${shape.form.id}`]: { die: shape.form.hitDice.sides, total: shape.form.hitDice.count, used: shape.hitDiceUsed } },
     constitutionModifier: Math.floor((shape.form.abilityScores.con - 10) / 2),
     wildShape: { formId: shape.form.id, remainingSeconds: shape.remainingSeconds, ...(relentlessThreshold(shape.form.id) ? { relentlessUsed: shape.relentlessUsed } : {}),
       original: { maxHp, currentHp, lifeStatus, deathSaveSuccesses, deathSaveFailures, hitDiceTotal, hitDiceUsed, hitDicePools, constitutionModifier } },
-  };
+  });
 }
 
 export function syncDruidRuntime(combat: CombatState, runtime: CharacterRuntimeState) {
+  runtime=syncPolymorphRuntime(combat,runtime);
   if (!runtime.wildShape) combat.classState.druid.shape = null;
   const action = combat.classState.attacks.action;
   for (const strike of action?.strikes ?? []) {
@@ -55,6 +57,15 @@ export function syncDruidRuntime(combat: CombatState, runtime: CharacterRuntimeS
 export function reconcileDruidLife(character: CharacterRecord, combat: CombatState, current: CharacterRuntimeState) {
   syncDruidRuntime(combat, current);
   const conditions = activeConditions({ ...character, current_hp: current.currentHp, life_status: current.lifeStatus }, combat);
+  if(current.polymorph){
+    // Unconsciousness ends the underlying Wild Shape, but does not end Polymorph at positive HP.
+    if(conditions.has('unconscious')&&current.polymorph.original.wildShape){
+      const runtime=structuredClone(current);
+      runtime.polymorph!.original=structuredClone(current.polymorph.original.wildShape.original);
+      syncDruidRuntime(combat,runtime);return runtime;
+    }
+    return current;
+  }
   if (cannotAct({ ...character, current_hp: current.currentHp, life_status: current.lifeStatus }, combat)) {
     combat.classState.druid.singleAttacks = combat.classState.druid.singleAttacks.filter(attack => attack.damageId);
     combat.classState.druid.sequence = null;

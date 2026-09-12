@@ -27,6 +27,7 @@ import { markCheckEvidenceSchema, abilityChecksSchema } from './ability-check-st
 import { bardStateSchema, emptyBardState } from './bard-state.js';
 import { selfEffectSchema } from './effect-state.js';
 import { druidStateSchema, emptyDruidState } from './druid-state.js';
+import {polymorphStateSchema} from './polymorph-state.js';
 
 import { ABILITIES, dicePartSchema } from './dice-state.js';
 export { ABILITIES, DAMAGE_TYPES, dicePartSchema } from './dice-state.js';
@@ -114,6 +115,7 @@ const classStateSchema = z.object({
   favoredFoe: favoredFoeStateSchema.nullable().default(null),
   targetMark: targetMarkSchema.nullable().default(null),
   druid: druidStateSchema.default(emptyDruidState),
+  polymorph: polymorphStateSchema.optional(),
   abilityChecks: abilityChecksSchema,
   spellCasts: spellCastsSchema, spellSaves: spellSaveSessionsSchema, spellRolls: spellRollSessionsSchema, spellTwins: spellTwinSessionsSchema,
   sorcerer: sorcererStateSchema.default(emptySorcererState),

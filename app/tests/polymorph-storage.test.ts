@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import initSqlJs from 'sql.js';
+import {createCharacterRecord,loadCharacterRecord,applyCharacterAction} from '../server/character-store.js';
+import {getWildShapeForm} from '../server/wild-shape-catalog.js';
+import {surgeSheepForm} from '../shared/polymorph-form.js';
+import {polymorphStateSchema} from '../shared/polymorph-state.js';
+import {readCombatState} from '../shared/combat.js';
+import {druidStateSchema} from '../shared/druid-state.js';
+import {loadDruidRuntime,reconcileDruidLife} from '../shared/druid-runtime.js';
+import type {CharacterRuntimeState} from '../shared/character-runtime.js';
+const SQL=await initSqlJs(),db=new SQL.Database(),rules=new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db',import.meta.url)));
+db.run(readFileSync(new URL('../schema/characters_schema.sql',import.meta.url),'utf8'));
+const sheep=surgeSheepForm(getWildShapeForm(rules,'goat')!),wolf=getWildShapeForm(rules,'wolf')!;
+function fixture(nested=false){
+ const combat=readCombatState(null);combat.classState.polymorph=polymorphStateSchema.parse({id:crypto.randomUUID(),sourceId:crypto.randomUUID(),form:sheep,currentHp:3,hitDiceUsed:0,remainingSeconds:3600});
+ if(nested)combat.classState.druid=druidStateSchema.parse({shape:{id:crypto.randomUUID(),form:wolf,currentHp:11,hitDiceUsed:0,remainingSeconds:7200,equipment:'merged'}});
+ const id=createCharacterRecord(db,{name:'Saved sheep',level:6,max_hp:30,current_hp:21,temp_hp:5,life_status:'alive',ability_scores_json:'{"con":14}',hit_dice_used:2,hit_dice_pools_json:'{"sorcerer":{"die":6,"total":6,"used":2}}',combat_state_json:JSON.stringify(combat)});
+ return {id,read:()=>loadCharacterRecord(db,id,false)!,act:(action:Parameters<typeof applyCharacterAction>[2])=>applyCharacterAction(db,id,action)};
+}
+const normal=fixture();normal.act({type:'takeDamage',amount:6});let record=normal.read();
+assert.equal(record.current_hp,21);assert.equal(record.temp_hp,0);assert.equal(readCombatState(record.combat_state_json).classState.polymorph!.currentHp,2);
+assert.equal(record.hit_dice_used,2);const beforeInvalid=JSON.stringify(record);assert.throws(()=>normal.act({type:'spendHitDie',classId:'sorcerer',roll:3}));assert.equal(JSON.stringify(normal.read()),beforeInvalid,'rejected use of original body dice rolls back the transaction');
+normal.act({type:'heal',amount:50});assert.equal(readCombatState(normal.read().combat_state_json).classState.polymorph!.currentHp,3);assert.equal(normal.read().current_hp,21);
+normal.act({type:'takeDamage',amount:5});assert.equal(normal.read().current_hp,19);assert.equal(readCombatState(normal.read().combat_state_json).classState.polymorph,undefined);
+const nested=fixture(true);nested.act({type:'takeDamage',amount:8});record=nested.read();assert.equal(record.current_hp,21);assert.equal(readCombatState(record.combat_state_json).classState.druid.shape!.currentHp,11);assert.equal(readCombatState(record.combat_state_json).classState.polymorph,undefined);
+const overflow=fixture(true);overflow.act({type:'takeDamage',amount:21});assert.equal(overflow.read().current_hp,19);assert.equal(readCombatState(overflow.read().combat_state_json).classState.druid.shape,null);
+const rest=fixture(true);rest.act({type:'shortRest'});const rested=readCombatState(rest.read().combat_state_json);assert.equal(rested.classState.polymorph,undefined);assert.equal(rested.classState.druid.shape!.remainingSeconds,3600);assert.equal(rest.read().current_hp,21);
+const longRest=fixture(true);longRest.act({type:'longRest'});assert.equal(longRest.read().current_hp,30);assert.equal(longRest.read().hit_dice_used,0);assert.equal(readCombatState(longRest.read().combat_state_json).classState.polymorph,undefined);assert.equal(readCombatState(longRest.read().combat_state_json).classState.druid.shape,null);
+const sleeping=fixture(true),sleepingRecord=sleeping.read(),sleepCombat=readCombatState(sleepingRecord.combat_state_json);
+sleepCombat.selfEffects.push({id:crypto.randomUUID(),name:'Sleep',nameEn:'Sleep',kind:'spell',fromSpell:true,conditions:['unconscious'],expiry:null});
+const base:CharacterRuntimeState={maxHp:30,currentHp:21,lifeStatus:'alive',tempHp:5,deathSaveSuccesses:0,deathSaveFailures:0,hitDiceTotal:6,hitDiceUsed:2,spellSlotsTotal:[],spellSlotsUsed:[],pactSlotsTotal:0,pactSlotsUsed:0,featureResources:{}};
+const current=loadDruidRuntime(sleepingRecord,base),settled=reconcileDruidLife(sleepingRecord,sleepCombat,current);
+assert.equal(settled.currentHp,3);assert(settled.polymorph);assert.equal(settled.polymorph.original.wildShape,undefined);assert.equal(sleepCombat.classState.druid.shape,null);assert.equal(current.polymorph!.original.wildShape!.formId,'wolf');
+assert(!polymorphStateSchema.safeParse({...sleepCombat.classState.polymorph,currentHp:4}).success);
+db.close();rules.close();console.log('PASS Polymorph storage: transactional active HP, healing, overflow, original body, underlying form, rest and unconsciousness');
