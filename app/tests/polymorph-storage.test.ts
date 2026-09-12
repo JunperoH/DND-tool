@@ -11,12 +11,18 @@ import {loadDruidRuntime,reconcileDruidLife} from '../shared/druid-runtime.js';
 import type {CharacterRuntimeState} from '../shared/character-runtime.js';
 import {projectDruidCharacter} from '../shared/druid-view.js';
 import type {ClassCombatSelection} from '../shared/class-combat.js';
+import {druidTargetEffectSchema} from '../shared/druid-hit-state.js';
+import {druidSpecialSchema} from '../shared/druid-special-state.js';
+import {bloodDrainSchema,inkCloudSchema,druidTraitTurnStart} from '../shared/druid-trait-state.js';
+import {druidSpecialTurnStart} from '../shared/druid-special-effects.js';
+import {resolveDruidSpecial} from '../shared/druid-specials.js';
 const SQL=await initSqlJs(),db=new SQL.Database(),rules=new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db',import.meta.url)));
 db.run(readFileSync(new URL('../schema/characters_schema.sql',import.meta.url),'utf8'));
 const sheep=surgeSheepForm(getWildShapeForm(rules,'goat')!),wolf=getWildShapeForm(rules,'wolf')!;
-function fixture(nested=false){
+function fixture(nested=false,prepare?:(combat:ReturnType<typeof readCombatState>)=>void){
  const combat=readCombatState(null);combat.classState.polymorph=polymorphStateSchema.parse({id:crypto.randomUUID(),sourceId:crypto.randomUUID(),form:sheep,currentHp:3,hitDiceUsed:0,remainingSeconds:3600});
  if(nested)combat.classState.druid=druidStateSchema.parse({shape:{id:crypto.randomUUID(),form:wolf,currentHp:11,hitDiceUsed:0,remainingSeconds:7200,equipment:'merged'}});
+ prepare?.(combat);
  const id=createCharacterRecord(db,{name:'Saved sheep',level:6,max_hp:30,current_hp:21,temp_hp:5,life_status:'alive',ability_scores_json:'{"con":14}',hit_dice_used:2,hit_dice_pools_json:'{"sorcerer":{"die":6,"total":6,"used":2}}',combat_state_json:JSON.stringify(combat)});
  return {id,read:()=>loadCharacterRecord(db,id,false)!,act:(action:Parameters<typeof applyCharacterAction>[2])=>applyCharacterAction(db,id,action)};
 }
@@ -43,4 +49,36 @@ const base:CharacterRuntimeState={maxHp:30,currentHp:21,lifeStatus:'alive',tempH
 const current=loadDruidRuntime(sleepingRecord,base),settled=reconcileDruidLife(sleepingRecord,sleepCombat,current);
 assert.equal(settled.currentHp,3);assert(settled.polymorph);assert.equal(settled.polymorph.original.wildShape,undefined);assert.equal(sleepCombat.classState.druid.shape,null);assert.equal(current.polymorph!.original.wildShape!.formId,'wolf');
 assert(!polymorphStateSchema.safeParse({...sleepCombat.classState.polymorph,currentHp:4}).success);
+const bindings=fixture(true,combat=>{
+ const shapeId=combat.classState.druid.shape!.id;
+ for(const kind of ['grapple','web','prone'] as const) combat.classState.druid.targets.push(druidTargetEffectSchema.parse({id:crypto.randomUUID(),shapeId,actionId:kind,target:kind,name:kind,nameEn:kind,kind,status:'active',dc:13,restrained:kind!=='prone',applied:true}));
+ for(const kind of ['swallow','whelm','burn'] as const) combat.classState.druid.specials.push(druidSpecialSchema.parse({id:crypto.randomUUID(),sourceId:crypto.randomUUID(),shapeId,formId:'wolf',target:kind,kind,status:'active',formula:'1d4',damageType:kind==='burn'?'fire':'acid',restrained:kind!=='burn',pendingTurns:[1],lastTickTurn:1,applied:true}));
+ combat.classState.druid.drains.push(bloodDrainSchema.parse({id:crypto.randomUUID(),shapeId,target:'drain',attached:true,pendingTurns:[1],lastTickTurn:1,applied:true,result:{id:crypto.randomUUID(),die:2,total:5,applied:false}}));
+ combat.classState.druid.inkClouds.push(inkCloudSchema.parse({id:crypto.randomUUID(),shapeId,formId:'octopus',location:'pool',radius:5,remainingSeconds:30,active:true,dashTurn:1}));
+});
+const stale=readCombatState(bindings.read().combat_state_json);stale.classState.turn=2;
+druidSpecialTurnStart(stale);druidTraitTurnStart(stale);
+assert.deepEqual(stale.classState.druid.specials[0].pendingTurns,[1],'covered bodies cannot accrue swallowing damage even before reconciliation');
+assert.deepEqual(stale.classState.druid.drains[0].pendingTurns,[1],'covered bodies cannot accrue blood loss');
+const pendingWhelm=structuredClone(stale),pending=pendingWhelm.classState.druid.specials[1];
+pending.status='pending-save';pending.initial={dice:[2],raw:2,manual:true};pending.dc=13;
+resolveDruidSpecial(bindings.read(),pendingWhelm,{ability:'wild-shape-special-save',id:pending.id,mode:'normal',bonus:0,rolls:[1],resistant:false,vulnerable:false,immune:false,grappleImmune:false,restrainedImmune:false,proneImmune:false,waterBreathing:false},crypto.randomUUID(),()=>1);
+assert.equal(pending.status,'ended','an outstanding Whelm save cannot contain a new target while its body is covered');
+assert.equal(pending.result!.total,2,'the original action still settles its initial damage');
+bindings.act({type:'heal',amount:1});
+const bound=readCombatState(bindings.read().combat_state_json),body=bound.classState.druid;
+assert.equal(body.shape!.currentHp,11,'underlying body life remains available for reversion');
+assert.equal(body.targets[0].status,'ended');assert.equal(body.targets[0].applied,false);
+assert.equal(body.specials[0].status,'needs-release','swallowed target still requires the scene release receipt');
+assert.equal(body.specials[1].status,'ended');assert.equal(body.specials[1].restrained,false);
+assert.equal(body.drains[0].attached,false);assert.equal(body.drains[0].result!.total,5);
+assert.deepEqual(body.specials[0].pendingTurns,[1]);assert.deepEqual(body.drains[0].pendingTurns,[1],'owed damage survives detachment');
+assert.deepEqual(body.targets.slice(1),stale.classState.druid.targets.slice(1),'webs and knockdown survive body replacement');
+assert.deepEqual(body.specials[2],stale.classState.druid.specials[2],'burning remains in the scene');
+assert.deepEqual(body.inkClouds,stale.classState.druid.inkClouds,'ink remains in the scene');
+bindings.act({type:'takeDamage',amount:8});
+const reverted=readCombatState(bindings.read().combat_state_json);assert.equal(reverted.classState.polymorph,undefined);
+reverted.classState.turn=3;druidSpecialTurnStart(reverted);druidTraitTurnStart(reverted);
+assert.equal(reverted.classState.druid.targets[0].status,'ended');assert.equal(reverted.classState.druid.specials[0].status,'needs-release');
+assert.deepEqual(reverted.classState.druid.specials[1].pendingTurns,[1]);assert.deepEqual(reverted.classState.druid.drains[0].pendingTurns,[1],'returning to the old body does not reattach targets');
 db.close();rules.close();console.log('PASS Polymorph storage: transactional active HP, healing, overflow, original body, underlying form, rest and unconsciousness');

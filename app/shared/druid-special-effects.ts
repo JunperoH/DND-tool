@@ -1,3 +1,4 @@
+import { activeDruidBodyId } from './druid-body.js';
 import type { CombatState } from './combat.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 import { druidSpecialSchema, swallowProfiles, formSizeRank, type DruidSpecial, type formTargetSize } from './druid-special-state.js';
@@ -35,10 +36,10 @@ export function igniteFormTarget(combat: CombatState, target: string, id: string
 }
 export function reconcileDruidSpecials(combat: CombatState, incapacitated = false) {
   for (const effect of combat.classState.druid.specials) {
-    if (effect.kind === 'whelm' && ['active', 'choose-capture'].includes(effect.status) && (effect.shapeId !== combat.classState.druid.shape?.id || incapacitated)) {
+    if (effect.kind === 'whelm' && ['active', 'choose-capture'].includes(effect.status) && (effect.shapeId !== activeDruidBodyId(combat) || incapacitated)) {
       effect.status = 'ended'; effect.reason = incapacitated ? 'incapacitated' : 'form-ended'; effect.restrained = false; effect.applied = false;
     }
-    if (effect.kind === 'swallow' && effect.status === 'active' && effect.shapeId !== combat.classState.druid.shape?.id) {
+    if (effect.kind === 'swallow' && effect.status === 'active' && effect.shapeId !== activeDruidBodyId(combat)) {
       effect.status = 'needs-release'; effect.reason = 'form-ended'; effect.applied = false;
     }
   }
@@ -46,7 +47,7 @@ export function reconcileDruidSpecials(combat: CombatState, incapacitated = fals
 /** Queue owed damage at the source's turn start; later reversion cannot erase that debt. */
 export function druidSpecialTurnStart(combat: CombatState) {
   for (const effect of combat.classState.druid.specials) {
-    if (!['swallow', 'whelm'].includes(effect.kind) || effect.status !== 'active' || effect.shapeId !== combat.classState.druid.shape?.id || effect.lastTickTurn === combat.classState.turn) continue;
+    if (!['swallow', 'whelm'].includes(effect.kind) || effect.status !== 'active' || effect.shapeId !== activeDruidBodyId(combat) || effect.lastTickTurn === combat.classState.turn) continue;
     if (effect.pendingTurns.length >= 40) fail('Resolve pending form damage before advancing another turn');
     effect.pendingTurns.push(combat.classState.turn); effect.lastTickTurn = combat.classState.turn;
   }

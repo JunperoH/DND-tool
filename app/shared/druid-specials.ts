@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { activeDruidBodyId } from './druid-body.js';
 import type { CharacterRecord } from './character-document.js';
 import type { CombatState, RollRecord } from './combat.js';
 import { CharacterRuntimeError } from './character-runtime.js';
@@ -60,7 +61,7 @@ export function payFormAction(combat: CombatState, source: 'normal' | 'surge') {
   if (source === 'normal') attacks.normalUsed = true; else attacks.surgeAvailable = false;
 }
 export function resolveDruidSpecial(character: CharacterRecord, combat: CombatState, raw: Selection, requestId: string, die: (sides: number) => number) {
-  const input = schema.parse(raw), shape = combat.classState.druid.shape;
+  const input = schema.parse(raw), shape = activeDruidBodyId(combat) ? combat.classState.druid.shape : null;
   if (input.ability === 'wild-shape-area' || input.ability === 'wild-shape-fire-contact') {
     if (!shape || shape.id !== input.shapeId) fail('This form is no longer active');
     if (input.ability === 'wild-shape-area') {

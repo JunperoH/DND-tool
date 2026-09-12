@@ -1,3 +1,4 @@
+import { activeDruidBodyId } from './druid-body.js';
 import type { CombatState } from './combat.js';
 import type { WildShapeForm } from './wild-shape-forms.js';
 import { druidHitProfiles, druidTargetEffectSchema, targetKey } from './druid-hit-state.js';
@@ -57,7 +58,7 @@ export function rememberNaturalHit(combat: CombatState, action: FormAction, opti
 export function reconcileNaturalTargets(combat: CombatState, incapacitated = false) {
   for (const effect of combat.classState.druid.targets) {
     if (effect.kind !== 'grapple' || effect.status !== 'active') continue;
-    if (effect.shapeId !== combat.classState.druid.shape?.id || incapacitated) {
+    if (effect.shapeId !== activeDruidBodyId(combat) || incapacitated) {
       effect.status = 'ended'; effect.reason = incapacitated ? 'incapacitated' : 'form-ended'; effect.applied = false;
     }
   }

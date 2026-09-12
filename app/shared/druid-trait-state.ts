@@ -1,3 +1,4 @@
+import { activeDruidBodyId } from './druid-body.js';
 import { z } from 'zod';
 import type { CombatState } from './combat.js';
 import { CharacterRuntimeError } from './character-runtime.js';
@@ -22,13 +23,13 @@ export function advanceDruidTraitTime(combat: CombatState, seconds: number) {
   }
 }
 export function reconcileDruidTraits(combat: CombatState) {
-  for (const drain of combat.classState.druid.drains) if (drain.attached && drain.shapeId !== combat.classState.druid.shape?.id) {
+  for (const drain of combat.classState.druid.drains) if (drain.attached && drain.shapeId !== activeDruidBodyId(combat)) {
     drain.attached = false; drain.reason = 'form-ended'; drain.applied = false;
   }
 }
 export function druidTraitTurnStart(combat: CombatState) {
   for (const drain of combat.classState.druid.drains) {
-    if (!drain.attached || drain.shapeId !== combat.classState.druid.shape?.id || drain.lastTickTurn === combat.classState.turn) continue;
+    if (!drain.attached || drain.shapeId !== activeDruidBodyId(combat) || drain.lastTickTurn === combat.classState.turn) continue;
     if (drain.pendingTurns.length >= 40) throw new CharacterRuntimeError('Resolve pending blood loss before advancing another turn');
     drain.pendingTurns.push(combat.classState.turn); drain.lastTickTurn = combat.classState.turn;
   }
