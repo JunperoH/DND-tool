@@ -457,7 +457,7 @@ function evaluateRequirementExpression(
   };
 }
 
-function relationCondition(
+export function relationCondition(
   conditionJson: string | null,
   activeIds: Set<string>,
   stats: Record<string, RuleStatValue>,
