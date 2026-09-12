@@ -60,15 +60,16 @@ export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,bod
  const computed=await buildCharacter(next,provider),sources=await collectRuleSources(next,provider),active=new Set(sources.activeIds);
  for(const grant of computed.ruleInterpretation.grants)if(grant.status==='applied'){active.add(grant.relation.granted_id);if(grant.canonicalId)active.add(grant.canonicalId);}
  for(const choice of next.ruleChoices??[])active.add(choice.optionId);
- const missing:RuleChoiceData[]=[];
+ const missing:RuleChoiceData[]=[],availableGroups:RuleChoiceData[]=[];
  for(const group of allGroups.values()){
   const chosen=selected.filter(choice=>choice.choiceId===group.id),condition=relationCondition(group.condition_json,active,computed.ruleInterpretation.stats);
   if(condition.met===null)fail(`The new race choice condition needs resolution: ${group.id}`);
   if(!condition.met){if(chosen.length)fail('An inactive racial choice cannot be selected');continue;}
+  availableGroups.push(group);
   const unique=new Set(chosen.map(choice=>`${choice.optionType}:${choice.optionId}`));
   if(unique.size!==chosen.length||chosen.length>group.choose_count)fail('Select each racial option once within its allowed count');
   const optional=parseJson<{optional?:boolean|string}>(group.condition_json,{}).optional;
   if(chosen.length!==group.choose_count&&!(chosen.length===0&&(optional===true||optional==='true')))missing.push(group);
  }
- return {input:next,computed,missing,removedFeatIds:[...removedFeats],abilityRestoration:restored.evidence};
+ return {input:next,computed,missing,groups:availableGroups,removedFeatIds:[...removedFeats],abilityRestoration:restored.evidence};
 }

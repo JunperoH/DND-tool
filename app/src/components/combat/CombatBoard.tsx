@@ -1,3 +1,5 @@
+import {SurgeReincarnation} from './SurgeReincarnation';
+import type {ReincarnationAction} from '../../../shared/reincarnation-action';
 import {SurgeGlow} from './SurgeGlow';
 import {SurgePolymorph} from './SurgePolymorph';
 import {SurgeVeil} from './SurgeVeil';
@@ -60,8 +62,8 @@ import { MonkEffectsPanel } from './MonkControls';
 import { ClassTurnControl } from './ClassActionControls';
 
 type Props = { character: CharacterRecord; zh: boolean; busy: boolean; health: ReactNode; resources: ReactNode; rest: ReactNode;
-  onSave: (state: CombatState) => Promise<boolean>; onAction: (action: CharacterAction) => Promise<boolean> };
-export function CombatBoard({ character: originalCharacter, zh, busy, health, resources, rest, onSave, onAction }: Props) {
+  onReincarnation: (action:ReincarnationAction)=>Promise<boolean>; onSave: (state: CombatState) => Promise<boolean>; onAction: (action: CharacterAction) => Promise<boolean> };
+export function CombatBoard({ character: originalCharacter, zh, busy, health, resources, rest, onSave, onAction, onReincarnation }: Props) {
   const character = useMemo(() => projectDruidCharacter(originalCharacter), [originalCharacter]);
   const l = (cn: string, en: string) => zh ? cn : en;
   const state = useMemo(() => readCombatState(character.combat_state_json), [character.combat_state_json]);
@@ -151,6 +153,7 @@ export function CombatBoard({ character: originalCharacter, zh, busy, health, re
       <SurgeFireTouch character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeAppearance character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeGlow character={character} zh={zh} busy={busy} onAction={onAction}/>
+      <SurgeReincarnation character={originalCharacter} zh={zh} busy={busy} onAction={onAction} onReincarnation={onReincarnation}/>
       <SurgePolymorph character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeVeil character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeFlight character={character} zh={zh} busy={busy} onAction={onAction}/>

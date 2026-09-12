@@ -1,0 +1,56 @@
+"""Reincarnate's full body review and return flow on isolated bilingual sheets."""
+import json, os, uuid, urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
+assert ':3001' not in API and ':5173' not in UI
+artifacts=Path(os.environ.get('TEMP','.'))/'dnd-combat-acceptance'
+artifacts.mkdir(parents=True,exist_ok=True)
+ids=[]
+def api(path,method='GET',body=None):
+    with urllib.request.urlopen(urllib.request.Request(API+path,data=None if body is None else json.dumps(body).encode(),method=method,headers={'Content-Type':'application/json'})) as response:return json.load(response)
+def read(id):return api(f'/characters/{id}')
+def combat(id):return json.loads(read(id)['combat_state_json'])
+def state(id):return combat(id)['classState']['sorcerer']['surge']['reincarnation']
+def action(id,selection):return api(f'/characters/{id}/actions','POST',{'type':'resolveClassAction','requestId':str(uuid.uuid4()),'expectedRevision':read(id)['revision'],'selection':selection})
+def create(roll=91):
+    c=api('/characters','POST',{'name':'Reincarnate UI acceptance','race_id':'elf','subrace_id':'high-elf','background_id':'acolyte','class_id':'sorcerer','subclass_id':'wild-magic','level':3,'max_hp':25,'current_hp':20,'ability_scores_json':json.dumps({'str':10,'dex':12,'con':10,'int':11,'wis':10,'cha':16}),'skill_prof_json':'["arcana","perception","insight","religion"]','language_json':'["common","elvish"]','_classes':[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}], '_features':[{'feature_id':id,'name':id,'source_type':'class'} for id in ['font-of-magic','wild-magic--wild-magic-surge--lvl1']], '_spells':[{'spell_id':'misty-step','casting_origin':'class','spellcasting_source':'sorcerer'},{'spell_id':'fire-bolt','casting_origin':'feature','spellcasting_source':'wizard','grant_owner_type':'race_trait','grant_owner_id':'cantrip'}]})
+    id=c['id'];ids.append(id);action(id,{'ability':'cast-spell','spellId':'misty-step','pool':'regular','slotLevel':2});cast=combat(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=combat(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[roll]});return id
+def open_all(page,id,en):
+    page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('button',name='All' if en else '全部',exact=True).click()
+def click(page,button,suffix):
+    with page.expect_response(lambda r:r.url.endswith(suffix) and r.request.method=='POST') as response:button.click()
+    assert response.value.status==200,response.value.text()
+    return response.value.json()
+try:
+ with sync_playwright() as p:
+  browser=p.chromium.launch(channel='msedge',headless=True)
+  for en,width in [(False,1440),(True,390),(False,390),(True,1440)]:
+   id=create(92 if en else 91);page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')"%('en' if en else 'zh'));open_all(page,id,en)
+   choice=page.get_by_test_id('reincarnation-choice');expect(choice.get_by_test_id('reincarnation-begin')).to_be_disabled();choice.get_by_test_id('reincarnation-repeat').select_option('once');click(page,choice.get_by_test_id('reincarnation-begin'),'/actions');expect(page.get_by_test_id('reincarnation-window')).to_contain_text('60')
+   before=read(id);api(f'/characters/{id}/actions','POST',{'type':'takeDamage','amount':100});open_all(page,id,en);expect(page.get_by_test_id('reincarnation-time')).to_have_count(0)
+   soul=page.get_by_test_id('reincarnation-soul');expect(soul.get_by_test_id('reincarnation-soul-save')).to_be_disabled();soul.get_by_test_id('reincarnation-decision').select_option('return');soul.get_by_test_id('reincarnation-eligible').check()
+   dm=en and width==1440
+   if dm:
+    soul.get_by_test_id('reincarnation-body-mode').select_option('dm');soul.get_by_test_id('reincarnation-race').select_option('dwarf');soul.get_by_test_id('reincarnation-subrace').select_option('hill-dwarf');soul.get_by_test_id('reincarnation-body-ruling').fill('DM: hill dwarf adult body')
+   else:
+    soul.get_by_test_id('reincarnation-die').fill('101');expect(soul.get_by_test_id('reincarnation-soul-save')).to_be_disabled();soul.get_by_test_id('reincarnation-die').fill('80')
+   click(page,soul.get_by_test_id('reincarnation-soul-save'),'/reincarnation');body=page.get_by_test_id('reincarnation-body');expect(body.get_by_test_id('reincarnation-frozen')).to_contain_text('DM:' if dm else '80');expect(body.get_by_test_id('reincarnation-frozen')).to_contain_text('Hill Dwarf' if dm else ('Human' if en else '人类'));open_all(page,id,en);expect(body.get_by_test_id('reincarnation-frozen')).to_contain_text('DM:' if dm else '80')
+   expect(page.get_by_test_id('reincarnation-soul')).to_have_count(0);expect(body.get_by_test_id('reincarnation-preview')).to_be_disabled();body.get_by_test_id('reincarnation-review-skills').locator('input[data-source-id="arcana"]').check();body.get_by_test_id('reincarnation-review-confirm').check()
+   preview=click(page,body.get_by_test_id('reincarnation-preview'),'/reincarnation/preview');assert not preview['ready'];expect(body.get_by_test_id('reincarnation-finish')).to_be_disabled()
+   for group in preview['groups']:
+    for option in group['options'][:group['choose_count']]:
+     if not dm and any(o['option_id']=='draconic' for o in group['options']):option=next(o for o in group['options'] if o['option_id']=='draconic')
+     body.get_by_test_id('reincarnation-racial-group').filter(has=page.locator('input[data-option-id="'+option['option_id']+'"]')).locator('input[data-option-id="'+option['option_id']+'"]').check()
+   expect(body.get_by_test_id('reincarnation-preview-result')).to_have_count(0)
+   preview=click(page,body.get_by_test_id('reincarnation-preview'),'/reincarnation/preview');assert preview['ready'];assert preview['maxHp']==(31 if dm else 25)
+   body.get_by_test_id('reincarnation-hp').fill(str(preview['maxHp']+1));body.get_by_test_id('reincarnation-hp-ruling').fill('DM: return with 7 HP');expect(body.get_by_test_id('reincarnation-finish')).to_be_disabled();body.get_by_test_id('reincarnation-hp').fill('7');expect(body.get_by_test_id('reincarnation-finish')).to_be_enabled()
+   assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),'horizontal overflow in body review';body.screenshot(path=str(artifacts/f'reincarnation-review-{en}-{width}.png'))
+   click(page,body.get_by_test_id('reincarnation-finish'),'/reincarnation');expect(page.get_by_test_id('reincarnation-outcome')).to_contain_text('Reincarnated' if en else '已转生');assert read(id)['current_hp']==7;assert read(id)['life_status']=='alive';assert read(id)['race_id']==('dwarf' if dm else 'human');assert read(id)['spell_slots_used_json']==before['spell_slots_used_json'];assert read(id)['feature_resources_json']==before['feature_resources_json'];assert 'perception' not in json.loads(read(id)['skill_prof_json']);assert not any(s['spell_id']=='fire-bolt' for s in read(id)['spells'])
+   open_all(page,id,en);expect(page.get_by_test_id('reincarnation-outcome')).to_contain_text('7/');page.get_by_test_id('reincarnation-seconds').fill('60');click(page,page.get_by_test_id('reincarnation-time'),'/actions');expect(page.get_by_test_id('reincarnation-window')).to_contain_text('expired' if en else '已到期');assert not errors,errors;page.close()
+  for en,reason in [(False,'unwilling'),(True,'soul-not-free')]:
+   id=create();source=combat(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-effect','id':source,'reincarnation':{'repeat':'once'}});api(f'/characters/{id}/actions','POST',{'type':'takeDamage','amount':100});page=browser.new_page(viewport={'width':390,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')"%('en' if en else 'zh'));open_all(page,id,en);page.get_by_test_id('reincarnation-decision').select_option(reason);click(page,page.get_by_test_id('reincarnation-soul-save'),'/reincarnation');expect(page.get_by_test_id('reincarnation-outcome')).to_contain_text('Did not return' if en else '未返回');assert read(id)['life_status']=='dead';page.close()
+  browser.close()
+ print('PASS Reincarnate UI: bilingual desktop/390px protection, death, frozen roll/DM body, sources, racial choices, preview invalidation, HP, return, refresh, expiry and soul failure')
+finally:
+ for id in ids:api(f'/characters/{id}','DELETE')

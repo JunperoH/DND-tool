@@ -11,3 +11,21 @@ export const reincarnationAction=z.discriminatedUnion('type',[
  z.object({...command,type:z.literal('finish'),review:reincarnationSourceReview.optional(),choices:z.array(option).max(100).default([]),hitPoints:z.number().int().positive(),hpRuling:z.string().trim().min(1).max(500)}),
 ]);
 export type ReincarnationAction=z.infer<typeof reincarnationAction>;
+export type ReincarnationReview=z.infer<typeof reincarnationSourceReview>;
+export type ReincarnationPreviewSelection=z.infer<typeof reincarnationPreviewInput>;
+export interface ReincarnationSources{
+ revision:number;
+ known:Record<'skills'|'tools'|'languages'|'spells',string[]>;
+ uncertain:Record<'skills'|'tools'|'languages'|'spells',string[]>;
+ removedSpells:string[];
+ ready:boolean;
+}
+export interface ReincarnationPreview{
+ revision:number;eventId:string;ready:boolean;
+ source:Omit<ReincarnationSources,'revision'>;
+ missing:import('../src/engine/types.js').RuleChoiceData[];
+ groups:import('../src/engine/types.js').RuleChoiceData[];
+ snapshot:import('./computed-character.js').ComputedCharacterSnapshot;
+ body:import('./reincarnation-state.js').ReincarnationBody;
+ maxHp:number;
+}

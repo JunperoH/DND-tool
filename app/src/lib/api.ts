@@ -1,3 +1,4 @@
+import type {ReincarnationAction,ReincarnationSources,ReincarnationPreview,ReincarnationPreviewSelection} from '../../shared/reincarnation-action';
 // ============================================================
 // API Client — thin wrapper over fetch for rule data
 // ============================================================
@@ -431,6 +432,9 @@ export interface CharacterComputedSnapshot {
 // ---- API functions ----
 
 export const api = {
+  reincarnationSources: (id:number)=>get<ReincarnationSources>(`/characters/${id}/reincarnation/sources`),
+  previewReincarnation: (id:number,selection:ReincarnationPreviewSelection)=>post<ReincarnationPreview>(`/characters/${id}/reincarnation/preview`,selection),
+  resolveReincarnation: (id:number,action:ReincarnationAction)=>post<CharacterRecord>(`/characters/${id}/reincarnation`,action),
   // Races
   getRaces: async () => {
     const races = filterRuleEntities(await get<RaceSummary[]>('/races'));

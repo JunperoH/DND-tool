@@ -1,3 +1,4 @@
+import type {ReincarnationAction} from '../../shared/reincarnation-action';
 import {surgeFlightSpeed} from '../../shared/surge-flight';
 import {effectiveCarryingCapacity} from '../../shared/creature-size'
 import {fleshSpeed} from '../../shared/revelation-flesh';
@@ -290,6 +291,15 @@ export default function CharacterView() {
       actionInFlight.current = false
       setPending(null)
     }
+  }
+
+  const runReincarnation = async (action: ReincarnationAction) => {
+    if (!character || actionInFlight.current) return false
+    actionInFlight.current = true
+    setPending('reincarnation')
+    try { setCharacter(await api.resolveReincarnation(character.id, action)); return true }
+    catch { return false }
+    finally { actionInFlight.current = false; setPending(null) }
   }
 
   const saveCombatState = async (state: CombatState) => {
@@ -729,7 +739,7 @@ export default function CharacterView() {
         </div>
       </Section>}
 
-      {activeTab === 'combat' && <CombatBoard character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} onSave={saveCombatState}
+      {activeTab === 'combat' && <CombatBoard onReincarnation={runReincarnation} character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} onSave={saveCombatState}
         health={<Section title={t('charView.hitPoints')} icon={<HeartPulse />}>
           <p data-testid="life-status" aria-live="polite" className="text-sm font-semibold">{t(`charView.life.${lifeStatus}`)}</p>
         <div className="grid gap-3 rounded border border-border bg-muted/20 p-3">
