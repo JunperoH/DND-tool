@@ -23,6 +23,27 @@ for(const row of reincarnationTable){
  assert.deepEqual(result.input.spells,basis.retained.spells);assert(!result.input.languages!.includes('elvish'));assert.equal(result.input.raceId,row.raceId);
 }
 assert.deepEqual(basis,frozen,'preview never mutates source choices or abilities');
+const variantBody={raceId:'human',subraceId:'variant-human'};
+async function withRacialFeat(featId:string){
+ let abilityIndex=0;const selected=(await picks(variantBody)).map(choice=>choice.optionType==='feat'?{...choice,optionId:featId}:choice.optionType==='ability_score'&&choice.ownerType==='subrace'?{...choice,optionId:['str','dex'][abilityIndex++]}:choice);
+ const feat=await provider.getFeat(featId);
+ for(const group of feat.choices??[]){const options=group.options?.length?group.options:await provider.resolveRuleChoiceOptions(group.id);selected.push(...options.slice(0,group.choose_count).map(option=>({choiceId:group.id,ownerType:group.owner_type,ownerId:group.owner_id,optionType:option.option_type,optionId:option.option_id,metadataJson:option.metadata_json,level:group.level})));}
+ return selected;
+}
+const heavy=await deriveReincarnationBuild(basis,variantBody,await withRacialFeat('heavy-armor-master'),provider);assert.equal(heavy.featIssues[0].featId,'heavy-armor-master');
+const fighterBasis={...basis,input:{...basis.input,classes:[{classId:'fighter',level:4}],levelChoices:[]},retained:{...basis.retained,spells:[]}};
+assert.equal((await deriveReincarnationBuild(fighterBasis,variantBody,await withRacialFeat('heavy-armor-master'),provider)).featIssues.length,0,'new-body class armor proficiency qualifies');
+assert.equal((await deriveReincarnationBuild(fighterBasis,variantBody,await withRacialFeat('spell-sniper'),provider)).featIssues[0].featId,'spell-sniper','a feat cannot qualify itself through its new cantrip');
+assert.equal((await deriveReincarnationBuild(basis,variantBody,await withRacialFeat('spell-sniper'),provider)).featIssues.length,0,'existing sorcerer spellcasting qualifies');
+assert.equal((await deriveReincarnationBuild({...fighterBasis,retained:{...fighterBasis.retained,spells:[{spellId:'magic-missile',isPrepared:false}]}},variantBody,await withRacialFeat('spell-sniper'),provider)).featIssues[0].featId,'spell-sniper','stored spell knowledge without an active casting source does not establish ability to cast');
+const duelistBasis={...basis,input:{...basis.input,baseAbilityScores:{...basis.input.baseAbilityScores,dex:11}}},duelistChoices=await withRacialFeat('defensive-duelist');
+assert.equal((await deriveReincarnationBuild(duelistBasis,variantBody,duelistChoices,provider)).featIssues[0].featId,'defensive-duelist');
+assert.equal((await deriveReincarnationBuild({...duelistBasis,input:{...duelistBasis.input,baseAbilityScores:{...duelistBasis.input.baseAbilityScores,dex:12}}},variantBody,duelistChoices,provider)).featIssues.length,0,'the new racial bonus may meet the real Dexterity 13 requirement');
+// Synthetic extra bonus tests the engine invariant; the printed Defensive Duelist feat grants no ability bonus.
+const selfBoostProvider=new Proxy(provider,{get(target,key){if(key==='getFeat')return async(id:string)=>{const feat=await target.getFeat(id);return id==='defensive-duelist'?{...feat,ability_increase_json:'{"dex":1}'}:feat;};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+const selfBoost=await deriveReincarnationBuild(duelistBasis,variantBody,duelistChoices,selfBoostProvider);assert.equal(selfBoost.computed.abilityScores.dex,13);assert.equal(selfBoost.featIssues[0].featId,'defensive-duelist','candidate bonuses must not satisfy their own prerequisite');
+const currentCaster={...fighterBasis,input:{...fighterBasis.input,classes:[{classId:'fighter',level:2},{classId:'wizard',level:2}]}};
+assert.equal((await deriveReincarnationBuild(currentCaster,variantBody,await withRacialFeat('metamagic-adept'),provider)).featIssues.length,0,'a newly acquired racial feat uses current Reincarnate capabilities, not first-level character creation');
 const human={raceId:'human',subraceId:null},humanChoices=await picks(human),normal=await deriveReincarnationBuild(basis,human,humanChoices,provider);
 assert.deepEqual(normal.computed.abilityScores,{str:11,dex:11,con:11,int:11,wis:11,cha:13});assert.equal(normal.computed.speed,30);assert(!normal.computed.skillProfs.has('perception'),'old elf Perception is removed');
 assert(!normal.computed.features.some(feature=>feature.id==='fey-ancestry'));assert(!normal.computed.grantedSpells.some(spell=>spell.id==='fire-bolt'),'old high-elf spell grant is removed');

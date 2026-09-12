@@ -1,4 +1,5 @@
-import type { FeatSummary } from '@/lib/api'
+import type {FeatData} from '../engine/types.js'
+type FeatSummary=Pick<FeatData,'prerequisite_en'|'prerequisite_zh'|'ability_increase_json'>
 import {
   ABILITY_KEYS,
   type AbilityBonus,
@@ -8,17 +9,17 @@ import {
   type ClassData,
   type LevelChoice,
   parseJson,
-} from '@/engine/types'
+} from '../engine/types.js'
 import {
   applyLevelChoiceBonuses,
   applyRacialBonuses,
-} from '@/engine/ability-scores'
-import { getMulticlassProficiencies } from '@/engine/multiclass'
+} from '../engine/ability-scores.js'
+import { getMulticlassProficiencies } from '../engine/multiclass.js'
 import {
   getCantripCount,
   getSingleClassSlots,
   getSpellcastingType,
-} from '@/engine/spell-slots'
+} from '../engine/spell-slots.js'
 
 const ABILITY_BY_NAME: Record<string, AbilityKey> = {
   strength: 'str',

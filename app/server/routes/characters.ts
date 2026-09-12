@@ -63,7 +63,7 @@ router.post('/:id/reincarnation/preview',async(req,res)=>{
  const id=characterId(req.params.id),character=id===null?null:loadCharacterRecord(getCharactersDb(),id,false),parsed=reincarnationPreviewInput.safeParse(req.body);
  if(!character){res.status(404).json({error:'Character not found'});return;}
  if(!parsed.success){res.status(400).json({error:'Invalid Reincarnate preview'});return;}
- try{const plan=await prepareReincarnationPlan(character,new SqlRuleDataProvider(getDnd5eDb()),parsed.data);res.json({revision:plan.revision,eventId:plan.eventId,ready:plan.ready,source:plan.source,missing:plan.missing,groups:plan.groups,snapshot:plan.snapshot,body:plan.body,maxHp:plan.maxHp});}
+ try{const plan=await prepareReincarnationPlan(character,new SqlRuleDataProvider(getDnd5eDb()),parsed.data);res.json({revision:plan.revision,eventId:plan.eventId,ready:plan.ready,source:plan.source,featIssues:plan.featIssues,missing:plan.missing,groups:plan.groups,snapshot:plan.snapshot,body:plan.body,maxHp:plan.maxHp});}
  catch(error){res.status(400).json({error:error instanceof Error?error.message:'Reincarnate preview failed'});}
 });
 router.post('/:id/reincarnation',async(req,res)=>{

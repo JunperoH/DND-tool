@@ -249,6 +249,7 @@ export interface FeatData extends RuleRelationsData {
   id: string;
   name_en: string;
   name_zh: string | null;
+  prerequisite_en?: string | null;
   prerequisite_zh: string | null;
   description_zh: string | null;
   ability_increase_json: string | null;

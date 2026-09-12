@@ -1378,7 +1378,7 @@ export function applyReincarnationRecord(db:Database,characterId:number,action:R
   if(action.type==='soul')combat.classState.sorcerer.surge!.reincarnation=chooseReincarnationBody(state,action.eventId,action.choice,()=>randomInt(1,101));
   else{
    if(!plan||plan.characterId!==characterId||plan.revision!==character.revision||plan.eventId!==action.eventId)throw new CharacterConflictError('Reincarnate derivation is stale');
-   if(!plan.ready)throw new CharacterActionError('Complete source review and required racial choices before returning');
+   if(!plan.ready)throw new CharacterActionError('Complete source review, required racial choices and feat prerequisites before returning');
    const revived=finishReincarnation(state,action.eventId,runtimeStateFromRecord(character),{...plan.body,maxHp:plan.maxHp,constitutionModifier:plan.constitutionModifier,hitPoints:action.hitPoints,hpRuling:action.hpRuling});
    const fields=CHARACTER_MAIN_FIELDS.filter(field=>Object.hasOwn(plan.patch,field));
    db.run(`UPDATE characters SET ${fields.map(field=>`${field}=?`).join(',')} WHERE id=?`,[...fields.map(field=>plan.patch[field]??null),characterId]);

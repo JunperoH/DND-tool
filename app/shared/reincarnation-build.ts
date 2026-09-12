@@ -1,5 +1,6 @@
 import {CharacterRuntimeError} from './character-runtime.js';
 import {restoreReincarnationAbilities} from './reincarnation-abilities.js';
+import {checkFeatPrerequisites,hasClassSpellcastingCapability,normalizedArmorProficiencies} from '../src/lib/feat-prerequisites.js';
 import type {ReincarnationBody} from './reincarnation-state.js';
 import {buildCharacter} from '../src/engine/character-builder.js';
 import {collectRuleSources} from '../src/engine/rule-sources.js';
@@ -58,6 +59,16 @@ export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,bod
   selectedFeatIds:[...selectedFeatIds,...selectIds('feat')],ruleChoices:[...retainedChoices,...selected],
   skillProficiencies:[...new Set([...basis.retained.skills,...selectIds('skill')])],toolProficiencies:[...new Set([...basis.retained.tools,...selectIds('tool')])],languages:[...new Set([...basis.retained.languages,...selectIds('language')])],spells:structuredClone(basis.retained.spells)};
  const computed=await buildCharacter(next,provider),sources=await collectRuleSources(next,provider),active=new Set(sources.activeIds);
+ const featIssues:Array<{featId:string;name:string;nameEn:string;prerequisite:string;prerequisiteEn:string}>=[];
+ for(const featId of new Set(selectIds('feat'))){
+  const feat=await provider.getFeat(featId);
+  // A newly chosen feat cannot qualify itself with its own ability, armor or spell grant.
+  const beforeFeat=await buildCharacter({...next,selectedFeatIds:next.selectedFeatIds?.filter(id=>id!==featId),ruleChoices:next.ruleChoices?.filter(choice=>!(choice.ownerType==='feat'&&choice.ownerId===featId)&&!(choice.optionType==='feat'&&choice.optionId===featId))},provider);
+  const classes=new Map(await Promise.all(next.classes.map(async entry=>[entry.classId,await provider.getClass(entry.classId)] as const)));
+  const spellcasting=hasClassSpellcastingCapability(next.classes,classes);
+  const qualified=checkFeatPrerequisites(feat,{abilityScores:beforeFeat.abilityScores,armorProficiencies:normalizedArmorProficiencies(beforeFeat.armorProfs),canCastSpell:spellcasting||beforeFeat.grantedSpells.length>0,hasSpellcastingFeature:spellcasting,raceIds:[next.raceId,next.subraceId??'']});
+  if(!qualified.met||(!feat.prerequisite_en&&!!feat.prerequisite_zh))featIssues.push({featId,name:feat.name_zh||feat.name_en,nameEn:feat.name_en,prerequisite:feat.prerequisite_zh||feat.prerequisite_en||'需要完整的先决条件规则',prerequisiteEn:feat.prerequisite_en||'Complete prerequisite rules are required'});
+ }
  for(const grant of computed.ruleInterpretation.grants)if(grant.status==='applied'){active.add(grant.relation.granted_id);if(grant.canonicalId)active.add(grant.canonicalId);}
  for(const choice of next.ruleChoices??[])active.add(choice.optionId);
  const missing:RuleChoiceData[]=[],availableGroups:RuleChoiceData[]=[];
@@ -71,5 +82,5 @@ export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,bod
   const optional=parseJson<{optional?:boolean|string}>(group.condition_json,{}).optional;
   if(chosen.length!==group.choose_count&&!(chosen.length===0&&(optional===true||optional==='true')))missing.push(group);
  }
- return {input:next,computed,missing,groups:availableGroups,removedFeatIds:[...removedFeats],abilityRestoration:restored.evidence};
+ return {input:next,computed,missing,groups:availableGroups,featIssues,removedFeatIds:[...removedFeats],abilityRestoration:restored.evidence};
 }

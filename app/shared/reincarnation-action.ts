@@ -28,4 +28,5 @@ export interface ReincarnationPreview{
  snapshot:import('./computed-character.js').ComputedCharacterSnapshot;
  body:import('./reincarnation-state.js').ReincarnationBody;
  maxHp:number;
+ featIssues:Array<{featId:string;name:string;nameEn:string;prerequisite:string;prerequisiteEn:string}>;
 }
