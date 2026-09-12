@@ -5,10 +5,6 @@ import type {SpellData,EquipmentData} from '../src/engine/types.js';
 import type {WildShapeForm} from './wild-shape-forms.js';
 import {CharacterRuntimeError,type CharacterRuntimeState} from './character-runtime.js';
 import {polymorphChoice,surgePolymorphRecord} from './surge-polymorph-state.js';
-import {polymorphStateSchema} from './polymorph-state.js';
-import {surgeSheepForm} from './polymorph-form.js';
-import {assumePolymorphLife} from './polymorph-life.js';
-import {polymorphRuntime} from './polymorph-runtime-life.js';
 import {spellCastRecordSchema} from './spell-cast-state.js';
 import {spellCastingSaveDC} from './spell-save-rules.js';
 import {ownSaveRoll} from './saving-throws.js';
@@ -31,14 +27,11 @@ export function castSurgePolymorph(c:CharacterRecord,combat:CombatState,input:z.
  const immune=s.shapechanger?'shapechanger':runtime.currentHp<=0?'zero-hp':null;
  if(immune&&s.rolls)throw new CharacterRuntimeError('An immune target does not roll a Polymorph save');
  const roll=immune?null:ownSaveRoll(c,combat,'wis',{saveMode:s.saveMode,rolls:s.rolls,additionalDisadvantage:!!surgeSaveId},id,die,'浪涌变形术感知豁免','Surge Polymorph Wisdom save');
- const outcome=immune??(roll!.total>=dc?'saved':'transformed');
- if(outcome==='transformed'){
-  const form=surgeSheepForm(goat);runtime=polymorphRuntime(assumePolymorphLife(runtime,form,id));
-  combat.classState.polymorph=polymorphStateSchema.parse({id,sourceId,form,currentHp:form.maxHp,hitDiceUsed:0,remainingSeconds:3600});
- }
+ const outcome=immune??'pending-save';
+ if(roll)roll.geniusSaveWindow={save:'wis',dc,open:true};
  state.polymorphs=[surgePolymorphRecord.parse({cast,componentsAvailable:s.componentsAvailable,dc,outcome,save:roll?{id:roll.id,mode:roll.mode,dice:roll.rows[0].dice,bonus:roll.rows[0].bonus,total:roll.total}:null}),...(state.polymorphs??[])].slice(0,40);
  if(roll)combat.history=[roll,...combat.history].slice(0,20);
  if(surgeSaveId&&nextSave)nextSave.seconds=0;
  combat.classState.spellCasts=[cast,...combat.classState.spellCasts].slice(0,20);endSurgeInvisibility(combat,'spell');
- return {runtime,summary:`浪涌变形术：感知豁免DC ${dc}${roll?`，结果${roll.total}`:''}；${outcome==='transformed'?'变为绵羊，持续一小时，无需专注':outcome==='saved'?'豁免成功，未变形':'目标免疫，未变形'}`,summaryEn:`Surge Polymorph: Wisdom DC ${dc}${roll?`, total ${roll.total}`:''}; ${outcome==='transformed'?'sheep form for one hour without concentration':outcome==='saved'?'save succeeded; no transformation':'immune target; no transformation'}`};
+ return {runtime,summary:`浪涌变形术：感知豁免DC ${dc}${roll?`，结果${roll.total}`:''}；${outcome==='pending-save'?'等待豁免调整与确认，尚未变形':'目标免疫，未变形'}`,summaryEn:`Surge Polymorph: Wisdom DC ${dc}${roll?`, total ${roll.total}`:''}; ${outcome==='pending-save'?'awaiting save adjustments and confirmation; no transformation yet':'immune target; no transformation'}`};
 }

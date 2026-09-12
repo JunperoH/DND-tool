@@ -12,22 +12,30 @@ def api(path, method='GET', body=None):
 def record(id): return api(f'/characters/{id}')
 def action(id, selection): return api(f'/characters/{id}/actions','POST',{'type':'resolveClassAction','requestId':str(uuid.uuid4()),'expectedRevision':record(id)['revision'],'selection':selection})
 def state(id): return json.loads(record(id)['combat_state_json'])
-def create(roll):
-    r=api('/characters','POST',{'name':'Sheep UI acceptance','race_id':'human','class_id':'sorcerer','subclass_id':'wild-magic','level':3,'max_hp':30,'current_hp':21,'ability_scores_json':'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',
-      '_classes':[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}], '_features':[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}], '_spells':[{'spell_id':'misty-step','spellcasting_source':'sorcerer'}]})
+def create(roll,genius=False):
+    r=api('/characters','POST',{'name':'Sheep UI acceptance','race_id':'human','class_id':'sorcerer','subclass_id':'wild-magic','level':10 if genius else 3,'max_hp':30,'current_hp':21,'ability_scores_json':json.dumps({'str':14,'dex':14,'con':14,'int':18 if genius else 10,'wis':10,'cha':18}),
+      '_classes':[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}]+([{'class_id':'artificer','level':7}] if genius else []), '_features':[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}]+([{'feature_id':'artificer--flash-of-genius--lvl7','name':'Flash of Genius'}] if genius else []), '_spells':[{'spell_id':'misty-step','spellcasting_source':'sorcerer'}]})
     id=r['id'];ids.append(id);action(id,{'ability':'cast-spell','spellId':'misty-step','pool':'regular','slotLevel':2});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[roll]});return id
 def open_all(page,id,en):
     page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('button',name='All' if en else '全部',exact=True).click()
 def click_action(page,button):
     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
     assert response.value.status==200,response.value.text()
+def finish_save(page,id,en):
+    if state(id)['classState']['sorcerer']['surge']['polymorphs'][0]['outcome']!='pending-save':return
+    panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-status')).to_contain_text('Awaiting' if en else '等待')
+    assert not state(id)['classState'].get('polymorph');assert record(id)['current_hp']==21
+    open_all(page,id,en);expect(panel.get_by_test_id('polymorph-resolve')).to_be_enabled()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),'pending save horizontal overflow'
+    panel.screenshot(path=str(artifacts/f'polymorph-pending-{en}-{page.viewport_size["width"]}.png'))
+    click_action(page,panel.get_by_test_id('polymorph-resolve'))
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for en,width in [(False,1440),(True,390),(False,390),(True,1440)]:
    id=create(77 if en else 78);page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    form=page.get_by_test_id('polymorph-choice');expect(form.get_by_test_id('polymorph-cast')).to_be_disabled();form.get_by_test_id('polymorph-kind').select_option('ordinary');form.get_by_test_id('polymorph-components').check();form.get_by_test_id('polymorph-dice').fill('21');expect(form.get_by_test_id('polymorph-cast')).to_be_disabled();form.get_by_test_id('polymorph-dice').fill('1')
-   click_action(page,form.get_by_test_id('polymorph-cast'));panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-status')).to_contain_text('3/3');expect(panel.get_by_test_id('polymorph-dispel')).to_be_disabled();open_all(page,id,en);expect(panel.get_by_test_id('polymorph-status')).to_contain_text('3600')
+   click_action(page,form.get_by_test_id('polymorph-cast'));finish_save(page,id,en);panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-status')).to_contain_text('3/3');expect(panel.get_by_test_id('polymorph-dispel')).to_be_disabled();open_all(page,id,en);expect(panel.get_by_test_id('polymorph-status')).to_contain_text('3600')
    attacks=page.get_by_test_id('attack-actions');expect(attacks.get_by_test_id('polymorph-no-attacks')).to_be_visible();attacks.get_by_role('checkbox',name='Confirm this action is available' if en else '确认本次动作可用',exact=True).check();expect(attacks.get_by_test_id('start-attack-action')).to_be_disabled()
    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),'horizontal overflow';panel.screenshot(path=str(artifacts/f'polymorph-{en}-{width}.png'))
    click_action(page,panel.get_by_test_id('polymorph-time'));expect(panel.get_by_test_id('polymorph-status')).to_contain_text('3540')
@@ -41,10 +49,15 @@ try:
     id=create(77);page=browser.new_page(viewport={'width':390,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);form=page.get_by_test_id('polymorph-choice');form.get_by_test_id('polymorph-kind').select_option('shapechanger' if immune else 'ordinary');form.get_by_test_id('polymorph-components').check()
     if immune:expect(form.get_by_test_id('polymorph-dice')).to_have_count(0)
     else:form.get_by_test_id('polymorph-dice').fill('20')
-    click_action(page,form.get_by_test_id('polymorph-cast'));panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-status')).to_contain_text(('Immune to Polymorph' if immune else 'Save succeeded') if en else ('免疫变形术' if immune else '豁免成功'));expect(panel.get_by_test_id('polymorph-time')).to_have_count(0);assert record(id)['current_hp']==21;page.close()
+    click_action(page,form.get_by_test_id('polymorph-cast'));finish_save(page,id,en);panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-status')).to_contain_text(('Immune to Polymorph' if immune else 'Save succeeded') if en else ('免疫变形术' if immune else '豁免成功'));expect(panel.get_by_test_id('polymorph-time')).to_have_count(0);assert record(id)['current_hp']==21;page.close()
   for en in [False,True]:
    id=create(21);source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-effect','id':source});action(id,{'ability':'next-turn'});action(id,{'ability':'start-own-turn'});action(id,{'ability':'cast-spell','spellId':'misty-step','pool':'regular','slotLevel':2});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[77]})
-   page=browser.new_page(viewport={'width':390,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);form=page.get_by_test_id('polymorph-choice');expect(form.get_by_test_id('polymorph-next-save')).to_be_visible();form.get_by_test_id('polymorph-kind').select_option('ordinary');form.get_by_test_id('polymorph-components').check();form.get_by_test_id('polymorph-dice').fill('18');expect(form.get_by_test_id('polymorph-cast')).to_be_disabled();form.get_by_test_id('polymorph-mode').select_option('advantage');expect(form.get_by_test_id('polymorph-cast')).to_be_enabled();click_action(page,form.get_by_test_id('polymorph-cast'));assert state(id)['classState']['sorcerer']['surge']['nextSave']['seconds']==0;expect(page.get_by_test_id('polymorph-status')).to_contain_text('Save succeeded' if en else '豁免成功');page.close()
+   page=browser.new_page(viewport={'width':390,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);form=page.get_by_test_id('polymorph-choice');expect(form.get_by_test_id('polymorph-next-save')).to_be_visible();form.get_by_test_id('polymorph-kind').select_option('ordinary');form.get_by_test_id('polymorph-components').check();form.get_by_test_id('polymorph-dice').fill('18');expect(form.get_by_test_id('polymorph-cast')).to_be_disabled();form.get_by_test_id('polymorph-mode').select_option('advantage');expect(form.get_by_test_id('polymorph-cast')).to_be_enabled();click_action(page,form.get_by_test_id('polymorph-cast'));finish_save(page,id,en);assert state(id)['classState']['sorcerer']['surge']['nextSave']['seconds']==0;expect(page.get_by_test_id('polymorph-status')).to_contain_text('Save succeeded' if en else '豁免成功');page.close()
+  for en in [False,True]:
+   id=create(77,True);page=browser.new_page(viewport={'width':390,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
+   form=page.get_by_test_id('polymorph-choice');form.get_by_test_id('polymorph-kind').select_option('ordinary');form.get_by_test_id('polymorph-components').check();form.get_by_test_id('polymorph-dice').fill('13');click_action(page,form.get_by_test_id('polymorph-cast'))
+   panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-current-save')).to_contain_text('13');genius=panel.get_by_test_id('genius-after');genius.get_by_test_id('genius-after-confirm').check();click_action(page,genius.get_by_test_id('genius-after-apply'));expect(panel.get_by_test_id('polymorph-current-save')).to_contain_text('17');assert not state(id)['classState'].get('polymorph')
+   finish_save(page,id,en);expect(panel.get_by_test_id('polymorph-status')).to_contain_text('Save succeeded' if en else '豁免成功');assert state(id)['classState']['artificer']['geniusUsed']==1;page.close()
   browser.close()
  print('PASS Polymorph UI: both languages at desktop/390px, input validation, casting, refresh, HP, time, dispel and expiry')
 finally:

@@ -1,5 +1,5 @@
 import {glowChoice,glowRecord,glowSelections,advanceGlowTime} from './surge-glow-state.js';
-import {polymorphChoice,surgePolymorphRecord,polymorphDispel} from './surge-polymorph-state.js';
+import {polymorphChoice,surgePolymorphRecord,polymorphDispel,polymorphResolve} from './surge-polymorph-state.js';
 import {veilChoice,veilRecord,veilSelections,advanceVeilTime,endSelfVeils} from './surge-veil-state.js';
 import {advanceFlightTime,flightChoice,flightRecord,flightSelections} from './surge-flight-state.js';
 import {advanceAerialTime,levitateChoice,aerialRecord,aerialSelections} from './surge-aerial-state.js';
@@ -19,7 +19,7 @@ import type {CombatState} from './combat.js';
 import {z} from 'zod';
 const surgePlace=z.string().trim().min(1).max(160);
 export const surgeSelections=[
- polymorphDispel,
+ polymorphDispel,polymorphResolve,
  ...glowSelections,...veilSelections,...flightSelections,...aerialSelections,astralReturn,flumphCountSelection,surgeCreatureDepart, surgeAreaEndSelection,
  z.object({ability:z.literal('wild-surge-ignite'),sourceId:z.string().uuid(),object:z.string().trim().min(1).max(160),holder:z.enum(['self','unattended']),flammable:z.literal(true),touchedNow:z.literal(true)}),
  appearanceEndSelection,

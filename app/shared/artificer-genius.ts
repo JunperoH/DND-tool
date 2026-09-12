@@ -136,6 +136,7 @@ export function resolveGeniusAfter(c: CharacterRecord, combat: CombatState, inpu
     closeGeniusSaveWindows(combat);
     const dc = original.geniusSaveWindow.dc;
     const adjusted: RollRecord = {...structuredClone(original), id: requestId, adjustmentOf: original.id,
+      geniusSaveWindow: {...original.geniusSaveWindow, open: true},
       name: '灵光一闪', nameEn: 'Flash of Genius', at: new Date().toISOString(), total,
       formula: `${original.formula} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)}`,
       genius: {subject: 'self', target, bonus, baseTotal, dc, outcome: dc === null ? 'pending' : total >= dc ? 'passed' : 'failed'},
