@@ -1,3 +1,4 @@
+import {resolvePolymorphSaveSpell} from './save-spell-adjustment.js';
 import {resolvePolymorphSave} from './surge-polymorph-save.js';
 import {createGlow,resolveGlow} from './surge-glow.js';
 import {castSurgePolymorph} from './surge-polymorph.js';
@@ -57,6 +58,7 @@ export function closeSurgeWindow(combat:CombatState,selection:{ability:string;ca
 const isSurgeCommand=(key:string)=>['wild-surge-flumph-count','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-effect','wild-surge-applied'].includes(key);
 export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:Pick<CombatRules,'spell'|'form'>&Partial<Pick<CombatRules,'equipment'>>){
  const s=surgeSchema.parse(input),state=combat.classState.sorcerer.surge??={records:[]};let summary:string,summaryEn:string;
+ if(s.ability==='wild-surge-polymorph-save-spell')return {...resolvePolymorphSaveSpell(combat,s,id,die),runtime};
  if(s.ability==='wild-surge-polymorph-resolve')return resolvePolymorphSave(combat,s,runtime,rules?.form);
  if(s.ability==='wild-surge-polymorph-dispelled'){
   if(combat.classState.polymorph?.id!==s.castId||runtime.polymorph?.id!==s.castId)throw new CharacterRuntimeError('Choose the active Polymorph casting');

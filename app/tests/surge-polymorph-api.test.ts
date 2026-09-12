@@ -17,6 +17,23 @@ async function nextSurge(id:number,percentile:number){
  const castId=combat(await read(id)).classState.sorcerer.surge!.window!.castId;await act(id,{ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1});const source=combat(await read(id)).classState.sorcerer.surge!.records[0].id;await act(id,{ability:'wild-surge-roll',id:source,rolls:[percentile]});return source;
 }
 try{
+ const spells=await pending(77),spellCast=await act(spells.id,{ability:'wild-surge-effect',id:spells.source,polymorph:{...choice,rolls:[13]}},200,false),spellEntry=combat(spellCast.after).classState.sorcerer.surge!.polymorphs![0];
+ let spellRollId=spellEntry.save!.id;
+ const spellInput=(spellId:string,roll:number)=>({ability:'wild-surge-polymorph-save-spell',castId:spellEntry.cast.id,rollId:spellRollId,spellId,caster:`Scene ${spellId} caster`,source:`scene-${spellId}-1`,activeDuringSave:true,concentrationConfirmed:true,resistanceUnused:spellId==='resistance'?true:undefined,roll});
+ await act(spells.id,{...spellInput('bless',2),activeDuringSave:false},400);await act(spells.id,spellInput('guidance',2),400);await act(spells.id,spellInput('bless',5),400);
+ for(const [spellId,die,total] of [['bless',2,15],['bane',3,12],['resistance',4,16]] as const){
+  if(spellId==='bane')await act(spells.id,{...spellInput(spellId,die),caster:'Scene bless caster'},400);
+  if(spellId==='resistance')await act(spells.id,{...spellInput(spellId,die),resistanceUnused:undefined},400);
+  const previous=spellRollId,adjusted=await act(spells.id,spellInput(spellId,die),200,false),latest=combat(adjusted.after).history[0];
+  assert.equal(latest.total,total);assert.equal(latest.adjustmentOf,previous);assert.equal(combat(adjusted.after).classState.polymorph,undefined);assert.equal(adjusted.after.feature_resources_json,spellCast.after.feature_resources_json);
+  spellRollId=latest.id;await act(spells.id,spellInput(spellId,die),400);
+ }
+ await act(spells.id,{ability:'wild-surge-polymorph-resolve',castId:spellEntry.cast.id,rollId:spellEntry.save!.id},400);
+ await act(spells.id,{ability:'wild-surge-polymorph-resolve',castId:spellEntry.cast.id,rollId:spellRollId});
+ const settledSpells=combat(await read(spells.id)).classState.sorcerer.surge!.polymorphs![0];assert.equal(settledSpells.outcome,'saved');assert.deepEqual(settledSpells.spellAdjustments!.map(a=>a.adjustment),[2,-3,4]);assert.equal(settledSpells.spellAdjustments![2].sourceEnded,true);
+ const nextSpellSource=await nextSurge(spells.id,78),again=await act(spells.id,{ability:'wild-surge-effect',id:nextSpellSource,polymorph:choice},200,false),againEntry=combat(again.after).classState.sorcerer.surge!.polymorphs![0];
+ await act(spells.id,{...spellInput('resistance',4),castId:againEntry.cast.id,rollId:againEntry.save!.id},400);
+ await act(spells.id,{ability:'wild-surge-polymorph-resolve',castId:againEntry.cast.id,rollId:againEntry.save!.id});
  const waiting=await pending(77),opened=await act(waiting.id,{ability:'wild-surge-effect',id:waiting.source,polymorph:choice},200,false),openCombat=combat(opened.after),openEntry=openCombat.classState.sorcerer.surge!.polymorphs![0];
  assert.equal(openEntry.outcome,'pending-save');assert.equal(openCombat.classState.polymorph,undefined);assert.equal(projectDruidCharacter(opened.after).current_hp,21);
  assert.equal((await req(`/characters/${waiting.id}/actions`,'POST',opened.command)).status,200,'casting replay does not resolve the save');

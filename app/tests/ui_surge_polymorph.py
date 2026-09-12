@@ -58,6 +58,16 @@ try:
    form=page.get_by_test_id('polymorph-choice');form.get_by_test_id('polymorph-kind').select_option('ordinary');form.get_by_test_id('polymorph-components').check();form.get_by_test_id('polymorph-dice').fill('13');click_action(page,form.get_by_test_id('polymorph-cast'))
    panel=page.get_by_test_id('polymorph-record');expect(panel.get_by_test_id('polymorph-current-save')).to_contain_text('13');genius=panel.get_by_test_id('genius-after');genius.get_by_test_id('genius-after-confirm').check();click_action(page,genius.get_by_test_id('genius-after-apply'));expect(panel.get_by_test_id('polymorph-current-save')).to_contain_text('17');assert not state(id)['classState'].get('polymorph')
    finish_save(page,id,en);expect(panel.get_by_test_id('polymorph-status')).to_contain_text('Save succeeded' if en else '豁免成功');assert state(id)['classState']['artificer']['geniusUsed']==1;page.close()
+  for en,width in [(False,1440),(True,390),(False,390),(True,1440)]:
+   id=create(77);page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
+   form=page.get_by_test_id('polymorph-choice');form.get_by_test_id('polymorph-kind').select_option('ordinary');form.get_by_test_id('polymorph-components').check();form.get_by_test_id('polymorph-dice').fill('13');click_action(page,form.get_by_test_id('polymorph-cast'))
+   panel=page.get_by_test_id('polymorph-record');spells=panel.get_by_test_id('polymorph-save-spells');spells.locator('summary').click()
+   for kind,die,total in [('bless','2','15'),('bane','3','12'),('resistance','4','16')]:
+    spells.get_by_test_id('save-spell-kind').select_option(kind);spells.get_by_test_id('save-spell-caster').fill('Scene '+kind+' caster');spells.get_by_test_id('save-spell-source').fill('encounter-'+kind);spells.get_by_test_id('save-spell-die').fill('5');spells.get_by_test_id('save-spell-active').check();expect(spells.get_by_test_id('save-spell-apply')).to_be_disabled();spells.get_by_test_id('save-spell-die').fill(die)
+    if kind=='resistance':
+     expect(spells.get_by_test_id('save-spell-apply')).to_be_disabled();spells.get_by_test_id('save-spell-unused').check()
+    click_action(page,spells.get_by_test_id('save-spell-apply'));expect(panel.get_by_test_id('polymorph-current-save')).to_contain_text(total);expect(spells.get_by_test_id('save-spell-apply')).to_be_disabled()
+   expect(panel.get_by_test_id('polymorph-spell-evidence')).to_have_count(3);assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');panel.screenshot(path=str(artifacts/f'polymorph-spells-{en}-{width}.png'));click_action(page,panel.get_by_test_id('polymorph-resolve'));open_all(page,id,en);expect(panel.get_by_test_id('polymorph-spell-evidence')).to_have_count(3);expect(panel.get_by_test_id('polymorph-status')).to_contain_text('Save succeeded' if en else '豁免成功');page.close()
   browser.close()
  print('PASS Polymorph UI: both languages at desktop/390px, input validation, casting, refresh, HP, time, dispel and expiry')
 finally:
