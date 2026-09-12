@@ -1,3 +1,4 @@
+import {hasteLethargy} from './haste-state.js';
 import type { EquipmentData } from '../src/engine/types.js';
 import { formEquipmentInputSchema } from './druid-equipment-state.js';
 import { druidEquipmentSelections, isDruidEquipmentSelection, resolveDruidEquipment, prepareFormEquipment } from './druid-equipment.js';
@@ -57,6 +58,7 @@ export function resolveDruid(character: CharacterRecord, current: CharacterRunti
   if (bonusAction && sorceryBonusUsed(combat)) fail('Your bonus action is already used');
   const active = () => shape && runtime.wildShape ? shape : fail('Wild Shape is not active');
   const onTurn = () => {
+    if (hasteLethargy(combat)) fail('Haste lethargy prevents actions and bonus actions');
     if (!combat.classState.ownTurn || cannotAct(character, combat)) fail('This Wild Shape action requires your own turn and the ability to act');
   };
   const pay = (uses: number) => {

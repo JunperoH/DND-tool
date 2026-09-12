@@ -1,3 +1,4 @@
+import {hasteLethargy} from './haste-state.js';
 import { z } from 'zod';
 import { activeDruidBodyId } from './druid-body.js';
 import type { CharacterRecord } from './character-document.js';
@@ -54,6 +55,7 @@ function damageReceipt(combat: CombatState, effect: Pick<DruidSpecial, 'target' 
   return result;
 }
 export function payFormAction(combat: CombatState, source: 'normal' | 'surge') {
+  if (hasteLethargy(combat)) fail('Haste lethargy prevents taking a form action');
   const attacks = combat.classState.attacks;
   if (attacks.action && !attacks.action.expired && attacks.action.strikes.some(s => !s.damageId)) fail('Finish the current Attack action first');
   if (source === 'normal' ? attacks.normalUsed : !attacks.surgeAvailable) fail('That action is not available');

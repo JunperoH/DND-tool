@@ -1,3 +1,4 @@
+import {hasteLethargy} from './haste-state.js';
 import { formHasTrait, rampageSchema } from './druid-battle-state.js';
 import {grantMovementDash,spendMovement} from './movement-budget.js';
 import {bardCombatStats} from './bard-weapons.js';
@@ -39,7 +40,7 @@ export function resolveDruidTrait(character: CharacterRecord, current: Character
   const input = schema.parse(raw), druid = combat.classState.druid, shape = druid.shape;
   let runtime = current, name = '形态特性', nameEn = 'Form trait';
   let summary: string, summaryEn: string;
-  const own = () => { if (!combat.classState.ownTurn || cannotAct(character, combat)) fail('Use this on your turn while able to act'); };
+  const own = () => { if (hasteLethargy(combat)) fail('Haste lethargy prevents actions and movement'); if (!combat.classState.ownTurn || cannotAct(character, combat)) fail('Use this on your turn while able to act'); };
   if (input.ability === 'wild-shape-weapon-miss') {
     const hit = druid.weaponHits.find(hit => hit.id === input.hitId && !hit.completed && hit.shapeId === shape?.id && hit.turn === combat.classState.turn);
     if (!hit || hit.natural === 20) fail('Choose an unresolved form weapon hit that is not a natural 20');

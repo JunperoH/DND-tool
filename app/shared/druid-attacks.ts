@@ -1,3 +1,4 @@
+import {hasteLethargy} from './haste-state.js';
 import {endSurgeInvisibility} from './wild-surge-state.js';
 import {tranceMinimum} from './trance-order-state.js';
 import { requireGlimmerDamageConfirmed } from './infiltrator-glimmer.js';
@@ -90,6 +91,7 @@ export function resolveDruidAttack(character: CharacterRecord, combat: CombatSta
     if (!bonus.attackId && sorceryBonusUsed(combat)) throw new CharacterRuntimeError('Your bonus action is already used');
   }
   if (input.ability === 'wild-shape-multiattack') {
+    if (hasteLethargy(combat)) throw new CharacterRuntimeError('Haste lethargy prevents Multiattack');
     if (combat.classState.attacks.action && !combat.classState.attacks.action.expired && combat.classState.attacks.action.strikes.some(s => !s.damageId)) throw new CharacterRuntimeError('Finish the current Attack action before Multiattack');
     if (combat.classState.druid.singleAttacks.some(attack => attack.shapeId === shape.id && attack.turn === combat.classState.turn && !attack.damageId)) throw new CharacterRuntimeError('Finish the recorded form attacks before starting Multiattack');
     if (combat.classState.druid.sequence?.turn === combat.classState.turn && combat.classState.druid.sequence.strikes.some(strike => !strike.damageId)) throw new CharacterRuntimeError('Finish or forgo the current Multiattack strikes first');
@@ -121,6 +123,7 @@ export function resolveDruidAttack(character: CharacterRecord, combat: CombatSta
   if (strike && (strike.actionId !== input.actionId || (input.kind === 'attack' && strike.attackId))) throw new CharacterRuntimeError('Use the listed action once for this strike');
   if (strike?.target && strike.target !== input.target) throw new CharacterRuntimeError('Resolve damage against the target of this attack');
   if (strike?.natural === 1 && input.kind === 'damage') throw new CharacterRuntimeError('A natural 1 misses');
+  if (hasteLethargy(combat) && !reaction && !(input.kind === 'damage' && strike?.attackId)) throw new CharacterRuntimeError('Haste lethargy prevents new form attacks');
   const hitOptions = strike?.hitOptions && input.kind === 'damage' ? strike.hitOptions : druidHitOptionsSchema.parse(input);
   if (input.source === 'rampage' && (input.sequenceId || input.bonusId || input.swallow)) throw new CharacterRuntimeError('Rampage grants one Bite, not another action combination');
   if (shape.form.id === 'stirge') {
