@@ -14,6 +14,12 @@ export interface ReincarnationBuildBasis{
  legacyBaseScores?:AbilityScores;
  retained:{skills:string[];tools:string[];languages:string[];spells:NonNullable<CharacterInput['spells']>};
 }
+export function nonracialReincarnationChoices(input:CharacterInput){
+ const choices=input.ruleChoices??[],racialFeats=new Set(choices.filter(option=>racial(option.ownerType)&&option.optionType==='feat').map(option=>option.optionId));
+ const retainedFeats=new Set([...input.levelChoices.flatMap(choice=>choice.type==='feat'&&choice.featId?[choice.featId]:[]),...choices.filter(option=>!racial(option.ownerType)&&option.optionType==='feat').map(option=>option.optionId)]);
+ const removedFeats=new Set([...racialFeats].filter(id=>!retainedFeats.has(id)));
+ return {removedFeats,ruleChoices:choices.filter(option=>!racial(option.ownerType)&&!(option.ownerType==='feat'&&removedFeats.has(option.ownerId??''))),selectedFeatIds:(input.selectedFeatIds??[]).filter(id=>!removedFeats.has(id))};
+}
 export async function reincarnationRaceChoices(body:ReincarnationBody,provider:RuleDataProvider){
  const race=await provider.getRace(body.raceId),subrace=body.subraceId?await provider.getSubrace(body.subraceId):null;
  if(subrace&&subrace.race_id!==race.id)fail('The Reincarnate subrace does not belong to the selected race');
@@ -27,10 +33,7 @@ export async function reincarnationRaceChoices(body:ReincarnationBody,provider:R
 /** Compute the full new ancestry with the ordinary engine; never write a character or restore resources here. */
 export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,body:ReincarnationBody,choices:SelectedRuleOptionData[],provider:RuleDataProvider){
  const restored=await restoreReincarnationAbilities(basis.input,provider,basis.legacyBaseScores),input=restored.input,{race,subrace,groups}=await reincarnationRaceChoices(body,provider);
- const oldChoices=input.ruleChoices??[],oldRacialFeats=new Set(oldChoices.filter(option=>racial(option.ownerType)&&option.optionType==='feat').map(option=>option.optionId));
- const retainedFeats=new Set([...input.levelChoices.flatMap(choice=>choice.type==='feat'&&choice.featId?[choice.featId]:[]),...oldChoices.filter(option=>!racial(option.ownerType)&&option.optionType==='feat').map(option=>option.optionId)]);
- const removedFeats=new Set([...oldRacialFeats].filter(id=>!retainedFeats.has(id)));
- const retainedChoices=oldChoices.filter(option=>!racial(option.ownerType)&&!(option.ownerType==='feat'&&removedFeats.has(option.ownerId??'')));
+ const {removedFeats,ruleChoices:retainedChoices,selectedFeatIds}=nonracialReincarnationChoices(input);
  const selected=structuredClone(choices),allGroups=new Map<string,RuleChoiceData>(groups.map(group=>[group.id,group]));
  // A racial feat may itself require choices. Only feat options from a real racial group open those groups.
  for(const choice of selected){
@@ -52,7 +55,7 @@ export async function deriveReincarnationBuild(basis:ReincarnationBuildBasis,bod
  }
  const selectIds=(type:string)=>selected.filter(choice=>choice.optionType===type).map(choice=>choice.optionId);
  const next:CharacterInput={...input,raceId:body.raceId,subraceId:body.subraceId??undefined,racialAbilityBonuses:racialBonuses,
-  selectedFeatIds:[...(input.selectedFeatIds??[]).filter(id=>!removedFeats.has(id)),...selectIds('feat')],ruleChoices:[...retainedChoices,...selected],
+  selectedFeatIds:[...selectedFeatIds,...selectIds('feat')],ruleChoices:[...retainedChoices,...selected],
   skillProficiencies:[...new Set([...basis.retained.skills,...selectIds('skill')])],toolProficiencies:[...new Set([...basis.retained.tools,...selectIds('tool')])],languages:[...new Set([...basis.retained.languages,...selectIds('language')])],spells:structuredClone(basis.retained.spells)};
  const computed=await buildCharacter(next,provider),sources=await collectRuleSources(next,provider),active=new Set(sources.activeIds);
  for(const grant of computed.ruleInterpretation.grants)if(grant.status==='applied'){active.add(grant.relation.granted_id);if(grant.canonicalId)active.add(grant.canonicalId);}
