@@ -1,3 +1,4 @@
+import {polymorphFormFor} from './polymorph-view-state.js';
 import {veilSelfActive} from './surge-veil-state.js';
 import {endSurgePlant} from './wild-surge-state.js';
 import {tidesReady} from './tides-chaos.js';
@@ -24,7 +25,7 @@ export function permanentImmunities(character: CharacterRecord) {
 export function effectiveSelfEffects(character: CharacterRecord, combat = readCombatState(character.combat_state_json)) {
   const immune = permanentImmunities(character);
   const base = combat.selfEffects.filter((effect) => !(effect.alcoholIntoxication&&(combat.classState.sorcerer.surge?.alcohol?.seconds??0)>0) && !(effect.kind === 'poison' && immune.poison) && !(effect.kind === 'disease' && immune.disease));
-  const formImmunities = combat.classState.druid.shape?.form.conditionImmunities ?? [];
+  const formImmunities = polymorphFormFor(character)?.conditionImmunities ?? combat.classState.druid.shape?.form.conditionImmunities ?? [];
   const petrified = !formImmunities.includes('petrified') && base.some((effect) => effect.conditions.includes('petrified'));
   return base.filter((effect) => !petrified || !['poison', 'disease'].includes(effect.kind) || effect.conditions.includes('petrified'))
     .map((effect) => ({ ...effect, conditions: effect.conditions.filter((condition) => !formImmunities.includes(condition) && !(condition === 'poisoned' && (immune.poison || petrified))) }));

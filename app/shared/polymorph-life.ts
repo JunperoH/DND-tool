@@ -17,6 +17,7 @@ function originalRuntime(state:PolymorphLife):CharacterRuntimeState{
  return runtime;
 }
 export function assumePolymorphLife(current:CharacterRuntimeState,form:PolymorphForm,id:string,seconds=3600):PolymorphLife{
+ if(current.polymorph)throw new CharacterRuntimeError('An active Polymorph must be resolved before replacing its life pool');
  if(current.currentHp<=0||current.lifeStatus==='dead')throw new CharacterRuntimeError('Polymorph has no effect at zero HP or on a dead creature');
  if(!Number.isInteger(seconds)||seconds<=0||seconds>3600)throw new CharacterRuntimeError('Invalid Polymorph duration');
  if(form.type!=='beast'||form.maxHp<=0)throw new CharacterRuntimeError('Polymorph requires a living beast form');

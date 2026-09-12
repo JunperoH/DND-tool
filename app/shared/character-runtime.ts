@@ -3,6 +3,8 @@ import type { TempHpSource } from './temp-hp-state.js';
 import { relentlessThreshold } from './druid-battle-state.js';
 import { emptyCreatedSpellSlots, type CreatedSpellSlots } from './spell-slots.js';
 import type { WildShapeForm } from './wild-shape-forms.js';
+import type {PolymorphLife} from './polymorph-life.js';
+import {advancePolymorphRuntime,applyPolymorphRuntimeAction} from './polymorph-runtime-life.js';
 
 export type ResourceReset = 'short' | 'long';
 export type CharacterLifeStatus = 'alive' | 'dying' | 'stable' | 'dead';
@@ -53,6 +55,7 @@ export function reconcileHitDicePools(
 }
 
 export interface CharacterRuntimeState {
+  polymorph?: NonNullable<PolymorphLife['effect']>;
   /** Active HP/Hit Dice live at the top level; the original form stays isolated here. */
   wildShape?: WildShapeLife;
   maxHp: number;
@@ -148,6 +151,7 @@ function restoreOriginalForm(state: CharacterRuntimeState) {
 
 /** Source eligibility and resource payment belong to the class command, before assuming its life pool. */
 export function assumeWildShapeLife(current: CharacterRuntimeState, form: Pick<WildShapeForm, 'id' | 'maxHp' | 'hitDice' | 'abilityScores'>, durationSeconds: number): CharacterRuntimeState {
+  if(current.polymorph)throw new CharacterRuntimeError('Wild Shape is unavailable while Polymorph replaces class features');
   if (current.currentHp <= 0 || current.lifeStatus === 'dead') throw new CharacterRuntimeError('Wild Shape requires a living, conscious character');
   positiveInteger(form.maxHp, 'Form HP'); positiveInteger(form.hitDice.count, 'Form Hit Dice'); positiveInteger(durationSeconds, 'Form duration');
   if (![4, 6, 8, 10, 12, 20].includes(form.hitDice.sides) || !Number.isInteger(form.abilityScores.con) || form.abilityScores.con < 1 || form.abilityScores.con > 30) {
@@ -181,6 +185,7 @@ function elapseFormTime(state: CharacterRuntimeState, seconds: number) {
 
 export function advanceWildShapeLife(current: CharacterRuntimeState, seconds: number): CharacterRuntimeState {
   positiveInteger(seconds, 'Elapsed seconds');
+  if(current.polymorph)return advancePolymorphRuntime(current,seconds);
   const state = cloneState(current);
   elapseFormTime(state, seconds);
   return state;
@@ -190,6 +195,7 @@ export function applyCharacterRuntimeAction(
   current: CharacterRuntimeState,
   action: CharacterRuntimeAction,
 ): CharacterRuntimeState {
+  if(current.polymorph)return applyPolymorphRuntimeAction(current,action);
   const state = cloneState(current);
   state.lifeStatus = characterLifeStatus(state.currentHp, state.deathSaveFailures, state.lifeStatus);
   if (state.lifeStatus === 'dead' && !['revive', 'clearTempHp'].includes(action.type)) {

@@ -1,3 +1,4 @@
+import {polymorphFormFor} from './polymorph-view-state.js';
 import { surgeVisualAdvantage } from './wild-surge-state.js';
 import {tranceMinimum} from './trance-order-state.js';
 import {resolveBalance} from './restore-balance.js';
@@ -54,6 +55,7 @@ const fail = (message: string): never => { throw new CharacterRuntimeError(messa
 const chosen = (dice: number[], mode: AbilityCheck['mode']) => mode === 'disadvantage' ? Math.min(...dice) : Math.max(...dice);
 export const checkTotal = (check: Pick<AbilityCheck, 'mode' | 'floor' | 'bonus'>, dice: number[]) => Math.max(check.floor, chosen(dice, check.mode)) + check.bonus;
 export function abilityCheckBonus(character: CharacterRecord, attribute: AbilityCheck['attribute'], skill?: typeof CHECK_SKILLS[number]) {
+  const polymorph=polymorphFormFor(character);if(polymorph){const beastBonus=skill?polymorph.proficiencies[`skill-${skill}`]:undefined;return {bonus:beastBonus===undefined?combatAbilityModifier(character,attribute):beastBonus-combatAbilityModifier(character,checkSkillInfo[skill!][0])+combatAbilityModifier(character,attribute),floor:1};}
   const snapshot = character.derived?.snapshot;
   const ownProficiency = skill && (snapshot?.skillProficiencies ?? parseCombatJson<string[]>(character.skill_prof_json, [])).includes(skill);
   const shape = readCombatState(character.combat_state_json).classState.druid.shape;

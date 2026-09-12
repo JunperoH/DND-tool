@@ -1,3 +1,4 @@
+import {polymorphFormFor} from './polymorph-view-state.js';
 import type { CharacterRecord } from './character-document.js';
 import type { EquipmentData, AbilityKey } from '../src/engine/types.js';
 import { readCombatState, type CombatState } from './combat.js';
@@ -6,6 +7,7 @@ import { formEquipmentMode } from './druid-equipment-state.js';
 
 export const parseCombatJson = <T,>(json: string | null | undefined, fallback: T): T => { try { return JSON.parse(json || 'null') ?? fallback; } catch { return fallback; } };
 export function classLevel(character: CharacterRecord, classId: string) {
+  if(polymorphFormFor(character))return 0;
   return character.classes.find((entry) => entry.class_id === classId)?.level
     ?? (!character.classes.length && character.class_id === classId ? character.level : 0);
 }
@@ -13,16 +15,19 @@ export function hasCombatFeature(character: CharacterRecord, classId: string, le
   return classLevel(character, classId) >= level && character.features.some((feature) => !feature.is_custom && featureIds.includes(feature.feature_id ?? ''));
 }
 export function combatAbilityModifier(character: CharacterRecord, key: AbilityKey) {
+  const polymorph=polymorphFormFor(character);if(polymorph)return Math.floor((polymorph.abilityScores[key]-10)/2);
   const scores = character.derived?.snapshot.abilityScores ?? { ...parseCombatJson<Record<string, number>>(character.ability_scores_json, {}), ...parseCombatJson<Record<string, number>>(character.custom_ability_scores_json, {}) };
   const shape = readCombatState(character.combat_state_json).classState.druid.shape;
   if (shape && ['str', 'dex', 'con'].includes(key)) return Math.floor((shape.form.abilityScores[key] - 10) / 2);
   return Math.floor(((scores[key] ?? 10) - 10) / 2);
 }
 export function combatProficiency(character: CharacterRecord) {
+  const polymorph=polymorphFormFor(character);if(polymorph)return polymorph.proficiencyBonus;
   return parseCombatJson<Record<string, number>>(character.custom_overrides_json, {}).proficiencyBonus
     ?? character.custom_proficiency_bonus ?? character.derived?.snapshot.proficiencyBonus ?? character.proficiency_bonus ?? (2 + Math.floor((character.level - 1) / 4));
 }
 export function combatSaveBonus(character: CharacterRecord, key: AbilityKey) {
+  const polymorph=polymorphFormFor(character);if(polymorph)return polymorph.proficiencies[`saving-throw-${key}`]??combatAbilityModifier(character,key);
   const proficient = hasCombatFeature(character, 'monk', 14, 'diamond-soul')
     || (character.derived?.snapshot.savingThrowProficiencies ?? parseCombatJson<string[]>(character.saving_throw_prof_json, [])).includes(key);
   const shapeBonus = readCombatState(character.combat_state_json).classState.druid.shape?.form.proficiencies[`saving-throw-${key}`];
