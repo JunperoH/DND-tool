@@ -18,6 +18,13 @@ const check=(castId:string,extra={})=>({ability:'wild-magic-surge',castId,reason
 try{
  const overlap=await create(3);
  async function lift(subject:number,location:string){await act(subject,check(await cast(subject)));const id=surge(await read(subject)).records[0].id;await act(subject,{ability:'wild-surge-roll',id,rolls:[45]});await act(subject,{ability:'wild-surge-effect',id,levitate:{weight:100,rise:20,location,spaceConfirmed:true}});return surge(await read(subject)).aerial![0].cast.id;}
+ for(const passive of [false,true]){
+  const surprised=await create(3),aerialId=await lift(surprised,'Tower ledge');await act(surprised,{ability:'roll-initiative',newCombat:true,surprised:true,rolls:[10]});await act(surprised,{ability:'start-own-turn'});
+  const vertical={ability:'wild-surge-levitate-move',castId:aerialId,delta:10,location:'Higher',movementAvailable:true,pathClear:true},support={ability:'wild-surge-levitate-support',castId:aerialId,feet:5,location:'Along rail',fixedSupport:true,movementAvailable:true,pathClear:true};
+  await act(surprised,vertical,400);await act(surprised,support,400);assert.equal(combat(await read(surprised)).classState.movement?.spent??0,0);
+  if(passive){const hp=(await read(surprised)).current_hp;await act(surprised,{ability:'wild-surge-time',seconds:600,elapsedInGame:true});await act(surprised,{ability:'wild-surge-aerial-settled',castId:aerialId,location:'Ground below',gentlyReachedGround:true});assert.equal((await read(surprised)).current_hp,hp);}
+  else{await act(surprised,{ability:'next-turn'});await act(surprised,{ability:'start-own-turn'});await act(surprised,vertical);await act(surprised,support);assert.equal(combat(await read(surprised)).classState.movement!.spent,20);}
+ }
  const older=await lift(overlap,'First height');await act(overlap,{ability:'wild-surge-time',seconds:10,elapsedInGame:true});await act(overlap,{ability:'next-turn'});await act(overlap,{ability:'start-own-turn'});const newer=await lift(overlap,'Second height');
  assert.equal(controllingAerial(combat(await read(overlap)))!.cast.id,newer);
  const timedDoc=await(await req(`/characters/${overlap}/export`)).json(),timed=await(await req('/characters/import','POST',timedDoc)).json();ids.push(timed.id);

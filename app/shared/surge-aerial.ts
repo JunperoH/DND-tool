@@ -1,3 +1,4 @@
+import {isSurprised} from './initiative.js';
 import {bardCombatStats} from './bard-weapons.js';
 import {projectDruidCharacter} from './druid-view.js';
 import {ordinaryMovementCost} from './ordinary-movement.js';
@@ -40,7 +41,7 @@ export function resolveAerial(c:CharacterRecord,combat:CombatState,s:z.input<typ
  }
  if(controllingAerial(combat)?.cast.id!==r.cast.id)throw new CharacterRuntimeError('Only the most recent active Levitate controls this movement');
  const conditions=activeConditions(c,combat),confusion=selfConfusionMovementIssue(combat);
- if(!combat.classState.ownTurn||confusion||(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(k=>conditions.has(k)))throw new CharacterRuntimeError(confusion??'You must be able to move on your own turn');
+ if(!combat.classState.ownTurn||isSurprised(combat)||confusion||(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(k=>conditions.has(k)))throw new CharacterRuntimeError(confusion??'You must be able to move on your own turn');
  const moves=(combat.classState.sorcerer.surge?.aerial??[]).flatMap(r=>r.moves).filter(m=>m.turn===combat.classState.turn);
  const budget=bardCombatStats(projectDruidCharacter(c),combat).speed;
  const used=moves.reduce((n,m)=>n+Math.abs(m.delta),0);
