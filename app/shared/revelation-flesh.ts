@@ -1,3 +1,4 @@
+import {recordAerialLocation} from './surge-aerial-state.js';
 import {levitatePassageCost} from './levitate-movement.js';
 import {selfConfusionMovementIssue,selfConfusionTurnIssue} from './self-confusion.js';
 import {z} from 'zod';
@@ -38,7 +39,7 @@ export function resolveFlesh(c:CharacterRecord,current:CharacterRuntimeState,com
    effect.conditions=effect.conditions.filter(v=>v!==s.condition);summary='消耗5尺移动，脱离所选擒抱或非魔法束缚';summaryEn='Spent 5 ft movement to escape the selected grapple or nonmagical restraint';
   }else{
    const conditions=activeConditions(c,combat);if(conditions.has('grappled')||conditions.has('restrained'))throw new CharacterRuntimeError('Escape movement restrictions before moving');
-   const {cost,speed}=levitatePassageCost(c,combat,s.feet,false,s.fixedSupport);spendMovement(combat,{id,source:'flesh',cost,speed});summary=`携带装备穿过${s.spaceInches}英寸空间：${s.route}，消耗${cost}尺移动，无须挤入`;summaryEn=`With equipment, moved through ${s.spaceInches}-inch space: ${s.route}; ${cost} ft movement, without squeezing`;
+   const {cost,speed}=levitatePassageCost(c,combat,s.feet,false,s.fixedSupport);spendMovement(combat,{id,source:'flesh',cost,speed});recordAerialLocation(combat,s.route);summary=`携带装备穿过${s.spaceInches}英寸空间：${s.route}，消耗${cost}尺移动，无须挤入`;summaryEn=`With equipment, moved through ${s.spaceInches}-inch space: ${s.route}; ${cost} ft movement, without squeezing`;
   }
  }
  return {runtime,name:'血肉启示',nameEn:'Revelation in Flesh',summary,summaryEn};

@@ -1,3 +1,4 @@
+import {recordAerialLocation} from './surge-aerial-state.js';
 import {levitateMovementActive} from './levitate-movement.js';
 import type {z} from 'zod';
 import type {CharacterRecord} from './character-document.js';
@@ -34,7 +35,7 @@ export function resolveConfusionMovement(character:CharacterRecord,combat:Combat
   }else if(s.endsInsideObject!==undefined)throw new CharacterRuntimeError('Only Umbral movement records an object ending');
   if(s.mode==='pliable'&&!fleshActive(character,combat,'pliable'))throw new CharacterRuntimeError('The pliable-body benefit must be active');
   if(s.cost<s.feet*multiplier)throw new CharacterRuntimeError('Include crawling and feature terrain costs');
-  spendMovement(combat,{id,source:'confusion',cost:s.cost,speed:locomotion.speed});
+  spendMovement(combat,{id,source:'confusion',cost:s.cost,speed:locomotion.speed});recordAerialLocation(combat,s.route);
   if(s.mode==='umbral')combat.classState.sorcerer.umbral!.insideObject=s.endsInsideObject!;
  }
  behavior.movement=confusionMovementSchema.parse({...s,id});

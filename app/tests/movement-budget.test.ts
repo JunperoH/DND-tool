@@ -10,6 +10,7 @@ import {castSurgeLevitate,resolveAerial} from '../shared/surge-aerial.js';
 import {castSurgeFly} from '../shared/surge-flight.js';
 import {movementSpeeds,movementLocomotion} from '../shared/movement-speeds.js';
 import {standingCost} from '../shared/movement-actions.js';
+import {controllingAerial} from '../shared/surge-aerial-state.js';
 import assert from 'node:assert/strict';
 import {emptyCombatState,combatStateSchema} from '../shared/combat.js';
 import {currentMovement,spendMovement,grantMovementDash} from '../shared/movement-budget.js';
@@ -56,4 +57,6 @@ try{
  resolveAerial(athlete,lift,support(15),crypto.randomUUID());assert.equal(currentMovement(lift).spent,30,'Athlete does not remove crawling cost');
  lift.classState.polymorph=structuredClone(shaped.classState.polymorph);athlete.combat_state_json=JSON.stringify(lift);assert.equal(standingCost(athlete,lift).cost,15,'Polymorph loses the original Athlete feat');
  console.log('PASS Athlete standing/climbing, Levitate crawling cost and Polymorph suppression');
+ const controller=controllingAerial(lift)!,position=controller.location;
+ castSurgeLevitate(lift,crypto.randomUUID(),crypto.randomUUID(),await new SqlRuleDataProvider(rules).getSpell('levitate'),{weight:501,rise:20,location:'Not reached',spaceConfirmed:true});assert.equal(controllingAerial(lift)!.cast.id,controller.cast.id);assert.equal(controller.location,position,'a newer failed spell neither takes control nor moves the existing target');
 }finally{db.close();rules.close();}

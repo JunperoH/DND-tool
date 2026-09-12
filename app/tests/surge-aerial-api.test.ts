@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {movementSpeeds} from '../shared/movement-speeds.js';
+import {controllingAerial} from '../shared/surge-aerial-state.js';
 import {readCombatState} from '../shared/combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
 const ids:number[]=[];
@@ -15,6 +16,19 @@ const surge=(r:{combat_state_json:string})=>combat(r).classState.sorcerer.surge!
 async function cast(id:number){await act(id,{ability:'cast-spell',spellId:'misty-step',pool:'regular',slotLevel:2});return surge(await read(id)).window!.castId;}
 const check=(castId:string,extra={})=>({ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1,...extra});
 try{
+ const overlap=await create(3);
+ async function lift(subject:number,location:string){await act(subject,check(await cast(subject)));const id=surge(await read(subject)).records[0].id;await act(subject,{ability:'wild-surge-roll',id,rolls:[45]});await act(subject,{ability:'wild-surge-effect',id,levitate:{weight:100,rise:20,location,spaceConfirmed:true}});return surge(await read(subject)).aerial![0].cast.id;}
+ const older=await lift(overlap,'First height');await act(overlap,{ability:'wild-surge-time',seconds:10,elapsedInGame:true});await act(overlap,{ability:'next-turn'});await act(overlap,{ability:'start-own-turn'});const newer=await lift(overlap,'Second height');
+ assert.equal(controllingAerial(combat(await read(overlap)))!.cast.id,newer);
+ const timedDoc=await(await req(`/characters/${overlap}/export`)).json(),timed=await(await req('/characters/import','POST',timedDoc)).json();ids.push(timed.id);
+ const oldSeconds=surge(timed).aerial!.find(r=>r.cast.id===older)!.seconds;await act(timed.id,{ability:'wild-surge-time',seconds:oldSeconds,elapsedInGame:true});assert.equal(surge(await read(timed.id)).aerial!.find(r=>r.cast.id===older)!.seconds,0);assert.equal(controllingAerial(combat(await read(timed.id)))!.cast.id,newer);
+ await act(timed.id,{ability:'wild-surge-aerial-settled',castId:older,location:'Ground',gentlyReachedGround:true},400);
+ const shift=(castId:string,delta=10)=>({ability:'wild-surge-levitate-move',castId,delta,location:'Shared position',movementAvailable:true,pathClear:true});
+ await act(overlap,shift(older),400);await act(overlap,shift(newer));assert.ok(surge(await read(overlap)).aerial!.every(r=>r.location==='Shared position'));
+ await act(overlap,{ability:'wild-surge-aerial-dispelled',castId:newer,dispelResolved:true});assert.equal(controllingAerial(combat(await read(overlap)))!.cast.id,older);
+ const landing={ability:'wild-surge-aerial-settled',castId:newer,location:'Courtyard ground',gentlyReachedGround:true};await act(overlap,landing,400);await act(overlap,shift(older,11),400);await act(overlap,shift(older));assert.equal(combat(await read(overlap)).classState.movement!.spent,20);
+ const overlapDoc=await(await req(`/characters/${overlap}/export`)).json(),overlapCopy=await(await req('/characters/import','POST',overlapDoc)).json();ids.push(overlapCopy.id);assert.equal(controllingAerial(combat(overlapCopy))!.cast.id,older);await act(overlapCopy.id,landing,400);
+ await act(overlap,{ability:'wild-surge-aerial-dispelled',castId:older,dispelResolved:true});const settled=await act(overlap,landing);assert.ok(surge(settled.after).aerial!.every(r=>r.settled?.id===settled.command.requestId&&r.location==='Courtyard ground'));assert.equal((await req(`/characters/${overlap}/actions`,'POST',settled.command)).status,200);await act(overlap,landing,400);
  for(const [roll,weight] of [[45,500],[46,501]]){
   const subject=await create(3);await act(subject,check(await cast(subject)));const source=surge(await read(subject)).records[0].id;await act(subject,{ability:'wild-surge-roll',id:source,rolls:[roll]});
   const levitate={weight,rise:20,location:'20 ft above bridge',spaceConfirmed:true},selection={ability:'wild-surge-effect',id:source,levitate};
