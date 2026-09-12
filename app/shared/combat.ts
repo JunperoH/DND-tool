@@ -1,3 +1,4 @@
+import {hasteStateSchema} from './haste-state.js';
 import {longstriderStateSchema} from './longstrider-state.js';
 import {movementStateSchema} from './movement-state.js';
 import {inspirationSaveEvidence} from './inspiration-save-state.js';
@@ -115,6 +116,7 @@ const monkCombatStateSchema = z.object({
 });
 export const emptyMonkCombatState = () => monkCombatStateSchema.parse({});
 const classStateSchema = z.object({
+  haste:hasteStateSchema.optional(),
   longstrider:longstriderStateSchema.optional(),
   movement: movementStateSchema.optional(),
   customAttacks: customAttackStateSchema.optional(),
