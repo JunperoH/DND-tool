@@ -1,4 +1,7 @@
 import {createGlow,resolveGlow} from './surge-glow.js';
+import {castSurgePolymorph} from './surge-polymorph.js';
+import {endPolymorphRuntime} from './polymorph-runtime-life.js';
+import type {CombatRules} from './class-combat.js';
 import {createVeil,resolveVeil} from './surge-veil.js';
 import {castSurgeFly,resolveSurgeFlight} from './surge-flight.js';
 import {castSurgeLevitate,resolveAerial} from './surge-aerial.js';
@@ -18,7 +21,6 @@ import {createSurgeLightning,applySurgeLightning} from './surge-lightning.js';
 import {activeConditions,cannotAct} from './conditions.js';
 import {sorceryBonusUsed} from './sorcerer-combat.js';
 import {castSurgeArea,castSurgeFireball,castSurgeMissiles,castSurgeMirror} from './wild-surge-casting.js';
-import type {SpellData} from '../src/engine/types.js';
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
 import type {SpellCastRecord} from './spell-cast-state.js';
@@ -52,8 +54,12 @@ export function startRecurringSurge(c:CharacterRecord,combat:CombatState,id:stri
 }
 export function closeSurgeWindow(combat:CombatState,selection:{ability:string;castId?:string}){const state=combat.classState.sorcerer.surge;if(!state?.window)return;if(isSurgeCommand(selection.ability))return;if(selection.castId===state.window.castId&&selection.ability.startsWith('spell-'))return;state.window=undefined;}
 const isSurgeCommand=(key:string)=>['wild-surge-flumph-count','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-effect','wild-surge-applied'].includes(key);
-export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:{spell:(id:string)=>SpellData|null}){
+export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:Pick<CombatRules,'spell'|'form'>&Partial<Pick<CombatRules,'equipment'>>){
  const s=surgeSchema.parse(input),state=combat.classState.sorcerer.surge??={records:[]};let summary:string,summaryEn:string;
+ if(s.ability==='wild-surge-polymorph-dispelled'){
+  if(combat.classState.polymorph?.id!==s.castId||runtime.polymorph?.id!==s.castId)throw new CharacterRuntimeError('Choose the active Polymorph casting');
+  return {runtime:endPolymorphRuntime(runtime,'dispelled'),name:'浪涌变形术',nameEn:'Surge Polymorph',summary:'变形术已驱散，恢复原形',summaryEn:'Polymorph dispelled; original form restored'};
+ }
  if(s.ability==='wild-surge-glow-turn'||s.ability==='wild-surge-glow-sync')return {runtime,name:'浪涌明亮光照',nameEn:'Surge bright light',...resolveGlow(combat,s,c.name,id)};
  if(s.ability==='wild-surge-veil-sync'||s.ability==='wild-surge-veil-ended')return {runtime,name:'浪涌范围隐形',nameEn:'Surge area invisibility',...resolveVeil(combat,s,id)};
  if(s.ability==='wild-surge-flight-applied'||s.ability==='wild-surge-flight-dispelled'||s.ability==='wild-surge-flight-land')return {name:'浪涌飞行术',nameEn:'Surge Fly',...resolveSurgeFlight(c,combat,s,runtime,id,die)};
@@ -122,6 +128,7 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   }else if(s.ability==='wild-surge-effect'){
    if(r.choice===null||!r.rolls.length)throw new CharacterRuntimeError('Roll and choose the surge result first');
    const result=r.rolls[r.choice];
+   if(s.polymorph&&result!==77&&result!==78)throw new CharacterRuntimeError('This surge does not cast Polymorph');
    if(s.glow&&result!==75&&result!==76)throw new CharacterRuntimeError('This surge does not create blinding light');
    if(s.veil&&result!==69&&result!==70)throw new CharacterRuntimeError('This surge does not make nearby creatures invisible');
    if(s.flight&&result!==87&&result!==88)throw new CharacterRuntimeError('This surge does not cast Fly');
@@ -141,7 +148,10 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    const alteration=alterationForRoll(result);
    const appearance=appearanceForRoll(result);
    const manifestation=manifestationForRoll(result);
-   if(result===75||result===76){
+   if(result===77||result===78){
+    if(s.rolls||!s.polymorph)throw new CharacterRuntimeError('Confirm Polymorph components and target shapechanger status');
+    const created=castSurgePolymorph(c,combat,s.polymorph,r.id,id,runtime,die,rules);runtime=created.runtime;summary=created.summary;summaryEn=created.summaryEn;
+   }else if(result===75||result===76){
     if(s.rolls||!s.glow)throw new CharacterRuntimeError('Confirm the bright light scope');
     const created=createGlow(combat,s.glow,r.id,id);summary=created.summary;summaryEn=created.summaryEn;
    }else if(result===69||result===70){

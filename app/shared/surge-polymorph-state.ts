@@ -1,0 +1,5 @@
+import {z} from 'zod';
+import {spellCastRecordSchema} from './spell-cast-state.js';
+export const polymorphChoice=z.object({componentsAvailable:z.literal(true),shapechanger:z.boolean(),saveMode:z.enum(['normal','advantage','disadvantage']).default('normal'),rolls:z.array(z.number().int().min(1).max(20)).min(1).max(2).optional()});
+export const surgePolymorphRecord=z.object({cast:spellCastRecordSchema,componentsAvailable:z.literal(true),dc:z.number().int(),outcome:z.enum(['saved','shapechanger','zero-hp','transformed']),save:z.object({id:z.string().uuid(),mode:z.enum(['normal','advantage','disadvantage']),dice:z.array(z.number().int().min(1).max(20)).min(1).max(2),bonus:z.number().int(),total:z.number().int()}).nullable()});
+export const polymorphDispel=z.object({ability:z.literal('wild-surge-polymorph-dispelled'),castId:z.string().uuid(),dispelResolved:z.literal(true)});
