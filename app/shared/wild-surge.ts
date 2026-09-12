@@ -1,3 +1,4 @@
+import {castSurgeFly,resolveSurgeFlight} from './surge-flight.js';
 import {castSurgeLevitate,resolveAerial} from './surge-aerial.js';
 import {createAstral,recordAstralReturn} from './surge-astral.js';
 import {createSurgeFlumphs,surgeCreatureKind,createSurgeCreature,recordSurgeCreatureDeparture} from './surge-creatures.js';
@@ -51,6 +52,7 @@ export function closeSurgeWindow(combat:CombatState,selection:{ability:string;ca
 const isSurgeCommand=(key:string)=>['wild-surge-flumph-count','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-effect','wild-surge-applied'].includes(key);
 export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:{spell:(id:string)=>SpellData|null}){
  const s=surgeSchema.parse(input),state=combat.classState.sorcerer.surge??={records:[]};let summary:string,summaryEn:string;
+ if(s.ability==='wild-surge-flight-applied'||s.ability==='wild-surge-flight-dispelled'||s.ability==='wild-surge-flight-land')return {name:'浪涌飞行术',nameEn:'Surge Fly',...resolveSurgeFlight(c,combat,s,runtime,id,die)};
  if(s.ability==='wild-surge-levitate-support'||s.ability==='wild-surge-levitate-move'||s.ability==='wild-surge-aerial-dispelled'||s.ability==='wild-surge-aerial-settled')return {runtime,name:'浪涌浮空术',nameEn:'Surge Levitate',...resolveAerial(c,combat,s,id)};
  if(s.ability==='wild-surge-astral-return')return {runtime,name:'星界返回',nameEn:'Astral return',...recordAstralReturn(combat,s,id)};
  if(s.ability==='wild-surge-flumph-count'){
@@ -116,6 +118,7 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   }else if(s.ability==='wild-surge-effect'){
    if(r.choice===null||!r.rolls.length)throw new CharacterRuntimeError('Roll and choose the surge result first');
    const result=r.rolls[r.choice];
+   if(s.flight&&result!==87&&result!==88)throw new CharacterRuntimeError('This surge does not cast Fly');
    if(s.levitate&&result!==45&&result!==46)throw new CharacterRuntimeError('This surge does not cast Levitate');
    if(s.astral&&result!==31&&result!==32)throw new CharacterRuntimeError('This surge does not transport you to the Astral Plane');
    if(s.flumphs&&result!==37&&result!==38)throw new CharacterRuntimeError('This surge does not create flumphs');
@@ -132,7 +135,10 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    const alteration=alterationForRoll(result);
    const appearance=appearanceForRoll(result);
    const manifestation=manifestationForRoll(result);
-   if(result===45||result===46){
+   if(result===87||result===88){
+    if(s.rolls||!s.flight)throw new CharacterRuntimeError('Record all Fly candidates and willingness before random selection');
+    const created=castSurgeFly(c,combat,s.flight,r.id,id,rules?.spell('fly'),die);summary=created.summary;summaryEn=created.summaryEn;
+   }else if(result===45||result===46){
     if(s.rolls||!s.levitate)throw new CharacterRuntimeError('Record weight and initial Levitate position');
     const result=castSurgeLevitate(combat,r.id,id,rules?.spell('levitate'),s.levitate);summary=result.summary;summaryEn=result.summaryEn;
    }else if(result===31||result===32){

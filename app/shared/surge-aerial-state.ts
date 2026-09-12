@@ -1,3 +1,4 @@
+import type {CombatState} from './combat.js';
 import {z} from 'zod';
 import {spellCastRecordSchema} from './spell-cast-state.js';
 const place=z.string().trim().min(1).max(160);
@@ -11,3 +12,7 @@ export const aerialSelections=[
  z.object({ability:z.literal('wild-surge-aerial-dispelled'),castId:z.string().uuid(),dispelResolved:z.literal(true)}),
  z.object({ability:z.literal('wild-surge-aerial-settled'),castId:z.string().uuid(),location:place,gentlyReachedGround:z.literal(true)}),
 ] as const;
+
+export function advanceAerialTime(combat:CombatState,seconds:number){
+ for(const r of combat.classState.sorcerer.surge?.aerial??[]){if(r.seconds<=0)continue;r.seconds=Math.max(0,r.seconds-seconds);if(r.seconds===0)r.ended='expired';}
+}

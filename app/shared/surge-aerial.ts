@@ -23,9 +23,6 @@ export function castSurgeLevitate(combat:CombatState,sourceId:string,id:string,s
  combat.classState.spellCasts=[cast,...combat.classState.spellCasts].slice(0,20);endSurgeInvisibility(combat,'spell');
  return {summary:affected?`浪涌：自身浮空术，上升${s.rise}尺，持续10分钟，无需专注`:'浪涌：已施放浮空术，但目标重量超过500磅，无法浮空',summaryEn:affected?`Surge: Levitate on self, rise ${s.rise} ft for 10 minutes without concentration`:'Surge: Levitate cast, but target exceeds 500 lb and cannot levitate'};
 }
-export function advanceAerialTime(combat:CombatState,seconds:number){
- for(const r of combat.classState.sorcerer.surge?.aerial??[]){if(r.seconds<=0)continue;r.seconds=Math.max(0,r.seconds-seconds);if(r.seconds===0)r.ended='expired';}
-}
 export function resolveAerial(c:CharacterRecord,combat:CombatState,s:z.input<typeof aerialSelections[number]>,id:string){
  const r=combat.classState.sorcerer.surge?.aerial?.find(r=>r.cast.id===s.castId);
  if(!r||!r.affected)throw new CharacterRuntimeError('Choose an existing aerial spell effect');

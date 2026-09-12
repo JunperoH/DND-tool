@@ -1,3 +1,4 @@
+import {surgeFlightSpeed} from '../../shared/surge-flight';
 import {effectiveCarryingCapacity} from '../../shared/creature-size'
 import {fleshSpeed} from '../../shared/revelation-flesh';
 import {PsionicLearningControls} from '../components/combat/PsionicLearningControls';
@@ -435,7 +436,9 @@ export default function CharacterView() {
   }
   const combatStats = bardCombatStats(activeCharacter, readCombatForStats(character.combat_state_json))
   const fleshSwim=fleshSpeed(activeCharacter,readCombatForStats(character.combat_state_json),'swim');
-  const divineFlight = fleshSpeed(activeCharacter,readCombatForStats(character.combat_state_json),'flight') ?? divineFlightSpeed(activeCharacter, readCombatForStats(character.combat_state_json)) ?? dragonFlightSpeed(activeCharacter, readCombatForStats(character.combat_state_json)) ?? windSoulFlight(activeCharacter, readCombatForStats(character.combat_state_json));
+  const originFlight = fleshSpeed(activeCharacter,readCombatForStats(character.combat_state_json),'flight') ?? divineFlightSpeed(activeCharacter, readCombatForStats(character.combat_state_json)) ?? dragonFlightSpeed(activeCharacter, readCombatForStats(character.combat_state_json)) ?? windSoulFlight(activeCharacter, readCombatForStats(character.combat_state_json));
+  const surgeFlight = surgeFlightSpeed(activeCharacter,readCombatForStats(character.combat_state_json));
+  const divineFlight = originFlight === null ? surgeFlight : surgeFlight === null ? originFlight : Math.max(originFlight,surgeFlight);
   const effectiveStats: Record<CharacterOverrideKey, number | null> = {
     armorClass: combatStats.armorClass,
     speed: combatStats.speed,

@@ -1,3 +1,4 @@
+import {SurgeFlight} from './SurgeFlight';
 import {SurgeAerial} from './SurgeAerial';
 import {SurgeAstral} from './SurgeAstral';
 import {SurgeCreatures} from './SurgeCreatures';
@@ -146,6 +147,7 @@ export function CombatBoard({ character: originalCharacter, zh, busy, health, re
       <SurgePerception character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeFireTouch character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeAppearance character={character} zh={zh} busy={busy} onAction={onAction}/>
+      <SurgeFlight character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeAerial character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeAstral character={character} zh={zh} busy={busy} onAction={onAction}/>
       <SurgeCreatures character={character} zh={zh} busy={busy} onAction={onAction}/>
