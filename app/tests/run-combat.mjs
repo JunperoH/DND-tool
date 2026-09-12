@@ -227,6 +227,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_haste.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_longstrider.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_native_climbing.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_confusion_surprise.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_confusion_routes.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_levitate_overlap.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_levitate_surprise.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });

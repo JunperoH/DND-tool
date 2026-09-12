@@ -61,6 +61,16 @@ try{
   await act(subject,{ability:'close-spell-saves',castId,resolvedOrCancelled:true},400);
   await act(subject,{ability:'spell-save-applied',castId,index:0,saveId:state.classState.spellSaves[0].targets[0].saves[0].id});
   const behavior={ability:'spell-confusion-turn',castId,index:0,saveId:state.classState.spellSaves[0].targets[0].saves[0].id,targetTurn:1,startOfTargetTurn:true,candidates:[],allCreaturesInReach:true,roll:ending==='save'?1:ending==='expired'?2:9};
+  if(ending==='save')for(const floating of [false,true]){
+   const seed=combat(await read(subject));
+   if(floating)seed.classState.sorcerer.surge!.aerial=[{cast:{...seed.classState.spellSaves[0].cast,id:crypto.randomUUID(),spellId:'levitate',name:'Levitate',nameEn:'Levitate',baseLevel:2,castLevel:2},seconds:600,location:'Unchanged tower ledge',weight:100,heightChange:20,affected:true,moves:[]}];
+   if(floating)seed.classState.sorcerer.umbral={id:crypto.randomUUID(),at:new Date().toISOString(),remaining:60,insideObject:true,ended:null};
+   const surprised=await create(floating?18:3,{...(floating?{subclass_id:'shadow-magic',_classes:[{class_id:'sorcerer',subclass_id:'shadow-magic',level:18}],_features:[{feature_id:'shadow-magic--umbral-form--lvl18',name:'Umbral Form'}]}:{}),combat_state_json:JSON.stringify(seed)});await act(surprised,{ability:'roll-initiative',newCombat:true,surprised:true,rolls:[10]});await act(surprised,{ability:'start-own-turn'});await act(surprised,{...behavior,roll:1,direction:1});
+   const current=combat(await read(surprised)),wander=current.classState.spellSaves[0].targets[0].confusionTurns![0],move={ability:'spell-confusion-move',castId,index:0,behaviorId:wander.id,direction:1,mode:floating?'umbral':'walk',...(floating?{endsInsideObject:false}:{}),locomotion:'walk',budget:0,feet:0,cost:0,route:'Remain at current position',basis:'Surprised on first turn',obstacle:'Surprise prevents movement',allMovementAccounted:true};
+   await act(surprised,{...move,budget:30,feet:1,cost:1,locomotion:floating?'climb':'walk',fixedSupport:true},400);await act(surprised,{...move,obstacle:''},400);
+   const settled=await act(surprised,move);assert.equal(combat(settled.after).classState.movement!.spent,0);if(floating){assert.equal(surge(settled.after).aerial![0].location,'Unchanged tower ledge');assert.equal(combat(settled.after).classState.sorcerer.umbral!.insideObject,true);}assert.equal((await req(`/characters/${surprised}/actions`,'POST',settled.command)).status,200);
+   await act(surprised,{ability:'spell-confusion-applied',castId,index:0,behaviorId:wander.id,resolvedAtTable:true});
+  }
   await act(subject,behavior,400);
   await turn(subject);
   assert.equal(selfConfusionTurnIssue(combat(await read(subject))),'Resolve your start-of-turn Confusion behavior first');
