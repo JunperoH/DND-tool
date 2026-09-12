@@ -1,4 +1,4 @@
-import {polymorphFormFor} from './polymorph-view-state.js';
+import {polymorphFormFor,originalPolymorphCharacter} from './polymorph-view-state.js';
 import {veilSelfActive} from './surge-veil-state.js';
 import {endSurgePlant} from './wild-surge-state.js';
 import {tidesReady} from './tides-chaos.js';
@@ -17,6 +17,7 @@ import { reconcileGlamourConcentration } from './glamour-state.js';
 const incapacitating: Condition[] = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 const autoFailure: Condition[] = ['paralyzed', 'petrified', 'stunned', 'unconscious'];
 export function permanentImmunities(character: CharacterRecord) {
+  if(polymorphFormFor(character)||readCombatState(character.combat_state_json).classState.polymorph)return {poison:false,disease:false};
   const purity = hasCombatFeature(character, 'monk', 10, 'purity-of-body');
   return { poison: purity, disease: purity || hasCombatFeature(character, 'paladin', 3, 'divine-health') };
 }
@@ -25,7 +26,7 @@ export function permanentImmunities(character: CharacterRecord) {
 export function effectiveSelfEffects(character: CharacterRecord, combat = readCombatState(character.combat_state_json)) {
   const immune = permanentImmunities(character);
   const base = combat.selfEffects.filter((effect) => !(effect.alcoholIntoxication&&(combat.classState.sorcerer.surge?.alcohol?.seconds??0)>0) && !(effect.kind === 'poison' && immune.poison) && !(effect.kind === 'disease' && immune.disease));
-  const formImmunities = polymorphFormFor(character)?.conditionImmunities ?? combat.classState.druid.shape?.form.conditionImmunities ?? [];
+  const formImmunities = polymorphFormFor(character)?.conditionImmunities ?? combat.classState.polymorph?.form.conditionImmunities ?? combat.classState.druid.shape?.form.conditionImmunities ?? [];
   const petrified = !formImmunities.includes('petrified') && base.some((effect) => effect.conditions.includes('petrified'));
   return base.filter((effect) => !petrified || !['poison', 'disease'].includes(effect.kind) || effect.conditions.includes('petrified'))
     .map((effect) => ({ ...effect, conditions: effect.conditions.filter((condition) => !formImmunities.includes(condition) && !(condition === 'poisoned' && (immune.poison || petrified))) }));
@@ -50,21 +51,22 @@ export function conditionImmunities(character: CharacterRecord, combat?: CombatS
   return { poison: immune.poison || petrified, disease: immune.disease || petrified };
 }
 export function applyConditionConsequences(character: CharacterRecord, combat: CombatState) {
+  const source=originalPolymorphCharacter(character);
   if((character.current_hp??character.max_hp??0)<=0||character.life_status==='dead')endSurgePlant(combat,'zero-hp');
   const conditions = activeConditions(character, combat);
-  if(!ownsSorcererOriginFeature(character,'aberrant-mind',14,'aberrant-mind--revelation-in-flesh--lvl14'))for(const form of combat.classState.sorcerer.flesh??[])form.remaining=0;
+  if(!ownsSorcererOriginFeature(source,'aberrant-mind',14,'aberrant-mind--revelation-in-flesh--lvl14'))for(const form of combat.classState.sorcerer.flesh??[])form.remaining=0;
   const speech=combat.classState.sorcerer.speech;
-  if(speech&&!speech.ended&&(conditions.has('incapacitated')||!ownsSorcererOriginFeature(character,'aberrant-mind',1,'aberrant-mind--telepathic-speech--lvl1'))){speech.remaining=0;speech.ended=conditions.has('incapacitated')?'incapacitated':'source-lost';}
+  if(speech&&!speech.ended&&(conditions.has('incapacitated')||!ownsSorcererOriginFeature(source,'aberrant-mind',1,'aberrant-mind--telepathic-speech--lvl1'))){speech.remaining=0;speech.ended=conditions.has('incapacitated')?'incapacitated':'source-lost';}
   const umbral=combat.classState.sorcerer.umbral;
-  if(umbral&&!umbral.ended&&(conditions.has('incapacitated')||!ownsSorcererOriginFeature(character,'shadow-magic',18,'shadow-magic--umbral-form--lvl18'))){umbral.remaining=0;umbral.ended=conditions.has('incapacitated')?'incapacitated':'source-lost';}
-  if(conditions.has('incapacitated')||!ownsSorcererOriginFeature(character,'storm-sorcery',1,'storm-sorcery--tempestuous-magic--lvl1'))combat.classState.sorcerer.tempestuousWindow=undefined;
-  if(combat.classState.sorcerer.stormGuide&&!ownsSorcererOriginFeature(character,'storm-sorcery',6,'storm-sorcery--storm-guide--lvl6'))combat.classState.sorcerer.stormGuide=undefined;
-  if(combat.classState.sorcerer.presence?.aura&&!combat.classState.sorcerer.presence.aura.ended&&!ownsSorcererOriginFeature(character,'draconic',18,'draconic-presence'))setConcentration(combat,'');
-  if(combat.classState.sorcerer.dragonWings&&!ownsSorcererOriginFeature(character,'draconic',14,'dragon-wings')){
+  if(umbral&&!umbral.ended&&(conditions.has('incapacitated')||!ownsSorcererOriginFeature(source,'shadow-magic',18,'shadow-magic--umbral-form--lvl18'))){umbral.remaining=0;umbral.ended=conditions.has('incapacitated')?'incapacitated':'source-lost';}
+  if(conditions.has('incapacitated')||!ownsSorcererOriginFeature(source,'storm-sorcery',1,'storm-sorcery--tempestuous-magic--lvl1'))combat.classState.sorcerer.tempestuousWindow=undefined;
+  if(combat.classState.sorcerer.stormGuide&&!ownsSorcererOriginFeature(source,'storm-sorcery',6,'storm-sorcery--storm-guide--lvl6'))combat.classState.sorcerer.stormGuide=undefined;
+  if(combat.classState.sorcerer.presence?.aura&&!combat.classState.sorcerer.presence.aura.ended&&!ownsSorcererOriginFeature(source,'draconic',18,'draconic-presence'))setConcentration(combat,'');
+  if(combat.classState.sorcerer.dragonWings&&!ownsSorcererOriginFeature(source,'draconic',14,'dragon-wings')){
     combat.classState.sorcerer.dragonWings=undefined;
     combat.classState.events=[{id:crypto.randomUUID(),at:new Date().toISOString(),name:'龙翼来源失效',nameEn:'Dragon Wings source unavailable',summary:'龙族血脉或龙翼特性已移除。',summaryEn:'Draconic Bloodline or the Dragon Wings feature was removed.'},...combat.classState.events].slice(0,20);
   }
-  if (combat.classState.sorcerer.wings && (conditions.has('incapacitated') || !ownsSorcererOriginFeature(character, 'divine-soul', 14, OTHERWORLDLY_WINGS))) {
+  if (combat.classState.sorcerer.wings && (conditions.has('incapacitated') || !ownsSorcererOriginFeature(source, 'divine-soul', 14, OTHERWORLDLY_WINGS))) {
     combat.classState.sorcerer.wings = null;
     combat.classState.events = [{ id: crypto.randomUUID(), at: new Date().toISOString(), name: '神圣之翼结束', nameEn: 'Otherworldly Wings ended',
       summary: conditions.has('incapacitated') ? '失能或死亡，神圣之翼消失。' : '神圣之翼的职业来源已失效。',

@@ -1,4 +1,7 @@
 import type { CharacterRuntimeState } from '../shared/character-runtime.js';
+import {projectPolymorphCharacter} from '../shared/polymorph-view.js';
+import {surgeSheepForm} from '../shared/polymorph-form.js';
+import {reconcileTargetMark} from '../shared/target-marks.js';
 import { markCastSeconds } from '../shared/target-mark-state.js';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -13,6 +16,7 @@ const fixtureDir = mkdtempSync(join(tmpdir(), 'dnd-target-marks-'));
 const priorDatabasePath = process.env.CHARACTERS_DB_PATH;
 process.env.CHARACTERS_DB_PATH = join(fixtureDir, 'characters.db');
 const { initDatabases, closeDatabases, queryOne, queryAll } = await import('../server/db.js');
+const {getWildShapeForm}=await import('../server/wild-shape-catalog.js');
 try {
 await initDatabases();
 const { createCharacterRecord, loadCharacterRecord, updateCharacterRecord, toPortablePayload, applyCharacterAction } = await import('../server/character-store.js');
@@ -68,6 +72,12 @@ const cast = (c: Actor, spell = 'hex', level = 1, extra = {}) => c.resolve({ abi
   pool: 'regular', slotLevel: level, targetMark: choice(spell), ...extra });
 const next = (c: Actor) => { c.resolve({ ability: 'next-turn' }); c.resolve({ ability: 'start-own-turn' }); };
 const mark = (c: Actor) => c.combat.classState.targetMark!;
+const transformed=actor();cast(transformed);
+const sheep=surgeSheepForm(getWildShapeForm(ruleDb,'goat')!),focused=transformed.combat;
+reconcileTargetMark(projectPolymorphCharacter(transformed.character,sheep,3),focused);
+assert.equal(focused.classState.targetMark!.state,'active','Polymorph does not remove the original spell source or concentration');
+reconcileTargetMark(projectPolymorphCharacter({...transformed.character,spells:[]},sheep,3),focused);
+assert.equal(focused.classState.targetMark!.endedReason,'source-removed','actually removing the original spell still ends the mark');
 
 for (const spell of ['hex', 'hunters-mark']) {
   for (const [level, seconds] of [[1, 3600], [2, 3600], [3, 28800], [4, 28800], [5, 86400]]) {

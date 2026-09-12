@@ -1,4 +1,5 @@
 import {polymorphFormFor} from './polymorph-view-state.js';
+import {projectPolymorphCharacter} from './polymorph-view.js';
 import {ownsSorcererOriginFeature} from './sorcerer-origin.js';
 import { druidEquipmentInventory } from './druid-equipment.js';
 import { infusionArmorBonus } from './artificer-infusions.js';
@@ -19,6 +20,8 @@ export const originalDruidCharacter = (character: CharacterRecord) => projectedV
 /** A transient view for combat and display. Never persist this record as a character build. */
 export function projectDruidCharacter(source: CharacterRecord, lookup?: (id: string) => EquipmentData | null): CharacterRecord {
   if (polymorphFormFor(source)||projectedViews.has(source)) return source;
+  const polymorph=readCombatState(source.combat_state_json).classState.polymorph;
+  if(polymorph&&source.life_status!=='dead')return projectPolymorphCharacter(source,polymorph.form,polymorph.currentHp,polymorph.hitDiceUsed,polymorph.id);
   const shape = readCombatState(source.combat_state_json).classState.druid.shape;
   const inventory = druidEquipmentInventory(source).map(item => ({ ...item, ...(item.equipment_id ? lookup?.(item.equipment_id) ?? {} : {}), id: item.id }));
   const totalWeight = inventory.reduce((sum, item) => sum + (item.custom_weight ?? item.weight ?? 0) * item.quantity, 0);

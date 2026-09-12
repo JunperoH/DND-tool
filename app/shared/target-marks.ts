@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {originalPolymorphCharacter} from './polymorph-view-state.js';
 import type { CharacterRecord } from './character-document.js';
 import type { CombatState } from './combat.js';
 import type { SpellCastRecord } from './spell-cast-state.js';
@@ -24,7 +25,7 @@ function fail(message: string): never { throw new CharacterRuntimeError(message)
 export function reconcileTargetMark(character: CharacterRecord, combat: CombatState) {
   const mark = combat.classState.targetMark;
   if (!mark || mark.state === 'ended') return;
-  const source = character.spells.some(spell => spell.spell_id === mark.cast.spellId);
+  const source = originalPolymorphCharacter(character).spells.some(spell => spell.spell_id === mark.cast.spellId);
   const focused = combat.concentrationCastId === mark.cast.id && combat.concentration === mark.cast.spellId;
   if (!source || !focused || !mark.remainingSeconds || cannotAct(character, combat) || combat.classState.effects.rage) {
     mark.state = 'ended'; mark.endedReason = !source ? 'source-removed' : !mark.remainingSeconds ? 'duration-expired' : 'concentration-ended';

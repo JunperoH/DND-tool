@@ -98,6 +98,7 @@ import { isTargetMarkSelection, targetMarkSelectionSchemas, resolveTargetMark, r
 import { setConcentration } from './concentration.js';
 import { savingThrowSchema, saveRerollShape, ownSaveRoll, rerollOwnSave } from './saving-throws.js';
 import { projectDruidCharacter } from './druid-view.js';
+import {originalPolymorphCharacter} from './polymorph-view-state.js';
 import { druidSelectionSchemas, druidProfiles, druidFeatureMatches, druidFollowups, isDruidSelection, resolveDruid } from './druid-combat.js';
 import { reconcileDruidLife, syncDruidRuntime } from './druid-runtime.js';
 import { advanceWildShapeLife } from './character-runtime.js';
@@ -279,15 +280,15 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   const key = selection.ability;
   closeSurgeWindow(combat,selection);
   if (!['guardian-pull','guardian-strike','close-guardian'].includes(key)) closeGuardianWindows(combat,'other-activity');
-  reconcileArcaneArmor(character, combat);
-  reconcileInfusions(character, combat);
+  reconcileArcaneArmor(originalPolymorphCharacter(character), combat);
+  reconcileInfusions(originalPolymorphCharacter(character), combat);
   if (!['attune-infusion', 'end-infusion-attunement'].includes(key)) combat.classState.artificer.infusions.attunement.rest = null;
   if (!['infuse-item', 'armor-model', 'prepare-artificer-spells', 'learn-artificer-cantrips'].includes(key)) combat.classState.artificer.infusions.restId = null;
   if (!['infuse-item', 'prepare-artificer-spells', 'learn-artificer-cantrips'].includes(key)) combat.classState.artificer.preparation.open = false;
   reconcileConcentrationLife(character, combat);
   if (!(isHoundSelection(selection)&&selection.ability!=='hound-of-ill-omen') && !isConcentrationSelection(selection) && !['cavalcade-applied','trance-incoming','trance-time','restore-balance','balance-roll','balance-applied','bastion-external','implosion-save','implosion-applied','flesh-time','clockwork-manifestation','clockwork-replace','psionic-replace','telepathic-speech-check','telepathic-speech-time','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-ignite','wild-surge-glow-turn','wild-surge-glow-sync','wild-surge-veil-sync','wild-surge-veil-ended','wild-surge-flight-applied','wild-surge-flight-dispelled','wild-surge-flight-land','wild-surge-aerial-dispelled','wild-surge-aerial-settled','wild-surge-astral-return','wild-surge-flumph-count','wild-surge-creature-departed','wild-surge-area-ended','wild-surge-appearance-end','mirror-image-ended','wild-surge-mirror-attack','wild-surge-necrotic-self-record','wild-surge-necrotic-self','wild-surge-necrotic-target','wild-surge-necrotic-heal','wild-surge-piercing-applied','wild-surge-poison-applied','wild-surge-lightning-applied','wild-surge-applied','wild-surge-effect','wild-surge-time','tides-of-chaos','bend-luck','bend-luck-applied','umbral-time','umbral-position','storm-fury','storm-fury-save','storm-fury-applied','dark-ones-blessing','cancel-artificer-ritual','cancel-wizard-ritual','tap-tinkering','receive-damage','deflect-missiles','slow-fall','uncanny-dodge','apply-self-effect','end-self-effect','rage'].includes(key)) requireConcentrationResolved(combat);
-  reconcileWizardRitualOwnership(character,combat,rules);
-  reconcileArtificerRitual(character, combat, rules);
+  reconcileWizardRitualOwnership(originalPolymorphCharacter(character),combat,rules);
+  reconcileArtificerRitual(originalPolymorphCharacter(character), combat, rules);
   reconcileTargetMark(character, combat);
   reconcileFavoredFoe(character, combat);
   const deathSaveReroll = selection.ability === 'diamond-soul' && selection.save === 'death' && runtime.lifeStatus === 'dying';
@@ -1001,6 +1002,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   syncDruidRuntime(combat, runtime);
   const wasTransformed = !!runtime.wildShape;
   runtime = reconcileDruidLife(character, combat, runtime);
+  if(current.polymorph||runtime.polymorph)character={...projectDruidCharacter({...inventorySource,combat_state_json:JSON.stringify(combat),life_status:runtime.lifeStatus},rules?.equipment),current_hp:runtime.currentHp,life_status:runtime.lifeStatus};
   if (key === 'start-own-turn') druidSpecialTurnStart(combat);
   if (key === 'start-own-turn') druidTraitTurnStart(combat);
   if (wasTransformed && !runtime.wildShape) { summary += `；失去意识，恢复原形，生命 ${runtime.currentHp}`; summaryEn += `; unconscious: reverted, HP ${runtime.currentHp}`; }
@@ -1015,8 +1017,8 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   }
   applyConditionConsequences({ ...character, current_hp: runtime.currentHp, life_status: runtime.lifeStatus }, combat);
   reconcileInfusions({...inventorySource, life_status: runtime.lifeStatus}, combat);
-  reconcileWizardRitualOwnership({...character, current_hp: runtime.currentHp, life_status: runtime.lifeStatus}, combat, rules);
-  reconcileArtificerRitual({...character, current_hp: runtime.currentHp, life_status: runtime.lifeStatus}, combat, rules);
+  reconcileWizardRitualOwnership({...originalPolymorphCharacter(character), current_hp: runtime.currentHp, life_status: runtime.lifeStatus}, combat, rules);
+  reconcileArtificerRitual({...originalPolymorphCharacter(character), current_hp: runtime.currentHp, life_status: runtime.lifeStatus}, combat, rules);
   if (profile?.category === 'bonus' && !combat.classState.usedThisTurn.includes(CLASS_BONUS_SPENT)) combat.classState.usedThisTurn.push(CLASS_BONUS_SPENT);
   runtime = reconcileDefensiveField({...inventorySource, life_status: runtime.lifeStatus}, combat, runtime);
   syncDefensiveField(combat, runtime);

@@ -9,7 +9,7 @@ import {originalPolymorphCharacter,polymorphFormFor} from '../shared/polymorph-v
 import {projectDruidCharacter} from '../shared/druid-view.js';
 import {combatAbilityModifier,combatProficiency,combatSaveBonus,classLevel,wearsHeavyArmor} from '../shared/combat-character.js';
 import {abilityCheckBonus} from '../shared/ability-checks.js';
-import {effectiveSelfEffects} from '../shared/conditions.js';
+import {effectiveSelfEffects,applyConditionConsequences} from '../shared/conditions.js';
 import {readCombatState} from '../shared/combat.js';
 import {druidStateSchema} from '../shared/druid-state.js';
 const SQL=await initSqlJs(),db=new SQL.Database(),rules=new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db',import.meta.url)));
@@ -46,6 +46,10 @@ assert.equal(originalPolymorphCharacter(layered),shaped);assert.equal(combatAbil
 assert.equal(effectiveSelfEffects(layered,combat)[0].conditions[0],'poisoned','underlying elemental immunity is suspended');
 assert.equal(readCombatState(layered.combat_state_json).classState.druid.shape,null);assert.equal(JSON.stringify(shaped),shapedBefore);
 assert(view.computed_snapshot_json);
+const dragonId=createCharacterRecord(db,{name:'Dragon',level:14,max_hp:90,current_hp:90,_classes:[{class_id:'sorcerer',subclass_id:'draconic',level:14}],_features:[{feature_id:'dragon-wings',name:'Dragon Wings'}]});
+const dragon=loadCharacterRecord(db,dragonId,false)!,dragonCombat=readCombatState(null);dragonCombat.classState.sorcerer.dragonWings={at:new Date().toISOString(),armorKeys:[],clothing:'adapted'};
+applyConditionConsequences(projectPolymorphCharacter(dragon,sheep,3),dragonCombat);assert(dragonCombat.classState.sorcerer.dragonWings,'temporary replacement does not delete the original feature source');
+applyConditionConsequences({...dragon,features:[]},dragonCombat);assert.equal(dragonCombat.classState.sorcerer.dragonWings,undefined,'actual source removal still ends its effect');
 const derivedSource={...source,derived:{snapshot:JSON.parse(view.computed_snapshot_json),defaults:{armorClass:99,speed:90,initiative:5,maxHp:100,proficiencyBonus:9}}};
 const derived=projectPolymorphCharacter(derivedSource,sheep,3);assert.equal(derived.derived!.defaults.armorClass,10);assert.equal(derived.derived!.snapshot.abilityScores.int,2);assert.equal(derivedSource.derived.defaults.armorClass,99);
 assert.throws(()=>projectPolymorphCharacter(source,sheep,0));assert.throws(()=>projectPolymorphCharacter(source,sheep,4));assert.throws(()=>projectPolymorphCharacter(source,sheep,3,2));

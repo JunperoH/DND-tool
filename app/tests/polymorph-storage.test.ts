@@ -9,6 +9,8 @@ import {readCombatState} from '../shared/combat.js';
 import {druidStateSchema} from '../shared/druid-state.js';
 import {loadDruidRuntime,reconcileDruidLife} from '../shared/druid-runtime.js';
 import type {CharacterRuntimeState} from '../shared/character-runtime.js';
+import {projectDruidCharacter} from '../shared/druid-view.js';
+import type {ClassCombatSelection} from '../shared/class-combat.js';
 const SQL=await initSqlJs(),db=new SQL.Database(),rules=new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db',import.meta.url)));
 db.run(readFileSync(new URL('../schema/characters_schema.sql',import.meta.url),'utf8'));
 const sheep=surgeSheepForm(getWildShapeForm(rules,'goat')!),wolf=getWildShapeForm(rules,'wolf')!;
@@ -18,6 +20,14 @@ function fixture(nested=false){
  const id=createCharacterRecord(db,{name:'Saved sheep',level:6,max_hp:30,current_hp:21,temp_hp:5,life_status:'alive',ability_scores_json:'{"con":14}',hit_dice_used:2,hit_dice_pools_json:'{"sorcerer":{"die":6,"total":6,"used":2}}',combat_state_json:JSON.stringify(combat)});
  return {id,read:()=>loadCharacterRecord(db,id,false)!,act:(action:Parameters<typeof applyCharacterAction>[2])=>applyCharacterAction(db,id,action)};
 }
+const checking=fixture(true);
+const command=(selection:ClassCombatSelection)=>checking.act({type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:checking.read().revision!,selection});
+assert.equal(projectDruidCharacter(checking.read()).inventory.length,0);assert.equal(JSON.parse(projectDruidCharacter(checking.read()).ability_scores_json!).int,2);
+command({ability:'roll-ability-check',attribute:'int',rolls:[10]});
+assert.equal(readCombatState(checking.read().combat_state_json).classState.abilityChecks.at(-1)!.original.total,6,'real command uses sheep mental ability');
+command({ability:'roll-saving-throw',save:'cha',rolls:[10]});
+assert.equal(readCombatState(checking.read().combat_state_json).history[0].total,7,'real save uses sheep Charisma');
+command({ability:'receive-damage',amount:8});assert.equal(readCombatState(checking.read().combat_state_json).classState.polymorph,undefined);assert.equal(projectDruidCharacter(checking.read()).max_hp,11,'after reversion the display uses the surviving underlying form');
 const normal=fixture();normal.act({type:'takeDamage',amount:6});let record=normal.read();
 assert.equal(record.current_hp,21);assert.equal(record.temp_hp,0);assert.equal(readCombatState(record.combat_state_json).classState.polymorph!.currentHp,2);
 assert.equal(record.hit_dice_used,2);const beforeInvalid=JSON.stringify(record);assert.throws(()=>normal.act({type:'spendHitDie',classId:'sorcerer',roll:3}));assert.equal(JSON.stringify(normal.read()),beforeInvalid,'rejected use of original body dice rolls back the transaction');
