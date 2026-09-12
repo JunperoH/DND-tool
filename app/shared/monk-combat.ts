@@ -1,3 +1,4 @@
+import {grantMovementDash} from './movement-budget.js';
 import {attackNatural} from './attack-d20.js';
 import { foeSlayerChoiceSchema } from './foe-slayer-state.js';
 import { favoredFoeChoiceSchema } from './favored-foe-state.js';
@@ -130,6 +131,7 @@ export function resolveMonkCombat(character: CharacterRecord, current: Character
       break;
     case 'step-of-the-wind':
       bonus(); ki(); monk.step = selection.maneuver;
+      if(selection.maneuver==='dash')grantMovementDash(combat,requestId);
       summary = `消耗 1 气，以附赠动作${selection.maneuver === 'dash' ? '疾走' : '撤离'}；本回合跳跃距离加倍`;
       summaryEn = `Spent 1 ki to ${selection.maneuver === 'dash' ? 'Dash' : 'Disengage'} as a bonus action; jump distance doubled this turn`;
       break;

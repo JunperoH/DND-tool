@@ -1,5 +1,6 @@
 import {bardCombatStats} from './bard-weapons.js';
-import {projectDruidCharacter} from './druid-view.js';
+import {projectDruidCharacter,druidMovement} from './druid-view.js';
+import {spendMovement} from './movement-budget.js';
 import type {z} from 'zod';
 import type {CombatState} from './combat.js';
 import type {CharacterRecord} from './character-document.js';
@@ -38,15 +39,17 @@ export function resolveAerial(c:CharacterRecord,combat:CombatState,s:z.input<typ
  const conditions=activeConditions(c,combat),confusion=selfConfusionMovementIssue(combat);
  if(!combat.classState.ownTurn||confusion||(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(k=>conditions.has(k)))throw new CharacterRuntimeError(confusion??'You must be able to move on your own turn');
  const moves=(combat.classState.sorcerer.surge?.aerial??[]).flatMap(r=>r.moves).filter(m=>m.turn===combat.classState.turn);
- const spent=moves.reduce((n,m)=>n+(m.cost??Math.abs(m.delta)),0),budget=bardCombatStats(projectDruidCharacter(c),combat).speed;
+ const budget=bardCombatStats(projectDruidCharacter(c),combat).speed;
  const used=moves.reduce((n,m)=>n+Math.abs(m.delta),0);
  if(s.ability==='wild-surge-levitate-support'){
-  const climb=combat.classState.druid.shape?.form.speeds.climb??0,cost=s.feet*(climb>0?1:2),supportBudget=climb>0?Math.max(budget??0,climb):budget;
-  if(supportBudget===null||spent+cost>supportBudget||r.moves.length>=100)throw new CharacterRuntimeError('Include climbing cost and available movement for supported Levitate movement');
+  const climb=druidMovement(c)?.climb??0,cost=s.feet*(climb>0?1:2),supportBudget=climb>0?Math.max(budget??0,climb):budget;
+  if(r.moves.length>=100)throw new CharacterRuntimeError('Resolve existing Levitate movement records first');
+  spendMovement(combat,{id,source:'levitate-support',cost,speed:supportBudget});
   r.moves.push({id,turn:combat.classState.turn,mode:'support',feet:s.feet,cost,delta:0,location:s.location});r.location=s.location;
   return {summary:`借助固定表面移动${s.feet}尺，消耗${cost}尺移动至${s.location}`,summaryEn:`Moved ${s.feet} ft against fixed support, spending ${cost} ft movement to ${s.location}`};
  }
- if(budget===null||spent+Math.abs(s.delta)>budget||s.delta===0||used+Math.abs(s.delta)>20||r.moves.length>=100)throw new CharacterRuntimeError('Change altitude by at most 20 ft on your turn');
+ if(s.delta===0||used+Math.abs(s.delta)>20||r.moves.length>=100)throw new CharacterRuntimeError('Change altitude by at most 20 ft on your turn');
+ spendMovement(combat,{id,source:'levitate-vertical',cost:Math.abs(s.delta),speed:budget});
  r.moves.push({id,turn:combat.classState.turn,mode:'vertical',cost:Math.abs(s.delta),delta:s.delta,location:s.location});r.heightChange+=s.delta;r.location=s.location;
  return {summary:`浮空移动${s.delta}尺至${s.location}，本回合已使用${used+Math.abs(s.delta)}/20尺升降`,summaryEn:`Levitate ${s.delta} ft to ${s.location}; ${used+Math.abs(s.delta)}/20 ft altitude change used this turn`};
 }

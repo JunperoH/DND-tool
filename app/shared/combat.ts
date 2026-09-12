@@ -1,3 +1,4 @@
+import {movementStateSchema} from './movement-state.js';
 import {inspirationSaveEvidence} from './inspiration-save-state.js';
 import {saveSpellAdjustmentSchema} from './save-spell-adjustment-state.js';
 import {bendLuckSaveEvidence} from './bend-luck-state.js';
@@ -113,6 +114,7 @@ const monkCombatStateSchema = z.object({
 });
 export const emptyMonkCombatState = () => monkCombatStateSchema.parse({});
 const classStateSchema = z.object({
+  movement: movementStateSchema.optional(),
   customAttacks: customAttackStateSchema.optional(),
   artificer: artificerStateSchema,
   concentrationChecks: concentrationChecksSchema,

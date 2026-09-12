@@ -822,6 +822,7 @@ export function applyCharacterAction(
           combat.classState.usedThisTurn = [];
           if(action.type==='longRest'&&combat.classState.sorcerer.tides){combat.classState.sorcerer.tides.used=false;combat.classState.sorcerer.tides.armed=null;}
           if(combat.classState.sorcerer.surge){combat.classState.sorcerer.surge.window=undefined;combat.classState.sorcerer.surge.checkedTurn=undefined;}
+          combat.classState.movement={turn:combat.classState.turn,spent:0,dashes:[],entries:[]};
           combat.classState.sorcerer.healingUsedTurn=null;
           combat.classState.sorcerer.bombardmentTurn=undefined;
           for(const session of combat.classState.spellRolls)for(const instance of session.instances)if(instance.damage)instance.damage.rolledTurn=undefined;
@@ -981,6 +982,7 @@ export function updateCharacterRecord(
       edited.classState.sorcerer.stormGuide=structuredClone(before.classState.sorcerer.stormGuide);
       edited.classState.sorcerer.speech=structuredClone(before.classState.sorcerer.speech);
       edited.classState.sorcerer.surge=structuredClone(before.classState.sorcerer.surge);
+      edited.classState.movement=structuredClone(before.classState.movement);
       edited.classState.bard.grants=structuredClone(before.classState.bard.grants);
       edited.classState.bard.infectious=structuredClone(before.classState.bard.infectious);
       preserveSelfConfusionEvidence(before,edited);

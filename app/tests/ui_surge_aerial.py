@@ -43,21 +43,21 @@ def rest_preview(page, kind):
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
-  for en in [False,True]:
+  for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
    id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
    action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast_id=state(id)['classState']['sorcerer']['surge']['window']['castId']
    action(id,{'ability':'wild-magic-surge','castId':cast_id,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[45]})
-   page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    form=page.get_by_test_id('levitate-choice');expect(form.get_by_test_id('levitate-create')).to_be_disabled();form.get_by_test_id('levitate-weight').fill('200');form.get_by_test_id('levitate-location').fill('20 ft above bridge');form.get_by_test_id('levitate-confirm').check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:form.get_by_test_id('levitate-create').click()
    assert response.value.status==200,response.value.text();panel=page.get_by_test_id('aerial-result');expect(panel.get_by_test_id('aerial-status')).to_contain_text('600');open_all(page,id,en)
    panel.get_by_test_id('aerial-location').fill('40 ft above bridge');panel.get_by_test_id('aerial-confirm').check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-move').click()
-   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('aerial-move')).to_be_disabled();overflow(page);panel.screenshot(path=str(artifacts/f'levitate-{en}.png'))
+   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('aerial-move')).to_be_disabled();expect(panel.get_by_test_id('aerial-movement-budget')).to_contain_text('20');expect(panel.get_by_test_id('aerial-movement-budget')).to_contain_text('10');overflow(page);panel.screenshot(path=str(artifacts/f'levitate-{en}-{width}.png'))
    panel.get_by_test_id('aerial-location').fill('Along bridge pillar');panel.get_by_text('Move against a fixed surface' if en else '借助固定表面移动',exact=True).click();panel.get_by_test_id('aerial-support-confirm').check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-support').click()
-   assert response.value.status==200,response.value.text();expect(panel).to_contain_text('Along bridge pillar')
+   assert response.value.status==200,response.value.text();expect(panel).to_contain_text('Along bridge pillar');expect(panel.get_by_test_id('aerial-movement-budget')).to_contain_text('30');expect(panel.get_by_test_id('aerial-support')).to_be_disabled()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-time').click()
    assert response.value.status==200,response.value.text();panel.get_by_test_id('aerial-ground').fill('Bridge ground')
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('aerial-settle').click()

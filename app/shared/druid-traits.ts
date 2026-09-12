@@ -1,4 +1,7 @@
 import { formHasTrait, rampageSchema } from './druid-battle-state.js';
+import {grantMovementDash,spendMovement} from './movement-budget.js';
+import {bardCombatStats} from './bard-weapons.js';
+import {projectDruidCharacter} from './druid-view.js';
 import { z } from 'zod';
 import type { CharacterRecord } from './character-document.js';
 import type { CombatState, RollRecord } from './combat.js';
@@ -100,6 +103,7 @@ export function resolveDruidTrait(character: CharacterRecord, current: Character
       own();
       if (!shape || shape.id !== ink.shapeId || ink.dashTurn !== combat.classState.turn || ink.dashUsed || sorceryBonusUsed(combat)) fail('This bonus-action Dash is no longer available');
       ink.dashUsed = true; combat.classState.attacks.bonusUsed = true;
+      grantMovementDash(combat,requestId);
       const conditions = activeConditions(character, combat);
       const speed = conditions.has('grappled') || conditions.has('restrained') ? 0 : druidMovement(character)?.swim ?? shape.form.speeds.swim;
       name = '墨云疾走'; nameEn = 'Ink Cloud Dash'; summary = `附赠动作：疾走；按当前移动速度取得额外移动，游泳速度 ${speed} 尺`;
@@ -127,6 +131,7 @@ export function resolveDruidTrait(character: CharacterRecord, current: Character
         own();
         const conditions = activeConditions(character, combat);
         if (shape?.id !== drain.shapeId || (['grappled', 'restrained', 'paralyzed', 'stunned'] as const).some(c => conditions.has(c))) fail('The attached form must be able to spend 5 ft. of movement');
+        spendMovement(combat,{id:requestId,source:'drain-detach',cost:5,speed:bardCombatStats(projectDruidCharacter(character),combat).speed});
       }
       drain.attached = false; drain.reason = input.method; drain.applied = false;
       summary = input.method === 'self' ? '已花 5 尺移动脱离' : input.method === 'target-dead' ? '目标死亡，停止吸血；按规则脱离' : '另一生物已使用动作将吸血蚊移除';

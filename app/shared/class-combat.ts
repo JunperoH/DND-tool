@@ -2,6 +2,7 @@ import {pendingReincarnation} from './reincarnation.js';
 import {polymorphSaveActionIssue} from './surge-polymorph-save.js';
 import {glowOwnTurnEnd} from './surge-glow.js';
 import {endAstralTurn} from './surge-astral.js';
+import {grantMovementDash} from './movement-budget.js';
 import {endGreaseTurn} from './surge-grease.js';
 import {startSelfConfusionTurn,endSelfConfusionTurn,selfConfusionTurnIssue} from './self-confusion.js';
 import {closeSurgeActions} from './surge-actions.js';
@@ -911,6 +912,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
       break;
     }
     case 'cunning-action': {
+      if(selection.maneuver==='dash')grantMovementDash(combat,command.requestId);
       const names = { dash: ['疾走', 'Dash'], disengage: ['撤离', 'Disengage'], hide: ['躲藏', 'Hide'] };
       summary = `附赠动作：${names[selection.maneuver][0]}${selection.maneuver === 'hide' ? '；仍需按环境进行隐匿检定' : ''}`;
       summaryEn = `Bonus action: ${names[selection.maneuver][1]}${selection.maneuver === 'hide' ? '; resolve Stealth against the situation' : ''}`;
