@@ -1,3 +1,4 @@
+import {currentMovement} from '../shared/movement-budget.js';
 import {recordedMarkAttack} from '../shared/mark-attack.js';
 import {selfConfusionActive,selfConfusionTurnIssue,selfConfusionMovementIssue} from '../shared/self-confusion.js';
 import {spellTimingError} from '../shared/spell-timing.js';
@@ -104,6 +105,27 @@ try{
     await act(other,{ability:'wild-surge-area-ended',castId,reason:'dispelled',note:'Dispel resolved after movement',resolvedAtTable:true});
     assert.equal(combat(await read(other)).classState.movement!.spent,flying?60:30,'ending Confusion does not refund movement');
    }
+   // Mixed routes validate every speed transition and commit only after the last segment succeeds.
+   const segment=(locomotion:string,budget:number,feet:number,cost=feet)=>({mode:'walk',locomotion,budget,feet,cost,route:'North segment '+locomotion,basis:'Recorded speed and terrain'});
+   for(const flying of [false,true]){
+    const mixed=await create(18,{combat_state_json:JSON.stringify(combat(rolled.after)),...(flying?{subclass_id:'storm-sorcery',_classes:[{class_id:'sorcerer',subclass_id:'storm-sorcery',level:18}],_features:[{feature_id:'storm-sorcery--wind-soul--lvl18',name:'Wind Soul'}]}:{})});
+    const priorSegments=flying?[segment('fly',60,20),segment('walk',10,10)]:[segment('walk',30,10)];
+    const final=flying?segment('fly',30,30):segment('swim',20,10,20);
+    const mixedMove={...move,...final,priorSegments};
+    await act(mixed,{...mixedMove,budget:final.budget+10},400);
+    await act(mixed,{...mixedMove,priorSegments:[{...priorSegments[0],budget:999},...priorSegments.slice(1)]},400);
+    await act(mixed,{...mixedMove,cost:final.cost+1},400);
+    const done=await act(mixed,mixedMove),saved=combat(done.after),receipt=saved.classState.spellSaves[0].targets[0].confusionTurns![0].movement!;
+    assert.equal(saved.classState.movement!.spent,flying?60:30);assert.equal(receipt.priorSegments!.length,priorSegments.length);
+    assert.equal(saved.classState.movement!.entries.filter(e=>e.id===done.command.requestId).length,1);
+    assert.equal((await req(`/characters/${mixed}/actions`,'POST',done.command)).status,200);
+    const withoutLedger=structuredClone(saved);delete withoutLedger.classState.movement;assert.equal(currentMovement(withoutLedger).spent,flying?60:30);
+    const copy=await create(18,{combat_state_json:JSON.stringify(saved)});assert.deepEqual(combat(await read(copy)).classState.spellSaves[0].targets[0].confusionTurns![0].movement,receipt);
+    await act(copy,mixedMove,400);
+   }
+   const floatingMixed=await create(3,{combat_state_json:JSON.stringify(lifted)}),supportedPart={...segment('climb',30,5,10),fixedSupport:true};
+   await act(floatingMixed,{...move,locomotion:'climb',fixedSupport:true,budget:20,feet:10,cost:20,priorSegments:[{...supportedPart,fixedSupport:false}]},400);
+   const fixedMixed=await act(floatingMixed,{...move,locomotion:'climb',fixedSupport:true,budget:20,feet:10,cost:20,priorSegments:[supportedPart]});assert.equal(combat(fixedMixed.after).classState.movement!.spent,30);
    const moved=await act(subject,move);assert.equal((await req(`/characters/${subject}/actions`,'POST',moved.command)).status,200);
    const receipt=combat(moved.after).classState.spellSaves[0].targets[0].confusionTurns![0].movement!;
    assert.equal(receipt.cost,30);assert.equal(receipt.feet,15);assert.equal(receipt.direction,record.direction);
