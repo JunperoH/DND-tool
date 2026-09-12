@@ -886,7 +886,11 @@ export function applyCharacterAction(
         combat.classState.sorcerer.learning.pendingLevels = [];
         db.run('UPDATE characters SET combat_state_json=? WHERE id=?',[JSON.stringify(combat),characterId]);
       }
-      if (action.type !== 'resolveClassAction') {closeGuardianWindows(combat,'other-activity'); db.run('UPDATE characters SET combat_state_json=? WHERE id=?',[JSON.stringify(combat),characterId]);}
+      if (action.type !== 'resolveClassAction') {
+        closeGuardianWindows(combat,'other-activity');
+        if(combat.classState.sorcerer.surge)combat.classState.sorcerer.surge.window=undefined;
+        db.run('UPDATE characters SET combat_state_json=? WHERE id=?',[JSON.stringify(combat),characterId]);
+      }
       if (combat.classState.artificer.arcaneArmor.current || combat.tempHpSource) {
         const settledCharacter = loadCharacterRecord(db, characterId);
         if (settledCharacter) {
@@ -1070,6 +1074,7 @@ export function updateCharacterRecord(
       const ritualCombat = readCombatState(ritualCharacter.combat_state_json);
       reconcileArcaneArmor(ritualCharacter, ritualCombat);
       closeGuardianWindows(ritualCombat,'character-edited');
+      if(ritualCombat.classState.sorcerer.surge)ritualCombat.classState.sorcerer.surge.window=undefined;
       const hpBefore = runtimeStateFromRecord(ritualCharacter);
       // A changed manual amount is a new source; full-sheet saves of an unchanged amount preserve provenance.
       if (Object.hasOwn(payload, 'temp_hp') && payload.temp_hp !== previousCharacter?.temp_hp) {delete hpBefore.tempHpSource; syncDefensiveField(ritualCombat, hpBefore, 'manual-edit');}

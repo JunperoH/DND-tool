@@ -56,7 +56,13 @@ export function startRecurringSurge(c:CharacterRecord,combat:CombatState,id:stri
  if(pending.length>=40)throw new CharacterRuntimeError('Resolve pending surge records before starting another turn');
  state.records=[{id,castId:effect.castId,triggerSourceId:effect.sourceId,name:'回合开始浪涌',nameEn:'Turn-start surge',at:new Date().toISOString(),reason:'recurring' as const,d20:null,controlled:ownsSorcererOriginFeature(c,'wild-magic',14,'wild-magic--controlled-chaos--lvl14'),tidesId:null,rolls:[],choice:null,applied:false,note:''},...pending,...state.records.filter(r=>r.applied)].slice(0,40);
 }
-export function closeSurgeWindow(combat:CombatState,selection:{ability:string;castId?:string}){const state=combat.classState.sorcerer.surge;if(!state?.window)return;if(isSurgeCommand(selection.ability))return;if(selection.castId===state.window.castId&&selection.ability.startsWith('spell-'))return;state.window=undefined;}
+export function closeSurgeWindow(combat:CombatState,selection:{ability:string;castId?:string;id?:string}){
+ const state=combat.classState.sorcerer.surge;if(!state?.window)return;
+ if(selection.ability==='wild-magic-surge'&&selection.castId===state.window.castId)return;
+ if(isSurgeCommand(selection.ability)&&selection.id&&state.records.some(record=>record.id===selection.id&&record.castId===state.window!.castId))return;
+ if(selection.castId===state.window.castId&&selection.ability.startsWith('spell-'))return;
+ state.window=undefined;
+}
 const isSurgeCommand=(key:string)=>['wild-surge-flumph-count','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-effect','wild-surge-applied'].includes(key);
 export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:Pick<CombatRules,'spell'|'form'>&Partial<Pick<CombatRules,'equipment'>>){
  const s=surgeSchema.parse(input),state=combat.classState.sorcerer.surge??={records:[]};let summary:string,summaryEn:string;
