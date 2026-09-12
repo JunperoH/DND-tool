@@ -1,3 +1,4 @@
+import {isAstralPlane} from '../../../shared/surge-astral';
 import {useState} from 'react';
 import type {CharacterRecord} from '../../../shared/character-document';
 import type {CharacterAction} from '../../../shared/character-action';
@@ -7,7 +8,8 @@ import {combatInput,combatPrimary} from './styles';
 type Props={character:CharacterRecord;zh:boolean;busy:boolean;onAction:(a:CharacterAction)=>Promise<boolean>};
 export function AstralChoice({recordId,...props}:Props&{recordId:string}){
  const {zh,busy}=props,l=(a:string,b:string)=>zh?a:b,resolution=useCombatResolution(props.character,busy,props.onAction);
- const active=readCombatState(props.character.combat_state_json).classState.sorcerer.surge?.astral?.some(r=>r.ownEnds>0);
+ const surge=readCombatState(props.character.combat_state_json).classState.sorcerer.surge;
+ const active=surge?.planarPosition?isAstralPlane(surge.planarPosition.plane):surge?.astral?.some(r=>r.ownEnds>0);
  const [plane,setPlane]=useState(active?'Astral':''),[location,setLocation]=useState(''),[confirmed,setConfirmed]=useState(false);
  return <div data-testid="astral-choice" className="space-y-2"><p>{l('前往星界，直到下一自己回合结束。保留原位面和位置，届时返回原位或最近未占据位置。','Travel to the Astral Plane until the end of your next turn, then return to the original space or the nearest unoccupied space.')}</p>
  <label className="block">{l('原位面','Original plane')}<input data-testid="astral-plane" className={combatInput} value={plane} maxLength={160} onChange={e=>setPlane(e.target.value)}/></label><label className="block">{l('原位置','Original space')}<input data-testid="astral-origin" className={combatInput} value={location} maxLength={160} onChange={e=>setLocation(e.target.value)}/></label>
@@ -15,8 +17,8 @@ export function AstralChoice({recordId,...props}:Props&{recordId:string}){
  {resolution.error&&<p role="alert">{l('未保存，请核对原位面与位置。','Not saved; check the original plane and space.')}</p>}</div>;
 }
 export function SurgeAstral(props:Props){
- const records=readCombatState(props.character.combat_state_json).classState.sorcerer.surge?.astral??[];
- return <div className="space-y-2">{records.map(r=><AstralResult key={r.id} {...props} record={r}/>)}</div>;
+ const surge=readCombatState(props.character.combat_state_json).classState.sorcerer.surge,records=surge?.astral??[],position=surge?.planarPosition;
+ return <div className="space-y-2">{position&&<p data-testid="astral-current-plane">{props.zh?'最近记录的位面：':'Last recorded plane: '}{isAstralPlane(position.plane)?(props.zh?'星界':'Astral Plane'):position.plane}{position.location?` · ${position.location}`:''}</p>}{records.map(r=><AstralResult key={r.id} {...props} record={r}/>)}</div>;
 }
 function AstralResult({record:r,...props}:Props&{record:NonNullable<NonNullable<ReturnType<typeof readCombatState>['classState']['sorcerer']['surge']>['astral']>[number]}){
  const {zh,busy}=props,l=(a:string,b:string)=>zh?a:b,resolution=useCombatResolution(props.character,busy,props.onAction);

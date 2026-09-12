@@ -43,21 +43,21 @@ def rest_preview(page, kind):
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
-  for en in [False,True]:
+  for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
    id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
    action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast_id=state(id)['classState']['sorcerer']['surge']['window']['castId']
    action(id,{'ability':'wild-magic-surge','castId':cast_id,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[31]})
-   page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    form=page.get_by_test_id('astral-choice');expect(form.get_by_test_id('astral-create')).to_be_disabled();form.get_by_test_id('astral-plane').fill('Material');form.get_by_test_id('astral-origin').fill('Bridge center');form.get_by_test_id('astral-confirm').check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:form.get_by_test_id('astral-create').click()
-   assert response.value.status==200,response.value.text();panel=page.get_by_test_id('astral-result');expect(panel.get_by_test_id('astral-status')).to_contain_text('2')
+   assert response.value.status==200,response.value.text();panel=page.get_by_test_id('astral-result');expect(panel.get_by_test_id('astral-status')).to_contain_text('2');expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Astral Plane' if en else '星界')
    turn(id);open_all(page,id,en);expect(panel.get_by_test_id('astral-status')).to_contain_text('1');expect(panel.get_by_test_id('astral-return')).to_have_count(0)
    action(id,{'ability':'next-turn'});open_all(page,id,en);expect(panel.get_by_test_id('astral-return')).to_be_disabled()
    if en:panel.get_by_test_id('astral-occupied').check();panel.get_by_test_id('astral-destination').fill('Nearest free square')
-   panel.get_by_test_id('astral-return-confirm').check();overflow(page);panel.screenshot(path=str(artifacts/f'astral-return-{en}.png'))
+   panel.get_by_test_id('astral-return-confirm').check();overflow(page);panel.screenshot(path=str(artifacts/f'astral-return-{en}-{width}.png'))
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('astral-return').click()
-   assert response.value.status==200,response.value.text();open_all(page,id,en);expect(panel.get_by_test_id('astral-status')).to_contain_text('Nearest free square' if en else 'Bridge center');expect(panel.get_by_test_id('astral-return')).to_have_count(0);assert not errors,errors;page.close()
+   assert response.value.status==200,response.value.text();open_all(page,id,en);expect(panel.get_by_test_id('astral-status')).to_contain_text('Nearest free square' if en else 'Bridge center');expect(panel.get_by_test_id('astral-return')).to_have_count(0);expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Material');expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Nearest free square' if en else 'Bridge center');assert not errors,errors;page.close()
   browser.close()
  print('PASS Astral surge UI: origin, timing, return position, reload and bilingual layout')
 finally:
