@@ -56,7 +56,7 @@ router.use('/:id',(req,res,next)=>{
 router.get('/:id/reincarnation/sources',async(req,res)=>{
  const id=characterId(req.params.id),character=id===null?null:loadCharacterRecord(getCharactersDb(),id,false);
  if(!character){res.status(404).json({error:'Character not found'});return;}
- try{const source=await prepareReincarnationBasis(character,new SqlRuleDataProvider(getDnd5eDb()));res.json({revision:source.revision,known:source.known,uncertain:source.uncertain,removedSpells:source.removedSpells,ready:source.ready});}
+ try{const source=await prepareReincarnationBasis(character,new SqlRuleDataProvider(getDnd5eDb()));res.json({revision:source.revision,known:source.known,uncertain:source.uncertain,removedSpells:source.removedSpells,sharedSpells:source.sharedSpells,ready:source.ready});}
  catch(error){res.status(400).json({error:error instanceof Error?error.message:'Source review failed'});}
 });
 router.post('/:id/reincarnation/preview',async(req,res)=>{

@@ -415,6 +415,7 @@ export interface RuleDataProvider {
   getClassFeatures(classId: string, maxLevel: number): Promise<ClassFeatureData[]>;
   getSubclassFeatures(subclassId: string, maxLevel: number): Promise<ClassFeatureData[]>;
   getSpell(id: string): Promise<SpellData>;
+  getSpellClasses?(id: string): Promise<string[]>;
   getEquipment(id: string): Promise<EquipmentData>;
   getBackground(id: string): Promise<BackgroundData>;
   getFeat(id: string): Promise<FeatData>;

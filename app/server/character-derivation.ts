@@ -30,6 +30,7 @@ export class SqlRuleDataProvider implements RuleDataProvider {
   getBackground(id: string) { return this.entity<BackgroundData>('backgrounds', id, 'background'); }
   getFeat(id: string) { return this.entity<FeatData>('feats', id, 'feat'); }
   getSpell(id: string) { return this.entity<SpellData>('spells', id, 'spell'); }
+  async getSpellClasses(id: string) { return queryAll(this.db, 'SELECT class_id FROM spell_classes WHERE spell_id = ? ORDER BY class_id', [id]).map(row => String(row.class_id)); }
   async getSkills() { return queryAll(this.db, 'SELECT * FROM skills') as unknown as SkillData[]; }
   async getClassFeatures(id: string, maxLevel: number) { return (attachRuleRelationsToAll(this.db, queryAll(this.db, 'SELECT * FROM class_features WHERE class_id = ? AND level <= ? ORDER BY level, id', [id, maxLevel]), 'class_feature') as unknown as ClassFeatureData[]).filter(feature=>!this.excludedFeatures.includes(feature.id)); }
   async getSubclassFeatures(id: string, maxLevel: number) { return (attachRuleRelationsToAll(this.db, queryAll(this.db, 'SELECT * FROM class_features WHERE subclass_id = ? AND level <= ? ORDER BY level, id', [id, maxLevel]), 'class_feature') as unknown as ClassFeatureData[]).filter(feature=>!this.excludedFeatures.includes(feature.id)); }

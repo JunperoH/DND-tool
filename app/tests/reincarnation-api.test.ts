@@ -65,5 +65,20 @@ try{
  const validFeatChoices=featChoices.map((choice:{optionType:string;optionId:string})=>choice.optionType==='feat'?{...choice,optionId:'alert'}:choice);
  assert((await post(featId,'/reincarnation/preview',{eventId:featEvent,review,choices:validFeatChoices})).ready);
  const withFeat=await post(featId,'/reincarnation',{type:'finish',eventId:featEvent,review,choices:validFeatChoices,hitPoints:7,hpRuling:'DM 7 HP',expectedRevision:featDead.revision,requestId:crypto.randomUUID()});assert(withFeat.features.some((feature:{feature_id:string})=>feature.feature_id==='alert'));
+ const sharedId=await fixture('once',91,{_spells:[{spell_id:'misty-step',casting_origin:'class',spellcasting_source:'sorcerer'},{spell_id:'fire-bolt',casting_origin:'class',spellcasting_source:'wizard',grant_owner_type:'race_trait',grant_owner_id:'cantrip',is_prepared:1,is_always_prepared:1}]});
+ await post(sharedId,'/actions',{type:'takeDamage',amount:100});await soul(sharedId,{returns:true,humanoid:true,soulFree:true,willing:true,body:{kind:'roll',roll:80}});
+ const sharedDead=await read(sharedId),sharedEvent=state(sharedDead).events[0].id;
+ const sharedSources=await(await req(`/characters/${sharedId}/reincarnation/sources`)).json();assert.deepEqual(sharedSources.sharedSpells,[{spellId:'fire-bolt',classIds:['sorcerer'],level:0}]);
+ assert(!(await post(sharedId,'/reincarnation/preview',{eventId:sharedEvent,review,choices})).ready);
+ const sharedCommand={type:'finish',requestId:crypto.randomUUID(),expectedRevision:sharedDead.revision,eventId:sharedEvent,review,choices,hitPoints:7,hpRuling:'DM 7 HP'};
+ await post(sharedId,'/reincarnation',sharedCommand,400);assert.equal((await read(sharedId)).revision,sharedDead.revision);
+ await post(sharedId,'/reincarnation/preview',{eventId:sharedEvent,review:{...review,sharedSpells:[{spellId:'fire-bolt',classId:'wizard',prepared:false}]},choices},400);
+ const sharedReview={...review,sharedSpells:[{spellId:'fire-bolt',classId:'sorcerer',prepared:false}]};
+ assert((await post(sharedId,'/reincarnation/preview',{eventId:sharedEvent,review:sharedReview,choices})).ready);
+ const sharedAlive=await post(sharedId,'/reincarnation',{...sharedCommand,review:sharedReview});const sharedSpell=sharedAlive.spells.find((spell:{spell_id:string})=>spell.spell_id==='fire-bolt');
+ assert.equal(sharedSpell.casting_origin,'class');assert.equal(sharedSpell.spellcasting_source,'sorcerer');assert.equal(sharedSpell.grant_owner_type,null);assert.equal(sharedSpell.grant_owner_id,null);assert.equal(sharedSpell.is_always_prepared,0);assert.equal(sharedSpell.is_prepared,0);
+ assert.deepEqual(JSON.parse(sharedAlive.input_json).reincarnation.sourceReview.sharedSpells,sharedReview.sharedSpells);
+ const sharedReplay=await post(sharedId,'/reincarnation',{...sharedCommand,review:sharedReview});assert.equal(sharedReplay.revision,sharedAlive.revision);
+ await act(sharedId,{ability:'next-turn'});await act(sharedId,{ability:'start-own-turn'});await act(sharedId,{ability:'cast-spell',spellId:'fire-bolt'});
  console.log('PASS Reincarnate API: actual surge/death, frozen soul/body, source review, atomic ancestry/HP, resources, rollback, replay, expiry, edits and import');
 }finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}

@@ -9,6 +9,7 @@ import {nonracialReincarnationChoices,type ReincarnationBuildBasis} from '../sha
 import {buildCharacter} from '../src/engine/character-builder.js';
 import {liveCharacterInput} from './character-derivation.js';
 import {parseJson,type RuleDataProvider} from '../src/engine/types.js';
+import {reviewReincarnationSpells} from './reincarnation-spells.js';
 
 const ids=z.array(z.string().min(1).max(160)).max(200);
 const scores=z.object({str:z.number().int().positive(),dex:z.number().int().positive(),con:z.number().int().positive(),int:z.number().int().positive(),wis:z.number().int().positive(),cha:z.number().int().positive()});
@@ -47,8 +48,9 @@ export async function prepareReincarnationBasis(character:CharacterRecord,provid
  known.spells=unique(known.spells);
  const uncertain:SelectionSets={skills:current.skills.filter(id=>!known.skills.includes(id)),tools:current.tools.filter(id=>!known.tools.includes(id)),languages:current.languages.filter(id=>!known.languages.includes(id)),spells:current.spells.filter(id=>!known.spells.includes(id)&&!removedSpells.includes(id))};
  if(review)for(const key of ['skills','tools','languages','spells'] as const){if(new Set(review[key]).size!==review[key].length||review[key].some(id=>!uncertain[key].includes(id)))throw new CharacterRuntimeError(`Only unresolved stored ${key} can be confirmed as additional nonracial sources`);}
- const ready=!!review||Object.values(uncertain).every(values=>values.length===0);
- const retained={skills:unique([...known.skills,...review?.skills??[]]),tools:unique([...known.tools,...review?.tools??[]]),languages:unique([...known.languages,...review?.languages??[]]),spells:character.spells.filter(spell=>known.spells.includes(spell.spell_id)||review?.spells.includes(spell.spell_id)).map(spell=>({spellId:spell.spell_id,isPrepared:!!spell.is_prepared,isAlwaysPrepared:!!spell.is_always_prepared}))};
+ const spellReview=await reviewReincarnationSpells(character,provider,nonracial.removedFeats,neutral.grantedSpells,review);
+ const ready=(!!review||Object.values(uncertain).every(values=>values.length===0))&&spellReview.ready;
+ const retained={skills:unique([...known.skills,...review?.skills??[]]),tools:unique([...known.tools,...review?.tools??[]]),languages:unique([...known.languages,...review?.languages??[]]),spells:character.spells.filter(spell=>known.spells.includes(spell.spell_id)||review?.spells.includes(spell.spell_id)).map(spell=>{const migrated=spellReview.migrated.get(spell.spell_id)??spell;return {spellId:spell.spell_id,isPrepared:!!migrated.is_prepared,isAlwaysPrepared:!!migrated.is_always_prepared};})};
  const basis:ReincarnationBuildBasis={input,retained,legacyBaseScores:review?.legacyBaseScores??(saved?.abilityScoresAreFinal===false?saved.baseAbilityScores:undefined)};
- return {revision:character.revision,ready,known,uncertain,removedSpells:unique(removedSpells),basis,review:review??null};
+ return {revision:character.revision,ready,known,uncertain,removedSpells:unique(removedSpells),sharedSpells:spellReview.sharedSpells,migratedSpells:spellReview.migrated,basis,review:review??null};
 }
