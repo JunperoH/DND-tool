@@ -18,20 +18,20 @@ export const savingThrowSchema = z.object({ ability: z.literal('roll-saving-thro
   context: z.string().trim().max(200).default(''), dc: z.number().int().min(1).max(1000).optional(),
   rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2).optional() });
 type Mode = 'normal' | 'advantage' | 'disadvantage';
-export function savingThrowMode(c: CharacterRecord, combat: CombatState, save: string, input: Mode = 'normal', visible = false, additionalAdvantage = false, mentalEffect?:MentalEffect) {
+export function savingThrowMode(c: CharacterRecord, combat: CombatState, save: string, input: Mode = 'normal', visible = false, additionalAdvantage = false, mentalEffect?:MentalEffect, additionalDisadvantage=false) {
   const conditions = activeConditions(c, combat);
   const dangerSense = save === 'dex' && visible && hasCombatFeature(c, 'barbarian', 2, 'danger-sense')
     && !conditions.has('blinded') && !conditions.has('deafened') && !conditions.has('incapacitated');
   // Dodge's sight requirement applies to incoming attacks, not Dexterity saves.
   const dodge = save === 'dex' && combat.classState.monk.dodge && !conditions.has('incapacitated') && !conditions.has('grappled') && !conditions.has('restrained');
   const advantage = psychicSaveAdvantage(c,mentalEffect) || tidesReady(c,combat,'save') || additionalAdvantage || input === 'advantage' || dangerSense || dodge || (save === 'str' && isRaging(c, combat) && !wearsHeavyArmor(c));
-  const disadvantage = input === 'disadvantage' || armorDisadvantage(c, save) || (save === 'dex' && conditions.has('restrained'));
+  const disadvantage = additionalDisadvantage || input === 'disadvantage' || armorDisadvantage(c, save) || (save === 'dex' && conditions.has('restrained'));
   return advantage === disadvantage ? 'normal' : advantage ? 'advantage' : 'disadvantage';
 }
-export function ownSaveRoll(c: CharacterRecord, combat: CombatState, save: typeof CHECK_ABILITIES[number], input: { restoreBalance?:{visible:true}; mentalEffect?:MentalEffect; saveMode?: Mode; visibleEffect?: boolean; rolls?: number[]; additionalAdvantage?: boolean },
+export function ownSaveRoll(c: CharacterRecord, combat: CombatState, save: typeof CHECK_ABILITIES[number], input: { restoreBalance?:{visible:true}; mentalEffect?:MentalEffect; saveMode?: Mode; visibleEffect?: boolean; rolls?: number[]; additionalAdvantage?: boolean; additionalDisadvantage?:boolean },
   requestId: string, die: (sides: number) => number, name: string, nameEn: string, runtime?:CharacterRuntimeState): RollRecord {
   if (automaticallyFailsSave(c, save, combat)) throw new CharacterRuntimeError('This saving throw automatically fails; no d20 is rolled');
-  const originalMode = savingThrowMode(c, combat, save, input.saveMode, input.visibleEffect, input.additionalAdvantage,input.mentalEffect);
+  const originalMode = savingThrowMode(c, combat, save, input.saveMode, input.visibleEffect, input.additionalAdvantage,input.mentalEffect,input.additionalDisadvantage);
   if(input.restoreBalance){
     if(originalMode==='normal'||!runtime)throw new CharacterRuntimeError('Restore Balance requires actual advantage or disadvantage and a live saving throw');
     resolveBalance(c,runtime,combat,{ability:'restore-balance',target:c.name,kind:'save',context:name,feet:0,visible:true,beforeRoll:true,originalMode,targetNotCharmer:true},requestId,die);

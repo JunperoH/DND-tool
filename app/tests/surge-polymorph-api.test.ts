@@ -12,6 +12,10 @@ async function pending(roll:number,spellId='misty-step'){const r=await req('/cha
  await act(id,{ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1});const source=combat(await read(id)).classState.sorcerer.surge!.records[0].id;
  await act(id,{ability:'wild-surge-roll',id:source,rolls:[roll]});return {id,source};}
 const choice={componentsAvailable:true,shapechanger:false,rolls:[1]};
+async function nextSurge(id:number,percentile:number){
+ await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});await act(id,{ability:'cast-spell',spellId:'misty-step',pool:'regular',slotLevel:2});
+ const castId=combat(await read(id)).classState.sorcerer.surge!.window!.castId;await act(id,{ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1});const source=combat(await read(id)).classState.sorcerer.surge!.records[0].id;await act(id,{ability:'wild-surge-roll',id:source,rolls:[percentile]});return source;
+}
 try{
  for(const percentile of [77,78]){
   const {id,source}=await pending(percentile),selection={ability:'wild-surge-effect',id:source,polymorph:choice};
@@ -31,5 +35,14 @@ try{
  const hurt=await pending(77);await act(hurt.id,{ability:'wild-surge-effect',id:hurt.source,polymorph:choice});await act(hurt.id,{ability:'receive-damage',amount:5});assert.equal((await read(hurt.id)).current_hp,19);assert.equal(combat(await read(hurt.id)).classState.polymorph,undefined);
  const immune=await pending(77);await act(immune.id,{ability:'wild-surge-effect',id:immune.source,polymorph:{componentsAvailable:true,shapechanger:true}});assert.equal(combat(await read(immune.id)).classState.sorcerer.surge!.polymorphs![0].save,null);
  const tides=await pending(77);await act(tides.id,{ability:'tides-of-chaos',kind:'save'});await act(tides.id,{ability:'wild-surge-effect',id:tides.source,polymorph:{...choice,rolls:[1]}},400);await act(tides.id,{ability:'wild-surge-effect',id:tides.source,polymorph:{...choice,rolls:[1,2]}});const tideState=combat(await read(tides.id));assert.equal(tideState.classState.sorcerer.surge!.polymorphs![0].save!.mode,'advantage');assert.equal(tideState.classState.sorcerer.tides!.used,true);
+ for(const advantage of [false,true]){
+  const first=await pending(advantage?22:21);await act(first.id,{ability:'wild-surge-effect',id:first.source});const source=await nextSurge(first.id,77);
+  assert(combat(await read(first.id)).classState.sorcerer.surge!.nextSave!.seconds>0,'Misty Step does not consume the next saving-throw spell effect');
+  if(advantage)await act(first.id,{ability:'tides-of-chaos',kind:'save'});
+  await act(first.id,{ability:'wild-surge-effect',id:source,polymorph:{...choice,rolls:advantage?[3,18]:[3]}},400);
+  await act(first.id,{ability:'wild-surge-effect',id:source,polymorph:{...choice,rolls:advantage?[18]:[3,18]}});
+  const after=combat(await read(first.id)),entry=after.classState.sorcerer.surge!.polymorphs![0];assert.equal(entry.cast.surgeSaveId,first.source);assert.equal(entry.save!.mode,advantage?'normal':'disadvantage');assert.equal(entry.save!.total,advantage?18:3);assert.equal(entry.outcome,advantage?'saved':'transformed');assert.equal(after.classState.sorcerer.surge!.nextSave!.seconds,0);if(advantage)assert.equal(after.classState.sorcerer.tides!.used,true);
+ }
+ const expired=await pending(21);await act(expired.id,{ability:'wild-surge-effect',id:expired.source});await act(expired.id,{ability:'wild-surge-time',seconds:60,elapsedInGame:true});const expiredSource=await nextSurge(expired.id,77);await act(expired.id,{ability:'wild-surge-effect',id:expiredSource,polymorph:{...choice,rolls:[18]}});const expiredCast=combat(await read(expired.id)).classState.sorcerer.surge!.polymorphs![0];assert.equal(expiredCast.cast.surgeSaveId,undefined);assert.equal(expiredCast.save!.mode,'normal');
  console.log('PASS Surge Polymorph API: both results, fixed casting, own save, Tides, immunity, form life, replay/import, dispel and expiry');
 }finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}
