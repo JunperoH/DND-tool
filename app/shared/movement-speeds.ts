@@ -1,0 +1,27 @@
+import type {CharacterRecord} from './character-document.js';
+import type {CombatState} from './combat.js';
+import {activeConditions} from './conditions.js';
+import {bardCombatStats} from './bard-weapons.js';
+import {druidMovement,projectDruidCharacter} from './druid-view.js';
+import {divineFlightSpeed,dragonFlightSpeed} from './sorcerer-movement.js';
+import {windSoulFlight} from './wind-soul.js';
+import {surgeFlightSpeed} from './surge-flight.js';
+import {fleshSpeed} from './revelation-flesh.js';
+export type MovementLocomotion='walk'|'climb'|'swim'|'fly';
+/** Speeds from the current body and active recorded grants, never a client-supplied allowance. */
+export function movementSpeeds(character:CharacterRecord,combat:CombatState){
+ const current={...character,combat_state_json:JSON.stringify(combat)},body=druidMovement(current);
+ const walk=bardCombatStats(projectDruidCharacter(current),combat).speed;
+ const maximum=(values:Array<number|null|undefined>)=>{const known=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0);return known.length?Math.max(...known):null;};
+ const polymorphed=!!combat.classState.polymorph;
+ const speeds={walk,climb:maximum([body?.climb]),swim:maximum([body?.swim,polymorphed?null:fleshSpeed(current,combat,'swim')]),fly:maximum([body?.fly,surgeFlightSpeed(current,combat),...(polymorphed?[]:[divineFlightSpeed(current,combat),dragonFlightSpeed(current,combat),windSoulFlight(current,combat),fleshSpeed(current,combat,'flight')])])};
+ const conditions=activeConditions(current,combat);
+ if((['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(c=>conditions.has(c)))return {walk:0,climb:0,swim:0,fly:0};
+ return speeds;
+}
+export function movementLocomotion(character:CharacterRecord,combat:CombatState,mode:MovementLocomotion){
+ const speeds=movementSpeeds(character,combat);
+ if(mode==='walk'||mode==='fly')return {speed:speeds[mode],extraCost:0};
+ const native=speeds[mode];
+ return {speed:native!==null&&native>0?Math.max(speeds.walk??0,native):speeds.walk,extraCost:native!==null&&native>0?0:1};
+}

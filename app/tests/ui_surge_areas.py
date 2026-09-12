@@ -43,13 +43,13 @@ def rest_preview(page, kind):
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
-  for en in [False,True]:
+  for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
    for percentile,spell,seconds in [(13,'confusion',60),(20,'grease',60),(63,'fog-cloud',3600)]:
     id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
     action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast_id=state(id)['classState']['sorcerer']['surge']['window']['castId']
     action(id,{'ability':'wild-magic-surge','castId':cast_id,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[percentile]})
     before=record(id)
-    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     controls=page.get_by_test_id('surge-controls');button=controls.get_by_test_id('surge-effect');expect(button).to_be_disabled();controls.get_by_test_id('surge-area-location').fill('Bridge center')
     if spell=='grease':controls.get_by_test_id('surge-area-standing').uncheck()
@@ -94,7 +94,13 @@ try:
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):behavior.get_by_test_id('confusion-roll').click()
       expect(behavior.get_by_test_id('confusion-receipt')).to_contain_text('d10=1');expect(behavior.get_by_test_id('confusion-receipt')).to_contain_text('Southeast' if en else '东南');expect(behavior.get_by_test_id('confusion-roll')).to_be_disabled()
       expect(behavior.get_by_test_id('confusion-apply')).to_be_disabled();movement=behavior.get_by_test_id('confusion-movement')
-      for field,value in [('budget','30'),('feet','15'),('cost','30'),('route','Southeast through mud'),('basis','Walking speed 30; difficult terrain')]:movement.get_by_test_id('confusion-move-'+field).fill(value)
+      for field,value in [('feet','15'),('cost','30'),('route','Southeast through mud'),('basis','Walking speed 30; difficult terrain')]:movement.get_by_test_id('confusion-move-'+field).fill(value)
+      expect(movement.get_by_test_id('confusion-move-budget')).to_have_value('30')
+      expect(movement.get_by_test_id('confusion-move-budget')).to_have_attribute('readonly','')
+      movement.get_by_test_id('confusion-move-locomotion').select_option('fly')
+      expect(movement.get_by_test_id('confusion-move-save')).to_be_disabled()
+      movement.get_by_test_id('confusion-move-locomotion').select_option('walk')
+      movement.screenshot(path=str(artifacts/f'confusion-movement-{en}-{width}.png'))
       movement.get_by_test_id('confusion-move-confirm').check()
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):movement.get_by_test_id('confusion-move-save').click()
       expect(movement.get_by_test_id('confusion-movement-receipt')).to_contain_text('30/30')
@@ -118,7 +124,7 @@ try:
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):target.get_by_test_id('spell-save-submit').click()
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):target.get_by_test_id('spell-save-mark-applied').click()
       expect(again).to_have_count(0);expect(target.get_by_test_id('spell-save-effect-ended')).to_be_visible();expect(behavior.get_by_test_id('confusion-roll')).to_have_count(0);expect(behavior.get_by_test_id('confusion-receipt')).to_have_count(2)
-    open_all(page,id,en);area.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('surge-area-'+spell+('-en.png' if en else '-zh.png'))))
+    open_all(page,id,en);area.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('surge-area-'+spell+('-en-' if en else '-zh-')+str(width)+'.png')))
     if spell=='fog-cloud':
      area.locator('details').last.locator('summary').click();area.get_by_test_id('surge-area-end-reason').select_option('wind');area.get_by_test_id('surge-area-wind').fill('9');area.get_by_test_id('surge-area-note').fill('Wind dispersed the fog');area.get_by_test_id('surge-area-confirm').check();expect(area.get_by_test_id('surge-area-end')).to_be_disabled();area.get_by_test_id('surge-area-wind').fill('10');area.get_by_test_id('surge-area-confirm').check()
      with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):area.get_by_test_id('surge-area-end').click()

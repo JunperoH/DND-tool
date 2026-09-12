@@ -8,6 +8,8 @@ import {CharacterRuntimeError} from './character-runtime.js';
 import {activeConditions} from './conditions.js';
 import {activeUmbral} from './shadow-transform.js';
 import {fleshActive} from './revelation-flesh.js';
+import {currentMovement,spendMovement} from './movement-budget.js';
+import {movementLocomotion} from './movement-speeds.js';
 export function resolveConfusionMovement(character:CharacterRecord,combat:CombatState,session:SpellSaveSession,input:z.input<typeof confusionMoveSelection>,id:string){
  const s=confusionMoveSelection.parse(input),target=session.targets[s.index],behavior=target?.confusionTurns?.find(t=>t.id===s.behaviorId);
  if(session.cast.spellId!=='confusion'||!behavior||behavior.behavior!=='wander'||behavior.direction!==s.direction||behavior.applied||behavior.movement||spellTargetEffectIssue(session,s.index,combat))throw new CharacterRuntimeError('Choose the unresolved random-direction movement from this Confusion');
@@ -17,13 +19,20 @@ export function resolveConfusionMovement(character:CharacterRecord,combat:Combat
  if(self){
   const conditions=activeConditions(character,combat),immobile=(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(c=>conditions.has(c));
   if(immobile&&(s.feet>0||s.cost>0))throw new CharacterRuntimeError('This condition prevents movement; record the obstacle instead');
-  let multiplier=conditions.has('prone')?2:1;
+  const movement=currentMovement(combat),locomotion=movementLocomotion(character,combat,s.locomotion);
+  if(locomotion.speed===null)throw new CharacterRuntimeError('This movement speed has no active recorded source');
+  const remaining=Math.max(0,locomotion.speed*(1+movement.dashes.length)-movement.spent);
+  if(s.budget!==remaining)throw new CharacterRuntimeError('Use the current remaining movement for this speed');
+  if(s.locomotion==='fly'&&conditions.has('prone')&&s.feet>0)throw new CharacterRuntimeError('While prone, crawl or resolve standing before flying');
+  if(combat.classState.polymorph&&(s.mode==='umbral'||s.mode==='pliable'))throw new CharacterRuntimeError('The current Polymorph body cannot use the original body’s passage features');
+  let multiplier=(conditions.has('prone')?2:1)+locomotion.extraCost;
   if(s.mode==='umbral'){
    if(!activeUmbral(character,combat)||s.endsInsideObject===undefined)throw new CharacterRuntimeError('Use an active Umbral Form and record whether the route ends inside an object');
-   multiplier=conditions.has('prone')?3:2;
+   multiplier+=1;
   }else if(s.endsInsideObject!==undefined)throw new CharacterRuntimeError('Only Umbral movement records an object ending');
   if(s.mode==='pliable'&&!fleshActive(character,combat,'pliable'))throw new CharacterRuntimeError('The pliable-body benefit must be active');
-  if(s.mode!=='other'&&s.cost<s.feet*multiplier)throw new CharacterRuntimeError('Include crawling and feature terrain costs');
+  if(s.cost<s.feet*multiplier)throw new CharacterRuntimeError('Include crawling and feature terrain costs');
+  spendMovement(combat,{id,source:'confusion',cost:s.cost,speed:locomotion.speed});
   if(s.mode==='umbral')combat.classState.sorcerer.umbral!.insideObject=s.endsInsideObject!;
  }
  behavior.movement=confusionMovementSchema.parse({...s,id});

@@ -80,10 +80,31 @@ try{
    await act(subject,{...move,direction:record.direction===1?2:1},400);
    await act(subject,{...move,cost:31},400);
    await act(subject,{...move,cost:15},400);
+   await act(subject,{...move,budget:300,feet:300,cost:300},400);
+   await act(subject,{...move,budget:15,feet:15,cost:15},400);
+   await act(subject,{...move,mode:'other',locomotion:'fly'},400);
+   await act(subject,{...move,locomotion:'swim',feet:30,cost:30},400);
    await act(subject,{...move,mode:'umbral',endsInsideObject:false},400);
+   // The same pending own-turn behavior must use the current speed and existing shared spend.
+   for(const flying of [false,true]){
+    const seed=combat(rolled.after);seed.classState.movement={turn:seed.classState.turn,spent:10,dashes:[],entries:[]};
+    const other=await create(18,{combat_state_json:JSON.stringify(seed),...(flying?{subclass_id:'storm-sorcery',_classes:[{class_id:'sorcerer',subclass_id:'storm-sorcery',level:18}],_features:[{feature_id:'storm-sorcery--wind-soul--lvl18',name:'Wind Soul'}]}:{})});
+    const locomotion=flying?'fly':'walk',budget=flying?50:20;
+    await act(other,{...move,locomotion,budget:budget+10,cost:budget+10,feet:budget+10},400);
+    const completed=await act(other,{...move,locomotion,budget,cost:budget,feet:budget});
+    assert.equal(combat(completed.after).classState.movement!.spent,flying?60:30);
+    await act(other,{ability:'wild-surge-area-ended',castId,reason:'dispelled',note:'Dispel resolved after movement',resolvedAtTable:true});
+    assert.equal(combat(await read(other)).classState.movement!.spent,flying?60:30,'ending Confusion does not refund movement');
+   }
    const moved=await act(subject,move);assert.equal((await req(`/characters/${subject}/actions`,'POST',moved.command)).status,200);
    const receipt=combat(moved.after).classState.spellSaves[0].targets[0].confusionTurns![0].movement!;
    assert.equal(receipt.cost,30);assert.equal(receipt.feet,15);assert.equal(receipt.direction,record.direction);
+   assert.equal(combat(moved.after).classState.movement!.spent,30);
+   const legacy=combat(moved.after);delete legacy.classState.movement;
+   legacy.classState.sorcerer.umbral={id:crypto.randomUUID(),at:new Date().toISOString(),remaining:60,insideObject:false,ended:null};
+   const restored=await create(18,{combat_state_json:JSON.stringify(legacy),subclass_id:'shadow-magic',_classes:[{class_id:'sorcerer',subclass_id:'shadow-magic',level:18}],_features:[{feature_id:'shadow-magic--umbral-form--lvl18',name:'Umbral Form'}]});
+   await act(restored,{ability:'wild-surge-area-ended',castId,reason:'dispelled',note:'Dispel resolved',resolvedAtTable:true});
+   await act(restored,{ability:'umbral-move',feet:1,route:'Through a wall after Confusion',movementAvailable:true,endsInsideObject:false},400);
    await act(subject,move,400);
   }
 
