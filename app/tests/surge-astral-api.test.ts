@@ -46,5 +46,15 @@ try{
   await act(subject,{ability:'start-own-turn'});await act(subject,{ability:'next-turn'});await act(subject,{ability:'wild-surge-astral-return',id:newer.id,location:'Astral island',originalOccupied:false,nearestUnoccupied:true,returnedInScene:true});assert.equal(surge(await read(subject)).planarPosition!.plane,'Astral');assert.equal(surge(await read(subject)).planarPosition!.location,'Astral island');
  }
 
+
+ for(const roll of [29,43]){
+  const subject=await create(5);await act(subject,check(await cast(subject)));let source=surge(await read(subject)).records[0].id;await act(subject,{ability:'wild-surge-roll',id:source,rolls:[31]});await act(subject,{ability:'wild-surge-effect',id:source,astral:{plane:'Material',location:'Original bridge',transportedInScene:true}});const anchor=surge(await read(subject)).astral![0];
+  await act(subject,{ability:'next-turn'});await act(subject,{ability:'start-own-turn'});await act(subject,{ability:'cast-spell',spellId:'thunderwave',pool:'regular',slotLevel:1});await act(subject,check(surge(await read(subject)).window!.castId));source=surge(await read(subject)).records[0].id;await act(subject,{ability:'wild-surge-roll',id:source,rolls:[roll]});if(roll===43)await act(subject,{ability:'wild-surge-effect',id:source});
+  const teleport=(destinationPlane?:string)=>roll===29?{ability:'wild-surge-effect',id:source,relocation:{from:'Astral arrival',to:'Astral balcony',feet:20,destinationPlane,destinationVisibleUnoccupied:true}}:{ability:'wild-surge-teleport',sourceId:source,from:'Astral arrival',to:'Astral balcony',feet:20,destinationPlane,destinationConfirmed:true};
+  await act(subject,teleport(),400);await act(subject,teleport('Material'),400);const moved=await act(subject,teleport('星界'));assert.deepEqual(surge(moved.after).planarPosition,{plane:'Astral',location:'Astral balcony',eventId:moved.command.requestId,reason:'local-teleport'});assert.equal(surge(moved.after).astral![0].location,'Original bridge');assert.equal((roll===29?surge(moved.after).relocation:surge(moved.after).teleport!.last)!.plane,'Astral');assert.equal((await req(`/characters/${subject}/actions`,'POST',moved.command)).status,200);
+  const doc=await(await req(`/characters/${subject}/export`)).json(),copy=await(await req('/characters/import','POST',doc)).json();ids.push(copy.id);assert.deepEqual(surge(copy).planarPosition,surge(moved.after).planarPosition);
+  await act(subject,{ability:'next-turn'});await act(subject,{ability:'wild-surge-astral-return',id:anchor.id,location:'Original bridge',originalOccupied:false,nearestUnoccupied:true,returnedInScene:true});assert.equal(surge(await read(subject)).planarPosition!.location,'Original bridge');assert.equal(surge(await read(subject)).planarPosition!.plane,'Material');
+ }
+
  console.log('PASS Astral surge API: both entries, own/off-turn timing, no early return, destination gates, replay, persistence and unconscious return');
 }finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}

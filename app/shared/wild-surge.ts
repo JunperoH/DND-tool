@@ -1,3 +1,4 @@
+import {recordLocalTeleport} from './planar-teleport.js';
 import {beginReincarnationWindow} from './reincarnation.js';
 import {surgeCastingFailure} from './surge-cast-failure.js';
 import {resolvePolymorphSaveSpell} from './save-spell-adjustment.js';
@@ -115,7 +116,8 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
   if(!effect||effect.seconds<=0||effect.sourceId!==s.sourceId)throw new CharacterRuntimeError('This surge teleport is no longer active');
   if(!combat.classState.ownTurn||cannotAct(c,combat)||runtime.currentHp<=0||runtime.lifeStatus==='dead')throw new CharacterRuntimeError('Surge teleport requires your own turn and ability to act');
   if(sorceryBonusUsed(combat))throw new CharacterRuntimeError('An available bonus action is required');
-  effect.last={id,at:new Date().toISOString(),from:s.from,to:s.to,feet:s.feet};
+  const plane=recordLocalTeleport(combat,s.to,id,s.destinationPlane);
+  effect.last={plane,id,at:new Date().toISOString(),from:s.from,to:s.to,feet:s.feet};
   combat.classState.attacks.bonusUsed=true;
   return {name:'浪涌传送',nameEn:'Surge teleport',summary:`附赠动作：从${s.from}传送至${s.to}，${s.feet}尺`,summaryEn:`Bonus action: teleport ${s.feet} ft from ${s.from} to ${s.to}`,runtime};
  }
@@ -255,7 +257,8 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
     if(!s.relocation)throw new CharacterRuntimeError('Choose a visible, unoccupied destination within 60 ft');
     const conditions=activeConditions(c,combat);
     if(conditions.has('blinded')||conditions.has('unconscious'))throw new CharacterRuntimeError('You must be able to see the teleport destination');
-    state.relocation={sourceId:r.id,id,at:new Date().toISOString(),from:s.relocation.from,to:s.relocation.to,feet:s.relocation.feet};
+    const plane=recordLocalTeleport(combat,s.relocation.to,id,s.relocation.destinationPlane);
+    state.relocation={plane,sourceId:r.id,id,at:new Date().toISOString(),from:s.relocation.from,to:s.relocation.to,feet:s.relocation.feet};
     summary=`浪涌：从${s.relocation.from}传送至可见空位${s.relocation.to}，${s.relocation.feet}尺`;
     summaryEn=`Surge: teleport ${s.relocation.feet} ft from ${s.relocation.from} to visible, unoccupied ${s.relocation.to}`;
    }else if(result===9||result===10){

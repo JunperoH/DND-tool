@@ -3,7 +3,7 @@ import type {CombatState} from './combat.js';
 import {CharacterRuntimeError} from './character-runtime.js';
 const place=z.string().trim().min(1).max(160);
 export const isAstralPlane=(plane:string)=>['astral','astral plane','星界'].includes(plane.trim().toLowerCase());
-export const planarPositionSchema=z.object({plane:place,location:place.nullable(),eventId:z.string().uuid(),reason:z.enum(['astral-departure','astral-return'])});
+export const planarPositionSchema=z.object({plane:place,location:place.nullable(),eventId:z.string().uuid(),reason:z.enum(['astral-departure','astral-return','local-teleport'])});
 export const astralChoice=z.object({plane:place,location:place,transportedInScene:z.literal(true)});
 export const astralRecord=z.object({id:z.string().uuid(),sourceId:z.string().uuid(),plane:place,location:place,ownEnds:z.number().int().min(0).max(2),returned:z.object({id:z.string().uuid(),location:place,originalOccupied:z.boolean()}).optional()});
 export const astralReturn=z.object({ability:z.literal('wild-surge-astral-return'),id:z.string().uuid(),location:place,originalOccupied:z.boolean(),nearestUnoccupied:z.literal(true),returnedInScene:z.literal(true)});
