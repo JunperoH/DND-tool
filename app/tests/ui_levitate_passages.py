@@ -58,12 +58,19 @@ try:
     id=create(18,subclass_id=subclass,_classes=[{'class_id':'sorcerer','subclass_id':subclass,'level':18}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic',feature]],_inventory=[],combat_state_json=saved)
     action(id,{'ability':'umbral-form','manifest':True} if shadow else {'ability':'revelation-in-flesh','benefits':['pliable']})
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
+    action(id,{'ability':'roll-initiative','newCombat':True,'surprised':True,'rolls':[10]});action(id,{'ability':'start-own-turn'});page.reload(wait_until='networkidle')
     panel=page.get_by_test_id('sorcerer-umbral-form' if shadow else 'flesh-controls')
     if shadow:
      panel.get_by_test_id('umbral-route').fill('Through wall along fixed support');panel.get_by_test_id('umbral-available').check();button=panel.get_by_test_id('umbral-move')
     else:
      panel.get_by_label('Route' if en else '路径',exact=True).fill('Through gap along fixed support');panel.get_by_test_id('flesh-movement').check();button=panel.get_by_role('button',name='Record movement through gap' if en else '记录穿过狭缝',exact=True)
-    expect(button).to_be_disabled();panel.get_by_test_id('passage-support').check()
+    expect(button).to_be_disabled();panel.get_by_test_id('passage-support').check();expect(button).to_be_disabled()
+    turn(id);page.reload(wait_until='networkidle')
+    if shadow:
+     panel.get_by_test_id('umbral-route').fill('Through wall along fixed support');panel.get_by_test_id('umbral-available').check()
+    else:
+     panel.get_by_label('Route' if en else '路径',exact=True).fill('Through gap along fixed support');panel.get_by_test_id('flesh-movement').check()
+    panel.get_by_test_id('passage-support').check()
     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
     assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==(15 if shadow else 10)
     overflow(page);panel.screenshot(path=str(artifacts/f'levitate-passage-{shadow}-{en}-{width}.png'));page.close()
