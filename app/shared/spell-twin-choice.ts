@@ -1,7 +1,9 @@
+import {surgeVisualEvidenceSchema} from './surge-visibility-state.js';
 import {surgeSightChoice} from './surge-sight-state.js';
 import { z } from 'zod';
 
 export const spellTwinChoiceSchema = z.object({
+  visual:z.tuple([surgeVisualEvidenceSchema.nullable(),surgeVisualEvidenceSchema.nullable()]).optional(),
   surgeSight:z.tuple([surgeSightChoice.nullable(),surgeSightChoice.nullable()]).optional(),
   targets: z.tuple([z.string().trim().min(1).max(100), z.string().trim().min(1).max(100)]),
   eligibleCreatures: z.literal(true), respectsCharmed: z.boolean().default(false),

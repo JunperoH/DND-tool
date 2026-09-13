@@ -1,3 +1,4 @@
+import {requiresFogSaveTargets,spellVisualTargetAvailable} from './spell-visible-targets.js';
 import {surgeSightTargetAvailable} from './surge-sight-target.js';
 import {readCombatState} from './combat.js';
 import type { CharacterRecord } from './character-document.js';
@@ -57,7 +58,8 @@ export const saveMetamagicErrors = {
 export const isSaveMetamagic = (option?: CastMetamagic | null) => option === 'careful' || option === 'heightened';
 /** Shared validation leaves world-dependent eligibility to an explicit player declaration. */
 export function spellTargetsError(character: CharacterRecord, spell: Spell, option: CastMetamagic | undefined, choice?: SpellTargetsChoice): keyof typeof saveMetamagicErrors | null {
-  if (!isSaveMetamagic(option) && !choice) return null;
+  const combat=readCombatState(character.combat_state_json);
+  if (!isSaveMetamagic(option) && !choice) return requiresFogSaveTargets(spell,combat)?'targets':null;
   const profile = spellSavingThrow(spell);
   if (!profile) return 'save';
   if (profile.selfOnly && (option === 'careful' || choice?.targets.some((target) => target.name.trim() !== character.name.trim()))) return 'selfSave';
@@ -70,6 +72,7 @@ export function spellTargetsError(character: CharacterRecord, spell: Spell, opti
   if ((option === 'careful' && selected > Math.max(1, combatAbilityModifier(character, 'cha'))) || (option === 'heightened' && selected !== 1)) return 'count';
   if (!isSaveMetamagic(option) && selected) return 'selection';
   if(choice.targets.some(target=>target.surgeSight&&!surgeSightTargetAvailable(character,readCombatState(character.combat_state_json),target.surgeSight,target.name)))return 'sight';
+  if(choice.targets.some(target=>!spellVisualTargetAvailable(character,combat,spell,target)))return 'sight';
   if (!choice.eligibleTargets) return 'eligibility';
   if (option === 'careful' && !choice.carefulSavesNow) return 'timing';
   if (activeConditions(character).has('charmed') && !choice.targetNotCharmer) return 'charmer';

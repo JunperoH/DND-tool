@@ -7,7 +7,7 @@ import { spellCastRecordSchema } from './spell-cast-state.js';
 
 export const SAVE_ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 export const spellTargetsChoiceSchema = z.object({
-  targets: z.array(z.object({ name: z.string().trim().min(1).max(100), surgeSight:surgeSightChoice.optional(), metamagic: z.boolean() })).min(1).max(40),
+  targets: z.array(z.object({ name: z.string().trim().min(1).max(100), visual:surgeVisualEvidenceSchema.optional(), surgeSight:surgeSightChoice.optional(), metamagic: z.boolean() })).min(1).max(40),
   eligibleTargets: z.boolean().default(false), carefulSavesNow: z.boolean().default(false), targetNotCharmer: z.boolean().default(false),
 });
 export type SpellTargetsChoice = z.infer<typeof spellTargetsChoiceSchema>;

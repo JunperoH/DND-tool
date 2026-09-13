@@ -1,3 +1,4 @@
+import {requiresFogSaveTargets} from '../../../shared/spell-visible-targets';
 import {useDimensionDoor} from './useDimensionDoor';
 import {DimensionDoorChoice} from './DimensionDoorChoice';
 import {useMistyStep} from './useMistyStep';
@@ -114,7 +115,8 @@ export function CombatActionRow({ action, character, zh, busy, favorite, onFavor
   const [extendedMode, setExtendedMode] = useState<ExtendedSpellMode>();
   const [damageConversion, setDamageConversion] = useState<Partial<SpellDamageConversion>>({});
   const [sightTargetsSelected,setSightTargetsSelected]=useState(false);
-  const sightTargets=sightTargetsSelected&&!!action.spell&&!!spellSavingThrow(action.spell)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
+  const fogTargets=!!action.spell&&requiresFogSaveTargets(action.spell,combat);
+  const sightTargets=(sightTargetsSelected||fogTargets)&&!!action.spell&&!!spellSavingThrow(action.spell)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
   const [spellTargets, setSpellTargets] = useState(emptySpellTargets);
   const [twin, setTwin] = useState(emptyTwinDraft);
   const surgeTargets = (combat.classState.sorcerer.surge?.nextSave?.seconds??0)>0 && !!action.spell && !!spellSavingThrow(action.spell) && !isSaveMetamagic(metamagic) && metamagic!=='twinned';

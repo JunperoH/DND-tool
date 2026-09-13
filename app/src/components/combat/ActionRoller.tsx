@@ -1,3 +1,4 @@
+import {requiresFogSaveTargets} from '../../../shared/spell-visible-targets';
 import {useDimensionDoor} from './useDimensionDoor';
 import {DimensionDoorChoice} from './DimensionDoorChoice';
 import {useMistyStep} from './useMistyStep';
@@ -112,8 +113,9 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
   const [damageConversion, setDamageConversion] = useState<Partial<SpellDamageConversion>>({});
   const [spellTargets, setSpellTargets] = useState(emptySpellTargets);
   const [twin, setTwin] = useState(emptyTwinDraft);
+  const fogTargets=!!action.spell&&requiresFogSaveTargets(action.spell,combat)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
   const surgeTargets = (combat.classState.sorcerer.surge?.nextSave?.seconds??0)>0 && !!action.spell && !!spellSavingThrow(action.spell) && !isSaveMetamagic(metamagic) && metamagic!=='twinned';
-  const targetChoice = isSaveMetamagic(metamagic) ? spellTargets : surgeTargets ? {...spellTargets,targets:spellTargets.targets.map(target=>({...target,metamagic:false}))} : undefined;
+  const targetChoice = isSaveMetamagic(metamagic) ? spellTargets : (surgeTargets||fogTargets) ? {...spellTargets,targets:spellTargets.targets.map(target=>({...target,metamagic:false}))} : undefined;
   const [castingClass, setCastingClass] = useState('');
   const castLock = useRef(false);
   const critical = outcome === 'critical';
@@ -240,7 +242,7 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
       <h3 className="font-semibold">{l('施法消耗', 'Casting cost')}</h3>
       {markingSpell && <><MarkTargetFields spellId={spell.spell_id} character={character} value={markDraft} onChange={setMarkDraft} zh={zh} busy={busy || cast} /><TargetMarkLifecycle spellId={spell.spell_id} character={character} zh={zh} busy={busy} onAction={onAction} /></>}
       <p className="text-sm text-[#615c54]">{l('掷骰与施法分开结算。选择本次施放方式；重掷伤害不会再次扣费。', 'Resolve casting separately from rolls. Choose the casting method; rerolling damage never pays the casting cost again.')}</p>
-    {surgeTargets&&spell&&targetChoice&&<div className="space-y-2"><p>{l('狂野浪涌将使本次法术的目标豁免具有劣势。','Wild Surge will impose disadvantage on saves against this spell.')}</p><SpellTargetControls character={character} spell={spell} value={targetChoice} onChange={setSpellTargets} zh={zh} busy={busy}/></div>}
+    {(surgeTargets||fogTargets)&&spell&&targetChoice&&<div className="space-y-2">{surgeTargets&&<p>{l('狂野浪涌将使本次法术的目标豁免具有劣势。','Wild Surge will impose disadvantage on saves against this spell.')}</p>}<SpellTargetControls character={character} spell={spell} value={targetChoice} onChange={setSpellTargets} zh={zh} busy={busy}/></div>}
       {!featureCasting && <MetamagicControls castLevel={spell.level ? selectedSlot?.level ?? spell.level : 0} twin={twin} onTwinChange={setTwin} character={character} spell={focusSpell!} zh={zh} busy={busy || cast} value={metamagic} onChange={(value) => { setMetamagic(value); setExtendedMode(undefined); setDamageConversion({}); setSpellTargets(emptySpellTargets()); setTwin(emptyTwinDraft()); }} targets={spellTargets} onTargetsChange={setSpellTargets} extendedMode={extendedMode} onExtendedModeChange={setExtendedMode} damageConversion={damageConversion} onDamageConversionChange={setDamageConversion} />}
       {psionic.control}<ArtificerFocusControls character={character} draft={artificerFocus} zh={zh} busy={busy || cast}/>
       <DimensionDoorChoice character={character} draft={dimension} zh={zh}/><MistyStepChoice draft={landing} zh={zh}/><TempestuousControls character={character} onAction={onAction} draft={tempest} zh={zh} busy={busy}/>

@@ -50,7 +50,7 @@ export function openSpellSaves(character: CharacterRecord, combat: CombatState, 
   if (!profile || !dc) fail('Choose an available casting class to determine this spell’s save DC');
   if (combat.classState.spellSaves.length >= 40) fail('Close older spell target records before opening another');
   const session = spellSaveSessionSchema.parse({ cast, profile: { ...profile, ...dc, dc: profile.fixedDc ?? dc.dc },
-    targets: choice.targets.map((target) => ({ name: target.name.trim(), surgeSightSourceId:target.surgeSight?.sourceId,surgeVisual:target.surgeSight?.visual, metamagic: target.metamagic ? cast.metamagic : null, savesMade: 0, saves: [] })) });
+    targets: choice.targets.map((target) => ({ name: target.name.trim(), surgeSightSourceId:target.surgeSight?.sourceId,surgeVisual:target.visual??target.surgeSight?.visual, metamagic: target.metamagic ? cast.metamagic : null, savesMade: 0, saves: [] })) });
   session.targets.forEach((target, index) => {
     if (target.metamagic !== 'careful') return;
     target.saves.push({ ...emptySave(session, index, `${cast.id}:${index}:1`, cast.turn), metamagic: 'careful' });
