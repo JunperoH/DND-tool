@@ -8,9 +8,10 @@ export const infusionAttunementSchema = z.object({
     reason: z.enum(['infused', 'short-rest', 'released', 'distance', 'other-creature', 'death', 'infusion-ended'])})).max(40).default([]),
 }).default({otherItems: [], bonds: [], rest: null, events: []});
 export const windingPathStateSchema = z.object({
-  visited: z.array(z.object({id: z.string().uuid(), label: z.string().trim().min(1).max(100), turn: z.number().int().positive()})).max(40).default([]),
+  visited: z.array(z.object({plane: z.string().trim().min(1).max(160).optional(), id: z.string().uuid(), label: z.string().trim().min(1).max(100), turn: z.number().int().positive()})).max(40).default([]),
   current: z.string().max(100).default(''),
-  moves: z.array(z.object({id: z.string().uuid(), infusionId: z.string().uuid(), from: z.string().max(100), to: z.string().max(100), distance: z.number().positive().max(15),
+  currentPlane: z.string().trim().min(1).max(160).optional(),
+  moves: z.array(z.object({plane: z.string().trim().min(1).max(160).optional(), id: z.string().uuid(), infusionId: z.string().uuid(), from: z.string().max(100), to: z.string().max(100), distance: z.number().positive().max(15),
     turn: z.number().int().positive(), at: z.string().datetime()})).max(40).default([]),
 }).default({visited: [], current: '', moves: []});
 export const attuneInfusionSelectionSchema = z.object({ability: z.literal('attune-infusion'), infusionId: z.string().uuid(), restId: z.string().uuid(), focusedOnItem: z.literal(true), otherAttunedItems: otherAttunedItemsSchema});

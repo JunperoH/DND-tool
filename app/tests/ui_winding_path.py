@@ -61,6 +61,14 @@ try:
             page.reload(wait_until='networkidle'); expect(boots.get_by_test_id('boots-move-receipt').first).to_contain_text('Pillar → Door')
             page.get_by_role('button', name=l('下一回合', 'Next turn'), exact=True).click(); page.get_by_role('button', name=l('我的回合开始', 'Start my turn'), exact=True).click()
             expect(boots.get_by_test_id('boots-destination').locator('option')).to_have_count(1)
+            # Preserve real boots while adding a Wild Magic source, then enter Astral this turn.
+            api(f'/characters/{id}', 'PUT', {'level':12,'_classes':[{'class_id':'artificer','subclass_id':'armorer','level':9},{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}], '_features':[{'feature_id':f,'name':f} for f in features+['wild-magic--wild-magic-surge--lvl1']], '_spells':[{'spell_id':'thunderwave','spellcasting_source':'sorcerer'}]})
+            for label in ['Material door','Material pillar']:action(id,{'ability':'record-boots-position','label':label,'occupiedNow':True})
+            action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[31]});action(id,{'ability':'wild-surge-effect','id':source,'astral':{'plane':'Material','location':'Material pillar','transportedInScene':True}})
+            page.reload(wait_until='networkidle');expect(boots.get_by_test_id('boots-plane')).to_contain_text('Astral');expect(boots.get_by_test_id('boots-destination').locator('option')).to_have_count(1);expect(boots.get_by_test_id('boots-teleport')).to_be_disabled()
+            for label in ['Astral door','Astral pillar']:
+                boots.get_by_test_id('boots-position-label').fill(label);boots.get_by_test_id('boots-record-position').click();expect(boots.get_by_test_id('boots-current')).to_contain_text(label)
+            expect(boots.get_by_test_id('boots-destination').locator('option')).to_have_count(2);boots.get_by_test_id('boots-destination').select_option(label='Astral door');boots.get_by_test_id('boots-visible-empty').check();boots.get_by_test_id('boots-teleport').click();expect(boots.get_by_test_id('boots-move-receipt').first).to_contain_text('Astral pillar → Astral door');assert state(id)['classState']['sorcerer']['surge']['planarPosition']['location']=='Astral door'
             # Actual short rest, voluntary release, then another short rest to attune again.
             attune.get_by_role('button', name=l('前往短休，专注于这双靴子', 'Open a short rest focused on these boots'), exact=True).click()
             page.get_by_test_id('short-rest').click(); page.get_by_test_id('confirm-rest').click(); expect(page.get_by_test_id('rest-preview')).to_have_count(0)

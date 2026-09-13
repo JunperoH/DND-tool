@@ -59,6 +59,12 @@ for (const flag of ['spell', 'monk', 'weapon', 'class'] as const) {
 }
 const old = structuredClone(combat); old.classState.turn++;
 assert.throws(() => teleportWindingPath(c, old, teleport, crypto.randomUUID()), /earlier this turn/);
+// A plane transition invalidates old destinations, including legacy unlabelled positions.
+const planar=structuredClone(combat);planar.classState.sorcerer.surge={records:[],planarPosition:{plane:'Astral',location:null,eventId:crypto.randomUUID(),reason:'astral-departure'}};
+const unchanged=structuredClone(planar);assert.throws(()=>teleportWindingPath(c,planar,teleport,crypto.randomUUID()),/current plane/);assert.deepEqual(planar,unchanged);
+const astralDoor=crypto.randomUUID();recordBootsPosition(c,planar,{ability:'record-boots-position',label:'Door',occupiedNow:true},astralDoor);recordBootsPosition(c,planar,{ability:'record-boots-position',label:'Astral pillar',occupiedNow:true},crypto.randomUUID());assert.equal(planar.classState.artificer.infusions.windingPath.visited.filter(p=>p.label==='Door').length,2);
+assert.throws(()=>teleportWindingPath(c,planar,teleport,crypto.randomUUID()),/current plane/);
+const astralMove=teleportWindingPath(c,planar,{...teleport,positionId:astralDoor},crypto.randomUUID());assert.equal(astralMove.plane,'Astral');assert.equal(planar.classState.sorcerer.surge.planarPosition!.location,'Door');
 const moved = teleportWindingPath(c, combat, teleport, crypto.randomUUID()); assert.equal(moved.from, 'Pillar'); assert.equal(moved.to, 'Door');
 assert.equal(combat.classState.artificer.infusions.windingPath.current, 'Door'); assert.ok(defensiveFieldBonusUsed(combat));
 assert.throws(() => teleportWindingPath(c, combat, {...teleport, positionId: b}, crypto.randomUUID()), /bonus action/);

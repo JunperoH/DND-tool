@@ -1,3 +1,5 @@
+import {recordLocalTeleport} from './planar-teleport.js';
+import {isAstralPlane} from './surge-astral.js';
 import type { CharacterRecord } from './character-document.js';
 import type { CombatState } from './combat.js';
 import { cannotAct } from './conditions.js';
@@ -7,6 +9,7 @@ import { defensiveFieldBonusUsed, CLASS_BONUS_SPENT } from './defensive-field.js
 import { presentInfusion, WINDING_BOOTS } from './infusion-attunement.js';
 import { recordBootsPositionSelectionSchema, windingPathSelectionSchema } from './infusion-attunement-state.js';
 import type { z } from 'zod';
+export const sameBootsPlane=(a?:string,b?:string)=>a===b||!!a&&!!b&&(isAstralPlane(a)&&isAstralPlane(b)||a.trim().toLowerCase()===b.trim().toLowerCase());
 export const WINDING_PATH = 'item:winding-path';
 export function wornWindingBoots(c: CharacterRecord, combat: CombatState) {
   const state = combat.classState.artificer.infusions;
@@ -19,7 +22,9 @@ export function wornWindingBoots(c: CharacterRecord, combat: CombatState) {
 export function recordBootsPosition(c: CharacterRecord, combat: CombatState, input: z.input<typeof recordBootsPositionSelectionSchema>, id: string) {
   const choice = recordBootsPositionSelectionSchema.parse(input), state = combat.classState.artificer.infusions.windingPath;
   if (!combat.classState.ownTurn || cannotAct(c, combat) || !wornWindingBoots(c, combat).length) throw new CharacterRuntimeError('Record a space you occupy on your turn while wearing attuned boots');
-  state.visited = [...state.visited.filter(p => p.turn === combat.classState.turn && p.label !== choice.label), {id, label: choice.label, turn: combat.classState.turn}].slice(-40);
+  const plane=combat.classState.sorcerer.surge?.planarPosition?.plane;
+  state.visited = [...state.visited.filter(p => p.turn === combat.classState.turn && (p.label !== choice.label || !sameBootsPlane(p.plane,plane))), {plane,id, label: choice.label, turn: combat.classState.turn}].slice(-40);
+  state.currentPlane=plane;
   state.current = choice.label;
   return choice.label;
 }
@@ -29,7 +34,10 @@ export function teleportWindingPath(c: CharacterRecord, combat: CombatState, inp
   if (defensiveFieldBonusUsed(combat)) throw new CharacterRuntimeError('Your bonus action is already spent');
   const destination = state.visited.find(p => p.id === choice.positionId && p.turn === combat.classState.turn);
   if (!destination || !state.current || destination.label === state.current) throw new CharacterRuntimeError('Choose a different unoccupied space you occupied earlier this turn');
-  const move = {id, infusionId: choice.infusionId, from: state.current, to: destination.label, distance: choice.distance, turn: combat.classState.turn, at: new Date().toISOString()};
+  const plane=combat.classState.sorcerer.surge?.planarPosition?.plane;
+  if(!sameBootsPlane(plane,state.currentPlane)||!sameBootsPlane(plane,destination.plane))throw new CharacterRuntimeError('Record positions on the current plane before teleporting');
+  recordLocalTeleport(combat,destination.label,id,destination.plane);
+  const move = {plane,id, infusionId: choice.infusionId, from: state.current, to: destination.label, distance: choice.distance, turn: combat.classState.turn, at: new Date().toISOString()};
   state.moves = [move, ...state.moves].slice(0, 40); state.current = move.to;
   combat.classState.attacks.bonusUsed = true;
   combat.classState.usedThisTurn.push(WINDING_PATH);
