@@ -232,6 +232,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_dimension_door.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door_defenses.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door_companion.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_dimension_door_companion_defenses.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door_scene.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8', DIMENSION_ADVANCED: '1' });
   await run(python, ['tests/ui_astral_misty.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8', MISTY_ADVANCED: '1' });
