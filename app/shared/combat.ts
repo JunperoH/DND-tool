@@ -1,3 +1,4 @@
+import {dimensionDoorArrival} from './dimension-door-state.js';
 import {hasteStateSchema} from './haste-state.js';
 import {longstriderStateSchema} from './longstrider-state.js';
 import {movementStateSchema} from './movement-state.js';
@@ -130,6 +131,7 @@ const classStateSchema = z.object({
   druid: druidStateSchema.default(emptyDruidState),
   polymorph: polymorphStateSchema.optional(),
   abilityChecks: abilityChecksSchema,
+  dimensionDoorArrivals:z.array(dimensionDoorArrival).max(40).optional(),
   spellCasts: spellCastsSchema, spellSaves: spellSaveSessionsSchema, spellRolls: spellRollSessionsSchema, spellTwins: spellTwinSessionsSchema,
   sorcerer: sorcererStateSchema.default(emptySorcererState),
   attacks: attackStateSchema.default(emptyAttackState),

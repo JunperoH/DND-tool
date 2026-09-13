@@ -1,3 +1,4 @@
+import {preserveDimensionDoorEvidence} from '../shared/dimension-door-companion.js';
 import {captureReincarnationDeath,pendingReincarnation,chooseReincarnationBody,finishReincarnation} from '../shared/reincarnation.js';
 import type {ReincarnationAction} from '../shared/reincarnation-action.js';
 import type {ReincarnationPlan} from './reincarnation-plan.js';
@@ -722,11 +723,20 @@ export function applyCharacterAction(
       const inspiredTarget=inspirationSelection?.targetSave?loadCharacterRecord(db,inspirationSelection.targetSave.characterId,false):null;
       if(inspirationSelection&&!inspiredTarget)throw new CharacterActionError('The inspiration recipient is unavailable');
       const inspired=inspirationSelection&&inspiredTarget?prepareLinkedInspiration(character,inspiredTarget,inspirationSelection):null;
+      const doorSelection=action.selection.ability==='dimension-door-companion'&&!deathReplay?action.selection:null;
+      const doorCaster=doorSelection?loadCharacterRecord(db,doorSelection.casterId,false):null;
+      if(doorSelection&&!doorCaster)throw new CharacterActionError('The Dimension Door caster is unavailable');
       const result = resolveClassCombat(character, runtimeStateFromRecord(character), action, (sides) => randomInt(1, sides + 1),
-        { form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM equipment WHERE id = ?', [id]) as unknown as EquipmentData | null,
+        { dimensionDoorCaster:doorCaster??undefined, form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM equipment WHERE id = ?', [id]) as unknown as EquipmentData | null,
           spell: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
           spellClasses: (id) => queryAll(getDnd5eDb(), 'SELECT class_id FROM spell_classes WHERE spell_id = ?', [id]).map((row) => String(row.class_id)) });
       if (result.replay) { db.run('COMMIT'); return; }
+      if(doorSelection&&doorCaster){
+        const casterCombat=readCombatState(doorCaster.combat_state_json),receipt=casterCombat.classState.spellCasts.find(c=>c.id===doorSelection.castId)!.dimensionDoor!;
+        const arrival=result.combat.classState.dimensionDoorArrivals!.find(r=>r.resolution.id===action.requestId)!;
+        receipt.companionPending=false;receipt.companionResolution=arrival.resolution;
+        db.run('UPDATE characters SET combat_state_json=?,revision=revision+1,updated_at=? WHERE id=?',[JSON.stringify(combatStateSchema.parse(casterCombat)),new Date().toISOString(),doorCaster.id!]);
+      }
       if(linked&&linkedTarget){
         applyLinkedBendLuck(character,result.combat,linked,action.requestId);
         if(!combatStateSchema.safeParse(linked.combat).success)throw new CharacterActionError('The linked saving throw exceeds combat history limits');
@@ -1057,6 +1067,7 @@ export function updateCharacterRecord(
       for (const record of edited.history) record.favoredFoe = structuredClone(before.history.find(original => original.id === record.id)?.favoredFoe);
       if ([DEFENSIVE_FIELD, WINDING_PATH].some(id => before.classState.usedThisTurn.includes(id))) edited.classState.attacks.bonusUsed = true;
       preserveMarkAttackEvidence(before, edited);
+      preserveDimensionDoorEvidence(before,edited);
       preserveSpellPresetEvidence(before, edited);
       preserveFoeSlayerSpellEvidence(before, edited);
       preserveWizardSpellEvidence(before, edited);
