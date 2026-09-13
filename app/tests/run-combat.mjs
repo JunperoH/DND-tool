@@ -67,6 +67,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/polymorph-delayed-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/polymorph-mirror-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/polymorph-veil-glow-api.test.ts'], { API_BASE: apiBase });
+  await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/polymorph-grease-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/psychic-defenses-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/telepathic-speech-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/revelation-flesh-api.test.ts'], { API_BASE: apiBase });

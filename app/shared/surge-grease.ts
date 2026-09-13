@@ -11,7 +11,7 @@ export function applySurgeGreaseSave(character:CharacterRecord,combat:CombatStat
  if(!area||area.selfTargetIndex!==index)return;
  if(area.greaseSelf){const event=area.greaseSelf.events.find(e=>!e.saveId);if(!event)throw new CharacterRuntimeError('No new Grease entry or turn-end save is due');event.saveId=save.id;save.greaseEventId=event.id;save.greaseTrigger=event.kind;}
  if(save.result!=='failed')return;
- if(combat.classState.druid.shape?.form.conditionImmunities.includes('prone')){save.selfConsequence='prone-immune';return;}
+ if((combat.classState.polymorph?.form??combat.classState.druid.shape?.form)?.conditionImmunities.includes('prone')){save.selfConsequence='prone-immune';return;}
  if(activeConditions(character,combat).has('prone')){save.selfConsequence='already-prone';return;}
  if(combat.selfEffects.length>=40)throw new CharacterRuntimeError('End an existing effect before recording the fall from Grease');
  combat.selfEffects.push({id:`grease-prone:${save.id}`,name:'油腻术导致倒地',nameEn:'Fell prone from Grease',kind:'other',fromSpell:false,conditions:['prone'],expiry:null});
