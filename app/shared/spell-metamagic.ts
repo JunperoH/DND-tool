@@ -1,4 +1,4 @@
-import {surgeSightAvailable} from './surge-sight.js';
+import {surgeSightTargetAvailable} from './surge-sight-target.js';
 import { surgeBlocksVerbal } from './wild-surge-state.js';
 import {readCombatState} from './combat.js';
 import {knowsAdeptMetamagic} from './metamagic-points.js';
@@ -103,7 +103,7 @@ function prepareMetamagic<T extends SpellProperties>(character: CharacterRecord,
     if (eligibility) return { spell, cost, error: eligibility };
     const parsed = spellTwinChoiceSchema.safeParse(twin);
     if (!parsed.success || targets) return { spell, cost, error: 'twinTargets' };
-    if(parsed.data.surgeSight?.some(sight=>sight&&!surgeSightAvailable(character,readCombatState(character.combat_state_json),sight.sourceId)))return {spell,cost,error:'sight'};
+    if(parsed.data.surgeSight?.some((sight,index)=>sight&&!surgeSightTargetAvailable(character,readCombatState(character.combat_state_json),sight,parsed.data.targets[index])))return {spell,cost,error:'sight'};
     if (activeConditions(character).has('charmed') && !parsed.data.respectsCharmed) return { spell, cost, error: 'twinCharmed' };
     return { spell, cost, error: null, twinTargets: parsed.data.targets };
   }

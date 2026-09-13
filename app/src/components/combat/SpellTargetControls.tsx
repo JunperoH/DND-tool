@@ -1,3 +1,4 @@
+import {SurgeSightTargetControls} from './SurgeSightTargetControls';
 import {readCombatState} from '../../../shared/combat';
 import {surgeSightAvailable} from '../../../shared/surge-sight';
 import type { CharacterRecord } from '../../../shared/character-document';
@@ -25,6 +26,7 @@ export function SpellTargetControls({ character, spell, metamagic, value, onChan
       <div className="flex gap-2"><input className={combatInput} data-testid={`spell-target-input-${index}`} aria-label={l(`目标 ${index + 1} 姓名`, `Target ${index + 1} name`)} maxLength={100} value={target.name} onChange={(e) => update(index, { name: e.target.value, surgeSight:undefined })} />
         <button type="button" className={combatButton} disabled={value.targets.length <= 1} aria-label={l(`移除目标 ${index + 1}`, `Remove target ${index + 1}`)} onClick={() => onChange({ ...value, targets: value.targets.filter((_, i) => i !== index) })}>×</button></div>
       {(sight||target.surgeSight)&&<label className="flex min-h-11 items-center gap-2"><input data-testid={`spell-target-sight-${index}`} type="checkbox" checked={!!target.surgeSight} disabled={!target.surgeSight&&(!sight||!surgeSightAvailable(character,combat,sight.sourceId))} onChange={e=>update(index,{surgeSight:e.target.checked&&sight?{sourceId:sight.sourceId,lineOfSight:true}:undefined})}/><span>{l('目标隐形：使用浪涌视力，确认视线及其他视觉条件允许看见','Invisible target: use surge sight; confirm line of sight and other sight conditions allow seeing it')}</span></label>}
+      {target.surgeSight&&<SurgeSightTargetControls character={character} target={target.name} proof={target.surgeSight} zh={zh} onChange={surgeSight=>update(index,{surgeSight})}/>}
       {usesMetamagic&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4" data-testid={`spell-meta-target-${index}`} checked={target.metamagic} onChange={(e) => update(index, { metamagic: e.target.checked })} />
         <span>{careful ? l('谨慎保护此目标', 'Protect this target with Careful Spell') : l('升阶影响此目标的首次豁免', 'Heighten this target’s first save')}</span></label>}
     </div>)}

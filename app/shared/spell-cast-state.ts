@@ -1,3 +1,4 @@
+import {surgeVisualEvidenceSchema} from './surge-visibility-state.js';
 import {dimensionDoorReceipt} from './dimension-door-state.js';
 import {mistyStepReceipt} from './misty-step-state.js';
 import {heartStormReceipt} from './heart-storm-state.js';
@@ -40,6 +41,7 @@ export const spellCastRecordSchema = z.object({
     parts: z.array(dicePartSchema.extend({ resolvedBonus: z.number().int() })).max(12),
   }).optional(),
   rollsOpened: z.boolean().default(false),
+  twinVisual:z.tuple([surgeVisualEvidenceSchema.nullable(),surgeVisualEvidenceSchema.nullable()]).optional(),
   twinSightSources:z.tuple([z.string().uuid().nullable(),z.string().uuid().nullable()]).optional(),
   twinTargets: z.tuple([z.string().min(1).max(100), z.string().min(1).max(100)]).nullable().default(null),
   original: spellPropertiesSchema, effective: spellPropertiesSchema,

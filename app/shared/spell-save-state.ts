@@ -1,3 +1,4 @@
+import {surgeVisualEvidenceSchema} from './surge-visibility-state.js';
 import {confusionTurnSchema} from './confusion-turn-state.js';
 import type {CombatState} from './combat.js';
 import {surgeSightChoice} from './surge-sight-state.js';
@@ -44,7 +45,7 @@ export const spellTargetSaveSchema = z.object({
 });
 export const spellSaveSessionSchema = z.object({
   cast: spellCastRecordSchema, profile: spellSaveProfileSchema,
-  targets: z.array(z.object({ confusionTurns:z.array(confusionTurnSchema).max(100).optional(), name: z.string().min(1).max(100), surgeSightSourceId:z.string().uuid().optional(), metamagic: z.enum(['careful', 'heightened']).nullable(),
+  targets: z.array(z.object({ confusionTurns:z.array(confusionTurnSchema).max(100).optional(), name: z.string().min(1).max(100), surgeSightSourceId:z.string().uuid().optional(),surgeVisual:surgeVisualEvidenceSchema.optional(), metamagic: z.enum(['careful', 'heightened']).nullable(),
     savesMade: z.number().int().min(0), saves: z.array(spellTargetSaveSchema).max(40) })).min(0).max(40),
 });
 /** Pending target work is independent of the twenty-entry casting/roll history. */

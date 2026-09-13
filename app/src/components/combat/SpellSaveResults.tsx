@@ -84,6 +84,7 @@ function TargetResult({ session, index, ...props }: Props & { session: SpellSave
   return <div className="space-y-2 border-t border-[#d6d0c7] pt-3" data-testid={`spell-save-target-${index}`}>
     {session.cast.surgeSaveId&&<p data-testid="surge-save-disadvantage">{l('狂野浪涌：本次法术的豁免具有劣势，与优势相消。','Wild Surge: saves against this spell have disadvantage; advantage cancels it.')}</p>}
     {houndSaveDisadvantage(readCombatState(character.combat_state_json),target.name)&&<p>{l('凶兆猎犬在该目标5尺内：本次豁免具有劣势，优势与劣势相抵。','A hound is within 5 ft of this target: saving throw disadvantage; advantage cancels it.')}</p>}
+    {target.surgeVisual&&<p data-testid="spell-target-visual-evidence">{l('施法时已确认云雾区域数：','Fog areas confirmed when cast: ')}{target.surgeVisual.fog.length}</p>}
     {target.surgeSightSourceId&&<p data-testid="spell-target-sight-source">{l('施法时通过浪涌视力看见此隐形目标。','This invisible target was seen using surge sight when the spell was cast.')}</p>}
     <p className="font-semibold">{target.name}{target.metamagic === 'careful' ? ` · ${l('谨慎', 'Careful')}` : target.metamagic === 'heightened' ? ` · ${l('升阶', 'Heightened')}` : ''}</p>
     {last && <div className="space-y-2" data-testid="spell-target-last-save"><p>{l(`第 ${last.number} 次`, `Save ${last.number}`)} · {resultName(last.result)}{last.total !== null ? ` · ${last.total} / DC ${session.profile.dc}` : ''}{last.metamagic === 'careful' ? ` · ${l('自动成功', 'Automatic success')}` : ''}</p>

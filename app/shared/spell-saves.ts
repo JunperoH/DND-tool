@@ -3,7 +3,7 @@ import {resolveConfusionMovement} from './confusion-movement.js';
 import {selfConfusionActive,captureSelfConfusionSave} from './self-confusion.js';
 import {confusionTurnSelection,confusionAppliedSelection,confusionMoveSelection} from './confusion-turn-state.js';
 import {resolveConfusionTurn} from './confusion-turn.js';
-import {surgeSightAvailable} from './surge-sight.js';
+import {surgeSightTargetAvailable} from './surge-sight-target.js';
 import {houndSaveDisadvantage,houndsAffectingTarget} from './hound-state.js';
 import { z } from 'zod';
 import type { CharacterRuntimeState } from './character-runtime.js';
@@ -45,12 +45,12 @@ export function openSpellSaves(character: CharacterRecord, combat: CombatState, 
   const error = allowEmptyArea && choice?.targets.length === 0 ? null : spellTargetsError(character, spell, cast.metamagic ?? undefined, choice);
   if (error) fail(saveMetamagicErrors[error][1]);
   if (!choice) return;
-  if(choice.targets.some(target=>target.surgeSight&&!surgeSightAvailable(character,combat,target.surgeSight.sourceId)))fail('The referenced surge sight must still be active and you must be able to see');
+  if(choice.targets.some(target=>target.surgeSight&&!surgeSightTargetAvailable(character,combat,target.surgeSight,target.name)))fail('The referenced surge sight must still be active and you must be able to see');
   const profile = spellSavingThrow(spell), dc = spellCastingSaveDC(character, cast.castingClass);
   if (!profile || !dc) fail('Choose an available casting class to determine this spell’s save DC');
   if (combat.classState.spellSaves.length >= 40) fail('Close older spell target records before opening another');
   const session = spellSaveSessionSchema.parse({ cast, profile: { ...profile, ...dc, dc: profile.fixedDc ?? dc.dc },
-    targets: choice.targets.map((target) => ({ name: target.name.trim(), surgeSightSourceId:target.surgeSight?.sourceId, metamagic: target.metamagic ? cast.metamagic : null, savesMade: 0, saves: [] })) });
+    targets: choice.targets.map((target) => ({ name: target.name.trim(), surgeSightSourceId:target.surgeSight?.sourceId,surgeVisual:target.surgeSight?.visual, metamagic: target.metamagic ? cast.metamagic : null, savesMade: 0, saves: [] })) });
   session.targets.forEach((target, index) => {
     if (target.metamagic !== 'careful') return;
     target.saves.push({ ...emptySave(session, index, `${cast.id}:${index}:1`, cast.turn), metamagic: 'careful' });

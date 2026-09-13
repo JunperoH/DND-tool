@@ -1,4 +1,4 @@
-import {surgeSightAvailable} from './surge-sight.js';
+import {surgeSightTargetAvailable} from './surge-sight-target.js';
 import {readCombatState} from './combat.js';
 import type { CharacterRecord } from './character-document.js';
 import { combatAbilityModifier, combatProficiency } from './combat-character.js';
@@ -42,7 +42,7 @@ export function spellCastingSaveDC(character: CharacterRecord, castingClass: str
   return castingAbility ? { castingAbility, dc: 8 + combatProficiency(character) + combatAbilityModifier(character, castingAbility) } : null;
 }
 export const saveMetamagicErrors = {
-  sight:['所选浪涌视力已失效或当前无法视物。','Selected surge sight has expired or you cannot currently see.'],
+  sight:['所选浪涌视力或视线确认无效；请核对目标、当前版本及全部云雾区域。','Surge sight or sight confirmation is invalid; check the target, current revision and every fog area.'],
   carefulSelf: ['谨慎只能保护其他生物，不能选择施法者自己。', 'Careful Spell protects other creatures; do not select the caster.'],
   selfSave: ['这个豁免由施法者自己进行；谨慎不能保护自己，升阶必须选择施法者。', 'This save is made by the caster; Careful cannot protect yourself and Heightened must select the caster.'],
   save: ['此法术没有可识别的豁免；不能应用谨慎或升阶。', 'This spell has no identified saving throw for Careful or Heightened Spell.'],
@@ -69,7 +69,7 @@ export function spellTargetsError(character: CharacterRecord, spell: Spell, opti
   if (isSaveMetamagic(option) && !selected) return 'targets';
   if ((option === 'careful' && selected > Math.max(1, combatAbilityModifier(character, 'cha'))) || (option === 'heightened' && selected !== 1)) return 'count';
   if (!isSaveMetamagic(option) && selected) return 'selection';
-  if(choice.targets.some(target=>target.surgeSight&&!surgeSightAvailable(character,readCombatState(character.combat_state_json),target.surgeSight.sourceId)))return 'sight';
+  if(choice.targets.some(target=>target.surgeSight&&!surgeSightTargetAvailable(character,readCombatState(character.combat_state_json),target.surgeSight,target.name)))return 'sight';
   if (!choice.eligibleTargets) return 'eligibility';
   if (option === 'careful' && !choice.carefulSavesNow) return 'timing';
   if (activeConditions(character).has('charmed') && !choice.targetNotCharmer) return 'charmer';
