@@ -1,3 +1,6 @@
+import {activeConditions} from './conditions.js';
+import {mistyStepChoice} from './misty-step-state.js';
+import {recordLocalTeleport} from './planar-teleport.js';
 import {spendSpellAction} from './spell-action.js';
 import {startMirrorImage} from './surge-mirror-state.js';
 import {endSurgeInvisibility} from './wild-surge-state.js';
@@ -49,6 +52,7 @@ import { CAST_METAMAGIC, spellCastRecordSchema } from './spell-cast-state.js';
 import { castMetamagicProfiles, metamagicErrors, prepareCastMetamagic } from './spell-metamagic.js';
 
 export const spellCastSelectionSchema = z.object({
+  teleport:mistyStepChoice.optional(),
   actionSource:z.enum(['normal','surge']).optional(),
   wildActionId:z.string().uuid().optional(),
   psionicSorcery:z.literal(true).optional(), psionicMaterials:psionicMaterials.optional(), shadowDarkness:z.literal(true).optional(), heartStorm:heartStormChoice.optional(), tempestuous:tempestuousChoiceSchema.optional(),
@@ -136,7 +140,11 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   const surgeDamageId=nextDamage&&nextDamage.seconds>0&&hasSpellDamage(original)?nextDamage.sourceId:undefined;
   const nextSave=combat.classState.sorcerer.surge?.nextSave;
   const surgeSaveId=nextSave&&nextSave.seconds>0&&spellSavingThrow(original)?nextSave.sourceId:undefined;
-  const receipt = spellCastRecordSchema.parse({ actionSource:!ritual&&!selection.attackReplacement&&!selection.wildActionId&&/^1 action$/i.test((spell.casting_time??'').trim())?selection.actionSource??'normal':undefined,wildActionId:selection.wildActionId,id: requestId, at: new Date().toISOString(), turn: combat.classState.turn,
+  if(selection.teleport&&original.id!=='misty-step')throw new CharacterRuntimeError('This landing choice is only for Misty Step');
+  if(original.id==='misty-step'&&combat.classState.sorcerer.surge?.planarPosition&&!selection.teleport)throw new CharacterRuntimeError('Confirm the Misty Step destination on your current plane');
+  if(selection.teleport&&activeConditions(character,combat).has('blinded'))throw new CharacterRuntimeError('You must see the Misty Step destination');
+  const teleport=selection.teleport?{...selection.teleport,plane:recordLocalTeleport(combat,selection.teleport.to,requestId,selection.teleport.destinationPlane)}:undefined;
+  const receipt = spellCastRecordSchema.parse({teleport, actionSource:!ritual&&!selection.attackReplacement&&!selection.wildActionId&&/^1 action$/i.test((spell.casting_time??'').trim())?selection.actionSource??'normal':undefined,wildActionId:selection.wildActionId,id: requestId, at: new Date().toISOString(), turn: combat.classState.turn,
     surgeDamageId, surgeSaveId, psionicSorcery:selection.psionicSorcery, psionicMaterials:selection.psionicSorcery?psionicItems:undefined, shadowDarkness:selection.shadowDarkness, heartStorm, tempestuous, ritual, wizardCasting, artificerFocus: focus?.receipt, preset: presetSnapshot, spellId: spell.id, name, nameEn, castingClass, availableSources: sources,
     baseLevel: spell.level, castLevel: spell.level ? selection.slotLevel : 0, pool: selection.pool ?? null,
     metamagic: selection.metamagic ?? null, twinTargets: twinTargets ?? null, twinSightSources:selection.twin?.surgeSight?.map(sight=>sight?.sourceId??null), extendedMode: selection.extendedMode ?? null, damageConversion: damageConversion ?? null, sorceryPoints: cost+(selection.psionicSorcery?original.level:selection.shadowDarkness?2:0), original: properties(original), effective: { ...properties(spell), ...(ritual ? { castingTime: `${ritual.seconds} seconds` } : {}) } });

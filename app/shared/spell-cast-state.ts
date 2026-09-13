@@ -1,3 +1,4 @@
+import {mistyStepReceipt} from './misty-step-state.js';
 import {heartStormReceipt} from './heart-storm-state.js';
 import {tempestuousChoiceSchema} from './tempestuous-state.js';
 import { wizardRitualReceiptSchema } from './wizard-ritual-state.js';
@@ -17,6 +18,7 @@ const spellPropertiesSchema = z.object({
 });
 /** A historical casting snapshot, not an assertion that its effect is still active. */
 export const spellCastRecordSchema = z.object({
+  teleport:mistyStepReceipt.optional(),
   actionSource:z.enum(['normal','surge']).optional(),
   wildActionId:z.string().uuid().optional(),
   surgeCasting:z.object({sourceId:z.string().uuid(),center:z.enum(['self','chosen-targets'])}).optional(),
