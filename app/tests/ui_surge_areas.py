@@ -103,7 +103,7 @@ try:
       movement.screenshot(path=str(artifacts/f'confusion-movement-{en}-{width}.png'))
       movement.get_by_test_id('confusion-move-confirm').check()
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):movement.get_by_test_id('confusion-move-save').click()
-      expect(movement.get_by_test_id('confusion-movement-receipt')).to_contain_text('30/30')
+      expect(movement.get_by_test_id('confusion-movement-receipt')).to_contain_text('15 ft');expect(movement.get_by_test_id('confusion-movement-receipt')).to_contain_text('30 ft');assert state(id)['classState']['movement']['spent']==30
 
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):behavior.get_by_test_id('confusion-apply').click()
       expect(behavior.get_by_test_id('confusion-roll')).to_be_disabled();turn(id);open_all(page,id,en)
