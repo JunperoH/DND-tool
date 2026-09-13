@@ -1,3 +1,4 @@
+import {getDimensionDoorMigrationReview} from '../dimension-door-migration.js';
 import { activeArtificerCantrips } from '../../shared/artificer-cantrips.js';
 import { artificerAlwaysPrepared, artificerPreparedList } from '../../shared/artificer-preparation.js';
 import { Router } from 'express';
@@ -107,6 +108,11 @@ function saveAndLoad(id: number) {
   saveCharactersDb();
   return withCharacterDerivation(loadCharacterRecord(getCharactersDb(), id));
 }
+
+router.get('/:id/dimension-door-migration/:castId',(req,res)=>{
+ const id=characterId(req.params.id);if(id===null){res.status(400).json({error:'Invalid character'});return;}
+ try{res.json(getDimensionDoorMigrationReview(getCharactersDb(),id,req.params.castId));}catch(error){res.status(400).json({error:error instanceof Error?error.message:'Migration review unavailable'});}
+});
 
 router.get('/:id/infusion-review', (req, res) => {
   const id = characterId(req.params.id), rules = getDnd5eDb();

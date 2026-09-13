@@ -1,3 +1,4 @@
+import {migrateDimensionDoorRecord} from './dimension-door-migration.js';
 import {preserveDimensionDoorEvidence} from '../shared/dimension-door-companion.js';
 import {captureReincarnationDeath,pendingReincarnation,chooseReincarnationBody,finishReincarnation} from '../shared/reincarnation.js';
 import type {ReincarnationAction} from '../shared/reincarnation-action.js';
@@ -711,6 +712,7 @@ export function applyCharacterAction(
     if(deathCombat.classState.sorcerer.deathSave?.status==='pending'&&!deathReplay&&!['heal','stabilize','revive'].includes(action.type)&&!(action.type==='resolveClassAction'&&['roll-favored-death-save','resolve-favored-death-save'].includes(action.selection.ability)))throw new CharacterActionError('Resolve the pending death save before continuing');
 
     if (action.type === 'resolveClassAction') {
+      if(action.selection.ability==='dimension-door-migrate'){migrateDimensionDoorRecord(db,characterId,action.selection,action.requestId,action.expectedRevision);db.run('COMMIT');return;}
       if (action.selection.ability === 'infuse-item' && !readCombatState(character.combat_state_json).classState.requests.includes(action.requestId)) {
         persistInfusionLearning(db, characterId);
         character.combat_state_json = queryOne(db, 'SELECT combat_state_json FROM characters WHERE id=?', [characterId])?.combat_state_json as string | null;

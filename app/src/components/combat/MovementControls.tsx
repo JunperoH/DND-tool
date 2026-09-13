@@ -1,3 +1,4 @@
+import {DimensionDoorMigration} from './DimensionDoorMigration';
 import {DimensionDoorScene} from './DimensionDoorScene';
 import {DimensionDoorCompanion} from './DimensionDoorCompanion';
 import {HasteControls} from './HasteControls';
@@ -25,6 +26,7 @@ export function MovementControls(props:{character:CharacterRecord;zh:boolean;bus
  <HasteControls {...props}/>
  <DimensionDoorCompanion {...props}/>
  <DimensionDoorScene {...props}/>
+ <DimensionDoorMigration {...props}/>
  <p data-testid="movement-budget">{l(`本回合已用${ledger.spent}尺 · 疾走${ledger.dashes.length}次`,`${ledger.spent} ft spent this turn · ${ledger.dashes.length} Dash(es)`)}</p>
  <label className="block">{l('使用速度','Speed to use')}<select data-testid="movement-mode" className={combatInput} value={locomotion} onChange={e=>{setLocomotion(e.target.value as MovementLocomotion);setConfirmed(false);}}>{([['walk','步行／爬行','Walking / crawling'],['climb','攀爬','Climbing'],['swim','游泳','Swimming'],['fly','飞行','Flying']] as const).map(([value,cn,en])=><option key={value} value={value}>{l(cn,en)}</option>)}</select></label>
  {(locomotion==='climb'||locomotion==='swim')&&<WalkingSpeedOption zh={zh} value={walkingSpeed} onChange={v=>{setWalkingSpeed(v);setConfirmed(false);}}/>}

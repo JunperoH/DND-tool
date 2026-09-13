@@ -140,3 +140,11 @@ CREATE INDEX IF NOT EXISTS idx_character_features_char ON character_features(cha
 CREATE INDEX IF NOT EXISTS idx_character_rule_choices_char ON character_rule_choices(character_id);
 CREATE INDEX IF NOT EXISTS idx_character_spells_char ON character_spells(character_id);
 CREATE INDEX IF NOT EXISTS idx_character_inventory_char ON character_inventory(character_id);
+
+-- Preserve migration ownership even if a character or its recent cast history is removed.
+CREATE TABLE IF NOT EXISTS dimension_door_legacy_origins (
+    cast_id TEXT PRIMARY KEY,
+    caster_id INTEGER NOT NULL,
+    request_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);

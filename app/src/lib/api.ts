@@ -1,3 +1,4 @@
+import type {DimensionDoorMigrationReview} from '../../shared/dimension-door-state';
 import type {ReincarnationAction,ReincarnationSources,ReincarnationPreview,ReincarnationPreviewSelection} from '../../shared/reincarnation-action';
 // ============================================================
 // API Client — thin wrapper over fetch for rule data
@@ -546,6 +547,7 @@ export const api = {
   // Characters
   getCharacters: () => get<CharacterRecord[]>('/characters'),
   getCharacter: (id: number) => get<CharacterRecord>(`/characters/${id}`),
+  getDimensionDoorMigration: (id:number,castId:string)=>get<DimensionDoorMigrationReview>(`/characters/${id}/dimension-door-migration/${encodeURIComponent(castId)}`),
   getInfusionReview: (id: number) => get<InfusionReview>(`/characters/${id}/infusion-review`),
   previewInfusionRepair: (id: number, expectedRevision: number, keep: string[]) => post<InfusionRepairPreview>(`/characters/${id}/infusion-review/preview`, {expectedRevision, keep}),
   repairInfusions: (id: number, repair: InfusionRepair) => post<CharacterRecord>(`/characters/${id}/infusion-review/confirm`, repair),

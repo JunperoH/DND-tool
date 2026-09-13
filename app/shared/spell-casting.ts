@@ -166,10 +166,11 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   openSpellHealing(character,combat,receipt);
   if(original.id==='mirror-image')startMirrorImage(combat,receipt);
   if (preset && !combat.classState.spellRolls.some(session => session.cast.id === receipt.id)) throw new CharacterRuntimeError('This preset needs an available spell casting ability');
-  const pendingTravelers=combat.classState.spellCasts.filter(c=>c.dimensionDoor?.companionPending);
+  const ownsPendingCompanion=(c:typeof receipt)=>!!c.dimensionDoor?.companionPending&&(c.dimensionDoor.casterCharacterId===undefined||c.dimensionDoor.casterCharacterId===character.id);
+  const pendingTravelers=combat.classState.spellCasts.filter(ownsPendingCompanion);
   if(pendingTravelers.length>=20)throw new CharacterRuntimeError('Resolve pending Dimension Door companions before recording more casts');
-  const recentCastIds=new Set(combat.classState.spellCasts.filter(c=>!c.dimensionDoor?.companionPending).slice(0,19-pendingTravelers.length).map(c=>c.id));
-  combat.classState.spellCasts = [receipt,...combat.classState.spellCasts.filter(c=>c.dimensionDoor?.companionPending||recentCastIds.has(c.id))];
+  const recentCastIds=new Set(combat.classState.spellCasts.filter(c=>!ownsPendingCompanion(c)).slice(0,19-pendingTravelers.length).map(c=>c.id));
+  combat.classState.spellCasts = [receipt,...combat.classState.spellCasts.filter(c=>ownsPendingCompanion(c)||recentCastIds.has(c.id))];
   combat.classState.sorcerer.tempestuousWindow=!tempestuous&&!tempestuousIssue(character,combat,spell.level,spell.casting_time??'')?{castId:receipt.id,turn:combat.classState.turn}:undefined;
   const meta = selection.metamagic ? castMetamagicProfiles[selection.metamagic] : null;
   let summary = `已施放${name}${selection.psionicSorcery?`，灵能术法消耗${original.level}术法点；免除言语、姿势及非消耗材料`:selection.shadowDarkness?'，幽暗之瞳消耗2术法点；仅能看穿本次法术的黑暗':ritual?`，${ritual.source === 'artificer' ? '奇械师' : '法师'}仪式免法术位`:wizardCasting ? `，${wizardCasting.mode==='mastery'?'法术精通':'招牌法术'}免法术位` : spell.level ? `，消耗${spellPoolName(selection.pool!, true)} ${selection.slotLevel} 环位` : ''}${meta ? `；${meta.name}，消耗 ${cost} 术法点` : ''}${spell.concentration ? '，开始专注' : ''}`;
