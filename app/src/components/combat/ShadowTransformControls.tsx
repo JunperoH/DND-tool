@@ -23,6 +23,7 @@ export function ShadowTransformControls({character,zh,busy,onAction,ability}:Pro
  const checkbox=(id:string,value:boolean,set:(v:boolean)=>void,label:string)=><label className="flex min-h-11 items-start gap-2"><input className="mt-1" data-testid={id} type="checkbox" checked={value} onChange={e=>set(e.target.checked)}/><span>{label}</span></label>;
  return <div className="min-w-0 space-y-3" data-testid="shadow-transform-controls">
  {ability==='shadow-walk'?<>
+ {state.surge?.planarPosition&&<p data-testid="shadow-plane">{l('本次传送限于位面：','This teleport stays on plane: ')}{state.surge.planarPosition.plane}</p>}
  <p>{l('附赠动作传送至120尺内可见且未被占据的空间；起点和落点均须为微光或黑暗。','Bonus action: teleport to a visible, unoccupied space within 120 ft. Both origin and destination must be in dim light or darkness.')}</p>
  <label className="block space-y-1">{l('起点','Origin')}<input data-testid="shadow-from" className={combatInput} maxLength={160} value={from} onChange={e=>setFrom(e.target.value)}/></label>
  <label className="block space-y-1">{l('起点光照','Origin light')}<select className={combatInput} value={origin} onChange={e=>setOrigin(e.target.value as typeof origin)}><option value="dim">{l('微光','Dim light')}</option><option value="darkness">{l('黑暗','Darkness')}</option></select></label>
@@ -30,7 +31,7 @@ export function ShadowTransformControls({character,zh,busy,onAction,ability}:Pro
  <label className="block space-y-1">{l('落点光照','Destination light')}<select className={combatInput} value={destination} onChange={e=>setDestination(e.target.value as typeof destination)}><option value="dim">{l('微光','Dim light')}</option><option value="darkness">{l('黑暗','Darkness')}</option></select></label>
  <label className="block space-y-1">{l('距离（尺）','Distance (ft)')}<input data-testid="shadow-feet" className={combatInput} type="number" min={0} max={120} value={feet} onChange={e=>setFeet(Number(e.target.value))}/></label>
  {checkbox('shadow-visible',visible,setVisible,l('确认落点可见且未被占据','Confirm destination is visible and unoccupied'))}
- <button data-testid="shadow-walk" className={combatPrimary} disabled={bonusBlocked||!from.trim()||!to.trim()||!visible||feet<0||feet>120} onClick={()=>void resolution.run({ability,from,to,feet,originLight:origin,destinationLight:destination,destinationVisibleUnoccupied:true})}>{l('幽影漫步 · 附赠动作','Shadow Walk · bonus action')}</button>
+ <button data-testid="shadow-walk" className={combatPrimary} disabled={bonusBlocked||!from.trim()||!to.trim()||!visible||feet<0||feet>120} onClick={()=>void resolution.run({ability,destinationPlane:state.surge?.planarPosition?.plane,from,to,feet,originLight:origin,destinationLight:destination,destinationVisibleUnoccupied:true})}>{l('幽影漫步 · 附赠动作','Shadow Walk · bonus action')}</button>
  {state.shadowWalk&&<p data-testid="shadow-walk-receipt">{state.shadowWalk.from} → {state.shadowWalk.to} · {state.shadowWalk.feet} {l('尺','ft')}</p>}
  </>:<>
  <p>{l('6术法点，附赠动作，持续1分钟；对除力场和光耀之外的所有伤害具有抗性。无需专注，失能或死亡结束。','6 SP, bonus action, 1 minute: resistance to all damage except force and radiant. No concentration; ends if incapacitated or dead.')}</p>

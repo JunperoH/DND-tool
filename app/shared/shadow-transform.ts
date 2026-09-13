@@ -1,3 +1,4 @@
+import {recordLocalTeleport} from './planar-teleport.js';
 import {recordAerialLocation} from './surge-aerial-state.js';
 import {levitatePassageCost} from './levitate-movement.js';
 import {selfConfusionMovementIssue,selfConfusionTurnIssue} from './self-confusion.js';
@@ -39,7 +40,8 @@ export function resolveShadowTransform(c:CharacterRecord,current:CharacterRuntim
  if(sorceryBonusUsed(combat))throw new CharacterRuntimeError('An available bonus action is required');
  if(s.ability==='shadow-walk'){
   if(!hasShadowWalk(c))throw new CharacterRuntimeError('Shadow Walk requires Shadow Magic level 14');
-  combat.classState.sorcerer.shadowWalk={id,at,from:s.from,to:s.to,feet:s.feet,originLight:s.originLight,destinationLight:s.destinationLight};
+  const plane=recordLocalTeleport(combat,s.to,id,s.destinationPlane);
+  combat.classState.sorcerer.shadowWalk={plane,id,at,from:s.from,to:s.to,feet:s.feet,originLight:s.originLight,destinationLight:s.destinationLight};
   if(form)form.insideObject=false;
   combat.classState.attacks.bonusUsed=true;
   return result(`附赠动作：从${s.from}传送至${s.to}，${s.feet}尺；两端为微光或黑暗，落点可见且未占据`,`Bonus action: teleport ${s.feet} ft from ${s.from} to ${s.to}; both in dim light or darkness, destination visible and unoccupied`);
