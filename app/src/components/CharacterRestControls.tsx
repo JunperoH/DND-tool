@@ -22,7 +22,9 @@ const read = <T,>(value: string | null | undefined, fallback: T): T => { try { r
 
 export function CharacterRestControls({ character: source, busy, onAction }: Props) {
   const character = projectDruidCharacter(source);
-  const shape = readCombatState(source.combat_state_json).classState.druid.shape;
+  const sourceCombat = readCombatState(source.combat_state_json);
+  const shape = sourceCombat.classState.druid.shape;
+  const polymorph = sourceCombat.classState.polymorph;
   const { t, i18n } = useTranslation();
   const zh = i18n.resolvedLanguage?.startsWith('zh') ?? true;
   const label = (cn: string, en: string) => zh ? cn : en;
@@ -42,12 +44,14 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
   const [recovery, setRecovery] = useState<Record<string, string>>({});
   const life = characterLifeStatus(character.current_hp ?? 0, character.death_save_failures, character.life_status);
   const con = combatAbilityModifier(character, 'con');
-  const recoveryCharacter = shape && shape.remainingSeconds <= 28800 ? source : character;
+  // Polymorph expires before an eight-hour rest ends; an underlying Wild Shape may remain.
+  const recoverySource = polymorph ? {...source, combat_state_json: JSON.stringify({...sourceCombat, classState: {...sourceCombat.classState, polymorph: undefined}})} : source;
+  const recoveryCharacter = shape && shape.remainingSeconds > 28800 ? projectDruidCharacter(recoverySource) : recoverySource;
   const recoveryPools = read<HitDicePools>(recoveryCharacter.hit_dice_pools_json, {});
   const recoveryEntries = Object.entries(recoveryPools);
   const recoveryUnallocated = recoveryEntries.length > 0 && recoveryEntries.reduce((sum, [, pool]) => sum + pool.used, 0) !== recoveryCharacter.hit_dice_used;
   const budget = Math.max(1, Math.floor((shape && shape.remainingSeconds > 28800 ? shape.form.hitDice.count : source.level) / 2));
-  const resources = read<Record<string, CharacterResourceState>>(character.feature_resources_json, {});
+  const resources = read<Record<string, CharacterResourceState>>((rest === 'long' ? recoveryCharacter : character).feature_resources_json, {});
   const restPending = useRef(false);
   const arcane=useArcaneRecoveryDraft(source);
   const shortRetry=useRef<Extract<CharacterAction,{type:'shortRest'}>|null>(null);
@@ -63,7 +67,8 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
   const createdSlots = readCombatState(character.combat_state_json).classState.sorcerer.createdSlots;
   const poolName = (id: string) => {
     if (id.startsWith('wild-shape:') && shape) return zh ? shape.form.name : shape.form.nameEn;
-    const cls = character.classes.find((row) => row.class_id === id);
+    if (id.startsWith('polymorph:') && polymorph) return zh ? polymorph.form.name : polymorph.form.nameEn;
+    const cls = source.classes.find((row) => row.class_id === id);
     const key = `wizard.class${id.charAt(0).toUpperCase()}${id.slice(1)}`;
     return (zh ? cls?.class_name_zh : cls?.class_name_en) || (i18n.exists(key) ? t(key) : id === 'artificer' ? label('奇械师', 'Artificer') : cls?.class_name_en || id);
   };
@@ -111,7 +116,7 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
       <button className={buttonClass} data-testid="short-rest" disabled={busy || life === 'dead'} onClick={() => preview('short')}>{t('charView.shortRest')}</button>
       <button className={buttonClass} data-testid="long-rest" disabled={busy || life !== 'alive' || unallocated || recoveryUnallocated} onClick={() => preview('long')}>{t('charView.longRest')}</button>
     </div>
-    {shape && recoveryUnallocated && <p role="status">{label('本体旧存档的生命骰尚未分配。请先恢复原形并分配生命骰，再结算长休。', 'Your original form has unallocated legacy Hit Dice. Revert and allocate them before resolving a long rest.')}</p>}
+    {(shape || polymorph) && recoveryUnallocated && <p role="status">{label('本体旧存档的生命骰尚未分配。请先恢复原形并分配生命骰，再结算长休。', 'Your original form has unallocated legacy Hit Dice. Revert and allocate them before resolving a long rest.')}</p>}
     {rest && <div className="space-y-3 rounded border border-primary p-3" role="region" aria-label={label('休息恢复预览', 'Rest recovery preview')} data-testid="rest-preview">
       <h4 className="font-semibold">{label('恢复预览', 'Recovery preview')} · {t(`charView.${rest}Rest`)}</h4>
       <p>{rest === 'long' ? label('恢复全部 HP、普通法术位与契约位；清除临时 HP。', 'Restore all HP, regular and Pact slots; clear temporary HP.') : label('恢复契约位；普通法术位默认不恢复，可在下方选择奥术回想。先结算生命骰，需要时勾选休憩曲。', 'Restore Pact slots; regular slots stay spent unless Arcane Recovery is selected below. Spend Hit Dice first, then select Song of Rest if applicable.')}</p>
@@ -127,7 +132,7 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
       {rest === 'short' && songAvailable && <div className="space-y-2" data-testid="song-of-rest-self"><label className="flex min-h-11 items-center gap-2"><input className="shrink-0" type="checkbox" disabled={!songEligible} checked={song} onChange={(e) => setSong(e.target.checked)} /><span>{label(`我在本次短休中演奏并能听见休憩曲，额外恢复 1d${songSides}`, `I performed and can hear Song of Rest during this short rest; heal an extra 1d${songSides}`)}</span></label>{!songEligible && <p>{label('需先消耗生命骰并恢复生命，且能表演。', 'First spend Hit Dice to regain HP, and be able to perform.')}</p>}{song && <label className="block">{label('休憩曲实体骰点（留空自动掷骰）', 'Physical Song of Rest die (blank to roll)')}<input className={inputClass} type="number" min={1} max={songSides} value={songRoll} onChange={(e) => setSongRoll(e.target.value)} /></label>}</div>}
       <ul className="list-inside list-disc">{Object.entries(resources).filter(([, resource]) => rest === 'long' || resource.reset === 'short').map(([id, resource]) => <li key={id}>{(!zh && resource.sourceId ? resource.nameEn : resource.name) || id}: +{resource.used} / {resource.max}</li>)}</ul>
       {rest === 'long' && <div className="space-y-2">
-        {shape && <p>{shape.remainingSeconds <= 28800 ? label('长休内形态到期；恢复本体生命和下列本体生命骰。', 'The form expires during this rest; restore original HP and the original Hit Dice below.') : label('长休结束时仍在形态内；恢复形态生命和形态生命骰，本体保存值不变。', 'The form remains after this rest; restore form HP and form Hit Dice. Original values stay saved.')}</p>}
+        {(shape || polymorph) && <p>{!shape || shape.remainingSeconds <= 28800 ? label('长休内形态到期；恢复本体生命和下列本体生命骰。', 'The form expires during this rest; restore original HP and the original Hit Dice below.') : label('长休结束时仍在形态内；恢复形态生命和形态生命骰，本体保存值不变。', 'The form remains after this rest; restore form HP and form Hit Dice. Original values stay saved.')}</p>}
         <p>{label(`选择恢复的生命骰（最多 ${budget} 枚）：`, `Choose Hit Dice to recover (up to ${budget}):`)}</p>
         {recoveryEntries.map(([id, pool]) => <label key={id} className="mr-3 inline-flex items-center gap-2">{poolName(id)} d{pool.die}
           <input className={inputClass} data-testid={`recover-hit-dice-${id}`} type="number" min="0" max={pool.used} value={recovery[id] ?? '0'} onChange={(e) => setRecovery({ ...recovery, [id]: e.target.value })} />
