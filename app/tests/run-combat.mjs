@@ -272,6 +272,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_polymorph_delayed.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_polymorph_mirror.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_polymorph_veil_glow.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_polymorph_grease.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_draconic_presence.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_elemental_affinity.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dragon_ancestor_creation.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
