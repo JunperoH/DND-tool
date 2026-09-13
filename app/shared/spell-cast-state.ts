@@ -41,6 +41,7 @@ export const spellCastRecordSchema = z.object({
     parts: z.array(dicePartSchema.extend({ resolvedBonus: z.number().int() })).max(12),
   }).optional(),
   rollsOpened: z.boolean().default(false),
+  visualTargets:z.array(z.object({name:z.string().trim().min(1).max(100),visual:surgeVisualEvidenceSchema.optional()})).min(1).max(40).optional(),
   twinVisual:z.tuple([surgeVisualEvidenceSchema.nullable(),surgeVisualEvidenceSchema.nullable()]).optional(),
   twinSightSources:z.tuple([z.string().uuid().nullable(),z.string().uuid().nullable()]).optional(),
   twinTargets: z.tuple([z.string().min(1).max(100), z.string().min(1).max(100)]).nullable().default(null),

@@ -1,4 +1,4 @@
-import {requiresFogSaveTargets} from '../../../shared/spell-visible-targets';
+import {requiresFogSpellTargets,requiresVisibleSpellTargets} from '../../../shared/spell-visible-targets';
 import {useDimensionDoor} from './useDimensionDoor';
 import {DimensionDoorChoice} from './DimensionDoorChoice';
 import {useMistyStep} from './useMistyStep';
@@ -115,8 +115,8 @@ export function CombatActionRow({ action, character, zh, busy, favorite, onFavor
   const [extendedMode, setExtendedMode] = useState<ExtendedSpellMode>();
   const [damageConversion, setDamageConversion] = useState<Partial<SpellDamageConversion>>({});
   const [sightTargetsSelected,setSightTargetsSelected]=useState(false);
-  const fogTargets=!!action.spell&&requiresFogSaveTargets(action.spell,combat);
-  const sightTargets=(sightTargetsSelected||fogTargets)&&!!action.spell&&!!spellSavingThrow(action.spell)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
+  const fogTargets=!!action.spell&&requiresFogSpellTargets(action.spell,combat);
+  const sightTargets=(sightTargetsSelected||fogTargets)&&!!action.spell&&(!!spellSavingThrow(action.spell)||requiresVisibleSpellTargets(action.spell))&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
   const [spellTargets, setSpellTargets] = useState(emptySpellTargets);
   const [twin, setTwin] = useState(emptyTwinDraft);
   const surgeTargets = (combat.classState.sorcerer.surge?.nextSave?.seconds??0)>0 && !!action.spell && !!spellSavingThrow(action.spell) && !isSaveMetamagic(metamagic) && metamagic!=='twinned';
@@ -261,7 +261,7 @@ export function CombatActionRow({ action, character, zh, busy, favorite, onFavor
     {action.weapon && <div className="ml-14"><WeaponActionControls action={action} character={character} zh={zh} busy={busy} onAction={onAction} onConfigure={onConfigure} /></div>}
     {action.classAbility && <div className="ml-14"><ClassActionControls ability={action.classAbility} character={character} zh={zh} busy={busy} onAction={onAction} /></div>}
     {metamagicFeature && <div className="ml-14"><MetamagicFeatureSummary character={character} featureId={action.sourceId} zh={zh} /></div>}
-    {spell&&spellSavingThrow(spell)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned'&&(combat.classState.sorcerer.surge?.seeInvisible||sightTargetsSelected)&&<label className="flex min-h-11 items-center gap-2"><input data-testid="spell-use-sight-targets" type="checkbox" checked={sightTargetsSelected} onChange={e=>{setSightTargetsSelected(e.target.checked);setSpellTargets(emptySpellTargets());}}/>{l('记录本次施法的可见目标与浪涌视力','Record visible targets and surge sight for this cast')}</label>}
+    {spell&&(spellSavingThrow(spell)||requiresVisibleSpellTargets(spell))&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned'&&(combat.classState.sorcerer.surge?.seeInvisible||sightTargetsSelected)&&<label className="flex min-h-11 items-center gap-2"><input data-testid="spell-use-sight-targets" type="checkbox" checked={sightTargetsSelected} onChange={e=>{setSightTargetsSelected(e.target.checked);setSpellTargets(emptySpellTargets());}}/>{l('记录本次施法的可见目标与浪涌视力','Record visible targets and surge sight for this cast')}</label>}
     {(surgeTargets||sightTargets)&&spell&&targetChoice&&<div className="space-y-2">{surgeTargets&&<p>{l('狂野浪涌将使本次法术的目标豁免具有劣势。','Wild Surge will impose disadvantage on saves against this spell.')}</p>}<SpellTargetControls character={character} spell={spell} value={targetChoice} onChange={setSpellTargets} zh={zh} busy={busy}/></div>}
     {spell && (slottedSpell || spell.level === 0) && <div className="ml-14 space-y-2"><MetamagicControls castLevel={spell.level ? selectedSlot?.level ?? spell.level : 0} twin={twin} onTwinChange={setTwin} character={character} spell={focusSpell!} zh={zh} busy={busy} value={metamagic} onChange={(value) => { setMetamagic(value); setExtendedMode(undefined); setDamageConversion({}); setSpellTargets(emptySpellTargets()); setTwin(emptyTwinDraft()); }} targets={spellTargets} onTargetsChange={setSpellTargets} extendedMode={extendedMode} onExtendedModeChange={setExtendedMode} damageConversion={damageConversion} onDamageConversionChange={setDamageConversion} /></div>}
     {spell && <div className="ml-14">{psionic.control}<ArtificerFocusControls character={character} draft={artificerFocus} zh={zh} busy={busy}/></div>}

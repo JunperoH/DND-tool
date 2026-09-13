@@ -68,7 +68,12 @@ export function MetamagicControls({ castLevel, twin, onTwinChange, character, sp
 }
 
 export function SpellCastReceipt(props: { character: CharacterRecord; spellId: string; zh: boolean }) {
-  return <><PsionicCastReceipt {...props}/><ArtificerCastReceipt {...props}/><OtherSpellCastReceipt {...props}/></>;
+  return <><SpellVisualReceipt {...props}/><PsionicCastReceipt {...props}/><ArtificerCastReceipt {...props}/><OtherSpellCastReceipt {...props}/></>;
+}
+function SpellVisualReceipt({character,spellId,zh}:{character:CharacterRecord;spellId:string;zh:boolean}){
+ const cast=readCombatState(character.combat_state_json).classState.spellCasts.find(c=>c.spellId===spellId);
+ if(!cast?.visualTargets?.some(t=>t.visual))return null;
+ return <div data-testid="spell-visual-targets-receipt" className="space-y-1 rounded border p-3 text-sm"><p>{zh?'施法时的目标视线记录':'Target sight recorded when cast'}</p>{cast.visualTargets.map((t,i)=><p key={i}>{t.name} · {t.visual?`${zh?'已确认云雾区域数：':'Confirmed fog areas: '}${t.visual.fog.length}`:zh?'未保存结构化视线':'No structured sight recorded'}</p>)}</div>;
 }
 function PsionicCastReceipt({character,spellId,zh}:{character:CharacterRecord;spellId:string;zh:boolean}){
  const cast=readCombatState(character.combat_state_json).classState.spellCasts.find(s=>s.spellId===spellId);

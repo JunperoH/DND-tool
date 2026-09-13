@@ -1,4 +1,4 @@
-import {requiresFogSaveTargets} from '../../../shared/spell-visible-targets';
+import {requiresFogSpellTargets} from '../../../shared/spell-visible-targets';
 import {useDimensionDoor} from './useDimensionDoor';
 import {DimensionDoorChoice} from './DimensionDoorChoice';
 import {useMistyStep} from './useMistyStep';
@@ -113,7 +113,7 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
   const [damageConversion, setDamageConversion] = useState<Partial<SpellDamageConversion>>({});
   const [spellTargets, setSpellTargets] = useState(emptySpellTargets);
   const [twin, setTwin] = useState(emptyTwinDraft);
-  const fogTargets=!!action.spell&&requiresFogSaveTargets(action.spell,combat)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
+  const fogTargets=!!action.spell&&requiresFogSpellTargets(action.spell,combat)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
   const surgeTargets = (combat.classState.sorcerer.surge?.nextSave?.seconds??0)>0 && !!action.spell && !!spellSavingThrow(action.spell) && !isSaveMetamagic(metamagic) && metamagic!=='twinned';
   const targetChoice = isSaveMetamagic(metamagic) ? spellTargets : (surgeTargets||fogTargets) ? {...spellTargets,targets:spellTargets.targets.map(target=>({...target,metamagic:false}))} : undefined;
   const [castingClass, setCastingClass] = useState('');

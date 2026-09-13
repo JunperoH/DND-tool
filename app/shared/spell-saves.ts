@@ -47,7 +47,8 @@ export function openSpellSaves(character: CharacterRecord, combat: CombatState, 
   if (!choice) return;
   if(choice.targets.some(target=>target.surgeSight&&!surgeSightTargetAvailable(character,combat,target.surgeSight,target.name)))fail('The referenced surge sight must still be active and you must be able to see');
   const profile = spellSavingThrow(spell), dc = spellCastingSaveDC(character, cast.castingClass);
-  if (!profile || !dc) fail('Choose an available casting class to determine this spell’s save DC');
+  if (!profile) return; // Validated visual-only targets do not create a saving throw.
+  if (!dc) fail('Choose an available casting class to determine this spell’s save DC');
   if (combat.classState.spellSaves.length >= 40) fail('Close older spell target records before opening another');
   const session = spellSaveSessionSchema.parse({ cast, profile: { ...profile, ...dc, dc: profile.fixedDc ?? dc.dc },
     targets: choice.targets.map((target) => ({ name: target.name.trim(), surgeSightSourceId:target.surgeSight?.sourceId,surgeVisual:target.visual??target.surgeSight?.visual, metamagic: target.metamagic ? cast.metamagic : null, savesMade: 0, saves: [] })) });

@@ -130,6 +130,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/spell-twinning-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/spell-surge-visibility-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/spell-visible-targets-api.test.ts'], { API_BASE: apiBase });
+  await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/spell-no-save-visibility-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/ability-checks-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/tool-checks-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/wild-shape-forms-api.test.ts'], { API_BASE: apiBase });
@@ -212,6 +213,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_bend_luck.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_spell_surge_visibility.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_spell_visible_targets.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_spell_no_save_visibility.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_bend_luck_visibility.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_tides_initiative.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_tides_death.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });

@@ -1,3 +1,4 @@
+import {requiresVisibleSpellTargets} from './spell-visible-targets.js';
 import {dimensionDoorChoice} from './dimension-door-state.js';
 import {activeConditions} from './conditions.js';
 import {mistyStepChoice} from './misty-step-state.js';
@@ -151,7 +152,7 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   const receipt = spellCastRecordSchema.parse({teleport, actionSource:!ritual&&!selection.attackReplacement&&!selection.wildActionId&&/^1 action$/i.test((spell.casting_time??'').trim())?selection.actionSource??'normal':undefined,wildActionId:selection.wildActionId,id: requestId, at: new Date().toISOString(), turn: combat.classState.turn,
     surgeDamageId, surgeSaveId, psionicSorcery:selection.psionicSorcery, psionicMaterials:selection.psionicSorcery?psionicItems:undefined, shadowDarkness:selection.shadowDarkness, heartStorm, tempestuous, ritual, wizardCasting, artificerFocus: focus?.receipt, preset: presetSnapshot, spellId: spell.id, name, nameEn, castingClass, availableSources: sources,
     baseLevel: spell.level, castLevel: spell.level ? selection.slotLevel : 0, pool: selection.pool ?? null,
-    metamagic: selection.metamagic ?? null, twinTargets: twinTargets ?? null, twinVisual:selection.twin?selection.twin.targets.map((_,index)=>selection.twin?.visual?.[index]??selection.twin?.surgeSight?.[index]?.visual??null):undefined, twinSightSources:selection.twin?.surgeSight?.map(sight=>sight?.sourceId??null), extendedMode: selection.extendedMode ?? null, damageConversion: damageConversion ?? null, sorceryPoints: cost+(selection.psionicSorcery?original.level:selection.shadowDarkness?2:0), original: properties(original), effective: { ...properties(spell), ...(ritual ? { castingTime: `${ritual.seconds} seconds` } : {}) } });
+    metamagic: selection.metamagic ?? null, twinTargets: twinTargets ?? null, visualTargets:selection.targets?.targets.map(target=>({name:target.name,visual:target.visual??target.surgeSight?.visual})), twinVisual:selection.twin?selection.twin.targets.map((_,index)=>selection.twin?.visual?.[index]??selection.twin?.surgeSight?.[index]?.visual??null):undefined, twinSightSources:selection.twin?.surgeSight?.map(sight=>sight?.sourceId??null), extendedMode: selection.extendedMode ?? null, damageConversion: damageConversion ?? null, sorceryPoints: cost+(selection.psionicSorcery?original.level:selection.shadowDarkness?2:0), original: properties(original), effective: { ...properties(spell), ...(ritual ? { castingTime: `${ritual.seconds} seconds` } : {}) } });
   if(surgeDamageId&&nextDamage)nextDamage.seconds=0;
   if(surgeSaveId&&nextSave)nextSave.seconds=0;
   openSurge(character,combat,receipt);
@@ -160,7 +161,7 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
     if (combat.classState.spellTwins.length >= 40) throw new CharacterRuntimeError('Close older Twinned Spell target records first');
     combat.classState.spellTwins.push({ cast: receipt, targets: twinTargets.map(name => ({ name, applied: false, note: '' })) });
   }
-  const saveTargets = twinTargets && spellSavingThrow(original) ? { targets: twinTargets.map((name,index) => ({ name, metamagic: false, visual:selection.twin?.visual?.[index]??undefined, surgeSight:selection.twin?.surgeSight?.[index]??undefined })), eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: selection.twin?.respectsCharmed ?? false } : selection.targets;
+  const saveTargets = twinTargets && (spellSavingThrow(original)||requiresVisibleSpellTargets(original)) ? { targets: twinTargets.map((name,index) => ({ name, metamagic: false, visual:selection.twin?.visual?.[index]??undefined, surgeSight:selection.twin?.surgeSight?.[index]??undefined })), eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: selection.twin?.respectsCharmed ?? false } : selection.targets;
   openSpellSaves(character, combat, original, receipt, saveTargets);
   openSpellRolls(character, combat, original, receipt);
   openSpellHealing(character,combat,receipt);

@@ -1,4 +1,4 @@
-import {requiresFogSaveTargets,spellVisualTargetAvailable} from './spell-visible-targets.js';
+import {requiresFogSpellTargets,spellVisualTargetAvailable,requiresVisibleSpellTargets} from './spell-visible-targets.js';
 import {surgeSightTargetAvailable} from './surge-sight-target.js';
 import {readCombatState} from './combat.js';
 import type { CharacterRecord } from './character-document.js';
@@ -59,10 +59,10 @@ export const isSaveMetamagic = (option?: CastMetamagic | null) => option === 'ca
 /** Shared validation leaves world-dependent eligibility to an explicit player declaration. */
 export function spellTargetsError(character: CharacterRecord, spell: Spell, option: CastMetamagic | undefined, choice?: SpellTargetsChoice): keyof typeof saveMetamagicErrors | null {
   const combat=readCombatState(character.combat_state_json);
-  if (!isSaveMetamagic(option) && !choice) return requiresFogSaveTargets(spell,combat)?'targets':null;
+  if (!isSaveMetamagic(option) && !choice) return requiresFogSpellTargets(spell,combat)?'targets':null;
   const profile = spellSavingThrow(spell);
-  if (!profile) return 'save';
-  if (profile.selfOnly && (option === 'careful' || choice?.targets.some((target) => target.name.trim() !== character.name.trim()))) return 'selfSave';
+  if (!profile && (isSaveMetamagic(option)||!requiresVisibleSpellTargets(spell))) return 'save';
+  if (profile?.selfOnly && (option === 'careful' || choice?.targets.some((target) => target.name.trim() !== character.name.trim()))) return 'selfSave';
   if (!choice?.targets.length || choice.targets.length > 40 || choice.targets.some((target) => !target.name.trim() || target.name.trim().length > 100)) return 'targets';
   if (option === 'careful' && choice.targets.some((target) => target.metamagic && target.name.trim().toLowerCase() === character.name.trim().toLowerCase())) return 'carefulSelf';
   const names = choice.targets.map((target) => target.name.trim().toLowerCase());
