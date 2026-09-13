@@ -1,4 +1,5 @@
 import {ownsFavoredByGods,FAVORED_BY_GODS_RESOURCE} from './sorcerer-favored.js';
+import { originalPolymorphCharacter } from './polymorph-view-state.js';
 import { ritualRecords } from './ritual-progress.js';
 import { z } from 'zod';
 import type { CharacterRecord } from './character-document.js';
@@ -23,7 +24,7 @@ export function queueConcentrationCheck(c: CharacterRecord, combat: CombatState,
   if (pending.length >= 40) throw new CharacterRuntimeError('Resolve pending concentration saves before recording more damage');
   const count = combat.classState.concentrationChecks.filter(check => check.sourceId === sourceId).length;
   const check: Check = {id: `${sourceId}:${count + 1}`, sourceId, focus: combat.concentration, castId: combat.concentrationCastId,
-    spell: c.spells.some(spell => spell.spell_id === combat.concentration) || ritualRecords(combat).some(ritual => ritual.id === combat.concentrationCastId),
+    spell: originalPolymorphCharacter(c).spells.some(spell => spell.spell_id === combat.concentration) || ritualRecords(combat).some(ritual => ritual.id === combat.concentrationCastId),
     damage, dc: Math.max(10, Math.floor(damage / 2)), status: 'unrolled', result: null, reason: '', rollIds: [], rerolls: []};
   combat.classState.concentrationChecks = [...combat.classState.concentrationChecks.filter(entry => !pending.includes(entry)).slice(-(39 - pending.length)), ...pending, check].slice(-40);
 }

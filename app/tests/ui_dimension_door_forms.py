@@ -38,7 +38,7 @@ try:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for failed in [True]:
    for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
-    wolf=create(5,name='Companion',spell_slots_total_json='[4,3,2]',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3},{'class_id':'druid','subclass_id':'moon','level':2}],_features=[{'feature_id':f,'name':f} for f in ['wild-shape-cr-1-4-or-below-no-flying-or-swim-speed','moon--circle-forms--lvl2','moon--combat-wild-shape--lvl2']],_spells=[{'spell_id':'invisibility','spellcasting_source':'sorcerer'}],_inventory=[])
+    wolf=create(5,name='Companion',_rule_choices=[{'choice_id':'variant-human-feat','option_type':'feat','option_id':'war-caster','owner_type':'race','owner_id':'human','level':1}],spell_slots_total_json='[4,3,2]',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3},{'class_id':'druid','subclass_id':'moon','level':2}],_features=[{'feature_id':f,'name':f} for f in ['wild-shape-cr-1-4-or-below-no-flying-or-swim-speed','moon--circle-forms--lvl2','moon--combat-wild-shape--lvl2']],_spells=[{'spell_id':'invisibility','spellcasting_source':'sorcerer'}],_inventory=[])
     action(wolf,{'ability':'cast-spell','spellId':'invisibility','pool':'regular','slotLevel':2});action(wolf,{'ability':'wild-shape','formId':'wolf','timing':'bonus','seen':True,'mergeEquipment':True})
     sheep=create(3,name='Sheep',subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_spells=[{'spell_id':'invisibility','spellcasting_source':'sorcerer'}],_inventory=[])
     action(sheep,{'ability':'cast-spell','spellId':'invisibility','pool':'regular','slotLevel':2});spell=state(sheep)['classState']['sorcerer']['surge']['window']['castId'];action(sheep,{'ability':'wild-magic-surge','castId':spell,'reason':'check','dmRequires':True,'roll':1});surge=state(sheep)['classState']['sorcerer']['surge']['records'][0]['id'];action(sheep,{'ability':'wild-surge-roll','id':surge,'rolls':[77]});action(sheep,{'ability':'wild-surge-effect','id':surge,'polymorph':{'componentsAvailable':True,'shapechanger':False,'rolls':[1]}});pending=state(sheep)['classState']['sorcerer']['surge']['polymorphs'][0];action(sheep,{'ability':'wild-surge-polymorph-resolve','castId':pending['cast']['id'],'rollId':pending['save']['id']})
@@ -62,9 +62,20 @@ try:
     assert record(companion)['current_hp']==90;assert c['classState'].get('polymorph') is None and c['classState']['druid']['shape'] is None
     assert c['concentration']=='invisibility' and len(c['classState']['concentrationChecks'])==(1 if failed else 0)
     expect(panel.get_by_test_id('dimension-companion-receipt')).to_contain_text('24');overflow(page)
+    check=page.get_by_test_id('concentration-check')
+    expect(check.get_by_test_id('concentration-mode-preview')).to_contain_text('2d20')
+    check.get_by_test_id('concentration-manual').check();check.get_by_test_id('concentration-dice').fill('1')
+    expect(check.get_by_test_id('roll-concentration-save')).to_be_disabled()
+    check.get_by_test_id('concentration-dice').fill('1 20')
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as saved:check.get_by_test_id('roll-concentration-save').click()
+    assert saved.value.status==200,saved.value.text()
+    settled=state(companion)['classState']['concentrationChecks'][0]
+    assert settled['spell'] and settled['status']=='passed' and settled['result']['mode']=='advantage'
+    assert record(companion)['current_hp']==90 and state(companion)['concentration']=='invisibility'
+    overflow(page)
     panel.screenshot(path=str(artifacts/f'dimension-nested-body-{en}-{width}.png'))
     page.reload(wait_until='networkidle');page.get_by_test_id('movement-controls').locator(':scope > summary').click();panel=page.get_by_test_id('dimension-companion-controls');panel.locator(':scope > summary').click();expect(panel.get_by_test_id('dimension-companion-receipt')).to_contain_text('24');page.close()
   browser.close()
- print('PASS Dimension Door nested body UI: imported sheep over actual wolf, current Small body accepted, 24 force damage through both pools, original 90 HP and concentration, dual receipts/reload, bilingual desktop/mobile')
+ print('PASS Dimension Door nested body UI: imported sheep over actual wolf, current Small body accepted, 24 force damage through both pools, original 90 HP, reverted War Caster two-d20 save, dual receipts/reload, bilingual desktop/mobile')
 finally:
  for id in ids:api(f'/characters/{id}','DELETE')
