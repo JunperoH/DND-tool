@@ -1,18 +1,10 @@
-import {z} from 'zod';
+import {surgeVisualEvidenceSchema,type SurgeVisualEvidence} from './surge-visibility-state.js';
+export {surgeVisualEvidenceSchema,type SurgeVisualEvidence} from './surge-visibility-state.js';
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
 import {activeConditions} from './conditions.js';
 import {surgeSightAvailable} from './surge-sight.js';
 
-/** A visual observation, not a grant of blindsight or permission to see through fog. */
-export const surgeVisualEvidenceSchema=z.object({
- observerId:z.number().int().positive(),revision:z.number().int().min(0),
- target:z.string().trim().min(1).max(160),targetInvisible:z.boolean(),
- otherObstruction:z.boolean(),surgeSightSourceId:z.string().uuid().optional(),
- fog:z.array(z.object({castId:z.string().uuid(),location:z.string().min(1).max(160),
-  relation:z.enum(['clear','observer-inside','target-inside','crosses','unknown'])})).max(40),
-}).strict();
-export type SurgeVisualEvidence=z.infer<typeof surgeVisualEvidenceSchema>;
 export type SurgeVisualIssue='invalid-evidence'|'wrong-observer'|'stale-evidence'|'wrong-target'|'fog-evidence'|'cannot-see'|'obscured'|'invisible'|'sight-source';
 export function activeSurgeFog(combat:CombatState){
  return (combat.classState.sorcerer.surge?.areas??[])
