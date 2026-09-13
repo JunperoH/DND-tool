@@ -3,13 +3,8 @@ import type {CombatState} from './combat.js';
 import {CharacterRuntimeError} from './character-runtime.js';
 import {creatureSizes,type CreatureSize} from './creature-size.js';
 import {localTeleportPlane} from './planar-teleport.js';
-const place=z.string().trim().min(1).max(160),weight=z.number().finite().nonnegative();
-export const dimensionDoorChoice=z.object({
- to:place,feet:z.number().finite().min(0).max(1000),destinationPlane:place.optional(),
- destinationMethod:z.enum(['seen','visualized','distance-direction']),destinationOccupied:z.boolean(),carriedWeight:weight,
- companion:z.object({name:place,size:z.enum(creatureSizes),feet:z.number().finite().min(0).max(5),willing:z.literal(true),gearWeight:weight,carryingCapacity:weight}).optional(),
- failureDice:z.array(z.number().int().min(1).max(6)).length(4).optional(),
-});
+import {dimensionDoorChoice} from './dimension-door-state.js';
+export {dimensionDoorChoice} from './dimension-door-state.js';
 export type DimensionDoorContext={rangeFeet:500|1000;casterSize:CreatureSize;carryingCapacity:number};
 /** Builds a casting outcome. Payment, damage and relocation belong to the caller's transaction. */
 export function planDimensionDoor(combat:CombatState,input:z.input<typeof dimensionDoorChoice>,context:DimensionDoorContext,die:(sides:number)=>number){

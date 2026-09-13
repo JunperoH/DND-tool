@@ -1,3 +1,6 @@
+import {planDimensionDoor} from './dimension-door.js';
+import {effectiveCreatureSize,sizeCapacityRatio} from './creature-size.js';
+import {recordLocalTeleport} from './planar-teleport.js';
 import {hasteSelections,receiveHaste,endRecordedHaste,resolveHasteUtility} from './haste-actions.js';
 import {hasteLethargy,finishHasteTurn,reconcileHasteConcentration} from './haste-state.js';
 import {dashSelection,standSelection,resolveDash,resolveStand} from './movement-actions.js';
@@ -835,6 +838,22 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
       const result = resolveSpellCast(character, runtime, combat, selection, command.requestId, rules);
       inventoryConsumption.push(...(result.inventoryConsumption ?? []));
       runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
+      if(selection.dimensionDoor){
+        const cast=combat.classState.spellCasts.find(c=>c.id===command.requestId)!;
+        const casterSize=effectiveCreatureSize(character,combat);
+        const carryingCapacity=character.derived?.snapshot.carryingCapacity;
+        if(!casterSize||carryingCapacity===undefined)throw new CharacterRuntimeError('Resolve caster size and carrying capacity before Dimension Door');
+        const outcome=planDimensionDoor(combat,selection.dimensionDoor,{rangeFeet:cast.metamagic==='distant'?1000:500,casterSize,carryingCapacity:carryingCapacity*sizeCapacityRatio(character,combat)},die);
+        cast.dimensionDoor={...outcome,companionPending:!!outcome.companion};
+        if(outcome.failed){
+          const hit=resolveIncomingDamage(character,runtime,combat,{ability:'receive-damage',amount:outcome.forceDamage,damageType:'force'},command.requestId,die,rules?.equipment);
+          runtime=hit.runtime;cast.dimensionDoor.selfDamage=hit.amount;
+          summary+=`；落点被占据，传送失败；${hit.summary}`;summaryEn+=`; destination occupied, teleport failed; ${hit.summaryEn}`;
+        }else{
+          recordLocalTeleport(combat,outcome.to,command.requestId,outcome.destinationPlane);
+          summary+=`；传送至${outcome.to}，${outcome.feet}尺`;summaryEn+=`; teleported ${outcome.feet} ft to ${outcome.to}`;
+        }
+      }
       break;
     }
 

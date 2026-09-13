@@ -1,3 +1,4 @@
+import {dimensionDoorChoice} from './dimension-door-state.js';
 import {activeConditions} from './conditions.js';
 import {mistyStepChoice} from './misty-step-state.js';
 import {recordLocalTeleport} from './planar-teleport.js';
@@ -53,6 +54,7 @@ import { castMetamagicProfiles, metamagicErrors, prepareCastMetamagic } from './
 
 export const spellCastSelectionSchema = z.object({
   teleport:mistyStepChoice.optional(),
+  dimensionDoor:dimensionDoorChoice.optional(),
   actionSource:z.enum(['normal','surge']).optional(),
   wildActionId:z.string().uuid().optional(),
   psionicSorcery:z.literal(true).optional(), psionicMaterials:psionicMaterials.optional(), shadowDarkness:z.literal(true).optional(), heartStorm:heartStormChoice.optional(), tempestuous:tempestuousChoiceSchema.optional(),
@@ -140,6 +142,7 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   const surgeDamageId=nextDamage&&nextDamage.seconds>0&&hasSpellDamage(original)?nextDamage.sourceId:undefined;
   const nextSave=combat.classState.sorcerer.surge?.nextSave;
   const surgeSaveId=nextSave&&nextSave.seconds>0&&spellSavingThrow(original)?nextSave.sourceId:undefined;
+  if(selection.dimensionDoor&&original.id!=='dimension-door')throw new CharacterRuntimeError('This landing choice is only for Dimension Door');
   if(selection.teleport&&original.id!=='misty-step')throw new CharacterRuntimeError('This landing choice is only for Misty Step');
   if(original.id==='misty-step'&&combat.classState.sorcerer.surge?.planarPosition&&!selection.teleport)throw new CharacterRuntimeError('Confirm the Misty Step destination on your current plane');
   if(selection.teleport&&activeConditions(character,combat).has('blinded'))throw new CharacterRuntimeError('You must see the Misty Step destination');
@@ -162,7 +165,10 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   openSpellHealing(character,combat,receipt);
   if(original.id==='mirror-image')startMirrorImage(combat,receipt);
   if (preset && !combat.classState.spellRolls.some(session => session.cast.id === receipt.id)) throw new CharacterRuntimeError('This preset needs an available spell casting ability');
-  combat.classState.spellCasts = [receipt, ...combat.classState.spellCasts].slice(0, 20);
+  const pendingTravelers=combat.classState.spellCasts.filter(c=>c.dimensionDoor?.companionPending);
+  if(pendingTravelers.length>=20)throw new CharacterRuntimeError('Resolve pending Dimension Door companions before recording more casts');
+  const recentCastIds=new Set(combat.classState.spellCasts.filter(c=>!c.dimensionDoor?.companionPending).slice(0,19-pendingTravelers.length).map(c=>c.id));
+  combat.classState.spellCasts = [receipt,...combat.classState.spellCasts.filter(c=>c.dimensionDoor?.companionPending||recentCastIds.has(c.id))];
   combat.classState.sorcerer.tempestuousWindow=!tempestuous&&!tempestuousIssue(character,combat,spell.level,spell.casting_time??'')?{castId:receipt.id,turn:combat.classState.turn}:undefined;
   const meta = selection.metamagic ? castMetamagicProfiles[selection.metamagic] : null;
   let summary = `已施放${name}${selection.psionicSorcery?`，灵能术法消耗${original.level}术法点；免除言语、姿势及非消耗材料`:selection.shadowDarkness?'，幽暗之瞳消耗2术法点；仅能看穿本次法术的黑暗':ritual?`，${ritual.source === 'artificer' ? '奇械师' : '法师'}仪式免法术位`:wizardCasting ? `，${wizardCasting.mode==='mastery'?'法术精通':'招牌法术'}免法术位` : spell.level ? `，消耗${spellPoolName(selection.pool!, true)} ${selection.slotLevel} 环位` : ''}${meta ? `；${meta.name}，消耗 ${cost} 术法点` : ''}${spell.concentration ? '，开始专注' : ''}`;
