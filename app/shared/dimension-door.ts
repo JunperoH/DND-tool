@@ -17,6 +17,7 @@ export function planDimensionDoor(combat:CombatState,input:z.input<typeof dimens
   if(choice.companion.gearWeight>choice.companion.carryingCapacity)throw new CharacterRuntimeError('The companion exceeds its carrying capacity');
  }
  const plane=localTeleportPlane(combat,choice.destinationPlane);
+ if(!choice.destinationOccupied&&choice.defense)throw new CharacterRuntimeError('An unoccupied destination has no failure damage to defend against');
  if(!choice.destinationOccupied&&choice.failureDice)throw new CharacterRuntimeError('An unoccupied destination does not deal failure damage');
  const failureDice=choice.destinationOccupied?choice.failureDice??Array.from({length:4},()=>z.number().int().min(1).max(6).parse(die(6))):[];
  return {...choice,plane,failed:choice.destinationOccupied,failureDice,forceDamage:failureDice.reduce((a,b)=>a+b,0)};

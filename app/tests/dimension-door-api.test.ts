@@ -20,5 +20,20 @@ try{
   const before=await read(id),saved=await act(id,selection),state=combat(saved.after),receipt=state.classState.spellCasts[0].dimensionDoor!;assert.equal(receipt.failed,failed);assert.equal(receipt.companionPending,!failed);assert.equal(receipt.forceDamage,failed?24:0);assert.equal(saved.after.current_hp,Math.max(0,before.current_hp-(failed?24:0)));assert.equal(surge(saved.after).planarPosition!.location,failed?null:'Astral island');assert.equal(surge(saved.after).astral![0].location,'Original bridge');assert.ok(state.classState.attacks.normalUsed);assert.equal(state.concentration,down?'':'invisibility');assert.equal(state.classState.concentrationChecks.length,failed&&!down?1:0);if(failed&&!down)assert.equal(state.classState.concentrationChecks[0].dc,12);if(down)assert.equal(saved.after.life_status,'dying');assert.equal((await req(`/characters/${id}/actions`,'POST',saved.command)).status,200);
   const doc=await(await req(`/characters/${id}/export`)).json(),copy=await(await req('/characters/import','POST',doc)).json();ids.push(copy.id);assert.deepEqual(combat(copy).classState.spellCasts[0].dimensionDoor,receipt);
  }
+
+ for(const mode of ['resistance','immune','bastion','grave']){
+  const origin=mode==='bastion'?'clockwork-soul':mode==='grave'?'shadow-magic':'wild-magic';const feature=mode==='bastion'?'clockwork-soul--bastion-of-law--lvl6':'shadow-magic--strength-of-the-grave--lvl1';
+  const id=await create(7,{current_hp:mode==='grave'?10:100,subclass_id:origin,_classes:[{class_id:'sorcerer',subclass_id:origin,level:7}],_features:['font-of-magic',feature].map(feature_id=>({feature_id,name:feature_id}))});
+  await act(id,{ability:'cast-spell',spellId:'invisibility',pool:'regular',slotLevel:2});await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});
+  let defense:unknown={external:{source:'Scene force protection',confirmed:true,resistant:mode==='resistance',immune:mode==='immune'}};
+  if(mode==='bastion'){await act(id,{ability:'bastion-of-law',points:3,target:'self',name:'Self',feet:0});await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});defense={bastion:{wardId:combat(await read(id)).classState.sorcerer.bastion!.id,count:2,rolls:[8,8]}};}
+  if(mode==='grave')defense={strengthGrave:{saveMode:'normal',rolls:[20]}};
+  const selection={ability:'cast-spell',spellId:'dimension-door',pool:'regular',slotLevel:4,dimensionDoor:{to:'Occupied room',feet:50,destinationMethod:'visualized',destinationOccupied:true,carriedWeight:0,failureDice:mode==='grave'?[4,4,4,4]:[6,6,6,6],defense}};
+  await act(id,{...selection,dimensionDoor:{...selection.dimensionDoor,destinationOccupied:false,failureDice:undefined}},400);
+  if(mode==='bastion')await act(id,{...selection,dimensionDoor:{...selection.dimensionDoor,defense:{bastion:{wardId:crypto.randomUUID(),count:2,rolls:[8,8]}}}},400);
+  const saved=await act(id,selection),c=combat(saved.after),actual=mode==='resistance'?12:mode==='immune'?0:mode==='bastion'?8:16;
+  assert.equal(c.classState.spellCasts[0].dimensionDoor!.selfDamage,actual);assert.equal(saved.after.current_hp,mode==='grave'?1:100-actual);assert.equal(c.classState.concentrationChecks.length,actual?1:0);assert.equal(c.concentration,'invisibility');
+  if(mode==='bastion'){assert.equal(c.classState.sorcerer.bastion!.remaining,1);assert.equal(JSON.parse(saved.after.feature_resources_json)['rule:sorcerer:font-of-magic'].used,3);}if(mode==='grave')assert.equal(c.classState.sorcerer.grave!.used,true);assert.equal((await req(`/characters/${id}/actions`,'POST',saved.command)).status,200);
+ }
  console.log('PASS Dimension Door API: actual cast, same-plane/range/capacity rollback, successful landing, occupied failure damage, cost, replay and import');
 }finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}

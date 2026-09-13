@@ -846,7 +846,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
         const outcome=planDimensionDoor(combat,selection.dimensionDoor,{rangeFeet:cast.metamagic==='distant'?1000:500,casterSize,carryingCapacity:carryingCapacity*sizeCapacityRatio(character,combat)},die);
         cast.dimensionDoor={...outcome,companionPending:!!outcome.companion};
         if(outcome.failed){
-          const hit=resolveIncomingDamage(character,runtime,combat,{ability:'receive-damage',amount:outcome.forceDamage,damageType:'force'},command.requestId,die,rules?.equipment);
+          const hit=resolveIncomingDamage(character,runtime,combat,{...outcome.defense?.external,bastion:outcome.defense?.bastion,strengthGrave:outcome.defense?.strengthGrave,ability:'receive-damage',amount:outcome.forceDamage,damageType:'force'},command.requestId,die,rules?.equipment);
           runtime=hit.runtime;cast.dimensionDoor.selfDamage=hit.amount;
           summary+=`；落点被占据，传送失败；${hit.summary}`;summaryEn+=`; destination occupied, teleport failed; ${hit.summaryEn}`;
         }else{
