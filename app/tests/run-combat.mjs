@@ -61,6 +61,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-glow-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-polymorph-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-polymorph-lifecycle-api.test.ts'], { API_BASE: apiBase });
+  await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/polymorph-defense-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/psychic-defenses-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/telepathic-speech-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/revelation-flesh-api.test.ts'], { API_BASE: apiBase });
@@ -257,6 +258,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_surge_veil.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_surge_glow.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_surge_polymorph.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_polymorph_defenses.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_draconic_presence.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_elemental_affinity.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dragon_ancestor_creation.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });

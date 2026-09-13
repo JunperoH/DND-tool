@@ -93,7 +93,8 @@ export function resolveIncomingDamage(character: CharacterRecord, current: Chara
   const raging = isRaging(character, combat);
   const physicalResistance = raging && !wearsHeavyArmor(character, equipment) && ['bludgeoning', 'piercing', 'slashing'].includes(selection.damageType ?? '');
   const poisonImmunity = selection.damageType === 'poison' && conditionImmunities(character, combat).poison;
-  const form = combat.classState.druid.shape?.form;
+  // Resolve this hit against the body struck, including traits checked after overflow.
+  const form = combat.classState.polymorph?.form ?? combat.classState.druid.shape?.form;
   const type = selection.damageType ?? '';
   const formImmunity = form?.immunities.includes(type);
   const formResistance = form?.resistances.includes(type) || (selection.nonmagicalWeapon && ['bludgeoning', 'piercing', 'slashing'].includes(type)
