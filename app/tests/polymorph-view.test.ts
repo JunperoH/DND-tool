@@ -1,3 +1,4 @@
+import {baseCreatureSize,effectiveCreatureSize} from '../shared/creature-size.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import initSqlJs from 'sql.js';
@@ -53,5 +54,16 @@ applyConditionConsequences({...dragon,features:[]},dragonCombat);assert.equal(dr
 const derivedSource={...source,derived:{snapshot:JSON.parse(view.computed_snapshot_json),defaults:{armorClass:99,speed:90,initiative:5,maxHp:100,proficiencyBonus:9}}};
 const derived=projectPolymorphCharacter(derivedSource,sheep,3);assert.equal(derived.derived!.defaults.armorClass,10);assert.equal(derived.derived!.snapshot.abilityScores.int,2);assert.equal(derivedSource.derived.defaults.armorClass,99);
 assert.throws(()=>projectPolymorphCharacter(source,sheep,0));assert.throws(()=>projectPolymorphCharacter(source,sheep,4));assert.throws(()=>projectPolymorphCharacter(source,sheep,3,2));
-assert.equal(JSON.stringify(source),before);db.close();rules.close();
+assert.equal(JSON.stringify(source),before);// The current Polymorph body takes precedence over an underlying Wild Shape, including explicit original combat state.
+const nestedSize=readCombatState(null);
+nestedSize.classState.druid=druidStateSchema.parse({shape:{id:crypto.randomUUID(),form:getWildShapeForm(rules,'wolf')!,currentHp:11,hitDiceUsed:0,remainingSeconds:7200,equipment:'merged'}});
+nestedSize.classState.polymorph={id:crypto.randomUUID(),sourceId:crypto.randomUUID(),form:sheep,currentHp:3,hitDiceUsed:0,remainingSeconds:3600};
+const nestedSource={...source,combat_state_json:JSON.stringify(nestedSize)};
+assert.equal(baseCreatureSize(nestedSource,nestedSize),'Small');
+assert.equal(baseCreatureSize(projectDruidCharacter(nestedSource),nestedSize),'Small');
+nestedSize.classState.sorcerer.surge={records:[],growth:{sourceId:crypto.randomUUID(),seconds:60}};
+assert.equal(effectiveCreatureSize(nestedSource,nestedSize),'Medium');
+console.log('PASS Polymorph body size overrides underlying Wild Shape and growth applies to the current body');
+
+db.close();rules.close();
 console.log('PASS Polymorph projection: all abilities, saves, skill training, equipment, class immunity and immutable source');

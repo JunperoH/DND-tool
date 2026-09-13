@@ -4,7 +4,7 @@ export const creatureSizes=['Tiny','Small','Medium','Large','Huge','Gargantuan']
 export type CreatureSize=typeof creatureSizes[number];
 export function baseCreatureSize(c:CharacterRecord,combat:CombatState=readCombatState(c.combat_state_json)):CreatureSize|null{
  let stored:unknown;try{stored=JSON.parse(c.computed_snapshot_json??'{}').size;}catch{stored=undefined;}
- const raw=(c.life_status!=='dead'?combat.classState.druid.shape?.form.size:undefined)??c.derived?.snapshot.size??stored;
+ const raw=(c.life_status!=='dead'?(combat.classState.polymorph?.form.size??combat.classState.druid.shape?.form.size):undefined)??c.derived?.snapshot.size??stored;
  return typeof raw==='string'?creatureSizes.find(size=>size.toLowerCase()===raw.trim().toLowerCase())??null:null;
 }
 export function effectiveCreatureSize(c:CharacterRecord,combat:CombatState=readCombatState(c.combat_state_json)):CreatureSize|null{
