@@ -48,6 +48,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-astral-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/dimension-door-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/dimension-door-companion-api.test.ts'], { API_BASE: apiBase });
+  await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/dimension-door-scene-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/haste.test.ts']);
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/haste-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/longstrider-api.test.ts'], { API_BASE: apiBase });
@@ -231,6 +232,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(python, ['tests/ui_dimension_door.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door_defenses.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door_companion.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
+  await run(python, ['tests/ui_dimension_door_scene.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8' });
   await run(python, ['tests/ui_dimension_door.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8', DIMENSION_ADVANCED: '1' });
   await run(python, ['tests/ui_astral_misty.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONIOENCODING: 'utf-8', MISTY_ADVANCED: '1' });
   await run(python, ['tests/ui_surge_astral.py'], { API_BASE_URL: apiBase, UI_BASE_URL: uiBase, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' });
