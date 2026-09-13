@@ -1,3 +1,4 @@
+import {endSurgePlantAfterDamage} from './wild-surge-state.js';
 import {surgePiercingActive} from './surge-piercing.js';
 import {spendReaction} from './reaction.js';
 import {bastionDice} from './bastion-law-state.js';
@@ -121,6 +122,7 @@ export function resolveIncomingDamage(character: CharacterRecord, current: Chara
   }
   const grave=resolveStrengthGrave(character,current,runtime,combat,amount,selection.damageType,selection.critical,selection.strengthGrave,requestId,die);
   runtime=grave.runtime;extra+=grave.summary;extraEn+=grave.summaryEn;
+  if(amount>0)endSurgePlantAfterDamage(combat,current,runtime);
   const life = druidLifeChange(current, runtime);
   if (amount > 0 && selection.damageType === 'cold' && form?.id === 'water-elemental' && runtime.wildShape && combat.classState.druid.shape) {
     combat.classState.druid.shape.freeze = { ends: combat.classState.ownTurn ? 2 : 1, seconds: 12 };

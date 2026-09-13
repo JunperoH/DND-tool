@@ -8,7 +8,7 @@ import {prepareLinkedBendLuck,applyLinkedBendLuck} from '../shared/bend-luck-lin
 import {preserveSelfConfusionEvidence} from '../shared/self-confusion.js';
 import {advanceHasteTime} from '../shared/haste-state.js';
 import {advanceLongstriderTime} from '../shared/longstrider-state.js';
-import {advanceSurgeTime} from '../shared/wild-surge-state.js';
+import {advanceSurgeTime,endSurgePlantAfterDamage} from '../shared/wild-surge-state.js';
 import {advanceAdeptLearning} from '../shared/adept-advancement.js';
 import {hasMetamagicAdept} from '../shared/metamagic-points.js';
 import {grantClockworkSpells,hasClockworkMagic,clockworkSpellRules} from '../shared/clockwork-spells.js';
@@ -798,6 +798,7 @@ export function applyCharacterAction(
       let state = applyCharacterRuntimeAction(before, action);
       if (character.combat_state_json || action.type === 'spendHitDie' || action.type === 'shortRest' || action.type === 'longRest') {
         const combat = readCombatState(character.combat_state_json);
+        if(action.type==='takeDamage')endSurgePlantAfterDamage(combat,before,state);
         combat.classState.sorcerer.tempestuousWindow=undefined;
         reconcileFavoredDeath(combat,state);
         combat.classState.artificer.infusions.restId = null;

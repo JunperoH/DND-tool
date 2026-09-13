@@ -1,3 +1,4 @@
+import type {CharacterRuntimeState} from './character-runtime.js';
 import {reincarnationState} from './reincarnation-state.js';
 import {surgeCastFailure} from './surge-cast-failure-state.js';
 import {polymorphSpellAdjustment} from './save-spell-adjustment-state.js';
@@ -59,4 +60,9 @@ export function endSurgeInvisibility(combat:CombatState,reason:'attack'|'spell')
 export function endSurgePlant(combat:CombatState,reason:'turn-start'|'zero-hp'){
  const plant=combat.classState.sorcerer.surge?.plant;
  if(plant?.active){plant.active=false;plant.ended=reason;}
+}
+
+/** Damage may exhaust a replacement body even when reversion restores positive HP. */
+export function endSurgePlantAfterDamage(combat:CombatState,before:CharacterRuntimeState,after:CharacterRuntimeState){
+ if(after.currentHp<=0||after.lifeStatus==='dead'||(before.polymorph&&!after.polymorph)||(before.wildShape&&!after.wildShape))endSurgePlant(combat,'zero-hp');
 }
