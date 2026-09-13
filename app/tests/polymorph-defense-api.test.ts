@@ -36,5 +36,26 @@ try{
   assert.equal(current.currentHp,originalForm.currentHp-2-secondDamage,'the restored elemental uses its defenses on the next hit');
   assert.equal(!!current.freeze,formId==='water-elemental');
  }
+ const sheepSource=await sheep(),created=await req('/characters','POST',{name:'Warded sheep',race_id:'human',class_id:'sorcerer',subclass_id:'clockwork-soul',level:18,max_hp:30,current_hp:21,temp_hp:2,spell_slots_total_json:'[4,3,3]',
+  ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":14,"cha":18}',
+  _classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level:6},{class_id:'rogue',level:5},{class_id:'monk',level:7}],
+  _features:['font-of-magic','clockwork-soul--bastion-of-law--lvl6','uncanny-dodge','monk-evasion','slow-fall','deflect-missiles'].map(feature_id=>({feature_id,name:feature_id}))});
+ assert.equal(created.status,201,await created.clone().text());const original=(await created.json()).id;ids.push(original);
+ await act(original,{ability:'bastion-of-law',points:3,target:'self',name:'Self',feet:0,visible:true});
+ const document=await(await req(`/characters/${original}/export`)).json(),body=combat(document.character);body.classState.polymorph=combat(await read(sheepSource)).classState.polymorph;
+ document.character.combat_state_json=JSON.stringify(body);const imported=await req('/characters/import','POST',document);assert.equal(imported.status,201,await imported.clone().text());const id=(await imported.json()).id;ids.push(id);
+ const before=await read(id),ward=combat(before).classState.sorcerer.bastion!;
+ for(const defense of [{uncannyDodge:true,visibleAttacker:true},{evasion:'passed',dexteritySaveForHalf:true},{mitigation:{kind:'slow-fall',falling:true}},{mitigation:{kind:'deflect-missiles',rangedWeaponHit:true,roll:8}}]){
+  await act(id,{ability:'receive-damage',amount:20,damageType:'fire',...defense},400);
+  assert.equal((await read(id)).current_hp,21);assert.equal((await read(id)).temp_hp,2);
+ }
+ await act(id,{ability:'receive-damage',amount:20,bastion:{wardId:ward.id,count:2,rolls:[3]}},400);
+ const spent=await act(id,{ability:'receive-damage',amount:20,damageType:'fire',resistant:true,bastion:{wardId:ward.id,count:2,rolls:[3,4]}}),after=combat(spent.after);
+ assert.equal(after.classState.polymorph,undefined);assert.equal(spent.after.current_hp,20,'20 minus 7, half rounded down to 6, minus 2 temporary HP and 3 sheep HP leaves 1 overflow');
+ assert.equal(spent.after.temp_hp,0);assert.equal(after.classState.sorcerer.bastion!.remaining,1);assert.equal(spent.after.feature_resources_json,before.feature_resources_json,'using the existing ward does not pay sorcery points again');
+ assert.equal(after.classState.reactionUsed,false,'spending a ward is not a reaction');
+ assert.equal((await req(`/characters/${id}/actions`,'POST',spent.command)).status,200);assert.equal((await read(id)).current_hp,20);assert.equal(combat(await read(id)).classState.sorcerer.bastion!.remaining,1);
+ const restored=await act(id,{ability:'receive-damage',amount:5,damageType:'slashing',uncannyDodge:true,visibleAttacker:true});assert.equal(restored.after.current_hp,18);assert.equal(combat(restored.after).classState.reactionUsed,true,'original reaction feature is available after reversion');
+ console.log('PASS Polymorph ward interaction: existing Bastion, external resistance, temporary HP and overflow order; hidden class defenses reject atomically, restored Uncanny Dodge works, no repeated resources');
  console.log('PASS Polymorph current-body defenses: covered elemental poison immunity, weapon resistance and cold freezing do not leak; restored body defenses return on next hit');
 }finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}

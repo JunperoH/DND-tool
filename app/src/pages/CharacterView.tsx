@@ -1,3 +1,4 @@
+import {bastionDice} from '../../shared/bastion-law-state';
 import type {ReincarnationAction} from '../../shared/reincarnation-action';
 import {surgeFlightSpeed} from '../../shared/surge-flight';
 import {effectiveCarryingCapacity} from '../../shared/creature-size'
@@ -403,6 +404,9 @@ export default function CharacterView() {
     spellsByLevel.set(level, [...(spellsByLevel.get(level) ?? []), spell])
   }
   const hpValue = asPositiveInteger(hpAmount)
+  const damageBastion = damageOptions.bastion
+  const damageWard = readCombatForStats(character.combat_state_json).classState.sorcerer.bastion
+  const invalidDamageBastion = !!damageBastion && (!bastionDice.safeParse(damageBastion).success || !damageWard || damageWard.target !== 'self' || damageWard.id !== damageBastion.wardId || damageWard.remaining < damageBastion.count || (damageBastion.rolls !== undefined && damageBastion.rolls.length !== damageBastion.count))
   const lifeStatus = characterLifeStatus(activeCharacter.current_hp ?? activeCharacter.max_hp ?? 0, activeCharacter.death_save_failures, activeCharacter.life_status)
   const pactSlotsTotal = snapshot?.pactSlots ?? 0
   const raceLabel = isZh
@@ -750,7 +754,7 @@ export default function CharacterView() {
           </div>
           <div className="flex flex-wrap gap-2">
             <input data-testid="hp-amount" className="w-20 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={hpAmount} onChange={(event) => setHpAmount(event.target.value)} aria-label={t('charView.amount')} />
-            <ActionButton testId="take-damage" disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead' || (damageOptions.relentlessRoll !== undefined && (!Number.isInteger(damageOptions.relentlessRoll) || damageOptions.relentlessRoll < 1 || damageOptions.relentlessRoll > 20))} onClick={() => hpValue && void runAction({ type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: character.revision!, selection: { ...damageOptions, ability: 'receive-damage', amount: hpValue, critical: criticalDamage, relentless: damageOptions.relentless ?? true } }).then(ok => { if (ok) setDamageOptions(previous => ({ ...previous, bastion: undefined })) })}>{t('charView.takeDamage')}</ActionButton>
+            <ActionButton testId="take-damage" disabled={!hpValue || invalidDamageBastion || Boolean(pending) || lifeStatus === 'dead' || (damageOptions.relentlessRoll !== undefined && (!Number.isInteger(damageOptions.relentlessRoll) || damageOptions.relentlessRoll < 1 || damageOptions.relentlessRoll > 20))} onClick={() => hpValue && void runAction({ type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: character.revision!, selection: { ...damageOptions, ability: 'receive-damage', amount: hpValue, critical: criticalDamage, relentless: damageOptions.relentless ?? true } }).then(ok => { if (ok) setDamageOptions(previous => ({ ...previous, bastion: undefined })) })}>{t('charView.takeDamage')}</ActionButton>
             <ActionButton testId="heal" disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'heal', amount: hpValue })}>{t('charView.heal')}</ActionButton>
             <ActionButton disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'gainTempHp', amount: hpValue, replace: replaceTempHp })}>{t('charView.gainTempHp')}</ActionButton>
             <ActionButton disabled={Boolean(pending) || character.temp_hp === 0} onClick={() => void runAction({ type: 'clearTempHp' })}>{t('charView.clearTempHp')}</ActionButton>

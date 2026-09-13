@@ -38,6 +38,19 @@ try:
   browser=p.chromium.launch(channel='msedge',headless=True)
   sheep=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_spells=[{'spell_id':'misty-step','spellcasting_source':'sorcerer'}],_inventory=[])
   action(sheep,{'ability':'cast-spell','spellId':'misty-step','pool':'regular','slotLevel':2});cast=state(sheep)['classState']['sorcerer']['surge']['window']['castId'];action(sheep,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});surge=state(sheep)['classState']['sorcerer']['surge']['records'][0]['id'];action(sheep,{'ability':'wild-surge-roll','id':surge,'rolls':[77]});action(sheep,{'ability':'wild-surge-effect','id':surge,'polymorph':{'componentsAvailable':True,'shapechanger':False,'rolls':[1]}});pending=state(sheep)['classState']['sorcerer']['surge']['polymorphs'][0];action(sheep,{'ability':'wild-surge-polymorph-resolve','castId':pending['cast']['id'],'rollId':pending['save']['id']})
+  for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
+   original=create(6,subclass_id='clockwork-soul',max_hp=30,current_hp=21,temp_hp=2,_classes=[{'class_id':'sorcerer','subclass_id':'clockwork-soul','level':6}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','clockwork-soul--bastion-of-law--lvl6']],_spells=[],_inventory=[])
+   action(original,{'ability':'bastion-of-law','points':3,'target':'self','name':'Self','feet':0,'visible':True})
+   exported=api(f'/characters/{original}/export');body=json.loads(exported['character']['combat_state_json']);body['classState']['polymorph']=state(sheep)['classState']['polymorph'];exported['character']['combat_state_json']=json.dumps(body);id=api('/characters/import','POST',exported)['id'];ids.append(id)
+   before=record(id);page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
+   panel=page.get_by_test_id('damage-modifiers');panel.locator(':scope > summary').click();panel.get_by_label('Damage type' if en else '伤害类型',exact=True).select_option('fire');panel.get_by_label('Other resistance' if en else '其他抗性',exact=True).check()
+   panel.get_by_test_id('bastion-damage-count').select_option('2');dice=panel.get_by_test_id('bastion-damage-rolls');page.get_by_test_id('hp-amount').fill('20');button=page.get_by_test_id('take-damage')
+   dice.fill('3');expect(button).to_be_disabled();dice.fill('9 4');expect(button).to_be_disabled();dice.fill('3 4');expect(button).to_be_enabled()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+   assert response.value.status==200,response.value.text()
+   after=record(id);c=state(id);assert after['current_hp']==20 and after['temp_hp']==0 and c['classState'].get('polymorph') is None and c['classState']['sorcerer']['bastion']['remaining']==1
+   assert after['feature_resources_json']==before['feature_resources_json'] and not c['classState']['reactionUsed'];expect(page.get_by_test_id('hp-current')).to_have_text('20');overflow(page)
+   page.reload(wait_until='networkidle');expect(page.get_by_test_id('hp-current')).to_have_text('20');overflow(page);page.close()
   for form,kind,second in [('air-elemental','poison',0),('air-elemental','slashing',2),('water-elemental','cold',5)]:
    for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
     original=create(10,class_id='druid',subclass_id='moon',_classes=[{'class_id':'druid','subclass_id':'moon','level':10}],_features=[{'feature_id':f,'name':f} for f in ['wild-shape-cr-1-4-or-below-no-flying-or-swim-speed','moon--circle-forms--lvl2','moon--combat-wild-shape--lvl2','moon--elemental-wild-shape--lvl10']],_spells=[],_inventory=[])
@@ -57,6 +70,6 @@ try:
     page.reload(wait_until='networkidle');expect(page.get_by_test_id('hp-current')).to_have_text(str(hp-2-second));overflow(page)
     page.get_by_test_id('hp-current').locator('..').screenshot(path=str(artifacts/f'polymorph-defense-{kind}-{en}-{width}.png'));page.close()
   browser.close()
- print('PASS Polymorph defenses UI: 12 bilingual desktop/mobile flows, poison/slashing/cold hit sheep then restored elemental, actual HP and reload')
+ print('PASS Polymorph defenses UI: 16 bilingual desktop/mobile flows including Bastion input validation and mitigation order, poison/slashing/cold hit sheep then restored elemental, actual HP and reload')
 finally:
  for id in ids:api(f'/characters/{id}','DELETE')
