@@ -44,6 +44,7 @@ await withLocalStack({ ui: true }, async ({ apiBase, uiBase, nodeShim }) => {
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-actions-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-areas-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-creatures-api.test.ts'], { API_BASE: apiBase });
+  await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/dimension-door.test.ts']);
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/surge-astral-api.test.ts'], { API_BASE: apiBase });
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/haste.test.ts']);
   await run(process.execPath, ['--import', nodeShim, '--import', 'tsx', 'tests/haste-api.test.ts'], { API_BASE: apiBase });
