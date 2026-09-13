@@ -1,3 +1,4 @@
+import {recordLocalTeleport} from './planar-teleport.js';
 import {actionSourceAvailable,spendActionSource} from './surge-actions.js';
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
@@ -20,7 +21,8 @@ export function resolveImplosion(c:CharacterRecord,current:CharacterRuntimeState
   if(!state.used&&s.spendPoints)throw new CharacterRuntimeError('Use the available long-rest use first');
   const points=state.used?5:0;if(points)runtime=applyCharacterRuntimeAction(current,{type:'useFeatureResource',resourceId:SORCERY_POINTS,amount:points});
   const dice=s.rolls??[die(10),die(10),die(10)],base=dice.reduce((a,b)=>a+b,0),dc=spellCastingSaveDC(c,'sorcerer')!.dc;
-  state.used=true;state.records=[{id,at:new Date().toISOString(),from:s.from,to:s.to,feet:s.feet,points,dice,base,dc,targets:s.targets.map(name=>({name,applied:false,save:null}))},...pending,...state.records.filter(r=>r.targets.every(t=>t.applied))].slice(0,40);
+  const plane=recordLocalTeleport(combat,s.to,id,s.destinationPlane);
+  state.used=true;state.records=[{plane,id,at:new Date().toISOString(),from:s.from,to:s.to,feet:s.feet,points,dice,base,dc,targets:s.targets.map(name=>({name,applied:false,save:null}))},...pending,...state.records.filter(r=>r.targets.every(t=>t.applied))].slice(0,40);
   spendActionSource(combat,s,id);
   summary=`动作：从${s.from}传送${s.feet}尺至${s.to}；原处30尺内所有生物力量豁免DC ${dc}，3d10=${base}力场伤害；${points?`${points}术法点`:'使用长休次数'}`;summaryEn=`Action: teleport ${s.feet} ft from ${s.from} to ${s.to}; all creatures within 30 ft of origin make Strength DC ${dc}, 3d10=${base} force damage; ${points?`${points} SP`:'long-rest use'}`;
  }else{
