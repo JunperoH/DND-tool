@@ -51,7 +51,8 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
   const recoveryEntries = Object.entries(recoveryPools);
   const recoveryUnallocated = recoveryEntries.length > 0 && recoveryEntries.reduce((sum, [, pool]) => sum + pool.used, 0) !== recoveryCharacter.hit_dice_used;
   const budget = Math.max(1, Math.floor((shape && shape.remainingSeconds > 28800 ? shape.form.hitDice.count : source.level) / 2));
-  const resources = read<Record<string, CharacterResourceState>>((rest === 'long' ? recoveryCharacter : character).feature_resources_json, {});
+  // Resource recovery belongs to the saved character; spending Hit Dice still uses the active body.
+  const resources = read<Record<string, CharacterResourceState>>(source.feature_resources_json, {});
   const restPending = useRef(false);
   const arcane=useArcaneRecoveryDraft(source);
   const shortRetry=useRef<Extract<CharacterAction,{type:'shortRest'}>|null>(null);
@@ -63,7 +64,7 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
     if (success) diceRetry.current = null;
     return success;
   }
-  const sorceryRecovery = shortRestSorceryRecovery(character, resources);
+  const sorceryRecovery = shortRestSorceryRecovery(source, resources);
   const createdSlots = readCombatState(character.combat_state_json).classState.sorcerer.createdSlots;
   const poolName = (id: string) => {
     if (id.startsWith('wild-shape:') && shape) return zh ? shape.form.name : shape.form.nameEn;
