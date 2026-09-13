@@ -16,7 +16,7 @@ export function useDimensionDoor(character:CharacterRecord,spellId?:string,dista
  const parsed=dimensionDoorChoice.safeParse({to:data.to,feet:numeric(data.feet),destinationPlane:plane,destinationMethod:data.method,destinationOccupied:data.occupied,carriedWeight:numeric(data.weight),failureDice:data.occupied?dice(data.dice):undefined,defense,companion:data.companion?{name:data.name,size:data.size,feet:numeric(data.companionFeet),willing:data.willing,gearWeight:numeric(data.gear),carryingCapacity:numeric(data.capacity)}:undefined});
  const key=JSON.stringify({data,bastion,grave,plane,range}),confirmed=confirmedKey===key,setConfirmed=(value:boolean)=>setConfirmedKey(value?key:undefined),active=spellId==='dimension-door';
  const ward=combat.classState.sorcerer.bastion;
- const invalidWard=data.occupied&&bastion&&(!ward||ward.target!=='self'||ward.id!==bastion.wardId||ward.remaining<bastion.count);
+ const invalidWard=data.occupied&&bastion&&(!ward||ward.target!=='self'||ward.id!==bastion.wardId||ward.remaining<bastion.count||(bastion.rolls!==undefined&&bastion.rolls.length!==bastion.count));
  const invalid=!!invalidWard||!parsed.success||!size||numeric(data.feet)>range||numeric(data.weight)>capacity||data.companion&&(numeric(data.gear)>numeric(data.capacity)||creatureSizes.indexOf(data.size as typeof creatureSizes[number])>creatureSizes.indexOf(size!));
  return {active,data,update,bastion,setBastion,grave,setGrave,confirmed,setConfirmed,plane,range,capacity,size,combat,blocked:active&&(!confirmed||invalid),choice:active&&confirmed&&!invalid&&parsed.success?parsed.data:undefined};
 }
