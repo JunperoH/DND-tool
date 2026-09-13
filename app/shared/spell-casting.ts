@@ -142,6 +142,7 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   const surgeDamageId=nextDamage&&nextDamage.seconds>0&&hasSpellDamage(original)?nextDamage.sourceId:undefined;
   const nextSave=combat.classState.sorcerer.surge?.nextSave;
   const surgeSaveId=nextSave&&nextSave.seconds>0&&spellSavingThrow(original)?nextSave.sourceId:undefined;
+  if(original.id==='dimension-door'&&combat.classState.sorcerer.surge?.planarPosition&&!selection.dimensionDoor)throw new CharacterRuntimeError('Confirm the Dimension Door destination on your current plane');
   if(selection.dimensionDoor&&original.id!=='dimension-door')throw new CharacterRuntimeError('This landing choice is only for Dimension Door');
   if(selection.teleport&&original.id!=='misty-step')throw new CharacterRuntimeError('This landing choice is only for Misty Step');
   if(original.id==='misty-step'&&combat.classState.sorcerer.surge?.planarPosition&&!selection.teleport)throw new CharacterRuntimeError('Confirm the Misty Step destination on your current plane');
