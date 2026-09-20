@@ -21,12 +21,13 @@ export function MovementControls(props:{character:CharacterRecord;zh:boolean;bus
  const preview=ordinaryMovementCost(character,combat,locomotion,Number(feet),difficult,walkingSpeed),remaining=preview.speed===null?null:Math.max(0,preview.speed*(1+ledger.dashes.length)-ledger.spent),issue=ordinaryMovementIssue(character,combat);
  const valid=feet.trim()&&Number.isFinite(Number(feet))&&Number(feet)>0&&Number(feet)<=10000&&remaining!==null&&preview.cost<=remaining&&!(preview.prone&&locomotion==='fly');
  return <details data-testid="movement-controls" className="rounded border border-border p-3"><summary>{l('移动','Movement')}</summary><div className="mt-3 space-y-2">
- <MovementActionControls {...props}/>
+ {combat.turnMode === 'tracked' && <MovementActionControls {...props}/>}
  <LongstriderControls {...props}/>
  <HasteControls {...props}/>
  <DimensionDoorCompanion {...props}/>
  <DimensionDoorScene {...props}/>
  <DimensionDoorMigration {...props}/>
+ {combat.turnMode === 'manual' ? <p>{l('移动距离与行动时机由 DM 裁定，无需逐段登记。', 'The DM adjudicates movement and timing; no segment tracking needed.')}</p> : <>
  <p data-testid="movement-budget">{l(`本回合已用${ledger.spent}尺 · 疾走${ledger.dashes.length}次`,`${ledger.spent} ft spent this turn · ${ledger.dashes.length} Dash(es)`)}</p>
  <label className="block">{l('使用速度','Speed to use')}<select data-testid="movement-mode" className={combatInput} value={locomotion} onChange={e=>{setLocomotion(e.target.value as MovementLocomotion);setConfirmed(false);}}>{([['walk','步行／爬行','Walking / crawling'],['climb','攀爬','Climbing'],['swim','游泳','Swimming'],['fly','飞行','Flying']] as const).map(([value,cn,en])=><option key={value} value={value}>{l(cn,en)}</option>)}</select></label>
  {(locomotion==='climb'||locomotion==='swim')&&<WalkingSpeedOption zh={zh} value={walkingSpeed} onChange={v=>{setWalkingSpeed(v);setConfirmed(false);}}/>}
@@ -39,5 +40,6 @@ export function MovementControls(props:{character:CharacterRecord;zh:boolean;bus
  {issue&&<p>{l('当前不能从此入口移动。请核对本人回合、状态；浮空术和困惑术使用各自的移动入口。','Movement is unavailable here. Check your turn and conditions; use the dedicated Levitate or Confusion controls when affected.')}</p>}
  <button data-testid="movement-save" className={combatPrimary} disabled={busy||!!issue||!valid||!route.trim()||!confirmed} onClick={()=>void resolution.run({ability:'ordinary-move',walkingSpeed,locomotion,feet:Number(feet),difficult,route,pathConfirmed:true}).then(ok=>{if(ok)setConfirmed(false);})}>{l('记录移动','Record movement')}</button>
  {resolution.error&&<p role="alert">{l('移动未保存，请核对当前状态与剩余额度。','Movement was not saved; check current state and remaining allowance.')}</p>}
+ </>}
  </div></details>;
 }

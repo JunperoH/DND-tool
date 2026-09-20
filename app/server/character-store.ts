@@ -793,11 +793,13 @@ export function applyCharacterAction(
       db.run('UPDATE characters SET combat_state_json = ? WHERE id = ?', [JSON.stringify(result.combat), characterId]);
       persistArtificerPreparation(db, characterId);
     } else if (runtimeAction(action)) {
-      if (action.type === 'shortRest' || action.type === 'longRest') requireConcentrationResolved(readCombatState(character.combat_state_json));
+      if (action.type === 'shortRest' || (action.type === 'longRest' && !action.endConcentration)) requireConcentrationResolved(readCombatState(character.combat_state_json));
       const before = runtimeStateFromRecord(character);
       let state = applyCharacterRuntimeAction(before, action);
       if (character.combat_state_json || action.type === 'spendHitDie' || action.type === 'shortRest' || action.type === 'longRest') {
         const combat = readCombatState(character.combat_state_json);
+        // End the old focus in the same transaction as rest recovery, retaining cancelled checks as history.
+        if (action.type === 'longRest' && action.endConcentration) setConcentration(combat, '');
         if(action.type==='takeDamage')endSurgePlantAfterDamage(combat,before,state);
         combat.classState.sorcerer.tempestuousWindow=undefined;
         reconcileFavoredDeath(combat,state);

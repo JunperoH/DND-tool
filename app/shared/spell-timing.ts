@@ -6,6 +6,7 @@ import { CharacterRuntimeError } from './character-runtime.js';
 export function spellTimingError(combat: CombatState, level: number, castingTime: string) {
   if (/^1 reaction\b/i.test(castingTime) && selfConfusionActive(combat)) return 'Confusion prevents reactions';
   const confusionIssue=selfConfusionTurnIssue(combat,/bonus action/i.test(castingTime)?'bonus':'action');if(confusionIssue)return confusionIssue;
+  if (combat.turnMode === 'manual') return null;
   const bonus = /bonus action/i.test(castingTime);
   const actionCantrip = level === 0 && /^1 action$/i.test(castingTime.trim());
   const timing = combat.classState.spellTiming;

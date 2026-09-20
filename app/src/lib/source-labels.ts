@@ -6,6 +6,7 @@ export const RULE_SOURCE_LABELS: Record<string, string> = {
   vgm2016: '瓦罗的怪物指南',
   motm2022: '多元宇宙的怪物',
   ftod2021: '费资本的巨龙宝库',
+  scc2021: '斯翠海文：混沌课程',
   gotg2023: '毕格比巨献：巨人之荣耀',
 }
 

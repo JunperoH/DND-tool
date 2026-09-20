@@ -81,7 +81,7 @@ export const sorcererSelectionSchemas = [
 const schema = z.discriminatedUnion('ability', sorcererSelectionSchemas);
 export type SorcererSelection = z.input<typeof schema>;
 export const isSorcererSelection = (input: { ability: string }): input is SorcererSelection => ['trance-of-order','trance-minimum','wind-soul','storm-guide','dragon-wings','create-spell-slot', 'convert-spell-slot', 'unearthly-recovery', 'otherworldly-wings'].includes(input.ability);
-export const sorceryBonusUsed = (combat: CombatState) => !!(combat.classState.attacks.bonusUsed || combat.classState.twoWeapon || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus);
+export const sorceryBonusUsed = (combat: CombatState) => !!(combat.classState.attacks.bonusUsed || (combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus);
 
 export function resolveSorcerer(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: SorcererSelection) {
   const selection = schema.parse(input);

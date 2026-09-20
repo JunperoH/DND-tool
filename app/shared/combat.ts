@@ -157,6 +157,7 @@ const classStateSchema = z.object({
 export const emptyClassCombatState = () => ({ concentrationChecks: [], artificer: artificerStateSchema.parse({}), wizardRituals: [], wizardSpells: emptyWizardSpells(), wizard: {day:1,arcaneUsedDay:null,recoveries:[]}, foeSlayerWindows: [], rangerEnemies: {choices: []}, favoredFoe: null, targetMark: null, druid: emptyDruidState(), abilityChecks: [], spellCasts: [], spellSaves: [], spellRolls: [], spellTwins: [], sorcerer: emptySorcererState(), cleric: emptyClericState(), attacks: emptyAttackState(), twoWeapon: null, spellTiming: { bonus: false, other: false }, turn: 1, usedThisTurn: [], requests: [], events: [], ownTurn: true, attackedThisTurn: false, reactionUsed: false, monk: emptyMonkCombatState(), bard: emptyBardState(),
   effects: { rage: null, reckless: false, relentlessUses: 0 } });
 export const combatStateSchema = z.object({
+  turnMode: z.enum(['manual', 'tracked']).default('manual'),
   initiative: initiativeStateSchema.optional(),
   version: z.literal(1), presets: z.array(dicePresetSchema).max(40),
   tempHpSource: tempHpSourceSchema.optional(),
@@ -172,7 +173,7 @@ export type DicePart = z.infer<typeof dicePartSchema>;
 export type DicePreset = z.infer<typeof dicePresetSchema>;
 export type RollRecord = z.infer<typeof rollRecordSchema>;
 export type CombatState = z.infer<typeof combatStateSchema>;
-export const emptyCombatState = (): CombatState => ({ version: 1, presets: [], favorites: [], favoritesConfigured: false, history: [], concentration: '', concentrationCastId: null, concentrationElapsedSeconds: 0, selfEffects: [], classState: emptyClassCombatState() });
+export const emptyCombatState = (): CombatState => ({ turnMode: 'manual', version: 1, presets: [], favorites: [], favoritesConfigured: false, history: [], concentration: '', concentrationCastId: null, concentrationElapsedSeconds: 0, selfEffects: [], classState: emptyClassCombatState() });
 export function rollKindLabel(record: RollRecord, zh: boolean) {
   if (record.purpose === 'hp-loss') return zh ? '生命流失' : 'Hit point loss';
   return record.purpose === 'healing' ? zh ? '治疗' : 'Healing' : record.purpose === 'check' ? zh ? '检定' : 'Check'

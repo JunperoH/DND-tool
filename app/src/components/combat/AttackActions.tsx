@@ -40,7 +40,7 @@ export function AttackActions(props: Props) {
   const count = combat.classState.polymorph?0:effectiveSource === 'haste' ? 1 : pact && profile.thirsting ? Math.max(2, profile.count) : profile.count;
   const blocked = busy || !combat.classState.ownTurn || cannotAct(character, combat);
   const formPending = combat.classState.druid.singleAttacks.some(s => s.turn === combat.classState.turn && !s.damageId) || (combat.classState.druid.sequence?.turn === combat.classState.turn && combat.classState.druid.sequence.strikes.some(s => !s.damageId));
-  const cannotStart = !!combat.classState.polymorph || blocked || !available || !!active || !!formPending || (effectiveSource === 'normal' && state.normalUsed) || (effectiveSource === 'surge' && !state.surgeAvailable)
+  const cannotStart = !!combat.classState.polymorph || blocked || (combat.turnMode === 'tracked' && !available) || !!active || !!formPending || (effectiveSource === 'normal' && state.normalUsed) || (effectiveSource === 'surge' && !state.surgeAvailable)
     || (effectiveSource === 'haste' && state.hasteUsed) || (effectiveSource === 'other' && !reason.trim());
   async function start() {
     if (cannotStart) return;
@@ -51,7 +51,7 @@ export function AttackActions(props: Props) {
     <div className="space-y-2 rounded-md border border-[#d6d0c7] bg-[#faf7f0] p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>{l('攻击动作', 'Attack action')} · {l(`${count} 击`, `${count} attacks`)}</strong>
         <button className={combatPrimary} data-testid="start-attack-action" disabled={cannotStart} onClick={() => void start()}>{l('开始攻击动作', 'Start Attack action')}</button></div>
-      {!active && <><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={available} disabled={blocked} onChange={(e) => setAvailable(e.target.checked)} /><span>{effectiveSource === 'haste' ? l('加速术生效且本次额外动作可用', 'Haste is active and its additional action is available') : l('确认本次动作可用', 'Confirm this action is available')}</span></label>
+      {!active && <>{combat.turnMode === 'tracked' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={available} disabled={blocked} onChange={(e) => setAvailable(e.target.checked)} /><span>{effectiveSource === 'haste' ? l('加速术生效且本次额外动作可用', 'Haste is active and its additional action is available') : l('确认本次动作可用', 'Confirm this action is available')}</span></label>}
         <select className={combatInput} aria-label={l('攻击动作来源', 'Attack action source')} value={effectiveSource} disabled={blocked} onChange={(e) => { setSource(e.target.value as typeof source); setAvailable(false); }}>
           <option value="normal" disabled={state.normalUsed}>{l('本回合动作', 'Normal action')}</option><option value="surge" disabled={!state.surgeAvailable}>{l('动作如潮', 'Action Surge')}</option><option value="haste" disabled={state.hasteUsed}>{l('加速术额外动作 · 仅一击', 'Haste action · one attack')}</option><option value="other">{l('其他额外动作', 'Other additional action')}</option>
         </select>
@@ -112,7 +112,7 @@ function SequenceStrike(props: Props & { source: 'action' | 'magic'; sequenceId:
   const sources = spell ? castingSources(character, spell) : [];
   const artificerFocus = useArtificerFocus(character, spell, castingClass || (sources.length === 1 ? sources[0] : undefined));
   const sourceRequired = sources.length > 1;
-  const bonusBlocked = source === 'magic' && (combat.classState.twoWeapon || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || (combat.classState.attacks.bonusUsed && !strike.attackId));
+  const bonusBlocked = source === 'magic' && ((combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || (combat.classState.attacks.bonusUsed && !strike.attackId));
   async function maneuver() {
     if (blocked || invalidSize || !confirmed || !target.trim() || (charmed && !targetNotCharmer) || (kind !== 'grapple' && kind !== 'shove')) return;
     const selection: AttackSelection = { ability: 'sequence-maneuver', sequenceId, index, maneuver: kind, targetSize:targetSize||undefined, target: target.trim(), outcome, resolvedAtTable: true, targetNotCharmer };

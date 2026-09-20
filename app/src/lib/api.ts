@@ -21,12 +21,15 @@ const BASE = '/api';
 
 export class RuleValidationError extends Error {}
 async function responseError(response: Response, fallback: string): Promise<Error> {
-  const detail = await response.json().catch(() => null) as { code?: string; messages?: Array<{ zh: string; en: string }> } | null;
+  const detail = await response.json().catch(() => null) as { error?: string; code?: string; messages?: Array<{ zh: string; en: string }> } | null;
   if (detail && ['invalid-infusion-learning','invalid-sorcerer-learning'].includes(detail.code ?? '') && Array.isArray(detail.messages)) {
     const zh = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh');
     return new RuleValidationError(detail.messages.map(message => zh ? message.zh : message.en).join(zh ? '；' : '; '));
   }
-  return new Error(fallback);
+  const zh = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh');
+  if (detail?.error === 'Resolve the pending concentration save or end concentration before continuing') return new Error(zh ? '请先处理受伤后的专注豁免，或结束专注。' : detail.error);
+  if (response.status === 409) return new Error(zh ? '角色已在其他操作中更新，请刷新后重试。' : 'Character changed; refresh and retry.');
+  return new Error(typeof detail?.error === 'string' ? detail.error : fallback);
 }
 
 interface SourcedRuleEntity {

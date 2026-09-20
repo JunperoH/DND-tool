@@ -108,7 +108,7 @@ export function resolveAttackAction(character: CharacterRecord, current: Charact
   switch (selection.ability) {
     case 'war-priest': {
       if (!hasCombatFeature(character, 'cleric', 1, CLERIC_BATTLE_FEATURES['war-priest'])) fail('War Priest is unavailable');
-      if (state.priest || state.bonusUsed || combat.classState.twoWeapon || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus) fail('A bonus action was already used this turn');
+      if (state.priest || state.bonusUsed || (combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus) fail('A bonus action was already used this turn');
       if (action?.expired) fail('This Attack action expired');
       // A table-played Attack action can be explicitly confirmed. Casting a
       // spell or rolling an unrelated attack never creates this opportunity.
@@ -166,7 +166,7 @@ export function resolveAttackAction(character: CharacterRecord, current: Charact
         if (!strike.attackId && !selection.bonusAvailable) fail('Confirm a bonus action is available');
         const allowed = isPriest ? hasCombatFeature(character, 'cleric', 1, CLERIC_BATTLE_FEATURES['war-priest']) : magic!.featureId === BATTLE_MAGIC ? hasCombatFeature(character, 'bard', 14, BATTLE_MAGIC) : magic!.featureId === IMPROVED_WAR_MAGIC ? hasCombatFeature(character, 'fighter', 18, IMPROVED_WAR_MAGIC) : hasCombatFeature(character, 'fighter', 7, WAR_MAGIC);
         if (!allowed) fail('The spell-and-weapon feature is no longer available');
-        if (combat.classState.twoWeapon || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || (state.bonusUsed && !strike.attackId && !isPriest)) fail('A bonus action was already used this turn');
+        if ((combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || (state.bonusUsed && !strike.attackId && !isPriest)) fail('A bonus action was already used this turn');
         name = isPriest ? '战争祭司' : magic!.featureId === BATTLE_MAGIC ? '战斗魔法' : '战争魔法'; nameEn = isPriest ? 'War Priest' : magic!.featureId === BATTLE_MAGIC ? 'Battle Magic' : 'War Magic';
       }
       if (selection.options.offhand || (!isAction && selection.options.flourish)) fail('This attack is not two-weapon fighting or an Attack-action flourish');

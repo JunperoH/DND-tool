@@ -55,7 +55,7 @@ export const spellRollSelectionSchemas = [
     groups: z.array(z.object({ type: z.enum(SPELL_DAMAGE_TYPES), amount: z.number().int().min(0).max(100000) })).min(1).max(12) }),
   z.object({ ability: z.literal('spell-manual-next'), castId: z.string().uuid(), expectedCount: z.number().int().min(1).max(19), twinTarget: z.number().int().min(0).max(1).optional() }),
   z.object({ ability: z.literal('spell-roll-targets'), castId: z.string().uuid(), targets: z.array(z.string().trim().min(1).max(100)).min(1).max(40), eligibleTargets: z.literal(true), targetNotCharmer: z.boolean().default(false) }),
-  z.object({ ability: z.literal('spell-roll-attack'), restoreBalance:z.object({visible:z.literal(true)}).optional(), foeSlayer: foeSlayerChoiceSchema.optional(), ...common, formTarget: formTargetSchema.optional(), eligibleObject: z.boolean().default(false), target: z.string().trim().min(1).max(100),
+  z.object({ ability: z.literal('spell-roll-attack'), restoreBalance:z.object({visible:z.literal(true)}).optional(), foeSlayer: foeSlayerChoiceSchema.optional(), ...common, formTarget: formTargetSchema.optional(), eligibleObject: z.boolean().default(false), target: z.string().trim().max(100).default(''),
     mode: z.enum(['normal', 'advantage', 'disadvantage']).default('normal'),
     fearSourceVisible: z.boolean().default(false), ignoreInvisibility: z.boolean().default(false), targetNotCharmer: z.boolean().default(false),
     rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2).optional(),
@@ -255,8 +255,8 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
       const minimum=tranceMinimum(character,combat),raw=spellAttackD20({mode,dice,d20Minimum:minimum}),total=raw+bonus;
       instance.target = selection.target; instance.outcome = raw === 20 ? 'critical' : raw === 1 ? 'miss' : 'pending';
       instance.attack = { d20Minimum:minimum>1?minimum:undefined, restoreBalanceId:selection.restoreBalance?requestId:undefined,foeSlayer, id: requestId, at: new Date().toISOString(), dice, mode, bonus, total, manual: !!selection.rolls };
-      const record:RollRecord={ d20Minimum:instance.attack.d20Minimum, restoreBalanceId:instance.attack.restoreBalanceId,id: requestId, foeSlayer, spellPreset: presetHistory(session.cast), sourceActionId: `spell:${session.cast.spellId}`, name: `${session.cast.name} · ${instance.target}`,
-        nameEn: `${session.cast.nameEn} · ${instance.target}`, target: instance.target, markAttack: instance.markAttack, at: instance.attack.at, kind: 'attack', formula: `${minimum>1?`max(${minimum}, `:''}${mode==='normal'?'1d20':mode==='advantage'?'2d20kh1':'2d20kl1'}${minimum>1?')':''}+${instance.attack.bonus}`,
+      const record:RollRecord={ d20Minimum:instance.attack.d20Minimum, restoreBalanceId:instance.attack.restoreBalanceId,id: requestId, foeSlayer, spellPreset: presetHistory(session.cast), sourceActionId: `spell:${session.cast.spellId}`, name: `${session.cast.name} · ${instance.target || `第 ${selection.index + 1} 击`}`,
+        nameEn: `${session.cast.nameEn} · ${instance.target || `Attack ${selection.index + 1}`}`, target: instance.target, markAttack: instance.markAttack, at: instance.attack.at, kind: 'attack', formula: `${minimum>1?`max(${minimum}, `:''}${mode==='normal'?'1d20':mode==='advantage'?'2d20kh1':'2d20kl1'}${minimum>1?')':''}+${instance.attack.bonus}`,
         total, manual: !!selection.rolls, mode, critical: raw === 20, rows: [{ name: '法术攻击', nameEn: 'Spell attack', damageType: '', dice, bonus: instance.attack.bonus, total }] };
       claimGlimmerAttack(combat, record); append(combat,record);spendFoeSlayer(combat,foeSlayer);
       rememberFoeSlayerRoll(character,combat,record,instance.markAttack,`spell:${session.cast.id}:${selection.index}`,null,{castId:session.cast.id,index:selection.index,rollId:requestId});

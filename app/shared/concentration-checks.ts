@@ -29,7 +29,7 @@ export function queueConcentrationCheck(c: CharacterRecord, combat: CombatState,
   combat.classState.concentrationChecks = [...combat.classState.concentrationChecks.filter(entry => !pending.includes(entry)).slice(-(39 - pending.length)), ...pending, check].slice(-40);
 }
 export function requireConcentrationResolved(combat: CombatState) {
-  if (pendingConcentrationCheck(combat)) throw new CharacterRuntimeError('Resolve the pending concentration save or end concentration before continuing');
+  if (combat.turnMode === 'tracked' && pendingConcentrationCheck(combat)) throw new CharacterRuntimeError('Resolve the pending concentration save or end concentration before continuing');
 }
 export function reconcileConcentrationLife(c: CharacterRecord, combat: CombatState) {
   if ((c.current_hp ?? 0) <= 0 || cannotAct(c, combat)) setConcentration(combat, '');

@@ -67,7 +67,7 @@ export function resolveMonkCombat(character: CharacterRecord, current: Character
   let name: string = profile.name, nameEn: string = profile.nameEn, summary = '', summaryEn = '';
   const ki = (amount = 1) => { runtime = applyCharacterRuntimeAction(runtime, { type: 'useFeatureResource', resourceId: 'rule:monk:ki', amount }); };
   const ownTurn = () => { if (!combat.classState.ownTurn) throw new CharacterRuntimeError('Use this ability on your own turn'); };
-  const bonus = () => { ownTurn(); if (monk.bonusUsed || combat.classState.twoWeapon || combat.classState.attacks.bonusUsed) throw new CharacterRuntimeError('A monk bonus action was already used this turn'); monk.bonusUsed = true; };
+  const bonus = () => { ownTurn(); if (monk.bonusUsed || (combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.attacks.bonusUsed) throw new CharacterRuntimeError('A monk bonus action was already used this turn'); monk.bonusUsed = true; };
   switch (selection.ability) {
     case 'monk-stun-save': {
       const stun = monk.stuns.find((entry) => entry.id === selection.effectId);

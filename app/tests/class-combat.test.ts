@@ -3,7 +3,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
 import initSqlJs from 'sql.js';
-import { combatStateSchema, readCombatState } from '../shared/combat.js';
+import { combatStateSchema, readCombatState, emptyCombatState } from '../shared/combat.js';
 import { classCombatCommandSchema, type ClassCombatSelection } from '../shared/class-combat.js';
 import { buildCombatActions } from '../src/lib/combat-presets.js';
 
@@ -18,6 +18,7 @@ const SQL = await initSqlJs();
 const db = new SQL.Database();
 db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));
 const create = (classId: string, level: number, features: string[]) => createCharacterRecord(db, {
+  combat_state_json: JSON.stringify({ ...emptyCombatState(), turnMode: 'tracked' }),
   name: `Class combat ${classId}`, class_id: classId, level, max_hp: 50, current_hp: 10,
   ability_scores_json: '{"str":16,"dex":14,"con":14,"int":8,"wis":12,"cha":16}',
   saving_throw_prof_json: '["str","con"]', proficiency_bonus: 4,

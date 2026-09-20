@@ -14,13 +14,13 @@ import type { CharacterRecord } from '../../shared/character-document';
 import type { CharacterAction } from '../../shared/character-action';
 import { characterLifeStatus, type CharacterResourceState, type HitDicePools } from '../../shared/character-runtime';
 
-type Props = { character: CharacterRecord; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean> };
+type Props = { error?: string; character: CharacterRecord; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean> };
 const inputClass = 'min-h-11 w-20 rounded border border-border bg-background px-2 py-1';
 const buttonClass = 'min-h-11 rounded border border-border px-3 py-1 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40';
 const count = (value: string) => value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
 const read = <T,>(value: string | null | undefined, fallback: T): T => { try { return value ? JSON.parse(value) : fallback; } catch { return fallback; } };
 
-export function CharacterRestControls({ character: source, busy, onAction }: Props) {
+export function CharacterRestControls({ character: source, busy, onAction, error }: Props) {
   const character = projectDruidCharacter(source);
   const sourceCombat = readCombatState(source.combat_state_json);
   const shape = sourceCombat.classState.druid.shape;
@@ -41,6 +41,7 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
   const songSides = songOfRestDie(character);
   const songValid = !songRoll.trim() || (count(songRoll) !== null && Number(songRoll) >= 1 && Number(songRoll) <= songSides);
   const [rest, setRest] = useState<'short' | 'long' | null>(null);
+  const [restResult, setRestResult] = useState<'short' | 'long' | 'error' | null>(null);
   const [recovery, setRecovery] = useState<Record<string, string>>({});
   const life = characterLifeStatus(character.current_hp ?? 0, character.death_save_failures, character.life_status);
   const con = combatAbilityModifier(character, 'con');
@@ -79,12 +80,27 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
   const recoveryValues = Object.fromEntries(recoveryEntries.map(([id]) => [id, count(recovery[id] ?? '0')]));
   const recoveryValid = Object.entries(recoveryValues).every(([id, value]) => value !== null && value <= recoveryPools[id].used)
     && Object.values(recoveryValues).reduce<number>((sum, value) => sum + (value ?? 0), 0) <= budget;
-  function preview(kind: 'short' | 'long') {
+  function defaultRecovery() {
     let remaining = budget;
-    setRecovery(Object.fromEntries(recoveryEntries.map(([id, pool]) => {
+    return Object.fromEntries(recoveryEntries.map(([id, pool]) => {
       const amount = Math.min(remaining, pool.used); remaining -= amount;
-      return [id, String(amount)];
-    })));
+      return [id, amount];
+    }));
+  }
+  async function finishLongRest() {
+    if (busy || restPending.current || life !== 'alive' || unallocated || recoveryUnallocated) return;
+    restPending.current = true;
+    setRestResult(null);
+    try {
+      const saved = await applyDiceAction({ type: 'longRest', endConcentration: true, recoverHitDice: defaultRecovery() });
+      setRestResult(saved ? 'long' : 'error');
+      if (saved) setRest(null);
+    } catch { setRestResult('error'); }
+    finally { restPending.current = false; }
+  }
+  function preview(kind: 'short' | 'long') {
+    setRestResult(null);
+    setRecovery(Object.fromEntries(Object.entries(defaultRecovery()).map(([id, amount]) => [id, String(amount)])));
     setSong(false); setSongRoll('');
     setRest(kind);
   }
@@ -113,14 +129,17 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
       <label>{t('charView.healingRoll')} <input className={inputClass} type="number" min="0" value={legacyHealing} onChange={(e) => setLegacyHealing(e.target.value)} /></label>
       <button className={buttonClass} disabled={busy || life === 'dead' || count(legacyHealing) === null || character.hit_dice_used >= character.level} onClick={(event) => event.detail <= 1 && void applyDiceAction({ type: 'spendHitDie', healing: count(legacyHealing) ?? 0 })}>{t('charView.spendHitDie')}</button>
     </div>}
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <button className={buttonClass} data-testid="short-rest" disabled={busy || life === 'dead'} onClick={() => preview('short')}>{t('charView.shortRest')}</button>
-      <button className={buttonClass} data-testid="long-rest" disabled={busy || life !== 'alive' || unallocated || recoveryUnallocated} onClick={() => preview('long')}>{t('charView.longRest')}</button>
+      <button className={buttonClass} data-testid="long-rest" disabled={busy || life !== 'alive' || unallocated || recoveryUnallocated} onKeyDown={event => { if (event.repeat) event.preventDefault(); }} onClick={event => { if (event.detail > 1) return; if (sourceCombat.turnMode === 'manual') void finishLongRest(); else preview('long'); }}>{t('charView.longRest')}</button>
+      {sourceCombat.turnMode === 'manual' && <button className={buttonClass} data-testid="long-rest-options" disabled={busy || life !== 'alive' || unallocated || recoveryUnallocated} onClick={() => preview('long')}>{label('调整生命骰恢复', 'Adjust Hit Dice recovery')}</button>}
     </div>
+    {sourceCombat.turnMode === 'manual' && <p className="text-xs text-muted-foreground">{label('长休完成后点击即可结束专注并恢复 HP、法术位和能力次数；生命骰按可恢复上限自动分配。', 'Click after completing a long rest to end concentration and restore HP, spell slots and ability uses; Hit Dice recovery is allocated automatically up to the limit.')}</p>}
+    {restResult && (restResult === 'error' ? <p role="alert">{error || label('休息恢复未保存，请重试；若角色已更新，请刷新后再试。', 'Rest recovery was not saved. Retry, or refresh if the character has changed.')}</p> : <p role="status" data-testid="rest-success" className="text-[#355a50]">{restResult === 'long' ? label('长休已完成：HP、法术位和能力次数已恢复，生命骰已按上限恢复。', 'Long rest completed: HP, spell slots and ability uses restored; Hit Dice recovered up to the limit.') : label('短休已完成，资源已恢复。', 'Short rest completed; resources restored.')}</p>)}
     {(shape || polymorph) && recoveryUnallocated && <p role="status">{label('本体旧存档的生命骰尚未分配。请先恢复原形并分配生命骰，再结算长休。', 'Your original form has unallocated legacy Hit Dice. Revert and allocate them before resolving a long rest.')}</p>}
     {rest && <div className="space-y-3 rounded border border-primary p-3" role="region" aria-label={label('休息恢复预览', 'Rest recovery preview')} data-testid="rest-preview">
       <h4 className="font-semibold">{label('恢复预览', 'Recovery preview')} · {t(`charView.${rest}Rest`)}</h4>
-      <p>{rest === 'long' ? label('恢复全部 HP、普通法术位与契约位；清除临时 HP。', 'Restore all HP, regular and Pact slots; clear temporary HP.') : label('恢复契约位；普通法术位默认不恢复，可在下方选择奥术回想。先结算生命骰，需要时勾选休憩曲。', 'Restore Pact slots; regular slots stay spent unless Arcane Recovery is selected below. Spend Hit Dice first, then select Song of Rest if applicable.')}</p>
+      <p>{rest === 'long' ? label('结束专注及待处理的专注豁免；恢复全部 HP、普通法术位与契约位，清除临时 HP。', 'End concentration and pending concentration saves; restore all HP, regular and Pact slots, and clear temporary HP.') : label('恢复契约位；普通法术位默认不恢复，可在下方选择奥术回想。先结算生命骰，需要时勾选休憩曲。', 'Restore Pact slots; regular slots stay spent unless Arcane Recovery is selected below. Spend Hit Dice first, then select Song of Rest if applicable.')}</p>
       {rest==='short'&&<ArcaneRecoveryChoiceControls draft={arcane} zh={zh} disabled={busy}/>}
       {readCombatState(source.combat_state_json).classState.artificer.arcaneArmor.fieldUsed > 0 && <p data-testid="defensive-field-rest-preview">{rest === 'long'
         ? label(`防护场：已用次数归零，恢复至 ${defensiveFieldLimit(source)} 次；长休清除临时生命。`, `Defensive Field: clear spent uses, restoring ${defensiveFieldLimit(source)} uses; long rest clears temporary HP.`)
@@ -145,12 +164,13 @@ export function CharacterRestControls({ character: source, busy, onAction }: Pro
         <button className={buttonClass} data-testid="confirm-rest" disabled={busy || (rest==='short'&&!arcane.valid) || (rest === 'short' && song && (!songEligible || !songValid)) || (rest === 'long' && (!recoveryValid || life !== 'alive')) || life === 'dead'} onClick={async (event) => {
           if (busy || restPending.current || event.detail > 1) return;
           restPending.current = true;
-          const action: CharacterAction = rest === 'short' ? { type: 'shortRest',arcaneRecovery:arcane.choice,requestId:crypto.randomUUID(),expectedRevision:source.revision!, ...(song ? { songOfRest: { roll: songRoll.trim() ? Number(songRoll) : undefined } } : {}) } : { type: 'longRest', recoverHitDice: Object.fromEntries(Object.entries(recoveryValues).map(([id, value]) => [id, value ?? 0])) };
+          const action: CharacterAction = rest === 'short' ? { type: 'shortRest',arcaneRecovery:arcane.choice,requestId:crypto.randomUUID(),expectedRevision:source.revision!, ...(song ? { songOfRest: { roll: songRoll.trim() ? Number(songRoll) : undefined } } : {}) } : { type: 'longRest', endConcentration: true, recoverHitDice: Object.fromEntries(Object.entries(recoveryValues).map(([id, value]) => [id, value ?? 0])) };
           if(action.type==='shortRest'){
             const previous=shortRetry.current;
             if(previous&&previous.expectedRevision===source.revision&&JSON.stringify(previous.arcaneRecovery)===JSON.stringify(action.arcaneRecovery)&&JSON.stringify(previous.songOfRest)===JSON.stringify(action.songOfRest)){action.requestId=previous.requestId;}else shortRetry.current=action;
           }
-          try { if (await (action.type === 'longRest' ? applyDiceAction(action) : onAction(action))) {setRest(null);shortRetry.current=null;arcane.setEnabled(false);arcane.setStudied(false);arcane.setValues({});} } finally { restPending.current = false; }
+          setRestResult(null);
+          try { if (await (action.type === 'longRest' ? applyDiceAction(action) : onAction(action))) {setRestResult(rest);setRest(null);shortRetry.current=null;arcane.setEnabled(false);arcane.setStudied(false);arcane.setValues({});} else setRestResult('error'); } catch { setRestResult('error'); } finally { restPending.current = false; }
         }}>{label('休息已完成，应用恢复', 'Rest completed — apply recovery')}</button>
         <button className={buttonClass} disabled={busy} onClick={() => setRest(null)}>{label('取消', 'Cancel')}</button>
       </div>

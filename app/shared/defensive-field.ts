@@ -8,7 +8,7 @@ import { inventoryItemKey } from './inventory-identity.js';
 import { formEquipmentMode } from './druid-equipment-state.js';
 export const DEFENSIVE_FIELD = 'armorer:defensive-field';
 export const CLASS_BONUS_SPENT = 'action:class-bonus-spent';
-export const defensiveFieldBonusUsed = (combat: CombatState) => !!(combat.classState.usedThisTurn.includes(DEFENSIVE_FIELD) || combat.classState.usedThisTurn.includes(CLASS_BONUS_SPENT) || combat.classState.attacks.bonusUsed || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || combat.classState.twoWeapon);
+export const defensiveFieldBonusUsed = (combat: CombatState) => !!(combat.classState.usedThisTurn.includes(DEFENSIVE_FIELD) || combat.classState.usedThisTurn.includes(CLASS_BONUS_SPENT) || combat.classState.attacks.bonusUsed || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || (combat.turnMode === 'tracked' && combat.classState.twoWeapon));
 export function defensiveFieldLimit(c: CharacterRecord) { return Math.max(0, combatProficiency(c)); }
 /** Update source receipts after HP absorption/replacement. Counts are independent of HP. */
 export function syncDefensiveField(combat: CombatState, runtime: CharacterRuntimeState, reason?: 'doffed' | 'armor-ended' | 'long-rest' | 'manual-edit') {

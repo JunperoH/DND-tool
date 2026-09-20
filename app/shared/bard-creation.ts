@@ -117,7 +117,7 @@ export function resolveCreation(character: CharacterRecord, current: CharacterRu
     case 'dancing-turn': {
       const item = activeItem();
       if (selection.phase === 'start') {
-        if (combat.classState.ownTurn || item.phase !== 'available') throw new CharacterRuntimeError('The item takes one turn immediately after yours');
+        if (item.phase === 'active' || (combat.turnMode === 'tracked' && (combat.classState.ownTurn || item.phase !== 'available'))) throw new CharacterRuntimeError('The item takes one turn immediately after yours');
         item.phase = 'active'; item.actionUsed = false; item.reactionUsed = false; item.dodging = false; item.attack = null;
         summary = '舞空物品回合开始；恢复其反应，按命令行动，未收到命令时只能闪避'; summaryEn = 'Dancing item turn starts; its reaction resets. Follow its order, or Dodge without an order';
       } else {

@@ -27,6 +27,7 @@
     "test:ui:expansions": "node tests/run-ui-expansions.mjs",
     "test:ui:bilingual": "node tests/run-ui-bilingual.mjs",
     "test:ui:runtime": "node tests/run-ui-runtime.mjs",
+    "test:ui:combat-refresh": "node tests/run-combat-ui-refresh.mjs",
     "test:ui:subclasses": "node tests/run-ui-matrix.mjs --mode all-subclasses",
     "test:ui:subraces": "node tests/run-ui-matrix.mjs --mode all-subraces",
     "verify:data": "python ../scripts/verify_database.py",

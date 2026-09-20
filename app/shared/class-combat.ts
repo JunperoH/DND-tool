@@ -1,4 +1,5 @@
 import {resolveDimensionDoorScene} from './dimension-door-scene.js';
+import { manualActionState } from './manual-combat.js';
 import {dimensionDoorCompanionSelection,dimensionDoorSceneSelection,dimensionDoorMigrationSelection} from './dimension-door-state.js';
 import {prepareDimensionDoorCompanion} from './dimension-door-companion.js';
 import {planDimensionDoor} from './dimension-door.js';
@@ -285,13 +286,16 @@ export type CombatRules = { dimensionDoorCaster?: CharacterRecord; equipment: (i
 export function resolveClassCombat(character: CharacterRecord, current: CharacterRuntimeState, command: ClassCombatCommand,
   die: (sides: number) => number, rules?: CombatRules): { runtime: CharacterRuntimeState; combat: CombatState; replay: boolean; inventoryConsumption?: InventoryConsumption[]; infusionSplit?: InfusionSplit; unequipInventoryKeys?: string[]; armorEquip?: {itemKey: string; wear: boolean} } {
   const inventorySource = character;
-  const combat = readCombatState(character.combat_state_json);
+  let combat = readCombatState(character.combat_state_json);
   const originalOwnTurn = combat.classState.ownTurn;
   const previouslyDropped = new Set(combat.classState.druid.droppedEquipment);
   if (combat.classState.requests.includes(command.requestId)) return { runtime: current, combat, replay: true };
   const reincarnation=combat.classState.sorcerer.surge?.reincarnation;
   if(reincarnation&&pendingReincarnation(reincarnation))throw new CharacterRuntimeError('Resolve immediate Reincarnate before continuing');
   if (command.expectedRevision !== character.revision) throw new ClassCombatConflictError('Character changed; refresh before resolving this action');
+  if (combat.turnMode === 'manual' && ['next-turn', 'start-own-turn'].includes(command.selection.ability)) throw new CharacterRuntimeError('Enable turn tracking before advancing turns');
+  combat = manualActionState(combat);
+  character = { ...character, combat_state_json: JSON.stringify(combat) };
   let runtime: CharacterRuntimeState = { ...current, createdSpellSlots: combat.classState.sorcerer.createdSlots };
   character = { ...projectDruidCharacter(character, rules?.equipment), current_hp: runtime.currentHp, life_status: runtime.lifeStatus };
   const selection = classCombatSelectionSchema.parse(command.selection);

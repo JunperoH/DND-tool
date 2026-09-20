@@ -41,7 +41,7 @@ function WarPriestControls(props: Props) {
   const bound = priest?.strike.presetId ? `preset:${priest.strike.presetId}` : priest?.strike.weaponId ? `weapon:${priest.strike.weaponId}` : '';
   const action = choices.find((entry) => entry.id === (bound || selected)) ?? choices.find((entry) => !entry.unavailable);
   const afterAttack = hasTrackedAttackAction(combat) || confirmedTurn === combat.classState.turn;
-  const bonusUsed = combat.classState.twoWeapon || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || combat.classState.attacks.bonusUsed;
+  const bonusUsed = (combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.monk.bonusUsed || combat.classState.spellTiming.bonus || combat.classState.attacks.bonusUsed;
   const blocked = busy || cannotAct(character, combat) || !combat.classState.ownTurn || !!priest?.expired || (!priest && (!afterAttack || !remaining(character, 'war-priest') || !!bonusUsed));
   return <div className="min-w-0 space-y-2 text-sm" data-testid="cleric-battle-war-priest">
     <p>{l(`战争祭司剩余 ${remaining(character, 'war-priest')} 次；附赠动作，一次武器攻击。`, `${remaining(character, 'war-priest')} War Priest uses left; one weapon attack as a bonus action.`)}</p>

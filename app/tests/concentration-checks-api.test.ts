@@ -31,6 +31,8 @@ async function create() {
     saving_throw_prof_json: '[]', _classes: [{class_id: 'artificer', level: 7}, {class_id: 'warlock', level: 2}],
     _features: [{feature_id: 'artificer--flash-of-genius--lvl7', name: 'Flash of Genius'}], _spells: [{spell_id: 'hex', spellcasting_source: 'warlock'}]});
   assert.equal(response.status, 201, await response.clone().text()); const id = (await response.json()).id as number; ids.push(id);
+  const tracked = combat(await read(id)); tracked.turnMode = 'tracked';
+  await put(id, {combat_state_json: JSON.stringify(tracked)});
   await action(id, {ability: 'cast-spell', spellId: 'hex', castingClass: 'warlock', pool: 'pact', slotLevel: 1, targetMark: {target: 'Guard', eligibleCreature: true, hexAbility: 'wis'}});
   return id;
 }

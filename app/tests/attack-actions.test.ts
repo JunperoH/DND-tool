@@ -22,7 +22,7 @@ const rules: CombatRules = {
   spell: (id) => queryOne(ruleDb, 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
 };
 function fixture(classes: Array<{ class_id: string; level: number }>, features: string[], extra: Record<string, unknown> = {}) {
-  const id = createCharacterRecord(db, { name: 'Weapon rules', level: classes.reduce((sum, cls) => sum + cls.level, 0),
+  const id = createCharacterRecord(db, { combat_state_json: JSON.stringify({ ...emptyCombatState(), turnMode: 'tracked' }), name: 'Weapon rules', level: classes.reduce((sum, cls) => sum + cls.level, 0),
     max_hp: 100, current_hp: 100, proficiency_bonus: 6, ability_scores_json: '{"str":18,"dex":14,"con":14,"int":14,"wis":14,"cha":14}',
     saving_throw_prof_json: '["str","con"]', weapon_prof_json: '["simple","martial"]',
     spell_slots_total_json: '[4,3,2]', spell_slots_used_json: '[0,0,0]', computed_snapshot_json: '{"pactSlots":2,"pactLevel":3}',

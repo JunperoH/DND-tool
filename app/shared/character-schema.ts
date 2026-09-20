@@ -260,7 +260,7 @@ const runtimeActionSchemas = [
   z.object({ type: z.literal('useFeatureResource'), resourceId, amount: positiveInteger.optional() }),
   z.object({ type: z.literal('returnFeatureResource'), resourceId, amount: positiveInteger.optional() }),
   z.object({ type: z.literal('shortRest'),requestId:z.string().uuid().optional(),expectedRevision:z.number().int().positive().optional(),arcaneRecovery:arcaneRecoveryChoiceSchema.optional(), songOfRest: z.object({ roll: z.number().int().min(1).max(12).optional() }).optional() }).refine(action=>(!action.arcaneRecovery&&!action.requestId&&action.expectedRevision===undefined)||(!!action.requestId&&action.expectedRevision!==undefined),'Arcane Recovery needs a request ID and expected revision'),
-  z.object({ type: z.literal('longRest'), recoverHitDice: z.record(z.string(), z.number().int().min(0).max(20)).optional(), requestId: z.string().uuid().optional(), expectedRevision: positiveInteger.optional() }),
+  z.object({ type: z.literal('longRest'), endConcentration: z.boolean().optional(), recoverHitDice: z.record(z.string(), z.number().int().min(0).max(20)).optional(), requestId: z.string().uuid().optional(), expectedRevision: positiveInteger.optional() }),
 ] as const;
 
 export const characterActionSchema = z.union([

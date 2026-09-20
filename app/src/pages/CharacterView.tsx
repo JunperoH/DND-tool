@@ -29,6 +29,8 @@ import { bardCombatStats } from '../../shared/bard-weapons';
 import { readCombatState as readCombatForStats } from '../../shared/combat';
 import { ruleLabel, type RuleLabel } from '@/lib/rule-labels'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { CombatOverview } from '../components/combat/CombatOverview'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -285,8 +287,8 @@ export default function CharacterView() {
       const updated = await api.applyCharacterAction(character.id, action)
       setCharacter(updated)
       return true
-    } catch {
-      setActionError('charView.actionFailed')
+    } catch (error) {
+      setActionError((action.type === 'longRest' || action.type === 'shortRest') && error instanceof Error ? error.message : 'charView.actionFailed')
       return false
     } finally {
       actionInFlight.current = false
@@ -599,17 +601,9 @@ export default function CharacterView() {
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-4 pb-12">
-      {activeTab !== 'combat' && <Link
-        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        to="/characters"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t('charView.backToList')}
-      </Link>}
+      <div data-testid="character-sheet-header" className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><Link to="/characters" aria-label={t('charView.backToList')} className="flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-card hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft className="size-5" /></Link><div className="min-w-0"><h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">{character.name}</h1><p className="mt-1 text-sm text-muted-foreground">{classLabel}</p></div></div><button className="min-h-11 rounded-md border border-border bg-card px-3 text-sm font-semibold hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-expanded={profileExpanded} onClick={() => setProfileExpanded(!profileExpanded)}>{profileExpanded ? (isZh ? '收起角色档案' : 'Hide profile') : (isZh ? '角色档案与管理' : 'Profile & management')}</button></div>
 
-      {activeTab === 'combat' && <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><Link to="/characters" aria-label={t('charView.backToList')} className="flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-card hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft className="size-5" /></Link><div className="min-w-0"><h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">{character.name}</h1><p className="mt-1 text-sm text-muted-foreground">{classLabel}</p></div></div><button className="min-h-11 rounded-md border border-border bg-card px-3 text-sm font-semibold hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-expanded={profileExpanded} onClick={() => setProfileExpanded(!profileExpanded)}>{profileExpanded ? (isZh ? '收起角色档案' : 'Hide profile') : (isZh ? '角色档案与管理' : 'Profile & management')}</button></div>}
-
-      <header hidden={activeTab === 'combat' && !profileExpanded} className="relative overflow-hidden border border-[#171715] bg-[#1c1d1b] text-white shadow-[0_18px_46px_rgba(29,25,20,0.16)]">
+      <header data-testid="character-profile" hidden={!profileExpanded} className="relative overflow-hidden border border-[#171715] bg-[#1c1d1b] text-white shadow-[0_18px_46px_rgba(29,25,20,0.16)]">
         <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
         <div className="grid gap-6 p-5 pt-7 md:grid-cols-[10.5rem_minmax(0,1fr)] md:p-7 md:pt-8 xl:grid-cols-[11.5rem_minmax(0,1fr)_auto]">
           <div className="group relative aspect-square w-full max-w-[11.5rem] overflow-hidden border border-white/20 bg-[#302f2b] shadow-[5px_5px_0_rgba(0,0,0,0.28)]">
@@ -648,7 +642,7 @@ export default function CharacterView() {
 
           <div className="min-w-0 self-center">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#d8bd8c]">{t('charView.sheetEyebrow', { level: character.level })}</p>
-            <h1 className="truncate text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{character.name}</h1>
+            <h2 className="truncate text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{character.name}</h2>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-white/72">
               {raceLabel || (character.race_id ? formatId(character.race_id) : '—')}
               {subraceLabel && ` / ${subraceLabel}`} · {classLabel}
@@ -684,15 +678,6 @@ export default function CharacterView() {
 
       {activeShape && <p role="status" data-testid="form-banner" className="rounded border border-[#c9c2b8] bg-[#f3f1ec] px-4 py-3 text-sm"><strong>{isZh ? activeShape.form.name : activeShape.form.nameEn}</strong> · {isZh ? '正在显示形态数值；本体生命' : 'Showing active form statistics; original HP'} {character.current_hp}/{character.max_hp}</p>}
 
-      <section aria-label={t('charView.combatStats')} className={`grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card ${activeTab === 'combat' ? 'sm:grid-cols-4' : 'sm:grid-cols-3 xl:grid-cols-6'}`}>
-        <VitalStat icon={<HeartPulse />} label={t('charView.hitPoints')} value={`${activeCharacter.current_hp ?? 0} / ${effectiveStats.maxHp ?? '—'}`} accent onClick={activeTab === 'combat' ? () => document.getElementById('combat-health')?.scrollIntoView({ block: 'start' }) : undefined} />
-        <VitalStat icon={<Shield />} testId="stat-armorClass" label={t('charView.armorClass')} value={effectiveStats.armorClass ?? '—'} />
-        <VitalStat icon={<Swords />} label={t('charView.initiative')} value={effectiveStats.initiative === null ? '—' : signed(effectiveStats.initiative)} />
-        {activeTab !== 'combat' && <VitalStat icon={<SlidersHorizontal />} label={t('charView.proficiencyBonus')} value={effectiveStats.proficiencyBonus === null ? '—' : signed(effectiveStats.proficiencyBonus)} />}
-        <VitalStat icon={<UserRound />} label={t('charView.speed')} value={effectiveStats.speed === null ? '—' : `${effectiveStats.speed} ft`} suffix={[...(divineFlight===null?[]:[`${isZh?'飞行':'Fly'} ${divineFlight} ft`]),...(fleshSwim===null?[]:[`${isZh?'游泳':'Swim'} ${fleshSwim} ft`])].join(' · ')||undefined} />
-        {activeTab !== 'combat' && <VitalStat icon={<Backpack />} label={t('charView.weight')} value={`${automaticTotalWeight} / ${automaticCarryingCapacity ?? '?'}`} suffix="lb" />}
-      </section>
-
       <nav className="sticky top-[4.5rem] z-20 overflow-x-auto border border-border bg-card shadow-[0_8px_24px_rgba(39,31,25,0.08)]" aria-label={t('charView.sheetNavigation')}>
         <div role="tablist" className="grid grid-cols-5">
           {tabs.map((tab) => (
@@ -726,6 +711,16 @@ export default function CharacterView() {
         </div>
       </nav>
 
+      <CombatOverview character={activeCharacter} state={readCombatForStats(character.combat_state_json)} zh={isZh}
+        vitals={{ hp: activeCharacter.current_hp ?? 0, maxHp: effectiveStats.maxHp, tempHp: character.temp_hp, armorClass: effectiveStats.armorClass, initiative: effectiveStats.initiative, speed: effectiveStats.speed, speedDetail: [...(divineFlight === null ? [] : [`${isZh ? '飞行' : 'Fly'} ${divineFlight} ft`]), ...(fleshSwim === null ? [] : [`${isZh ? '游泳' : 'Swim'} ${fleshSwim} ft`])].join(' · '), proficiencyBonus: effectiveStats.proficiencyBonus, weight: `${automaticTotalWeight} / ${automaticCarryingCapacity ?? '?'} lb`, lifeStatus: t(`charView.life.${lifeStatus}`) }}
+        onNavigate={(target) => {
+          flushSync(() => setActiveTab('combat'))
+          const panel = document.getElementById(target)
+          panel?.focus({ preventScroll: true })
+          panel?.scrollIntoView({ block: 'start' })
+        }}
+      />
+
       <InfusionReviewControls character={character} zh={isZh} busy={Boolean(pending)} onBusy={value => setPending(value ? 'infusion-repair' : null)} onSaved={setCharacter}/>
 
       {activeTab === 'abilities' && <Section title={t('charView.abilityScores')} panelId="character-panel-abilities">
@@ -743,7 +738,8 @@ export default function CharacterView() {
         </div>
       </Section>}
 
-      {activeTab === 'combat' && <CombatBoard onReincarnation={runReincarnation} character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} onSave={saveCombatState}
+      {activeTab === 'combat' && <CombatBoard key={character.id} onReincarnation={runReincarnation} character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} onSave={saveCombatState}
+
         health={<Section title={t('charView.hitPoints')} icon={<HeartPulse />}>
           <p data-testid="life-status" aria-live="polite" className="text-sm font-semibold">{t(`charView.life.${lifeStatus}`)}</p>
         <div className="grid gap-3 rounded border border-border bg-muted/20 p-3">
@@ -849,7 +845,7 @@ export default function CharacterView() {
         </div></details>
       </Section>
         </>}
-        rest={<details data-testid="rest-controls" className="rounded-lg border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{isZh ? '休息与生命骰' : 'Rest & Hit Dice'}</summary><div className="mt-3 space-y-3"><CharacterRestControls character={character} busy={Boolean(pending)} onAction={runAction} /><p className="text-sm text-muted-foreground">{t('charView.restEligibility')}</p></div></details>}
+        rest={<details data-testid="rest-controls" className="rounded-lg border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{isZh ? '休息与生命骰' : 'Rest & Hit Dice'}</summary><div className="mt-3 space-y-3"><CharacterRestControls character={character} busy={Boolean(pending)} onAction={runAction} error={actionError ? t(actionError) : undefined} /><p className="text-sm text-muted-foreground">{t('charView.restEligibility')}</p></div></details>}
       />}
 
 
@@ -1134,36 +1130,6 @@ function ActionButton({
   testId?: string
 }) {
   return <button data-testid={testId} type="button" disabled={disabled} className="min-h-11 rounded-sm border border-border bg-background px-3 text-sm font-semibold transition-[background-color,border-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-40" onClick={onClick}>{children}</button>
-}
-
-function VitalStat({
-  icon,
-  label,
-  value,
-  suffix,
-  testId,
-  accent = false,
-  onClick,
-}: {
-  icon: React.ReactNode
-  label: string
-  value: string | number
-  suffix?: string
-  testId?: string
-  accent?: boolean
-  onClick?: () => void
-}) {
-  const Tag = onClick ? 'button' : 'div'
-  return (
-    <Tag onClick={onClick} className={`relative w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring flex min-h-16 items-center gap-2 border-b border-r border-border px-3 py-2 sm:px-4 ${accent ? 'bg-primary/[0.055]' : 'bg-card'}`}>
-      {accent && <span className="absolute inset-y-0 left-0 w-1 bg-primary" />}
-      <span className="flex size-9 shrink-0 items-center justify-center border border-border bg-[#f4f0e8] text-primary [&>svg]:size-4" aria-hidden="true">{icon}</span>
-      <span className="min-w-0">
-        <span className="block text-xs font-semibold text-muted-foreground">{label}</span>
-        <span data-testid={testId} className="mt-0.5 block truncate text-xl font-bold tracking-tight tabular-nums">{value}{suffix && <small className="ml-1 text-xs font-semibold text-muted-foreground">{suffix}</small>}</span>
-      </span>
-    </Tag>
-  )
 }
 
 let sheetLabelsRequest: Promise<RuleLabel[]> | undefined;

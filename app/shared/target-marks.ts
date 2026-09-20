@@ -76,7 +76,7 @@ export function resolveTargetMark(character: CharacterRecord, combat: CombatStat
     const choice = validateTarget(character, combat, mark.cast.spellId, selection.choice);
     if (choice.target === mark.target) fail('Choose a new creature for the transferred mark');
     if (choice.hexAbility !== (mark.hexAbility ?? undefined)) fail('Transferring Hex preserves the chosen ability');
-    if (combat.classState.attacks.bonusUsed || combat.classState.monk.bonusUsed || combat.classState.twoWeapon || combat.classState.spellTiming.bonus) fail('A bonus action was already used this turn');
+    if (combat.classState.attacks.bonusUsed || combat.classState.monk.bonusUsed || (combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.spellTiming.bonus) fail('A bonus action was already used this turn');
     const previous = mark.target;
     combat.classState.attacks.bonusUsed = true;
     mark.target = choice.target; mark.state = 'active'; mark.downTurn = null;

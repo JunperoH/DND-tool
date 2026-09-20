@@ -99,7 +99,7 @@ export type CharacterRuntimeAction =
   | { type: 'useFeatureResource'; resourceId: string; amount?: number }
   | { type: 'returnFeatureResource'; resourceId: string; amount?: number }
   | { type: 'shortRest'; requestId?:string;expectedRevision?:number;arcaneRecovery?:ArcaneRecoveryChoice;songOfRest?: { roll?: number } }
-  | { type: 'longRest'; recoverHitDice?: Record<string, number>; requestId?: string; expectedRevision?: number };
+  | { type: 'longRest'; endConcentration?: boolean; recoverHitDice?: Record<string, number>; requestId?: string; expectedRevision?: number };
 
 export class CharacterRuntimeError extends Error {
   constructor(message: string) {
