@@ -40,3 +40,21 @@ V4 复用 `app/` 的 Express API、规则引擎和原有角色库 `app/data/char
 ```powershell
 pnpm --dir v4-app build
 ```
+
+### Windows 便携版
+
+双击 `release/DND-RoleSheet-V4-Portable-win-x64.exe`。程序使用已安装的 Edge 或 Chrome 打开独立窗口。关闭窗口时停止本地服务。没有这两种浏览器时，程序使用系统默认浏览器，并提供退出确认框。
+
+首次启动在 EXE 旁创建 `Data` 文件夹。`Data/characters.db` 保存角色，`Data/web-profile` 保存界面偏好。移动或备份已有角色时，请先退出软件，再把 `Data` 与 EXE 一起复制到可写入的文件夹。原网页角色可以在原版导出，再在便携版导入。
+
+在 Windows x64 上构建时使用 Go、Windows 自带的 `tar.exe` 和项目现有 Node.js 依赖。构建默认复用 E 盘共享 Node.js 22.12，也可以通过 `DND_PACKAGING_NODE` 指定项目支持的另一份 Windows x64 `node.exe`。运行 EXE 时使用包内 Node.js 与规则库。
+
+```powershell
+node .\scripts\build-windows-portable.mjs
+```
+
+在已准备 Python Playwright 的开发机上，可用以下命令在独立临时目录验证打包结果和存档重启。
+
+```powershell
+python .\scripts\tests\windows_portable_smoke.py .\release\DND-RoleSheet-V4-Portable-win-x64.exe
+```

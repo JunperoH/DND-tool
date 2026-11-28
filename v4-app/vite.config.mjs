@@ -14,6 +14,7 @@ async function loadFromApp(pkg) {
 }
 
 export default async function createConfig() {
+  const portableBuild = process.env.DND_PORTABLE_BUILD === '1'
   const [{ default: react }, { default: tailwindcss }] = await Promise.all([
     loadFromApp('@vitejs/plugin-react'),
     loadFromApp('@tailwindcss/vite'),
@@ -35,7 +36,10 @@ export default async function createConfig() {
   return {
     root: v4Root,
     publicDir: path.resolve(appRoot, 'public'),
-    plugins: [appNodeModulesFallback, react(), tailwindcss()],
+    plugins: [appNodeModulesFallback, react(), tailwindcss(), ...(portableBuild ? [{
+      name: 'portable-local-fonts',
+      transformIndexHtml: (html) => html.replace(/\s*<link\b[^>]*href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^\"]*"[^>]*>/g, ''),
+    }] : [])],
     resolve: {
       alias: {
         '@v4': path.resolve(v4Root, 'src'),
@@ -63,6 +67,7 @@ export default async function createConfig() {
     build: {
       outDir: path.resolve(v4Root, 'dist'),
       emptyOutDir: true,
+      license: portableBuild,
     },
   }
 }
