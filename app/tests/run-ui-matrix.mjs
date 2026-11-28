@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const modeFlag = process.argv.indexOf('--mode');
 const mode = modeFlag >= 0 ? process.argv[modeFlag + 1] : undefined;
-if (modeFlag >= 0 && !['all-subclasses', 'all-subraces'].includes(mode)) {
-  throw new Error('--mode must be all-subclasses or all-subraces');
+if (modeFlag >= 0 && !['all-subclasses', 'all-subraces', 'legacy-catalogs'].includes(mode)) {
+  throw new Error('--mode must be all-subclasses, all-subraces or legacy-catalogs');
 }
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');

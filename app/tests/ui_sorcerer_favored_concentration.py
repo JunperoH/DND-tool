@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 import json,os,uuid,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -6,6 +8,7 @@ API,UI=os.environ['API_BASE_URL'],os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids=[]
 def api(path,method='GET',body=None):
+ body = tracked_creation_body(path, method, body)
  with urllib.request.urlopen(urllib.request.Request(API+path,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'},method=method)) as r:return json.load(r)
 def act(id,selection):return api(f'/characters/{id}/actions','POST',{'type':'resolveClassAction','selection':selection,'expectedRevision':api(f'/characters/{id}')['revision'],'requestId':str(uuid.uuid4())})
 try:
@@ -17,11 +20,11 @@ try:
    act(id,{'ability':'cast-spell','spellId':'bless','castingClass':'sorcerer','pool':'regular','slotLevel':1});act(id,{'ability':'receive-damage','amount':1})
    context=browser.new_context(viewport={'width':1440 if lang=='zh' else 390,'height':1000 if lang=='zh' else 844});context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   panel=page.get_by_test_id('concentration-check');panel.get_by_test_id('concentration-manual').check();panel.get_by_test_id('concentration-dice').fill('1');panel.get_by_test_id('roll-concentration-save').click()
-   favor=panel.get_by_test_id('concentration-favored');expect(favor).to_be_visible();favor.get_by_test_id('concentration-favored-confirm').check();favor.get_by_test_id('concentration-favored-manual').check();favor.get_by_test_id('concentration-favored-dice').fill('4 5');expect(favor.get_by_test_id('concentration-favored-apply')).to_be_disabled();favor.get_by_test_id('concentration-favored-dice').fill('4 4');favor.get_by_test_id('concentration-favored-apply').click()
-   expect(panel).to_contain_text(l('专注保持','Concentration maintained'));expect(panel.get_by_test_id('concentration-favored-receipt')).to_contain_text('4, 4')
+   panel=page.get_by_test_id('concentration-check');ready(panel.get_by_test_id('concentration-manual')).check();ready(panel.get_by_test_id('concentration-dice')).fill('1');ready(panel.get_by_test_id('roll-concentration-save')).click()
+   favor=panel.get_by_test_id('concentration-favored');expect(ready(favor, interact=False)).to_be_visible();ready(favor.get_by_test_id('concentration-favored-confirm')).check();ready(favor.get_by_test_id('concentration-favored-manual')).check();ready(favor.get_by_test_id('concentration-favored-dice')).fill('4 5');expect(ready(favor.get_by_test_id('concentration-favored-apply'), interact=False)).to_be_disabled();ready(favor.get_by_test_id('concentration-favored-dice')).fill('4 4');ready(favor.get_by_test_id('concentration-favored-apply')).click()
+   expect(ready(panel, interact=False)).to_contain_text(l('专注保持','Concentration maintained'));expect(ready(panel.get_by_test_id('concentration-favored-receipt'), interact=False)).to_contain_text('4, 4')
    result=api(f'/characters/{id}');state=json.loads(result['combat_state_json']);assert state['concentration']=='bless' and result['current_hp']==79
-   page.reload(wait_until='networkidle');expect(panel.get_by_test_id('concentration-favored-receipt')).to_contain_text('4, 4');panel.scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('concentration-favored-receipt'), interact=False)).to_contain_text('4, 4');ready(panel).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
    artifacts=Path(os.environ['TEMP'])/'dnd-combat-acceptance';artifacts.mkdir(exist_ok=True);page.screenshot(path=str(artifacts/f'favored-concentration-{lang}.png'));assert not errors,errors;context.close()
   browser.close()
  print('PASS Favored concentration UI: failure, invalid dice blocked, 2d4 retains Bless, HP unchanged, bilingual mobile and reload')

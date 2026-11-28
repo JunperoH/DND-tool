@@ -9,7 +9,7 @@ import initSqlJs from 'sql.js';
 import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
 import { queryOne, queryAll } from '../server/db.js';
 import { classCombatCommandSchema, resolveClassCombat, type ClassCombatSelection, type CombatRules } from '../shared/class-combat.js';
-import { combatStateSchema, readCombatState, rollKindLabel } from '../shared/combat.js';
+import { combatStateSchema, emptyCombatState, readCombatState, rollKindLabel } from '../shared/combat.js';
 import type { EquipmentData, SpellData } from '../src/engine/types.js';
 
 const SQL = await initSqlJs();
@@ -23,6 +23,7 @@ const rules: CombatRules = {
 };
 function fixture(classes: Array<{ class_id: string; level: number }>, features: string[], extra: Record<string, unknown> = {}) {
   const id = createCharacterRecord(db, { name: 'Weapon rules', level: classes.reduce((sum, cls) => sum + cls.level, 0),
+    combat_state_json: JSON.stringify({ ...emptyCombatState(), turnMode: 'tracked' }),
     max_hp: 100, current_hp: 100, proficiency_bonus: 6, spellcasting_ability_id: 'wis', ability_scores_json: '{"str":18,"dex":14,"con":14,"int":14,"wis":14,"cha":14}',
     saving_throw_prof_json: '["str","con"]', weapon_prof_json: '["simple","martial"]',
     spell_slots_total_json: '[4,3,2]', spell_slots_used_json: '[0,0,0]', computed_snapshot_json: '{"pactSlots":2,"pactLevel":3}',
@@ -74,6 +75,21 @@ const result = (f: ReturnType<typeof c>, index = 0) => session(f).targets[index]
 const apply = (f: ReturnType<typeof c>, index = 0) => f.resolve({ ability: 'spell-save-applied', castId: session(f).cast.id, index, saveId: result(f, index).id });
 const save = (f: ReturnType<typeof c>, index = 0, extra = {}): ClassCombatSelection => ({ ability: 'spell-target-save', castId: session(f).cast.id, index,
   number: (session(f).targets[index].saves.at(-1)?.number ?? 0) + 1, saveAbility: session(f).profile.ability, result: 'roll', rolls: [19, 3], bonus: 2, ...extra });
+
+// A story item raises new spell DCs only while equipped and, if required, attuned.
+for (const item of [
+  { equipped: 1, attuned: true, bonus: 1, dc: 17 },
+  { equipped: 0, attuned: true, bonus: 1, dc: 16 },
+  { equipped: 1, attuned: false, bonus: 1, dc: 16 },
+  { equipped: 1, attuned: true, bonus: undefined, dc: 16 },
+]) {
+  const f = c(6, opts, { combat_state_json: JSON.stringify(emptyCombatState()), _inventory: [{ equipment_id: null, custom_name: 'Dragon orb fragment', notes: 'Spell save DC +1',
+    quantity: 2, is_equipped: item.equipped, item_details_json: JSON.stringify({ requiresAttunement: true, attuned: item.attuned, spellSaveDcBonus: item.bonus }) }] });
+  f.resolve({ ...cast('hold-person', undefined, 2), targets: { ...choice(['Enemy']), targets: [{ name: 'Enemy', metamagic: false }] } });
+  assert.equal(session(f).profile.dc, item.dc);
+  f.resolve(cast('fire-bolt'));
+  assert.equal(f.combat.classState.spellRolls.at(-1)?.profile.attackBonus, 8, 'DC only; spell attack stays the same');
+}
 
 // Ownership, targeting and insufficient costs are atomic failures.
 for (const level of [1, 2]) assert.throws(() => c(level).resolve({ ...cast('fireball', 'careful', 3), targets: choice(['Ally'], true) }), /eligible Metamagic/);

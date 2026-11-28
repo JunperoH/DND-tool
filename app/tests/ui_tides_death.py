@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -46,10 +50,10 @@ try:
   for en in [False,True]:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'))
    id=create(5,subclass_id='wild-magic',max_hp=100,current_hp=100,_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':5}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','wild-magic--tides-of-chaos--lvl1']],_spells=[],_inventory=[]);action(id,{'ability':'receive-damage','amount':100});page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   panel=page.get_by_test_id('favored-death');expect(panel).to_be_visible();panel.get_by_test_id('death-use-tides').check();expect(panel.get_by_test_id('death-dice-preview')).to_have_text('2d20kh1');panel.get_by_test_id('death-roll-manual').check();panel.get_by_test_id('death-roll-die').fill('1');expect(panel.get_by_test_id('death-roll-submit')).to_be_disabled();panel.get_by_test_id('death-other-mode').select_option('disadvantage');expect(panel.get_by_test_id('death-dice-preview')).to_have_text('1d20');panel.get_by_test_id('death-other-mode').select_option('normal');panel.get_by_test_id('death-roll-die').fill('1 12')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('death-roll-submit').click()
-   expect(panel.get_by_test_id('death-roll-result')).to_contain_text('12');expect(panel.get_by_test_id('death-use-tides')).to_be_disabled();assert record(id)['death_save_successes']==1;assert record(id)['death_save_failures']==0;assert used(id)==0
-   page.reload(wait_until='networkidle');expect(panel.get_by_test_id('death-roll-result')).to_contain_text('1 / 12');expect(panel.get_by_test_id('death-roll-result')).to_contain_text('Tides of Chaos used' if en else '混乱之潮已使用');panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('tides-death-en.png' if en else 'tides-death-zh.png')));assert not errors,errors;page.close()
+   panel=page.get_by_test_id('favored-death');expect(ready(panel, interact=False)).to_be_visible();ready(panel.get_by_test_id('death-use-tides')).check();expect(ready(panel.get_by_test_id('death-dice-preview'), interact=False)).to_have_text('2d20kh1');ready(panel.get_by_test_id('death-roll-manual')).check();ready(panel.get_by_test_id('death-roll-die')).fill('1');expect(ready(panel.get_by_test_id('death-roll-submit'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('death-other-mode')).select_option('disadvantage');expect(ready(panel.get_by_test_id('death-dice-preview'), interact=False)).to_have_text('1d20');ready(panel.get_by_test_id('death-other-mode')).select_option('normal');ready(panel.get_by_test_id('death-roll-die')).fill('1 12')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('death-roll-submit')).click()
+   expect(ready(panel.get_by_test_id('death-roll-result'), interact=False)).to_contain_text('12');expect(ready(panel.get_by_test_id('death-use-tides'), interact=False)).to_be_disabled();assert record(id)['death_save_successes']==1;assert record(id)['death_save_failures']==0;assert used(id)==0
+   page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('death-roll-result'), interact=False)).to_contain_text('1 / 12');expect(ready(panel.get_by_test_id('death-roll-result'), interact=False)).to_contain_text('Tides of Chaos used' if en else '混乱之潮已使用');ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('tides-death-en.png' if en else 'tides-death-zh.png')));assert not errors,errors;page.close()
   browser.close()
  print('PASS Tides death UI: zh/en desktop/mobile dying selection, mode cancellation, raw validation, consumption, no SP and reload receipt')
 finally:

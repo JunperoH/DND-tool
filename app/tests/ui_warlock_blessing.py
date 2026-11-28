@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 import json
 import os
 import urllib.request
@@ -9,6 +11,7 @@ assert ':3001' not in API and ':5173' not in UI
 ids = []
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API+path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type':'application/json'})) as r:
         return json.load(r)
 
@@ -27,27 +30,27 @@ try:
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.on('response',lambda r:errors.append(r.text()) if '/actions' in r.url and r.status>=400 else None)
             page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-            page.get_by_role('button',name=l('全部','All'),exact=True).click()
+            ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
             row=page.get_by_test_id(f'combat-action-feature:{fid}'); form=row.get_by_test_id('warlock-blessing')
-            expect(form).to_be_visible();expect(form).to_contain_text(l('无需动作或次数','No action or limited uses'))
+            expect(ready(form, interact=False)).to_be_visible();expect(ready(form, interact=False)).to_contain_text(l('无需动作或次数','No action or limited uses'))
             target=form.get_by_test_id('blessing-target');confirm=form.get_by_test_id('blessing-confirm');button=form.get_by_test_id('blessing-apply')
-            expect(button).to_be_disabled();target.fill('Orc A');expect(button).to_be_disabled();confirm.check()
+            expect(ready(button, interact=False)).to_be_disabled();ready(target).fill('Orc A');expect(ready(button, interact=False)).to_be_disabled();ready(confirm).check()
             assert button.bounding_box()['height']>=44
-            before=api(f'/characters/{id}');button.dblclick()
-            expect(form.get_by_test_id('blessing-receipt').first).to_contain_text('0 → 8');expect(target).to_have_value('');expect(confirm).not_to_be_checked()
+            before=api(f'/characters/{id}');ready(button).dblclick()
+            expect(ready(form.get_by_test_id('blessing-receipt').first, interact=False)).to_contain_text('0 → 8');expect(ready(target, interact=False)).to_have_value('');expect(confirm).not_to_be_checked()
             c=api(f'/characters/{id}');assert c['revision']==before['revision']+1;assert c['temp_hp']==8;assert c['current_hp']==12
-            assert c['feature_resources_json']==before['feature_resources_json'];expect(button).to_be_disabled()
-            page.reload(wait_until='networkidle');expect(form.get_by_test_id('blessing-receipt').first).to_contain_text('0 → 8')
+            assert c['feature_resources_json']==before['feature_resources_json'];expect(ready(button, interact=False)).to_be_disabled()
+            page.reload(wait_until='networkidle');expect(ready(form.get_by_test_id('blessing-receipt').first, interact=False)).to_contain_text('0 → 8')
             api(f'/characters/{id}/actions','POST',{'type':'gainTempHp','amount':20});page.reload(wait_until='networkidle')
-            target.fill('Orc B');confirm.check();form.get_by_test_id('blessing-choice').select_option('keep');button.click()
-            expect(form.get_by_test_id('blessing-receipt').first).to_contain_text('20 → 20');assert api(f'/characters/{id}')['temp_hp']==20
-            target.fill('Orc C');confirm.check();form.get_by_test_id('blessing-choice').select_option('replace');button.click()
-            expect(form.get_by_test_id('blessing-receipt').first).to_contain_text('20 → 8');assert api(f'/characters/{id}')['temp_hp']==8
+            ready(target).fill('Orc B');ready(confirm).check();ready(form.get_by_test_id('blessing-choice')).select_option('keep');ready(button).click()
+            expect(ready(form.get_by_test_id('blessing-receipt').first, interact=False)).to_contain_text('20 → 20');assert api(f'/characters/{id}')['temp_hp']==20
+            ready(target).fill('Orc C');ready(confirm).check();ready(form.get_by_test_id('blessing-choice')).select_option('replace');ready(button).click()
+            expect(ready(form.get_by_test_id('blessing-receipt').first, interact=False)).to_contain_text('20 → 8');assert api(f'/characters/{id}')['temp_hp']==8
             api(f'/characters/{id}/actions','POST',{'type':'shortRest'});page.reload(wait_until='networkidle');assert api(f'/characters/{id}')['temp_hp']==8
             api(f'/characters/{id}/actions','POST',{'type':'longRest'});page.reload(wait_until='networkidle');assert api(f'/characters/{id}')['temp_hp']==0
-            expect(form.get_by_test_id('blessing-receipt').first).to_contain_text('20 → 8')
+            expect(ready(form.get_by_test_id('blessing-receipt').first, interact=False)).to_contain_text('20 → 8')
             assert not errors,errors;assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-            form.scroll_into_view_if_needed();artifacts=Path(os.environ['TEMP'])/'dnd-combat-acceptance';artifacts.mkdir(exist_ok=True)
+            ready(form).scroll_into_view_if_needed();artifacts=Path(os.environ['TEMP'])/'dnd-combat-acceptance';artifacts.mkdir(exist_ok=True)
             page.screenshot(path=str(artifacts/f'warlock-blessing-{lang}.png'));context.close()
         browser.close()
     print('PASS warlock blessing UI: zh1440/en390 inline trigger confirmation, double click once, keep/replace, actual HP unchanged, refresh, short/long rest and retained bilingual receipts, 44px controls and no overflow')

@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Infuse specific objects and use their actual combat controls, on an isolated stack."""
 import json
 import os
@@ -12,6 +14,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as r:
         return json.load(r)
 
@@ -37,47 +40,47 @@ try:
             id = r['id']; ids.append(id); original = record(id)
             keys = {i['equipment_id']: i['instance_id'] for i in original['inventory']}
             page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-            page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
-            panel = page.get_by_test_id('infusion-controls'); expect(panel).to_be_visible()
+            ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
+            panel = page.get_by_test_id('infusion-controls'); expect(ready(panel, interact=False)).to_be_visible()
             apply = panel.get_by_role('button', name=l('为此物品注法', 'Infuse this item'), exact=True)
-            expect(apply).to_be_disabled()
-            panel.get_by_role('button', name=l('前往休息与生命骰', 'Open Rest & Hit Dice'), exact=True).click()
-            page.get_by_test_id('long-rest').click(); page.get_by_test_id('confirm-rest').click()
+            expect(ready(apply, interact=False)).to_be_disabled()
+            ready(panel.get_by_role('button', name=l('前往休息与生命骰', 'Open Rest & Hit Dice'), exact=True)).click()
+            ready(page.get_by_test_id('long-rest')).click(); ready(page.get_by_test_id('confirm-rest')).click()
             expect(page.get_by_test_id('rest-preview')).to_have_count(0)
             for kind, item in [('enhanced-defense', 'shield'), ('enhanced-weapon', 'longsword'), ('returning-weapon', 'handaxe')]:
-                panel.get_by_label(l('已知注法', 'Known infusion'), exact=True).select_option(kind)
-                panel.get_by_label(l('目标物品', 'Target item'), exact=True).select_option(keys[item])
-                if kind == 'enhanced-weapon': expect(panel).to_contain_text(l('拆出 1 件', 'One item will be split'))
-                if kind == 'returning-weapon': expect(panel.get_by_test_id('infusion-replacement')).to_contain_text(l('盾牌', 'Shield'))
-                panel.get_by_role('checkbox').check()
+                ready(panel.get_by_label(l('已知注法', 'Known infusion'), exact=True)).select_option(kind)
+                ready(panel.get_by_label(l('目标物品', 'Target item'), exact=True)).select_option(keys[item])
+                if kind == 'enhanced-weapon': expect(ready(panel, interact=False)).to_contain_text(l('拆出 1 件', 'One item will be split'))
+                if kind == 'returning-weapon': expect(ready(panel.get_by_test_id('infusion-replacement'), interact=False)).to_contain_text(l('盾牌', 'Shield'))
+                ready(panel.get_by_role('checkbox')).check()
                 before = record(id)
                 apply.evaluate("el => { el.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:1})); el.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:2})); }")
-                expect(panel.get_by_test_id('infusion-' + kind)).to_be_visible()
+                expect(ready(panel.get_by_test_id('infusion-' + kind), interact=False)).to_be_visible()
                 assert record(id)['revision'] == before['revision'] + 1
-                if kind == 'enhanced-defense': expect(page.get_by_test_id('stat-armorClass')).to_have_text(str(original['derived']['snapshot']['armorClass'] + 1))
+                if kind == 'enhanced-defense': expect(ready(page.get_by_test_id('stat-armorClass'), interact=False)).to_have_text(str(original['derived']['snapshot']['armorClass'] + 1))
             expect(panel.get_by_test_id('infusion-enhanced-defense')).to_have_count(0)
-            expect(page.get_by_test_id('stat-armorClass')).to_have_text(str(original['derived']['snapshot']['armorClass']))
-            page.reload(wait_until='networkidle'); expect(panel.get_by_test_id('infusion-enhanced-weapon')).to_be_visible()
+            expect(ready(page.get_by_test_id('stat-armorClass'), interact=False)).to_have_text(str(original['derived']['snapshot']['armorClass']))
+            page.reload(wait_until='networkidle'); expect(ready(panel.get_by_test_id('infusion-enhanced-weapon'), interact=False)).to_be_visible()
             infused = next(i for i in state(id)['items'] if i['kind'] == 'enhanced-weapon')
             weapon = page.get_by_test_id('combat-action-weapon:longsword')
             chooser = weapon.get_by_label(l('使用哪一件武器', 'Physical weapon'), exact=True)
-            expect(chooser).to_be_visible()
-            chooser.select_option(keys['longsword']); ordinary = weapon.get_by_test_id('weapon-attack-longsword').inner_text()
-            chooser.select_option(infused['itemKey']); enhanced = weapon.get_by_test_id('weapon-attack-longsword').inner_text()
+            expect(ready(chooser, interact=False)).to_be_visible()
+            ready(chooser).select_option(keys['longsword']); ordinary = weapon.get_by_test_id('weapon-attack-longsword').inner_text()
+            ready(chooser).select_option(infused['itemKey']); enhanced = weapon.get_by_test_id('weapon-attack-longsword').inner_text()
             assert int(enhanced) == int(ordinary) + 1
-            weapon.get_by_test_id('quick-attack').click(); expect(weapon.get_by_test_id('quick-result')).to_be_visible()
+            ready(weapon.get_by_test_id('quick-attack')).click(); expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_be_visible()
             roll = json.loads(record(id)['combat_state_json'])['history'][0]
             assert roll['magicalAttack'] and roll['markAttack']['weaponInfusion']['itemKey'] == infused['itemKey']
             # A natural 1 has no damage. Other results use the bound item and resolve the actual damage button.
             natural = roll['rows'][0]['dice'][0]
             if natural != 1:
-                weapon.get_by_label(l('命中情况', 'Attack outcome'), exact=True).select_option('critical' if natural == 20 else 'hit')
-                weapon.get_by_test_id('quick-damage').click()
-                expect(weapon.get_by_test_id('quick-result')).to_be_visible()
+                ready(weapon.get_by_label(l('命中情况', 'Attack outcome'), exact=True)).select_option('critical' if natural == 20 else 'hit')
+                ready(weapon.get_by_test_id('quick-damage')).click()
+                expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_be_visible()
                 page.wait_for_function("id => fetch('/api/characters/' + id).then(r=>r.json()).then(c=>JSON.parse(c.combat_state_json).history[0].kind === 'damage')", arg=id)
                 damage = json.loads(record(id)['combat_state_json'])['history'][0]
                 assert damage['markAttack']['weaponInfusion']['itemKey'] == infused['itemKey'] and damage['weaponDamageOf'] == roll['id']
-            panel.scroll_into_view_if_needed()
+            ready(panel).scroll_into_view_if_needed()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors
             page.screenshot(path=str(artifacts / f'artificer-infusions-{lang}.png'))

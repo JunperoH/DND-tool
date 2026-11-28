@@ -1,4 +1,5 @@
 import type { CharacterRecord } from './character-document.js';
+import { baseEquipmentId } from './magic-equipment.js';
 import type { EquipmentData } from '../src/engine/types.js';
 import type { CombatWeapon } from './weapon-combat.js';
 import { classLevel, parseCombatJson } from './combat-character.js';
@@ -30,8 +31,9 @@ export function weaponGripDice(weapon: CombatWeapon, grip: 'one' | 'two', delive
   if (grip === 'one' && properties.includes('two-handed')) throw new CharacterRuntimeError('This weapon needs two hands');
   if (grip === 'two' && !properties.includes('two-handed') && !properties.includes('versatile')) throw new CharacterRuntimeError('This weapon has no two-handed damage mode');
   if (grip === 'two' && delivery === 'melee' && properties.includes('versatile')) {
-    if (!versatileDice[weapon.id]) throw new CharacterRuntimeError('Versatile damage is unavailable for this weapon');
-    return versatileDice[weapon.id];
+    const dice = versatileDice[baseEquipmentId(weapon.id)];
+    if (!dice) throw new CharacterRuntimeError('Versatile damage is unavailable for this weapon');
+    return dice;
   }
   return weapon.damage_dice ?? '';
 }

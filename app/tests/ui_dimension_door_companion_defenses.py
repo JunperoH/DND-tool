@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Dimension Door companion resolution, using isolated characters."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -31,7 +35,7 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 try:
  with sync_playwright() as p:
@@ -48,17 +52,17 @@ try:
     choice={'to':'Landing room','feet':50,'destinationPlane':'Material','destinationMethod':'visualized','destinationOccupied':True,'carriedWeight':0,'companion':{'name':'Companion','size':'Medium','feet':5,'willing':True,'gearWeight':0,'carryingCapacity':210},'failureDice':[4,4,4,4] if grave else [6,6,6,6]}
     action(caster,{'ability':'cast-spell','spellId':'dimension-door','pool':'regular','slotLevel':4,'dimensionDoor':choice});cast_id=state(caster)['classState']['spellCasts'][0]['id'];caster_before=record(caster)
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,companion,en)
-    page.get_by_test_id('movement-controls').locator(':scope > summary').click();panel=page.get_by_test_id('dimension-companion-controls');panel.locator(':scope > summary').click()
-    panel.get_by_test_id('dimension-find-caster').click();panel.get_by_test_id('dimension-caster').select_option(str(caster));panel.get_by_test_id('dimension-companion-cast').select_option(cast_id)
-    button=panel.get_by_test_id('dimension-companion-resolve');expect(button).to_be_disabled()
+    ready(page.get_by_test_id('movement-controls').locator(':scope > summary')).click();panel=page.get_by_test_id('dimension-companion-controls');ready(panel.locator(':scope > summary')).click()
+    ready(panel.get_by_test_id('dimension-find-caster')).click();ready(panel.get_by_test_id('dimension-caster')).select_option(str(caster));ready(panel.get_by_test_id('dimension-companion-cast')).select_option(cast_id)
+    button=panel.get_by_test_id('dimension-companion-resolve');expect(ready(button, interact=False)).to_be_disabled()
     if mode=='bastion':
-     panel.get_by_test_id('companion-bastion').select_option('2');dice=panel.get_by_test_id('companion-bastion-dice');dice.fill('8');panel.get_by_test_id('dimension-companion-confirm').check();expect(button).to_be_disabled();dice.press('End');dice.press('Space');dice.press('8');expect(dice).to_have_value('8 8')
+     ready(panel.get_by_test_id('companion-bastion')).select_option('2');dice=panel.get_by_test_id('companion-bastion-dice');ready(dice).fill('8');ready(panel.get_by_test_id('dimension-companion-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();dice.press('End');dice.press('Space');dice.press('8');expect(ready(dice, interact=False)).to_have_value('8 8')
     elif grave:
-     panel.get_by_test_id('strength-grave-enable').check();panel.get_by_test_id('strength-grave-rolls').fill('21');panel.get_by_test_id('dimension-companion-confirm').check();expect(button).to_be_disabled();panel.get_by_test_id('strength-grave-rolls').fill('20' if mode=='grave-pass' else '1')
+     ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-rolls')).fill('21');ready(panel.get_by_test_id('dimension-companion-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('strength-grave-rolls')).fill('20' if mode=='grave-pass' else '1')
     else:
-     panel.get_by_test_id('companion-'+mode).check();panel.get_by_test_id('dimension-companion-confirm').check();expect(button).to_be_disabled();panel.get_by_test_id('companion-defense-source').fill('Companion force defense')
-    expect(panel.get_by_test_id('dimension-companion-confirm')).not_to_be_checked();panel.get_by_test_id('dimension-companion-confirm').check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+     ready(panel.get_by_test_id('companion-'+mode)).check();ready(panel.get_by_test_id('dimension-companion-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('companion-defense-source')).fill('Companion force defense')
+    expect(panel.get_by_test_id('dimension-companion-confirm')).not_to_be_checked();ready(panel.get_by_test_id('dimension-companion-confirm')).check()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
     assert response.value.status==200,response.value.text();c=state(companion);receipt=c['classState']['dimensionDoorArrivals'][0];source=state(caster)['classState']['spellCasts'][0]['dimensionDoor'];actual=8 if mode=='bastion' else 16 if grave else 0 if mode=='immune' else 48
     assert not source['companionPending'] and source['companionResolution']==receipt['resolution'];assert receipt['resolution']['damage']==actual
     assert record(companion)['current_hp']==(1 if mode=='grave-pass' else 0 if mode=='grave-fail' else 100-actual)
@@ -67,9 +71,9 @@ try:
      assert c['classState']['sorcerer']['bastion']['remaining']==1;assert json.loads(record(companion)['feature_resources_json'])['rule:sorcerer:font-of-magic']['used']==3
     if grave:assert c['classState']['sorcerer']['grave']['used']==(mode=='grave-pass')
     for key in ['current_hp','spell_slots_used_json','feature_resources_json']:assert record(caster)[key]==caster_before[key]
-    expect(panel.get_by_test_id('dimension-companion-receipt')).to_contain_text(str(actual));overflow(page);panel.screenshot(path=str(artifacts/f'dimension-companion-defense-{mode}-{en}-{width}.png'))
-    page.reload(wait_until='networkidle');page.get_by_test_id('movement-controls').locator(':scope > summary').click();panel=page.get_by_test_id('dimension-companion-controls');panel.locator(':scope > summary').click();expect(panel.get_by_test_id('dimension-companion-receipt')).to_contain_text(str(actual))
-    open_all(page,caster,en);expect(page.get_by_test_id('dimension-receipt')).to_contain_text('#'+str(companion));page.close()
+    expect(ready(panel.get_by_test_id('dimension-companion-receipt'), interact=False)).to_contain_text(str(actual));overflow(page);panel.screenshot(path=str(artifacts/f'dimension-companion-defense-{mode}-{en}-{width}.png'))
+    page.reload(wait_until='networkidle');ready(page.get_by_test_id('movement-controls').locator(':scope > summary')).click();panel=page.get_by_test_id('dimension-companion-controls');ready(panel.locator(':scope > summary')).click();expect(ready(panel.get_by_test_id('dimension-companion-receipt'), interact=False)).to_contain_text(str(actual))
+    open_all(page,caster,en);expect(ready(page.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text('#'+str(companion));page.close()
   browser.close()
  print('PASS Dimension Door companion defenses: Bastion, Grave success/failure, immunity, vulnerability, dual receipts and reload across bilingual desktop/mobile')
 finally:

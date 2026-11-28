@@ -14,7 +14,7 @@ export function defensiveFieldLimit(c: CharacterRecord) { return Math.max(0, com
 export function syncDefensiveField(combat: CombatState, runtime: CharacterRuntimeState, reason?: 'doffed' | 'armor-ended' | 'long-rest' | 'manual-edit') {
   for (const field of combat.classState.artificer.arcaneArmor.fields) {
     if (field.status !== 'active') continue;
-    if (runtime.tempHpSource?.id === field.id && runtime.tempHp > 0) field.remaining = runtime.tempHp;
+    if (runtime.tempHpSource?.kind === 'defensive-field' && runtime.tempHpSource.id === field.id && runtime.tempHp > 0) field.remaining = runtime.tempHp;
     else {
       field.remaining = 0; field.status = reason ?? (runtime.tempHp > 0 ? 'replaced' : 'depleted'); field.endedAt = new Date().toISOString();
     }
@@ -42,6 +42,7 @@ export function activateDefensiveField(c: CharacterRecord, combat: CombatState, 
  * prevents new uses but does not retroactively replace already granted HP. */
 export function reconcileDefensiveField(c: CharacterRecord, combat: CombatState, current: CharacterRuntimeState) {
   const source = current.tempHpSource;
+  if (source?.kind === 'spell') { syncDefensiveField(combat, current); return current; }
   let runtime = current;
   if (source && !combat.classState.artificer.arcaneArmor.fields.some(f => f.id === source.id && f.armorId === source.armorId && f.status === 'active')) {
     runtime = {...current}; delete runtime.tempHpSource; syncDefensiveField(combat, runtime); return runtime;

@@ -1,0 +1,123 @@
+{
+  "before": {
+    "counts_by_source": {
+      "equipment": {
+        "phb2014": 237
+      },
+      "backgrounds": {
+        "gotg2023": 2,
+        "phb2014": 13
+      },
+      "spells": {
+        "ftod2021": 7,
+        "phb2014": 361,
+        "scc2021": 1,
+        "tcoe2020": 21,
+        "xgte2017": 95
+      },
+      "subclasses": {
+        "ftod2021": 2,
+        "gotg2023": 1,
+        "phb2014": 40,
+        "tcoe2020": 30,
+        "xgte2017": 31
+      },
+      "races": {
+        "ftod2021": 3,
+        "motm2022": 30,
+        "mtof2018": 1,
+        "phb2014": 9,
+        "tcoe2020": 1,
+        "vgm2016": 13
+      },
+      "feats": {
+        "ftod2021": 3,
+        "gotg2023": 8,
+        "mtof2018": 1,
+        "phb2014": 42,
+        "tcoe2020": 15,
+        "xgte2017": 15
+      }
+    },
+    "checks": {
+      "healing_potion": false,
+      "pirate": false,
+      "beast_master_candidates": 0,
+      "equipment_rules_missing_chinese": 109
+    },
+    "missing_catalog_chinese_names": {
+      "equipment": []
+    }
+  },
+  "after": {
+    "counts_by_source": {
+      "equipment": {
+        "phb2014": 238,
+        "srd2014": 352
+      },
+      "backgrounds": {
+        "egw2020": 2,
+        "gotg2023": 2,
+        "phb2014": 18,
+        "scag2015": 13,
+        "scc2021": 5
+      },
+      "monsters": {
+        "srd2014": 334
+      },
+      "magic_item_rules": {
+        "all": 353
+      },
+      "basic_rules": {
+        "phb2014": 33,
+        "xgte2017": 2
+      },
+      "spells": {
+        "egw2020": 15,
+        "ftod2021": 7,
+        "phb2014": 361,
+        "scc2021": 5,
+        "tcoe2020": 21,
+        "xgte2017": 95
+      },
+      "subclasses": {
+        "dmg2014": 2,
+        "egw2020": 3,
+        "ftod2021": 2,
+        "gotg2023": 1,
+        "phb2014": 40,
+        "scag2015": 6,
+        "tcoe2020": 30,
+        "xgte2017": 31
+      },
+      "races": {
+        "ftod2021": 3,
+        "motm2022": 30,
+        "mtof2018": 1,
+        "phb2014": 9,
+        "scc2021": 1,
+        "tcoe2020": 1,
+        "vgm2016": 13
+      },
+      "feats": {
+        "ftod2021": 3,
+        "gotg2023": 8,
+        "mtof2018": 1,
+        "phb2014": 42,
+        "scc2021": 2,
+        "tcoe2020": 15,
+        "xgte2017": 15
+      }
+    },
+    "checks": {
+      "healing_potion": true,
+      "pirate": true,
+      "beast_master_candidates": 43,
+      "equipment_rules_missing_chinese": 0
+    },
+    "missing_catalog_chinese_names": {
+      "monsters": [],
+      "equipment": []
+    }
+  }
+}

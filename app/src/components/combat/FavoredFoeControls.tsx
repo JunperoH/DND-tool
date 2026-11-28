@@ -13,7 +13,7 @@ export function FavoredFoeChoiceControl({ character, value, onChange, zh, disabl
   const resource = JSON.parse(character.feature_resources_json || '{}')[FAVORED_FOE_RESOURCE];
   const remaining = resource ? Math.max(0, resource.max - resource.used) : 0;
   const available = combat.classState.ownTurn && !combat.classState.usedThisTurn.includes(FAVORED_FOE) && foe?.firstDamageTurn !== combat.classState.turn;
-  return <fieldset disabled={disabled || !creature} className="min-w-0 space-y-2 rounded border border-[#c2d2c9] p-3 text-sm" data-testid="favored-foe-choice">
+  return <fieldset disabled={disabled || !creature} className="min-w-0 space-y-2 rounded border border-success-edge p-3 text-sm" data-testid="favored-foe-choice">
     <label className="block">{l('本击宿怨', 'Favored Foe for this hit')}<select className={combatInput} value={value?.mode ?? ''} onChange={e => onChange(e.target.value === 'mark' ? { mode: 'mark', addDamage: available, firstHitThisTurn: false, replaceConcentration: false } : e.target.value === 'damage' && foe ? { mode: 'damage', markId: foe.id, addDamage: true, firstHitThisTurn: false } : undefined)}>
       <option value="">{l('不使用', 'Do not use')}</option><option value="mark" disabled={!remaining}>{l(`标记本击目标 · 剩余 ${remaining}`, `Mark this hit target · ${remaining} remaining`)}</option>
       {foe?.state === 'active' && <option value="damage" disabled={!available}>{l('附加伤害', 'Add damage')} · {foe.target}</option>}

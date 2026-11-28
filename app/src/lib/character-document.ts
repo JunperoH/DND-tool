@@ -6,6 +6,8 @@ import type { AbilityBonus, AbilityScores, LevelChoice } from '@/engine/types';
 import { ABILITY_KEYS } from '@/engine/types';
 import { computeFinalAbilityScores } from '@/engine/ability-scores';
 import { characterLifeStatus } from '../../shared/character-runtime';
+import { readCombatState } from '../../shared/combat';
+import { isManagedSorcererSpellOwner, sorcererBonusSpells, withoutManagedSorcererSpellChoices } from './sorcerer-bonus-spells';
 import type { FeatureChoice, WizardSnapshot } from '@/stores/character-creation';
 import {
   CHARACTER_DATA_VERSION,
@@ -35,6 +37,7 @@ export interface BuildCharacterDocumentOptions {
   snapshot: WizardSnapshot;
   computed: ComputedCharacter;
   selectedSpells: string[];
+  spellcastingSources?: ReadonlyMap<string, string>;
   existing?: RuntimeCharacterState | null;
   generatedAt?: string;
 }
@@ -69,9 +72,12 @@ interface StoredRuleChoiceRecord {
 interface StoredSpellRecord {
   spell_id: string;
   is_always_prepared?: number;
+  grant_owner_id?: string | null;
+  spellcasting_source?: string | null;
 }
 
 interface StoredInventoryRecord {
+  item_details_json?: string | null;
   id?: number;
   instance_id?: string | null;
   equipment_id?: string | null;
@@ -147,6 +153,7 @@ function migrateStoredSnapshot(
       hitDieRolls: item.hitDieRolls
         ? [...item.hitDieRolls]
         : savedHitDice(character, item.classId),
+      hitPointMethods: item.hitPointMethods ? [...item.hitPointMethods] : undefined,
     })),
   };
 }
@@ -155,6 +162,7 @@ export function restoreCharacterDocument(
   character: StoredCharacterDocument,
 ): WizardSnapshot {
   const liveInventory = character.inventory.map((item, index) => ({
+    ...(Object.hasOwn(item, 'item_details_json') ? { itemDetailsJson: item.item_details_json ?? null } : {}),
     ...(item.instance_id || item.id !== undefined ? { instanceId: inventoryItemKey(item, index) } : {}),
     equipmentId: item.equipment_id ?? '',
     ...(item.custom_name ? { customName: item.custom_name } : {}),
@@ -168,6 +176,7 @@ export function restoreCharacterDocument(
     const migrated = migrateStoredSnapshot(stored, character);
     if (migrated) return {
       ...migrated,
+      featureChoices: withoutManagedSorcererSpellChoices(migrated.featureChoices),
       characterName: character.name,
       playerName: character.player_name ?? '',
       inventory: liveInventory,
@@ -191,7 +200,12 @@ export function restoreCharacterDocument(
     featId: typeof row.feat_id === 'string' ? row.feat_id : undefined,
   }));
   const featureChoices: Record<string, FeatureChoice[]> = {};
+  const obsoleteBonusChoices = new Set<string>();
   for (const row of character.ruleChoices) {
+    if (row.option_type === 'spell' && isManagedSorcererSpellOwner(row.owner_id)) {
+      if (row.option_id) obsoleteBonusChoices.add(row.option_id);
+      continue;
+    }
     const choiceId = String(row.choice_id ?? '');
     if (!choiceId) continue;
     const option: FeatureChoice = {
@@ -226,7 +240,8 @@ export function restoreCharacterDocument(
     customRacialBonuses: [],
     skillProficiencies: parseJson(character.skill_prof_json, []),
     selectedSpells: character.spells
-      .filter((spell) => spell.is_always_prepared !== 1)
+      .filter(spell => spell.is_always_prepared !== 1 && !isManagedSorcererSpellOwner(spell.grant_owner_id)
+        && (spell.spellcasting_source || !obsoleteBonusChoices.has(spell.spell_id)))
       .map((spell) => spell.spell_id),
     levelChoices,
     featureChoices,
@@ -281,12 +296,28 @@ export async function prepareLegacyCharacterForEditing(
 }
 
 export function buildCharacterDocument({
-  snapshot,
+  snapshot: draft,
   computed,
   selectedSpells,
+  spellcastingSources,
   existing,
   generatedAt = new Date().toISOString(),
 }: BuildCharacterDocumentOptions): CharacterSaveDocument {
+  const activeBonus = sorcererBonusSpells(draft.classes, readCombatState(existing?.combat_state_json).classState.sorcerer);
+  const snapshot = {
+    ...draft,
+    featureChoices: withoutManagedSorcererSpellChoices(draft.featureChoices),
+    selectedSpells: draft.selectedSpells.filter(id => !activeBonus?.ids.includes(id)),
+  };
+  const obsoleteBonusChoices = new Set(Object.values(draft.featureChoices).flat()
+    .filter(choice => choice.optionType === 'spell' && isManagedSorcererSpellOwner(choice.ownerId))
+    .map(choice => choice.id));
+  const retainedSpells = new Set([
+    ...snapshot.selectedSpells,
+    ...Object.values(snapshot.featureChoices).flat().filter(choice => choice.optionType === 'spell').map(choice => choice.id),
+  ]);
+  const ordinaryAndSelectedGrants = selectedSpells.filter(id =>
+    !activeBonus?.ids.includes(id) && (!obsoleteBonusChoices.has(id) || retainedSpells.has(id)));
   const primaryClass = snapshot.classes[0];
   const totalLevel = snapshot.classes.reduce((sum, item) => sum + item.level, 0);
   const customOverrides = parseJson<Partial<Record<'maxHp', number>>>(
@@ -310,20 +341,32 @@ export function buildCharacterDocument({
     ? JSON.stringify(Array.from({length: slotCount}, (_, index) => Math.max(0, previousSpellSlotsUsed[index] ?? 0)))
     : null;
   const persistedSpells = new Map<string, CharacterSpellDocument>(
-    selectedSpells.map((spellId) => [
+    ordinaryAndSelectedGrants.map((spellId) => [
       spellId,
       {
         spell_id: spellId,
         is_prepared: 0,
         is_always_prepared: 0,
         casting_origin: 'class' as const,
-        spellcasting_source: snapshot.classes.length === 1 && snapshot.classes[0].classId === 'sorcerer' && snapshot.classes[0].subclassId === 'divine-soul' ? 'sorcerer' : null,
+        spellcasting_source: spellcastingSources?.get(spellId) ?? (
+          snapshot.classes.length === 1 && snapshot.classes[0].classId === 'sorcerer' && snapshot.classes[0].subclassId === 'divine-soul' ? 'sorcerer' : null
+        ),
         grant_owner_type: null,
         grant_owner_id: null,
       },
     ]),
   );
-  for (const spell of computed.grantedSpells) {
+  const grants = computed.grantedSpells.filter(spell => !isManagedSorcererSpellOwner(spell.grantOwnerId));
+  if (activeBonus && computed.grantedSpells.some(spell => spell.grantOwnerId === activeBonus.owner)) {
+    grants.push(...activeBonus.ids.map(id => ({
+      id,
+      prepared: false,
+      spellcastingSource: 'sorcerer',
+      grantOwnerType: 'class_feature',
+      grantOwnerId: activeBonus.owner,
+    })));
+  }
+  for (const spell of grants) {
     const selectedAsClassSpell = persistedSpells.has(spell.id);
     persistedSpells.set(spell.id, {
       spell_id: spell.id,
@@ -441,6 +484,7 @@ export function buildCharacterDocument({
     })),
     _spells: [...persistedSpells.values()],
     _inventory: snapshot.inventory.map((item) => ({
+      ...(item.itemDetailsJson !== undefined ? { item_details_json: item.itemDetailsJson } : {}),
       ...(item.instanceId ? { instance_id: item.instanceId } : {}),
       equipment_id: item.equipmentId || null,
       ...(item.customName ? { custom_name: item.customName } : {}),

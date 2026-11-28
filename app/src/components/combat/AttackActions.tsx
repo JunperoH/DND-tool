@@ -48,7 +48,7 @@ export function AttackActions(props: Props) {
   }
   return <div className="space-y-3" data-testid="attack-actions">
     {combat.classState.polymorph&&<p data-testid="polymorph-no-attacks">{l('绵羊形态没有有效攻击；恢复原形后才能再次开始攻击动作。','The sheep form has no effective attacks. Restore your original form before starting another Attack action.')}</p>}
-    <div className="space-y-2 rounded-md border border-[#d6d0c7] bg-[#faf7f0] p-3 text-sm">
+    <div className="space-y-2 rounded-md border border-border bg-card p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>{l('攻击动作', 'Attack action')} · {l(`${count} 击`, `${count} attacks`)}</strong>
         <button className={combatPrimary} data-testid="start-attack-action" disabled={cannotStart} onClick={() => void start()}>{l('开始攻击动作', 'Start Attack action')}</button></div>
       {!active && <>{combat.turnMode === 'tracked' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={available} disabled={blocked} onChange={(e) => setAvailable(e.target.checked)} /><span>{effectiveSource === 'haste' ? l('加速术生效且本次额外动作可用', 'Haste is active and its additional action is available') : l('确认本次动作可用', 'Confirm this action is available')}</span></label>}
@@ -61,11 +61,17 @@ export function AttackActions(props: Props) {
       {resolution.error && <p role="alert">{l('未能开始攻击动作，请检查回合与动作来源。', 'Could not start the Attack action; check the turn and source.')}</p>}
     </div>
     {state.action && <ActionSequence key={state.action.id} {...props} action={state.action} />}
-    {state.magic && <div className="space-y-2 rounded-md border border-[#c3b69a] bg-[#fffdfa] p-3" data-testid="attack-sequence-magic">
-      <h3 className="font-semibold">{state.magic.featureId === BATTLE_MAGIC ? l('战斗魔法', 'Battle Magic') : l('战争魔法', 'War Magic')} · {l('附赠攻击', 'Bonus attack')}</h3>
-      <p className="text-sm text-[#615c54]">{zh ? state.magic.spellName : state.magic.spellNameEn} → {l('一次武器攻击，本回合有效', 'one weapon attack this turn')}</p>
-      {state.magic.expired ? <p className="text-sm">{l('本次机会已失效', 'This opportunity expired')}</p> : <SequenceStrike key={state.magic.id} {...props} source="magic" sequenceId={state.magic.id} index={0} strike={state.magic.strike} actions={weapons(character, combat).filter((action) => !action.preset?.weaponOptions?.flourish)} />}
-    </div>}
+    <MagicFollowupAttack {...props} />
+  </div>;
+}
+export function MagicFollowupAttack({ castId, ...props }: Props & { castId?: string }) {
+  const { character, zh } = props, l = (cn: string, en: string) => zh ? cn : en;
+  const combat = readCombatState(character.combat_state_json), magic = combat.classState.attacks.magic;
+  if (!magic || (castId && magic.id !== castId)) return null;
+  return <div className="space-y-2 rounded-md border border-frame bg-card p-3" data-testid="attack-sequence-magic">
+    <h3 className="font-semibold">{magic.featureId === BATTLE_MAGIC ? l('战斗魔法', 'Battle Magic') : l('战争魔法', 'War Magic')} · {l('附赠攻击', 'Bonus attack')}</h3>
+    <p className="text-sm text-muted-foreground">{zh ? magic.spellName : magic.spellNameEn} → {l('一次武器攻击，本回合有效', 'one weapon attack this turn')}</p>
+    {magic.expired ? <p className="text-sm">{l('本次机会已失效', 'This opportunity expired')}</p> : <SequenceStrike key={magic.id} {...props} source="magic" sequenceId={magic.id} index={0} strike={magic.strike} actions={weapons(character, combat).filter(action => !action.preset?.weaponOptions?.flourish)} />}
   </div>;
 }
 function ActionSequence(props: Props & { action: ActionState }) {
@@ -78,11 +84,11 @@ function ActionSequence(props: Props & { action: ActionState }) {
   const lastRecord = combat.history.find((record) => action.strikes.some((strike) => strike.damageId === record.id || strike.attackId === record.id));
   const done = action.strikes.filter((strike) => strike.damageId).length;
   const choices = weapons(character, combat).filter((weapon) => !action.pactOnly || weapon.sourceId === action.pactOnly);
-  return <section className="space-y-3 rounded-md border border-[#c9c2b8] p-3" data-testid="attack-sequence-action">
+  return <section className="space-y-3 rounded-md border border-border p-3" data-testid="attack-sequence-action">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{l('本次攻击动作', 'Current Attack action')} · {done}/{action.strikes.length}</h3>
       <button className={combatButton} disabled={busy || action.expired || done === action.strikes.length || (!combat.classState.ownTurn&&!isSurgeAttack(combat,action.id)) || cannotAct(character, combat)} onClick={() => void resolution.run({ ability: 'finish-attack-action', sequenceId: action.id })}>{l('结束，放弃余下攻击', 'Finish; forgo remaining attacks')}</button></div>
-    <div className="flex flex-wrap gap-2" aria-label={l('选择本击', 'Choose attack')}>{action.strikes.map((strike, i) => <button key={i} className={`${combatButton} ${i === index ? 'bg-[#eee7d8]' : ''}`} aria-pressed={i === index} onClick={() => setIndex(i)}>{l(`第 ${i + 1} 击`, `Attack ${i + 1}`)}{strike.damageId ? ' ✓' : ''}</button>)}</div>
-    {lastRecord && <p role="status" className="text-sm text-[#355a50]">{l('最近一次结算', 'Last roll')}: {lastRecord.total} · {lastRecord.formula}</p>}
+    <div className="flex flex-wrap gap-2" aria-label={l('选择本击', 'Choose attack')}>{action.strikes.map((strike, i) => <button key={i} className={`${combatButton} ${i === index ? 'bg-raised' : ''}`} aria-pressed={i === index} onClick={() => setIndex(i)}>{l(`第 ${i + 1} 击`, `Attack ${i + 1}`)}{strike.damageId ? ' ✓' : ''}</button>)}</div>
+    {lastRecord && <p role="status" className="text-sm text-success">{l('最近一次结算', 'Last roll')}: {lastRecord.total} · {lastRecord.formula}</p>}
     {action.expired ? <p className="text-sm">{l('本次攻击动作已失效', 'This Attack action expired')}</p> : <SequenceStrike key={`${action.id}:${index}`} {...props} source="action" sequenceId={action.id} index={index} strike={action.strikes[index]} actions={choices} preferredAction={preferredAction} onSelectAction={setPreferredAction}
       cantrip={attackProfile(character).cantrip && !action.cantripUsed && action.source !== 'haste'} maneuver={action.source !== 'haste' && !action.pactOnly} onResolved={() => setIndex(null)} />}
     {resolution.error && <p role="alert">{l('未能结束，请刷新后重试。', 'Could not finish; refresh and retry.')}</p>}

@@ -16,6 +16,8 @@ import { api, type ClassSummary } from '@/lib/api'
 import { getCantripCount, getSingleClassSlots } from '@/engine/spell-slots'
 import type { ClassData } from '@/engine/types'
 import { useWizardStore } from '@/stores/character-creation'
+import { hitPointValidation } from '@/lib/wizard-hit-points'
+import HitPointEditor from './HitPointEditor'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -137,8 +139,10 @@ export default function ClassStep() {
     if (error) return { valid: false, message: '职业数据加载失败，请重新加载' }
     if (classes.length === 0) return { valid: false, message: '请至少选择一个职业' }
     if (!classesValid) return { valid: false, message: '角色总等级必须在 1–20 级之间' }
+    const message = hitPointValidation(classes, new Map(classList.map((cls) => [cls.id, cls.hit_die])), isZh)
+    if (message) return { valid: false, message }
     return { valid: true }
-  }, [classes.length, classesValid, error, loading])
+  }, [classes, classesValid, classList, error, loading, isZh])
 
   useEffect(() => {
     setStepValidation(2, stepValidation)
@@ -339,6 +343,7 @@ export default function ClassStep() {
             <Badge variant="secondary" className="tabular-nums">{tx('总等级:')} {getTotalLevel()}
             </Badge>
           </div>
+          <HitPointEditor classList={classList} />
         </>
       )}
     </div>

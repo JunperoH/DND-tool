@@ -15,7 +15,7 @@ import {StormFuryControls} from './StormFuryControls';
 import {StormGuideControls} from './StormGuideControls';
 import {DraconicPresence} from './DraconicPresence';
 import {armorEffects} from '../../../shared/armor-rules';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { CharacterRecord } from '../../../shared/character-document';
 import type { CharacterAction } from '../../../shared/character-action';
 import { readCombatState } from '../../../shared/combat';
@@ -25,7 +25,7 @@ import { parseCombatJson } from '../../../shared/combat-character';
 import { CREATE_SLOT_COSTS, SORCERY_POINTS, UNEARTHLY_RECOVERY, sorceryBonusUsed, type SorcererAbility } from '../../../shared/sorcerer-combat';
 import { combatSlots, combatSlotLabel, combatSlotPool } from '../../lib/combat-costs';
 import { useCombatResolution } from './useCombatResolution';
-import { combatButton, combatInput, combatPrimary } from './styles';
+import { combatInput, combatPrimary } from './styles';
 
 type Props = { character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean> };
 export function SorcererControls({ ability, ...props }: Props & { ability: SorcererAbility }) {
@@ -86,27 +86,7 @@ export function SorcererControls({ ability, ...props }: Props & { ability: Sorce
         {sorceryBonusUsed(combat) && <p role="status">{l('本回合附赠动作已使用。', 'Your bonus action was already used this turn.')}</p>}
         {!combat.classState.ownTurn && <p>{l('等待自己的回合开始。', 'Wait until your own turn starts.')}</p>}
       </>}
-    {event && <p role="status" className="rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3">{zh ? event.summary : event.summaryEn}</p>}
-    {resolution.error && <p role="alert" className="text-[#a81f2b]">{l('请检查剩余资源、回合及附赠动作；失败不会扣费。', 'Check resources, turn and bonus action; failed resolutions spend nothing.')}</p>}
-  </div>;
-}
-
-/** Created slots remain visible even if the feature or class is later removed. */
-export function CreatedSpellSlots({ character, zh, busy, onAction }: Props) {
-  const slots = readCombatState(character.combat_state_json).classState.sorcerer.createdSlots;
-  const lock = useRef(false), [error, setError] = useState(false), l = (cn: string, en: string) => zh ? cn : en;
-  if (!slots.some((slot) => slot.total)) return null;
-  async function change(type: 'spendSpellSlot' | 'returnSpellSlot', level: number) {
-    if (busy || lock.current) return;
-    lock.current = true; setError(false);
-    try { if (!await onAction({ type, pool: 'created', level })) setError(true); } catch { setError(true); } finally { lock.current = false; }
-  }
-  return <div className="space-y-2 text-sm" data-testid="created-spell-slots">
-    <p className="font-semibold">{l('临时创造法术位', 'Created spell slots')}</p><p className="text-xs">{l('短休保留，长休消失。', 'Persist through short rests; vanish on a long rest.')}</p>
-    {slots.map((slot, i) => slot.total > 0 && <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#b9ccc5] bg-[#edf3ef] p-3">
-      <span>{l(`${i + 1} 环`, `Level ${i + 1}`)} · <strong data-testid={`created-remaining-${i + 1}`}>{slot.total - slot.used} / {slot.total}</strong></span>
-      <div className="flex flex-wrap gap-2"><button className={combatButton} data-testid={`spend-created-${i + 1}`} disabled={busy || slot.used >= slot.total} onClick={(e) => { if (e.detail < 2) void change('spendSpellSlot', i + 1); }}>{l('使用', 'Use')}</button><button className={combatButton} data-testid={`return-created-${i + 1}`} disabled={busy || !slot.used || character.life_status === 'dead'} onClick={(e) => { if (e.detail < 2) void change('returnSpellSlot', i + 1); }}>{l('返还', 'Return')}</button></div>
-    </div>)}
-    {error && <p role="alert">{l('法术位未更新，请刷新后重试。', 'Slot update failed; refresh and retry.')}</p>}
+    {event && <p role="status" className="rounded-md border border-success-edge bg-success-surface p-3">{zh ? event.summary : event.summaryEn}</p>}
+    {resolution.error && <p role="alert" className="text-primary">{l('请检查剩余资源、回合及附赠动作；失败不会扣费。', 'Check resources, turn and bonus action; failed resolutions spend nothing.')}</p>}
   </div>;
 }

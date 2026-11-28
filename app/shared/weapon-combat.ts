@@ -1,5 +1,6 @@
 import {confusionAttack} from './confusion-attack.js';
 import {endSurgeInvisibility} from './wild-surge-state.js';
+import { baseEquipmentId, equipmentEnhancement } from './magic-equipment.js';
 import {effectiveCreatureSize} from './creature-size.js';
 import {attackNatural} from './attack-d20.js';
 import {tranceMinimum} from './trance-order-state.js';
@@ -58,7 +59,7 @@ export const weaponRollSelectionSchema = z.object({
 export type WeaponRollSelection = z.input<typeof weaponRollSelectionSchema>;
 export function combatWeaponFromInventory(character: CharacterRecord, id: string): CombatWeapon | undefined {
   const item = character.inventory.find((entry) => entry.equipment_id === id && entry.quantity > 0);
-  return item?.category === 'weapon' ? { id, name_en: item.name_en || item.custom_name || id, name_zh: item.name_zh ?? null,
+  return item?.category === 'weapon' ? { id, name_en: item.custom_name || item.name_en || id, name_zh: item.custom_name || item.name_zh || null,
     category: item.category, subcategory: item.subcategory ?? null, damage_dice: item.damage_dice ?? null,
     damage_type_id: item.damage_type_id ?? null, properties_json: item.properties_json ?? null } : undefined;
 }
@@ -104,10 +105,11 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
   const snapshot = character.derived?.snapshot;
   const attackProfile = snapshot?.weaponAttacks.find((entry) => entry.equipmentId === weapon.id);
   const profs = parseCombatJson<string[]>(character.weapon_prof_json, []);
-  const proficient = Boolean(armorWeapon) || Boolean(context) || unarmed || (attackProfile?.proficient ?? (profs.includes(weapon.id) || profs.some((prof) => prof === 'simple' || prof === 'martial' ? (weapon.subcategory ?? '').toLowerCase().includes(prof) : false)));
-  let attackBonus = modifier + (originalArmor?.proficiency ?? (proficient ? snapshot?.proficiencyBonus ?? combatProficiency(character) : 0));
+  const proficient = Boolean(armorWeapon) || Boolean(context) || unarmed || (attackProfile?.proficient ?? (profs.includes(baseEquipmentId(weapon.id)) || profs.some((prof) => prof === 'simple' || prof === 'martial' ? (weapon.subcategory ?? '').toLowerCase().includes(prof) : false)));
+  const enhancement = equipmentEnhancement(weapon.id)?.bonus ?? 0;
+  let attackBonus = modifier + (originalArmor?.proficiency ?? (proficient ? snapshot?.proficiencyBonus ?? combatProficiency(character) : 0)) + enhancement;
   const strengthMelee = delivery === 'melee' && attackAbility === 'str';
-  const reckless = combat.classState.ownTurn && combat.classState.effects.reckless && strengthMelee && hasCombatFeature(character, 'barbarian', 2, 'reckless-attack');
+  const reckless = combat.classState.ownTurn && combat.classState.effects.reckless && !combat.classState.effects.recklessAttackEnded && strengthMelee && hasCombatFeature(character, 'barbarian', 2, 'reckless-attack');
   const form = formWeaponContext(combat, selection.context, weapon.id, selection.kind, delivery);
   if (!form.target.creature && (selection.options.sneak || selection.options.smite || selection.options.stunning || selection.options.flourish || selection.options.psychic || selection.options.divineStrike || selection.enabledParts.includes('hex'))) throw new CharacterRuntimeError('These attack riders require a creature target');
   if (form.hit && (form.hit.ability !== attackAbility || form.hit.delivery !== delivery || form.hit.grip !== grip)) throw new CharacterRuntimeError('Keep the recorded form attack ability, delivery and grip');
@@ -127,7 +129,7 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
   if (!match && !constant) throw new CharacterRuntimeError('Weapon has no supported damage formula');
   const damageType = DAMAGE_TYPES.includes(weapon.damage_type_id as DicePart['damageType']) ? weapon.damage_type_id as DicePart['damageType'] : 'bludgeoning';
   const damageModifier = offhand && !styles.twoWeapon ? Math.min(0, modifier) : modifier;
-  const parts = [part('weapon-base', weapon.name_zh || weapon.name_en, weapon.name_en, match ? Number(match[1]) : 0, match ? Number(match[2]) : 6, damageType, damageModifier + constant + dueling)];
+  const parts = [part('weapon-base', weapon.name_zh || weapon.name_en, weapon.name_en, match ? Number(match[1]) : 0, match ? Number(match[2]) : 6, damageType, damageModifier + constant + dueling + enhancement)];
   const rageBonus = strengthMelee ? rageDamageBonus(character, combat, equipment) : 0;
   parts[0].bonus += rageBonus;
   if (!unarmed && selection.options.critical && delivery === 'melee' && match && hasCombatFeature(character, 'barbarian', 9, 'brutal-critical-1-die', 'brutal-critical-2-dice', 'brutal-critical-3-dice')) {

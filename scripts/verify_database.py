@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 
 from import_phb2014 import non_phb_snapshot
+from import_5e_catalogs import has_table, install as install_catalogs, verified_snapshot, MAGIC_HASH, MONSTER_HASH
 from import_wild_shape_forms import catalog as wild_shape_catalog, import_forms, verify_database as verify_wild_shape_database
 
 
@@ -118,9 +119,46 @@ def validate(database: Path) -> None:
     check_foreign_keys(database)
     check_armor_properties(database)
     verify_wild_shape_database(database)
+    with closing(sqlite3.connect(database)) as conn:
+        if has_table(conn, "basic_rules"):
+            verify_catalogs(conn)
 
 
-def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
+def verify_catalogs(conn: sqlite3.Connection) -> None:
+    monsters = verified_snapshot("5e-SRD-Monsters.json", MONSTER_HASH, 334)
+    expected_monsters = {row["index"] for row in monsters}
+    actual_monsters = {row[0] for row in conn.execute("SELECT id FROM monsters WHERE source='srd2014' AND trim(name_zh)<>''")}
+    if expected_monsters != actual_monsters:
+        raise RuntimeError("2014 monster catalog differs from the bilingual pinned index")
+    items = verified_snapshot("5e-SRD-Magic-Items.json", MAGIC_HASH, 362)
+    projections = {base + ending for base in ("armor", "weapon") for ending in ("","-1","-2","-3")}
+    expected_items = {row["index"] for row in items} - projections - {"potion-of-healing-common"}
+    actual_items = {row[0] for row in conn.execute("SELECT equipment_id FROM magic_item_rules "
+                                                 "JOIN equipment ON equipment.id=equipment_id WHERE trim(name_zh)<>''")}
+    if expected_items != actual_items:
+        raise RuntimeError("2014 magic item catalog differs from the bilingual pinned index")
+    spot_checks = (
+        ("healing potion", "SELECT 1 FROM equipment WHERE id='potion-of-healing' AND cost_cp=5000 AND weight=0.5"),
+        ("pirate", "SELECT 1 FROM backgrounds WHERE id='pirate' AND feature_name_en='Bad Reputation'"),
+        ("levelled exhaustion", "SELECT 1 FROM basic_rules WHERE id='exhaustion-levels' AND length(description_zh)>0"),
+        ("wolf companion", "SELECT 1 FROM monsters WHERE id='wolf' AND creature_type='beast' AND cr<=0.25 AND swarm=0"),
+        ("Strixhaven spells", "SELECT count(*)=5 FROM spells WHERE source='scc2021'"),
+        ("Dunamancy access", "SELECT 1 FROM spell_lists WHERE spell_id='gift-of-alacrity' AND owner_type='subclass' AND owner_id='chronurgy'"),
+        ("arcana domain spells", "SELECT count(*)=10 FROM spell_lists WHERE owner_id='arcana' AND always_prepared=1"),
+    )
+    for name, query in spot_checks:
+        result = conn.execute(query).fetchone()
+        if not result or not result[0]:
+            raise RuntimeError(f"2014 catalog regression: {name}")
+    for kind, table in (("monster", "monsters"), ("basic_rule", "basic_rules")):
+        if conn.execute(f"""SELECT 1 FROM {table} item LEFT JOIN entity_provenance p
+                             ON p.entity_id=item.id AND p.entity_type=?
+                             WHERE p.entity_id IS NULL LIMIT 1""", (kind,)).fetchone():
+            raise RuntimeError(f"Missing source provenance in {table}")
+    print("OK: 2014 catalogs match the source indexes and cross-table rule samples")
+
+
+def rebuild(aurora: Path | None, fightclub: Path | None, database: Path = DATABASE) -> None:
     if aurora is None or fightclub is None:
         raise RuntimeError(
             "database rebuild needs --aurora/--fightclub or the "
@@ -130,7 +168,7 @@ def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
         scratch_path = Path(scratch)
         rebuilt_database = scratch_path / "dnd5e.db"
         rebuilt_report = scratch_path / "phb2014_import_report.json"
-        shutil.copy2(DATABASE, rebuilt_database)
+        shutil.copy2(database, rebuilt_database)
         with closing(sqlite3.connect(rebuilt_database)) as connection:
             # Prove the new catalog is rebuildable, instead of merely preserving the copied table.
             connection.execute("DROP TABLE IF EXISTS wild_shape_forms")
@@ -164,6 +202,23 @@ def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
                 "rebuilt database counts differ from the committed report: "
                 f"{rebuilt.get('counts')} != {committed.get('counts')}",
             )
+        with closing(sqlite3.connect(rebuilt_database)) as connection:
+            if has_table(connection, "basic_rules"):
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA foreign_keys=ON")
+                expected = {
+                    table: sorted(tuple(row) for row in connection.execute(f"SELECT * FROM {table}"))
+                    for table in ("basic_rules", "monsters", "magic_item_rules")
+                }
+                for table in ("magic_item_rules", "monsters", "basic_rules"):
+                    connection.execute(f"DELETE FROM {table}")
+                connection.commit()
+                for _ in range(2):
+                    install_catalogs(connection)
+                    for table, rows in expected.items():
+                        actual = sorted(tuple(row) for row in connection.execute(f"SELECT * FROM {table}"))
+                        if actual != rows:
+                            raise RuntimeError(f"2014 catalog rebuild differed in {table}")
         validate(rebuilt_database)
         print("OK: fixed-source database rebuild passed in an isolated directory")
 
@@ -171,6 +226,7 @@ def rebuild(aurora: Path | None, fightclub: Path | None) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--db", type=Path, default=Path(os.environ.get("DND5E_DB_PATH") or DATABASE))
     parser.add_argument(
         "--aurora",
         type=Path,
@@ -200,10 +256,10 @@ def main() -> int:
     args = parser.parse_args()
 
     check_provenance()
-    check_expansion_translations(DATABASE)
-    validate(DATABASE)
+    check_expansion_translations(args.db)
+    validate(args.db)
     if args.rebuild:
-        rebuild(args.aurora, args.fightclub)
+        rebuild(args.aurora, args.fightclub, args.db)
     return 0
 
 

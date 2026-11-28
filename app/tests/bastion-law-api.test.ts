@@ -1,8 +1,9 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import {readCombatState} from '../shared/combat.js';
 import assert from 'node:assert/strict';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
 const ids:number[]=[];
-const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Bastion acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'clockwork-soul',level,max_hp:20,current_hp:20,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level}],_features:['clockwork-soul--bastion-of-law--lvl6','font-of-magic','metamagic','metamagic-extended-spell'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
 

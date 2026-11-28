@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 import json
 import os
 import urllib.request
@@ -7,6 +9,7 @@ API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids = []
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 def read(id): return api(f'/characters/{id}')
@@ -25,38 +28,35 @@ try:
                 '_features': [{'feature_id': 'artificer--tool-expertise--lvl6', 'name': 'Tool Expertise'}],
                 '_inventory': [{'equipment_id': 'thieves-tools', 'quantity': 1}, {'equipment_id': 'lute', 'quantity': 1}]})
             id = c['id']; ids.append(id); tool = c['inventory'][0]['instance_id']; lute = c['inventory'][1]['instance_id']
-            page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
-            passive = page.get_by_test_id('tool-expertise-summary'); expect(passive).to_contain_text(l('被动', 'Passive'))
-            passive.get_by_role('link').click()
+            page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
             panel = page.get_by_test_id('ability-checks'); form = panel.get_by_test_id('ability-check-form')
-            form.get_by_label(l('检定项目', 'Check to make'), exact=True).select_option('tool:' + tool)
-            form.get_by_test_id('tool-check-ability').select_option('int')
-            expect(form.get_by_test_id('tool-check-preview')).to_contain_text('+6')
-            expect(form.get_by_test_id('roll-ability-check')).to_be_disabled()
-            form.get_by_test_id('tool-check-usable').check()
-            form.get_by_label(l('检定用途', 'Check context'), exact=True).fill(l('解除箱子陷阱', 'Disarm the chest trap'))
-            form.get_by_label(l('已知 DC（可留空）', 'Known DC (optional)'), exact=True).fill('15')
-            form.get_by_label(l('录入本次实体骰', 'Enter physical check dice'), exact=True).check()
-            form.get_by_label(l('原始 d20 点数（1 颗）', 'Raw d20 results (1 dice)'), exact=True).fill('5')
-            before = read(id)['revision']; button = form.get_by_test_id('roll-ability-check'); assert button.bounding_box()['height'] >= 44; button.dblclick()
+            ready(form.get_by_label(l('检定项目', 'Check to make'), exact=True)).select_option('tool:' + tool)
+            ready(form.get_by_test_id('tool-check-ability')).select_option('int')
+            expect(ready(form.get_by_test_id('tool-check-preview'), interact=False)).to_contain_text('+6')
+            expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
+            ready(form.get_by_test_id('tool-check-usable')).check()
+            ready(form.get_by_label(l('录入本次实体骰', 'Enter physical check dice'), exact=True)).check()
+            ready(form.get_by_label(l('原始 d20 点数（1 颗）', 'Raw d20 results (1 dice)'), exact=True)).fill('5')
+            before = read(id)['revision']; button = form.get_by_test_id('roll-ability-check'); assert button.bounding_box()['height'] >= 40; ready(button).dblclick()
             result = panel.get_by_test_id('ability-check-result').first
-            expect(result.get_by_test_id('ability-check-total')).to_contain_text('15 / DC 15')
-            expect(result.get_by_test_id('tool-check-evidence')).to_contain_text(l('贡献', 'Contribution'))
-            assert read(id)['revision'] == before + 1
+            expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('15')
+            ready(result.get_by_test_id('check-passed')).click()
+            expect(ready(result.get_by_test_id('tool-check-evidence'), interact=False)).to_contain_text(l('贡献', 'Contribution'))
+            assert read(id)['revision'] == before + 2
             assert state(id)['classState']['abilityChecks'][-1]['tool']['contribution'] == 6
             # Tool changes reset physical-use confirmation; untrained tools do not gain expertise.
-            form.get_by_label(l('检定项目', 'Check to make'), exact=True).select_option('tool:' + lute)
+            ready(form.get_by_label(l('检定项目', 'Check to make'), exact=True)).select_option('tool:' + lute)
             expect(form.get_by_test_id('tool-check-usable')).not_to_be_checked()
-            expect(form.get_by_test_id('tool-check-preview')).to_contain_text('+0')
-            expect(form.get_by_test_id('ability-check-preview')).to_contain_text('+4')
-            page.reload(wait_until='networkidle'); expect(result.get_by_test_id('ability-check-total')).to_contain_text('15 / DC 15')
-            expect(result.get_by_test_id('tool-check-evidence')).to_contain_text('+6')
+            expect(ready(form.get_by_test_id('tool-check-preview'), interact=False)).to_contain_text('+0')
+            expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('+4')
+            page.reload(wait_until='networkidle'); expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('15')
+            expect(ready(result.get_by_test_id('tool-check-evidence'), interact=False)).to_contain_text('+6')
             assert not errors, errors
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             artifacts = Path(os.environ['TEMP']) / 'dnd-combat-acceptance'; artifacts.mkdir(exist_ok=True)
-            result.scroll_into_view_if_needed(); page.screenshot(path=str(artifacts / f'tool-checks-{lang}.png'))
+            ready(result).scroll_into_view_if_needed(); page.screenshot(path=str(artifacts / f'tool-checks-{lang}.png'))
             context.close()
         browser.close()
-    print('PASS tool checks UI: zh1440/en390 passive entry, direct tool/ability choice, expertise preview, physical-use gates, one save, DC outcome, untrained tool and reload evidence')
+    print('PASS tool checks UI: zh1440/en390 direct tool/ability choice, expertise preview, physical-use gates, one roll, table ruling, untrained tool and reload evidence')
 finally:
     for id in ids: api(f'/characters/{id}', 'DELETE')

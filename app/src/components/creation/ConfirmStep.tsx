@@ -1,6 +1,8 @@
+import { clearWizardDraft } from '@/lib/wizard-draft';
 import { ruleLabel, type RuleLabel } from '@/lib/rule-labels';
 import { featPrerequisiteMessage } from '@/lib/feature-step-locale';
 import { useWorkflowLocale } from '@/lib/workflow-locale';
+import { savedWizardSpellSources, wizardSpellSource } from '@/lib/wizard-spell-source';
 // ============================================================
 // ConfirmStep — Final review & character save
 // ============================================================
@@ -11,6 +13,8 @@ import {
   useWizardStore,
 } from '@/stores/character-creation';
 import { buildCharacterDocument, restoreCharacterDocument } from '@/lib/character-document';
+import { sorcererBonusSpells, withoutManagedSorcererSpellChoices } from '@/lib/sorcerer-bonus-spells';
+import { hitPointValidation } from '@/lib/wizard-hit-points';
 import {
   api,
   RuleValidationError,
@@ -258,10 +262,8 @@ export default function ConfirmStep() {
     store.featureChoices,
     'skill',
   );
-  const selectedChoiceSpells = selectedOptionIdsByType(
-    store.featureChoices,
-    'spell',
-  );
+  const featureChoices = withoutManagedSorcererSpellChoices(store.featureChoices);
+  const selectedChoiceSpells = selectedOptionIdsByType(featureChoices, 'spell');
   const selectedChoiceLanguages = selectedOptionIdsByType(
     store.featureChoices,
     'language',
@@ -312,9 +314,9 @@ export default function ConfirmStep() {
       ...selectedChoiceSkills,
     ]),
   ];
-  const chosenSpells = [
-    ...new Set([...store.selectedSpells, ...selectedChoiceSpells]),
-  ];
+  const bonusSpells = sorcererBonusSpells(store.classes, store.editingSorcererBonuses);
+  const chosenSpells = [...new Set([...store.selectedSpells, ...selectedChoiceSpells])]
+    .filter(id => !bonusSpells?.ids.includes(id));
   const chosenLanguages = [
     ...new Set([
       ...fixedRaceLanguages,
@@ -352,7 +354,7 @@ export default function ConfirmStep() {
     }))
     .filter((item) => !item.check.met);
 
-  const ruleChoiceInput = Object.values(store.featureChoices).flatMap(
+  const ruleChoiceInput = Object.values(featureChoices).flatMap(
     (choices) => choices.map((choice) => ({
       choiceId: choice.choiceId,
       optionType: choice.optionType,
@@ -471,6 +473,13 @@ export default function ConfirmStep() {
       setError('规则摘要加载失败：');
       return;
     }
+    const hitPointError = hitPointValidation(store.classes, new Map(
+      [...classMap].map(([id, data]) => [id, data.hit_die]),
+    ), isZh);
+    if (hitPointError) {
+      setError(hitPointError);
+      return;
+    }
     const incompleteSteps = [1, 2, 3, 5, 6, 7, 8, 9].filter(
       (step) => store.stepValidation[step]?.valid !== true,
     );
@@ -510,6 +519,7 @@ export default function ConfirmStep() {
     // ---- Engine-computed values (populated by buildCharacter) ----
     let computedResult: ComputedCharacter | null = null;
     let validatedChosenSpells = chosenSpells;
+    const spellSources = new Map<string, string[]>();
     try {
       // Attempt to run the character engine before saving
       if (store.raceId && store.classes.length > 0 && store.backgroundId) {
@@ -542,9 +552,12 @@ export default function ConfirmStep() {
               .map((spell) => spell.id);
           }),
         );
-        for (const spellIds of classSpellLists) {
-          for (const spellId of spellIds) legalSpellIds.add(spellId);
-        }
+        classSpellLists.forEach((spellIds, index) => {
+          for (const spellId of spellIds) {
+            legalSpellIds.add(spellId);
+            spellSources.set(spellId, [...(spellSources.get(spellId) ?? []), store.classes[index].classId]);
+          }
+        });
         validatedChosenSpells = chosenSpells.filter(
           (spellId) => legalSpellIds.has(spellId),
         );
@@ -591,10 +604,19 @@ export default function ConfirmStep() {
           gold: live.gold, silver: live.silver, copper: live.copper,
         }, new ApiRuleDataProvider());
       }
+      const spellcastingSources = new Map<string, string>();
+      if (store.classes.length > 1 && store.classes.some(entry => entry.classId === 'sorcerer')) {
+        const retainedSources = savedWizardSpellSources(existingCharacter?.spells);
+        for (const id of validatedChosenSpells) {
+          const source = wizardSpellSource(spellSources.get(id) ?? [], retainedSources[id]);
+          if (source) spellcastingSources.set(id, source);
+        }
+      }
       const payload = buildCharacterDocument({
         snapshot,
         computed: computedResult,
         selectedSpells: validatedChosenSpells,
+        spellcastingSources,
         existing: existingCharacter,
       });
 
@@ -604,6 +626,7 @@ export default function ConfirmStep() {
 
       if (result && result.id) {
         store.reset();
+        clearWizardDraft(editingIdParam);
         navigate(`/characters/${result.id}`);
       } else {
         navigate('/characters');
@@ -622,6 +645,7 @@ export default function ConfirmStep() {
 
   const handleReset = () => {
     store.reset();
+    clearWizardDraft(editingIdParam);
   };
 
   // ---- Render ----
@@ -750,7 +774,8 @@ export default function ConfirmStep() {
               <p className="text-sm text-muted-foreground">{tx("正在根据属性、熟练项和装备计算…")}</p>
             ) : combatPreview ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                  <PreviewStat label={isZh ? '生命上限 HP' : 'Maximum HP'} value={combatPreview.maxHp} />
                   <PreviewStat label={tx("护甲等级 AC")} value={combatPreview.armorClass} />
                   <PreviewStat label={tx("先攻")} value={signed(combatPreview.initiative)} />
                   <PreviewStat label={tx("熟练加值")} value={signed(combatPreview.proficiencyBonus)} />
@@ -937,12 +962,12 @@ export default function ConfirmStep() {
         <div className="flex gap-2">
           <Button onClick={store.prevStep} variant="outline" disabled={saving}>
             {tx("上一步")}</Button>
-          <Button
+          {!editingId && <Button
             onClick={handleReset}
             variant="destructive"
             disabled={saving}
           >
-            {tx("重新开始")}</Button>
+            {tx("重新开始")}</Button>}
         </div>
         <Button
           onClick={handleSave}

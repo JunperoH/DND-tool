@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,10 +51,10 @@ try:
    id=create(14,subclass_id='storm-sorcery',_classes=[{'class_id':'sorcerer','subclass_id':'storm-sorcery','level':14}],_features=[{'feature_id':'storm-sorcery--storm-fury--lvl14','name':'Storm Fury'}],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('storm-fury-controls');expect(panel.get_by_test_id('storm-fury-react')).to_be_disabled();panel.get_by_test_id('storm-fury-attacker').fill('Ogre');panel.get_by_test_id('storm-fury-hit').check();panel.get_by_test_id('storm-fury-react').click();expect(panel.get_by_test_id('storm-fury-damage')).to_contain_text('14');expect(panel.get_by_test_id('storm-fury-react')).to_be_disabled()
-   panel.get_by_test_id('storm-fury-physical').check();panel.get_by_test_id('storm-fury-dice').fill('1');panel.get_by_test_id('storm-fury-feet').fill('15');expect(panel.get_by_test_id('storm-fury-save')).to_be_disabled();panel.get_by_test_id('storm-fury-straight').check();panel.get_by_test_id('storm-fury-save').click();expect(panel.get_by_test_id('storm-fury-save-result')).to_contain_text('15')
-   panel.get_by_test_id('storm-fury-save-result').scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('storm-fury-en.png' if en else 'storm-fury-zh.png')))
-   panel.get_by_test_id('storm-fury-applied').click();expect(panel.get_by_test_id('storm-fury-applied')).to_be_disabled();open_all(page,id,en);expect(panel.get_by_test_id('storm-fury-save-result')).to_contain_text('15');assert not errors,errors;page.close()
+   panel=page.get_by_test_id('storm-fury-controls');expect(ready(panel.get_by_test_id('storm-fury-react'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('storm-fury-attacker')).fill('Ogre');ready(panel.get_by_test_id('storm-fury-hit')).check();ready(panel.get_by_test_id('storm-fury-react')).click();expect(ready(panel.get_by_test_id('storm-fury-damage'), interact=False)).to_contain_text('14');expect(ready(panel.get_by_test_id('storm-fury-react'), interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('storm-fury-physical')).check();ready(panel.get_by_test_id('storm-fury-dice')).fill('1');ready(panel.get_by_test_id('storm-fury-feet')).fill('15');expect(ready(panel.get_by_test_id('storm-fury-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('storm-fury-straight')).check();ready(panel.get_by_test_id('storm-fury-save')).click();expect(ready(panel.get_by_test_id('storm-fury-save-result'), interact=False)).to_contain_text('15')
+   ready(panel.get_by_test_id('storm-fury-save-result')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('storm-fury-en.png' if en else 'storm-fury-zh.png')))
+   ready(panel.get_by_test_id('storm-fury-applied')).click();expect(ready(panel.get_by_test_id('storm-fury-applied'), interact=False)).to_be_disabled();open_all(page,id,en);expect(ready(panel.get_by_test_id('storm-fury-save-result'), interact=False)).to_contain_text('15');assert not errors,errors;page.close()
   browser.close()
  print('PASS Storm Fury UI: zh/en desktop/mobile, trigger, reaction, damage, physical save, push, applied and refresh')
 finally:

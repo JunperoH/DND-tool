@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -51,12 +55,12 @@ try:
     if clock:
      action(id,{'ability':'mantle-of-whispers','persona':'Guard','humanoidDiedWithin30':True});shadow=state(id)['classState']['bard']['social']['shadows'][0];action(id,{'ability':'use-whisper-shadow','shadowId':shadow['id']});action(id,{'ability':'trance-of-order'})
     else: action(id,{'ability':'tides-of-chaos','kind':'check'})
-    open_all(page,id,en);panel=page.get_by_test_id('whisper-disguise-check' if clock else 'class-controls-silver-tongue');expect(panel.get_by_test_id('social-trance-preview' if clock else 'social-tides-preview')).to_be_visible();panel.get_by_label('Enter physical d20' if en else '录入实体 d20',exact=True).check();panel.get_by_label('First d20' if en else '第一颗 d20',exact=True).fill('2')
-    if not clock: panel.get_by_label('Second d20' if en else '第二颗 d20',exact=True).fill('7')
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_role('button',name='Resolve check' if en else '结算检定',exact=True).click()
-    expect(panel.get_by_role('status')).to_contain_text('→ 10');assert state(id)['classState']['abilityChecks'][-1]['floor']==10
-    if not clock: assert state(id)['classState']['sorcerer']['tides']['used'];expect(panel.get_by_role('status')).to_contain_text('Tides of Chaos spent' if en else '已消耗混乱之潮')
-    panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('sorcerer-social-%s-%s.png' % ('clock' if clock else 'wild','en' if en else 'zh'))))
+    open_all(page,id,en);panel=page.get_by_test_id('whisper-disguise-check' if clock else 'class-controls-silver-tongue');expect(ready(panel.get_by_test_id('social-trance-preview' if clock else 'social-tides-preview'), interact=False)).to_be_visible();ready(panel.get_by_label('Enter physical d20' if en else '录入实体 d20',exact=True)).check();ready(panel.get_by_label('First d20' if en else '第一颗 d20',exact=True)).fill('2')
+    if not clock: ready(panel.get_by_label('Second d20' if en else '第二颗 d20',exact=True)).fill('7')
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_role('button',name='Resolve check' if en else '结算检定',exact=True)).click()
+    expect(ready(panel.get_by_role('status'), interact=False)).to_contain_text('→ 10');assert state(id)['classState']['abilityChecks'][-1]['floor']==10
+    if not clock: assert state(id)['classState']['sorcerer']['tides']['used'];expect(ready(panel.get_by_role('status'), interact=False)).to_contain_text('Tides of Chaos spent' if en else '已消耗混乱之潮')
+    ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('sorcerer-social-%s-%s.png' % ('clock' if clock else 'wild','en' if en else 'zh'))))
    assert not errors,errors;page.close()
   browser.close()
  print('PASS Sorcerer social UI: legal multiclass zh/en desktop/mobile, Tides dice/consumption and Trance disguise floor')

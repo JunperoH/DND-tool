@@ -42,7 +42,7 @@ export function TargetMarkLifecycle({ spellId, character, zh, busy, onAction }: 
   const active = matching && matching.state !== 'ended' && combat.concentrationCastId === matching.cast.id && combat.concentration === spellId;
   const canTransfer = active && matching.state === 'down' && combat.classState.ownTurn && combat.classState.turn > (matching.downTurn ?? combat.classState.turn)
     && !combat.classState.attacks.bonusUsed && !combat.classState.monk.bonusUsed && !combat.classState.twoWeapon && !combat.classState.spellTiming.bonus;
-  return <section data-testid="target-mark-lifecycle" className="min-w-0 space-y-2 rounded-lg border border-[#c8d5d0] bg-[#f3f6f3] p-3 text-sm [overflow-wrap:anywhere]">
+  return <section data-testid="target-mark-lifecycle" className="min-w-0 space-y-2 rounded-lg border border-success-edge bg-success-surface p-3 text-sm [overflow-wrap:anywhere]">
     {matching && <>
       <p className="font-semibold">{l('标记目标', 'Marked target')} · {matching.target}</p>
       <p>{active ? l(`专注剩余 ${Math.ceil(matching.remainingSeconds / 60)} 分钟`, `${Math.ceil(matching.remainingSeconds / 60)} minutes of concentration remaining`) : l('此标记已结束', 'This mark has ended')}</p>

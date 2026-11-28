@@ -1,6 +1,7 @@
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
 import type {SpellDamageRoll} from './spell-roll-state.js';
+import {spellDamagePartTotal} from './spell-damage-stages.js';
 import {ownsSorcererOriginFeature} from './sorcerer-origin.js';
 import {CharacterRuntimeError} from './character-runtime.js';
 export const hasBombardment=(c:CharacterRecord)=>ownsSorcererOriginFeature(c,'wild-magic',18,'wild-magic--spell-bombardment--lvl18');
@@ -12,7 +13,7 @@ export function applyBombardment(c:CharacterRecord,combat:CombatState,damage:Spe
  const value=selection.roll??die(part.sides);if(!Number.isInteger(value)||value<1||value>part.sides)throw new CharacterRuntimeError('Enter a valid additional die result');
  damage.bombardment={id,part:chosen.part,die:chosen.die,sides:part.sides,source:part.dice[chosen.die].value,value,turn:combat.classState.turn};
  part.dice.push({original:value,value,rerolled:false});part.count++;
- part.total=Math.max(0,part.dice.reduce((sum,d)=>sum+d.value,part.bonus))*(damage.multiplier??1);damage.total=damage.parts.reduce((sum,p)=>sum+p.total,0);damage.revision++;damage.manual||=selection.roll!==undefined;
+ part.total=spellDamagePartTotal(part,damage.multiplier);damage.total=damage.parts.reduce((sum,p)=>sum+p.total,0);damage.revision++;damage.manual||=selection.roll!==undefined;
  combat.classState.sorcerer.bombardmentTurn=combat.classState.turn;
  return {summary:`法术轰击追加1d${part.sides}=${value}，伤害合计${damage.total}；本回合已使用`,summaryEn:`Spell Bombardment adds 1d${part.sides}=${value}; damage total ${damage.total}, used this turn`};
 }

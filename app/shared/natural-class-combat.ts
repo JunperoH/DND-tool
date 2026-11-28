@@ -39,7 +39,7 @@ export function naturalAttackAbility(form: WildShapeForm, action: Action): 'str'
 }
 export function naturalReckless(character: CharacterRecord, combat: CombatState, form: WildShapeForm, action: Action, strengthConfirmed = false) {
   const ability = naturalAttackAbility(form, action);
-  return combat.classState.ownTurn && combat.classState.effects.reckless && naturalMelee(action) && (ability === 'str' || (ability === null && strengthConfirmed))
+  return combat.classState.ownTurn && combat.classState.effects.reckless && !combat.classState.effects.recklessAttackEnded && naturalMelee(action) && (ability === 'str' || (ability === null && strengthConfirmed))
     && hasCombatFeature(character, 'barbarian', 2, 'reckless-attack');
 }
 const part = (id: string, name: string, nameEn: string, count: number, die: number, damageType: DicePart['damageType'], bonus = 0, critical = true): DicePart =>

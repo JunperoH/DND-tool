@@ -32,14 +32,14 @@ function Result({record,...props}:Props&{record:Record}){
  </div>;
 }
 export function SurgeNecrotic({recordId,...props}:Props&{recordId?:string}){
- const l=(a:string,b:string)=>props.zh?a:b,resolution=useCombatResolution(props.character,props.busy,props.onAction),[names,setNames]=useState(''),[confirmed,setConfirmed]=useState(false),[roll,setRoll]=useState('');
+ const l=(a:string,b:string)=>props.zh?a:b,resolution=useCombatResolution(props.character,props.busy,props.onAction),[names,setNames]=useState(''),[confirmed,setConfirmed]=useState(false);
  const others=names.split('\n').filter(line=>line.trim()).map(line=>{const parts=line.split('|');return {name:parts[0].trim(),feet:parts.length===2&&parts[1].trim()?Number(parts[1]):NaN};});
  const valid=others.length<=100&&others.every(t=>t.name&&t.name.length<=60&&Number.isFinite(t.feet)&&t.feet>=0&&t.feet<=30)&&new Set(others.map(t=>t.name.toLowerCase())).size===others.length;
  return <div className="space-y-3" data-testid="surge-necrotic">{recordId&&<div className="space-y-2"><p>{l('列出30尺内其他所有生物，每行“名称|距离”；没有则留空。自己自动纳入，先结算伤害再治疗。','List all other creatures within 30 ft, one “name|feet” per line; leave blank if none. You are included automatically. Resolve damage before healing.')}</p>
  <textarea className={combatInput} data-testid="necrotic-others" aria-label={l('其他范围内生物','Other creatures in range')} value={names} onChange={e=>{setNames(e.target.value);setConfirmed(false);}}/>
  <label className="block"><input type="checkbox" data-testid="necrotic-confirm" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('已完整列出范围内其他生物','All other creatures in range are listed')}</label>
- <label>{l('实体d10（留空自动）','Physical d10 (blank to roll)')}<input className={combatInput} data-testid="necrotic-roll" value={roll} onChange={e=>setRoll(e.target.value)}/></label>
- <button className={combatPrimary} data-testid="necrotic-use" disabled={props.busy||!confirmed||!valid||!!roll.trim()&&(!Number.isInteger(Number(roll))||Number(roll)<1||Number(roll)>10)} onClick={()=>void resolution.run({ability:'wild-surge-effect',id:recordId,necrotic:{others,allCreaturesInRange:true,roll:roll.trim()?Number(roll):undefined}})}>{l('掷范围暗蚀伤害','Roll area necrotic damage')}</button></div>}
+
+ <button className={combatPrimary} data-testid="necrotic-use" disabled={props.busy||!confirmed||!valid} onClick={()=>void resolution.run({ability:'wild-surge-effect',id:recordId,necrotic:{others,allCreaturesInRange:true}})}>{l('掷范围暗蚀伤害','Roll area necrotic damage')}</button></div>}
  {(readCombatState(props.character.combat_state_json).classState.sorcerer.surge?.necrotic??[]).map(record=><Result key={record.id} {...props} record={record}/>)}
  </div>;
 }

@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Selected Metamagic travels with a real cast; only isolated characters are used."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -16,7 +17,10 @@ for i, option in enumerate(options):
     level = 3 if i < 2 else 10 if i == 2 else 17
     picks.append({'choice_id': f'choice--core--metamagic--{level}', 'option_type': 'class_feature', 'option_id': feature(option), 'owner_type': 'class_feature', 'owner_id': 'metamagic-'+str(1 if i < 2 else 2 if i == 2 else 3), 'class_id': 'sorcerer', 'level': level})
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API+path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response: return json.load(response)
 
@@ -35,12 +39,12 @@ def runtime(id, body): return api(f'/characters/{id}/actions', 'POST', body)
 def action(id, selection): return runtime(id, {'type': 'resolveClassAction', 'requestId': str(uuid.uuid4()), 'expectedRevision': record(id)['revision'], 'selection': selection})
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id):
-    page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); page.get_by_role('button', name='全部', exact=True).click()
+    page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
 def row(page, id): return page.get_by_test_id('combat-action-spell:'+id)
 def no_overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def choose(row, option, slot=None):
-    row.get_by_test_id('cast-metamagic').select_option(option)
-    if slot: row.get_by_test_id('quick-slot').select_option(slot)
+    ready(row.get_by_test_id('cast-metamagic')).select_option(option)
+    if slot: ready(row.get_by_test_id('quick-slot')).select_option(slot)
 
 def update(id, body):
     request=urllib.request.Request(API+f'/characters/{id}',data=json.dumps(body).encode(),method='PUT',headers={'Content-Type':'application/json','If-Match':str(record(id)['revision'])})
@@ -49,21 +53,21 @@ def update(id, body):
 def rolls(id): return state(id)['classState']['spellRolls'][-1]
 
 def physical_attack(view, values, name='敌人', mode='normal', en=False):
-    view.get_by_label('Enter physical dice' if en else '录入实体骰',exact=True).check()
-    view.get_by_label('Attack target' if en else '攻击目标',exact=True).fill(name)
-    view.get_by_label('Attack mode' if en else '攻击方式',exact=True).select_option(mode)
-    view.get_by_label('Raw attack dice' if en else '命中原始骰点',exact=True).fill(values)
-    view.get_by_test_id('spell-roll-attack').click()
+    ready(view.get_by_label('Enter physical dice' if en else '录入实体骰',exact=True)).check()
+    ready(view.get_by_label('Attack target' if en else '攻击目标',exact=True)).fill(name)
+    ready(view.get_by_label('Attack mode' if en else '攻击方式',exact=True)).select_option(mode)
+    ready(view.get_by_label('Raw attack dice' if en else '命中原始骰点',exact=True)).fill(values)
+    ready(view.get_by_test_id('spell-roll-attack')).click()
 
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for en in [False,True]:
    id=create(1,subrace_id='variant-human',_classes=[{'class_id':'sorcerer','level':1}],_features=[],_spells=[{'spell_id':'fire-bolt','spellcasting_source':'sorcerer'}],_level_choices=[],_rule_choices=[{'choice_id':'choice--subrace--variant-human--0--3','owner_type':'subrace','owner_id':'variant-human','option_type':'feat','option_id':'metamagic-adept','level':0}]+[{'choice_id':'choice--feat--metamagic-adept--0--1','owner_type':'feat','owner_id':'metamagic-adept','option_type':'class_feature','option_id':f,'level':0} for f in ['tcoe2020--sorcerer-metamagic-transmuted-spell','metamagic-subtle-spell']])
-   page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('button',name='All' if en else '全部',exact=True).click()
-   bolt=row(page,'fire-bolt');choose(bolt,'transmuted');bolt.get_by_label('Replacement damage type' if en else '转换后的伤害类型',exact=True).select_option('cold');expect(bolt.get_by_test_id('metamagic-adept-pool')).to_be_visible();expect(bolt.get_by_test_id('quick-cast-cantrip')).to_be_enabled();bolt.scroll_into_view_if_needed();no_overflow(page);page.screenshot(path=str(artifacts/('adept-racial-en.png' if en else 'adept-racial-zh.png')))
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):bolt.get_by_test_id('quick-cast-cantrip').click()
-   expect(bolt.get_by_test_id('spell-transmutation-result')).to_contain_text('Cold' if en else '寒冷');assert 'rule:sorcerer:font-of-magic' not in json.loads(record(id)['feature_resources_json']);assert json.loads(record(id)['feature_resources_json'])['rule:feat:metamagic-adept']['used']==1;assert not errors,errors;page.close()
+   page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click()
+   bolt=row(page,'fire-bolt');choose(bolt,'transmuted');ready(bolt.get_by_label('Replacement damage type' if en else '转换后的伤害类型',exact=True)).select_option('cold');expect(ready(bolt.get_by_test_id('metamagic-adept-pool'), interact=False)).to_be_visible();expect(ready(bolt.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_enabled();ready(bolt).scroll_into_view_if_needed();no_overflow(page);page.screenshot(path=str(artifacts/('adept-racial-en.png' if en else 'adept-racial-zh.png')))
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(bolt.get_by_test_id('quick-cast-cantrip')).click()
+   expect(ready(bolt.get_by_test_id('spell-transmutation-result'), interact=False)).to_contain_text('Cold' if en else '寒冷');assert 'rule:sorcerer:font-of-magic' not in json.loads(record(id)['feature_resources_json']);assert json.loads(record(id)['feature_resources_json'])['rule:feat:metamagic-adept']['used']==1;assert not errors,errors;page.close()
   browser.close()
  print('PASS Adept racial UI: level-one variant human sorcerer, no Font or ASI, selected feat transmutation and restricted spending, zh/en mobile/desktop')
 finally:

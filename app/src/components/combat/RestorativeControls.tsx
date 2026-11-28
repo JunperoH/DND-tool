@@ -35,7 +35,7 @@ export function RestorativeControls({ ability, character, zh, busy, onAction }: 
     {cannotAct(character, combat) && <p>{l('当前失能，没有可用动作；不能用此能力自行解除失能。', 'Incapacitated: no action available; this ability cannot remove that incapacitation from yourself.')}</p>}
     {!combat.classState.ownTurn && <p>{l('需在自己的回合使用。', 'Use on your own turn.')}</p>}
     <button data-testid="resolve-class-action" className={combatPrimary} disabled={disabled} onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }} onClick={(e) => { if (e.detail < 2) void resolution.run(stillness ? { ability, effectId: effect?.id ?? '', actionAvailable: true } : { ability, target, effectId: self ? effect?.id : undefined, targetName, spellName, willingAndTouched: true }); }}>{l('使用并结束效果', 'Use & end effect')}</button>
-    {event && <p role="status" className="text-[#355a50]">{zh ? event.summary : event.summaryEn}</p>}
+    {event && <p role="status" className="text-success">{zh ? event.summary : event.summaryEn}</p>}
     {resolution.error && <p role="alert">{l('未结算，请检查效果、动作和剩余次数。', 'Not resolved; check the effect, action and remaining uses.')}</p>}
   </div>;
 }

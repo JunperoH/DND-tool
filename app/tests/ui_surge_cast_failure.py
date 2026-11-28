@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Immediate failed surge casting through real recurring surges in an isolated stack."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -7,7 +8,10 @@ assert ':3001' not in API and ':5173' not in UI
 ids=[]
 artifacts=Path(os.environ.get('TEMP','.'))/'dnd-combat-acceptance'
 artifacts.mkdir(parents=True,exist_ok=True)
+from tracked_fixture import tracked_creation_body
+
 def api(path,method='GET',body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API+path,data=None if body is None else json.dumps(body).encode(),method=method,headers={'Content-Type':'application/json'})) as response:return json.load(response)
 def record(id):return api(f'/characters/{id}')
 def state(id):return json.loads(record(id)['combat_state_json'])
@@ -25,19 +29,19 @@ def create():
         action(id,{'ability':'next-turn'});action(id,{'ability':'start-own-turn'})
     return id
 def open_all(page,id,en):
-    page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('button',name='All' if en else '全部',exact=True).click()
+    page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click()
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for en,width in [(False,1440),(True,390),(False,390),(True,1440)]:
    id=create();page=browser.new_page(viewport={'width':width,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('surge-controls');panel.get_by_test_id('surge-percent').fill('85')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('surge-roll').click()
+   panel=page.get_by_test_id('surge-controls');ready(panel.get_by_test_id('surge-percent')).fill('85')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('surge-roll')).click()
    assert response.value.status==200,response.value.text()
-   expect(panel.get_by_test_id('surge-resolution')).to_contain_text('verbal component' if en else '言语成分');expect(panel.get_by_test_id('surge-roll')).to_have_count(0)
+   expect(ready(panel.get_by_test_id('surge-resolution'), interact=False)).to_contain_text('verbal component' if en else '言语成分');expect(panel.get_by_test_id('surge-roll')).to_have_count(0)
    assert state(id)['classState']['sorcerer']['surge']['records'][0]['applied']
    assert not state(id)['classState']['sorcerer']['surge'].get('mirrors')
-   open_all(page,id,en);expect(panel.get_by_test_id('surge-resolution')).to_contain_text('resolved' if en else '已结束');assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');panel.screenshot(path=str(artifacts/f'surge-cast-failure-{en}-{width}.png'));assert not errors,errors;page.close()
+   open_all(page,id,en);expect(ready(panel.get_by_test_id('surge-resolution'), interact=False)).to_contain_text('resolved' if en else '已结束');assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');panel.screenshot(path=str(artifacts/f'surge-cast-failure-{en}-{width}.png'));assert not errors,errors;page.close()
   browser.close()
  print('PASS surge failure UI: recurring trigger, immediate terminal receipt, refresh, zh/en at 1440/390px')
 finally:

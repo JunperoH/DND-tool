@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,15 +37,15 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 def click(page, button):
- with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: button.click()
+ with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: ready(button).click()
  assert response.value.status==200,response.value.text()
 
 try:
@@ -57,21 +61,21 @@ try:
    page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    for twin in [False,True]:
     if twin:turn(id);open_all(page,id,en)
-    hold=page.get_by_test_id('combat-action-spell:hold-person');hold.get_by_test_id('quick-slot').select_option('regular:2')
+    hold=page.get_by_test_id('combat-action-spell:hold-person');ready(hold.get_by_test_id('quick-slot')).select_option('regular:2')
     if twin:
-     hold.get_by_test_id('cast-metamagic').select_option('twinned');controls=hold.get_by_test_id('twin-target-controls')
-     for i,name in enumerate(['First','Second']):controls.get_by_label(('Twin target ' if en else '孪生目标 ')+str(i+1),exact=True).fill(name);controls.get_by_test_id(f'twin-sight-{i}').check()
+     ready(hold.get_by_test_id('cast-metamagic')).select_option('twinned');controls=hold.get_by_test_id('twin-target-controls')
+     for i,name in enumerate(['First','Second']):ready(controls.get_by_label(('Twin target ' if en else '孪生目标 ')+str(i+1),exact=True)).fill(name);ready(controls.get_by_test_id(f'twin-sight-{i}')).check()
      eligible=controls.get_by_role('checkbox',name='Both distinct creatures meet range, visibility and spell targeting requirements' if en else '两个不同生物都满足射程、可见性及本法术目标条件',exact=True)
     else:
-     hold.get_by_test_id('spell-use-sight-targets').check();hold.get_by_test_id('spell-target-input-0').fill('Guard');hold.get_by_test_id('spell-target-sight-0').check();controls=hold.get_by_test_id('spell-target-controls');eligible=hold.get_by_test_id('spell-targets-eligible')
-    before=record(id);rays=controls.get_by_test_id('sight-fog-ray');expect(rays).to_have_count(2 if twin else 1);eligible.check();expect(hold.get_by_test_id('quick-cast')).to_be_disabled()
+     ready(hold.get_by_test_id('spell-use-sight-targets')).check();ready(hold.get_by_test_id('spell-target-input-0')).fill('Guard');ready(hold.get_by_test_id('spell-target-sight-0')).check();controls=hold.get_by_test_id('spell-target-controls');eligible=hold.get_by_test_id('spell-targets-eligible')
+    before=record(id);rays=controls.get_by_test_id('sight-fog-ray');expect(rays).to_have_count(2 if twin else 1);ready(eligible).check();expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
     for i in range(2 if twin else 1):
-     rays.nth(i).select_option('crosses');eligible.check();expect(hold.get_by_test_id('quick-cast')).to_be_disabled();rays.nth(i).select_option('clear')
-    blocks=controls.get_by_test_id('sight-other-obstruction');blocks.last.check();eligible.check();expect(hold.get_by_test_id('quick-cast')).to_be_disabled();blocks.last.uncheck();eligible.check();expect(hold.get_by_test_id('quick-cast')).to_be_enabled();assert record(id)['revision']==before['revision']
+     ready(rays.nth(i)).select_option('crosses');ready(eligible).check();expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(rays.nth(i)).select_option('clear')
+    blocks=controls.get_by_test_id('sight-other-obstruction');ready(blocks.last).check();ready(eligible).check();expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(blocks.last).uncheck();ready(eligible).check();expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_enabled();assert record(id)['revision']==before['revision']
     click(page,hold.get_by_test_id('quick-cast'));saved=state(id)['classState']['spellCasts'][0];session=next(s for s in state(id)['classState']['spellSaves'] if s['cast']['id']==saved['id']);assert len(session['targets'])==(2 if twin else 1)
     for target in session['targets']:assert target['surgeVisual']['target']==target['name'];assert target['surgeVisual']['fog'][0]['relation']=='clear'
     assert used(id)==(2 if twin else 0);expect(hold.get_by_test_id('spell-target-visual-evidence')).to_have_count(3 if twin else 1);overflow(page)
-   action(id,{'ability':'wild-surge-time','seconds':60,'elapsedInGame':True});open_all(page,id,en);expect(page.get_by_test_id('spell-target-visual-evidence')).to_have_count(3);overflow(page);assert not errors,errors;page.close()
+   action(id,{'ability':'wild-surge-time','seconds':60,'elapsedInGame':True});open_all(page,id,en);ready(page.get_by_test_id('spell-target-visual-evidence').first, interact=False);expect(page.get_by_test_id('spell-target-visual-evidence')).to_have_count(3);overflow(page);assert not errors,errors;page.close()
   browser.close()
  print('PASS spell/twin 03 fog UI: zh/en 1440/390 independent target evidence, blocked/unknown/other obstruction, actual casting costs and persistent historical records')
 finally:

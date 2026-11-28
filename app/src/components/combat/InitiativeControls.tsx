@@ -12,24 +12,23 @@ import { InfusionAttunementControls } from './InfusionAttunementControls';
 import { useCombatResolution } from './useCombatResolution';
 import { combatInput, combatButton, combatPrimary } from './styles';
 
-type Props = {character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean>};
+type Props = {character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean>; onOpenRest?: () => void};
 export function InitiativeControls(props: Props) {
   const combat = readCombatState(props.character.combat_state_json);
   return <InitiativeForm key={`${props.character.id}:${combat.initiative?.active ?? 'new'}`} {...props}/>;
 }
-function InitiativeForm({character, zh, busy, onAction}: Props) {
+function InitiativeForm({character, zh, busy, onAction, onOpenRest}: Props) {
   const l = (cn: string, en: string) => zh ? cn : en, combat = readCombatState(character.combat_state_json), encounter = currentInitiative(combat);
   const [stillResolving, setStillResolving] = useState(false);
   const [confirmed, setConfirmed] = useState(false), [surprised, setSurprised] = useState(false), [closed, setClosed] = useState(false);
   const [otherMode, setOtherMode] = useState<'normal' | 'advantage' | 'disadvantage' | 'both'>('normal');
   const [fearSourceVisible, setFearSourceVisible] = useState(false), [extra, setExtra] = useState('0'), [extraReason, setExtraReason] = useState('');
-  const [otherProtection, setOtherProtection] = useState(''), [raw, setRaw] = useState('');
+  const [otherProtection, setOtherProtection] = useState('');
   const resolution = useCombatResolution(character, busy, onAction);
   const extraBonus = Number(extra), bonusValid = Number.isInteger(extraBonus) && Math.abs(extraBonus) <= 1000;
   const selection = {ability: 'roll-initiative' as const, newCombat: true as const, surprised, otherMode, fearSourceVisible, extraBonus: bonusValid ? extraBonus : 0, extraReason, otherProtection};
   const plan = initiativePlan(character, combat, selection), count = plan.mode === 'normal' ? 1 : 2;
-  const rolls = raw.trim() ? raw.trim().split(/[\s,，]+/).map(Number) : undefined;
-  const valid = confirmed && bonusValid && (!extraBonus || !!extraReason.trim()) && (!rolls || (rolls.length === count && rolls.every(n => Number.isInteger(n) && n >= 1 && n <= 20)));
+  const valid = confirmed && bonusValid && (!extraBonus || !!extraReason.trim());
   const check = encounter && combat.classState.abilityChecks.find(c => c.id === encounter.checkId);
   const result = check ? currentAbilityCheckResult(check) : encounter?.result;
   const resultMinimum=check?.floor??encounter?.result.d20Minimum??1;
@@ -63,10 +62,10 @@ function InitiativeForm({character, zh, busy, onAction}: Props) {
       {plan.tides&&<p data-testid="initiative-tides-preview">{l('混乱之潮已选用于本次先攻，实际掷骰才消耗；劣势照常抵消。','Tides of Chaos is selected for this initiative. Rolling spends it; disadvantage cancels normally.')}</p>}
       {plan.floor>1&&<p data-testid="initiative-minimum-preview">{l(`秩序恍惚：低于${plan.floor}的d20按${plan.floor}计算。`,`Trance of Order: d20 rolls below ${plan.floor} are treated as ${plan.floor}.`)}</p>}
       <p data-testid="initiative-preview">{count === 1 ? '1d20' : plan.mode === 'advantage' ? '2d20kh1' : '2d20kl1'} {plan.bonus < 0 ? '−' : '+'} {Math.abs(plan.bonus)}</p>
-      <label className="block">{l(`实体骰原始点数（${count}枚d20，空格分隔；留空自动掷骰）`, `Raw physical dice (${count} d20, space-separated; leave blank to roll)`)}<input data-testid="initiative-raw" className={combatInput} inputMode="text" value={raw} disabled={busy} onChange={e => setRaw(e.target.value)}/></label>
-      <button data-testid="initiative-roll" className={combatPrimary} disabled={busy || !valid || cannotMakeCheck(character, combat)} onClick={e => {if (e.detail < 2) void resolution.run({...selection, rolls});}}>{l('掷先攻并记录突袭', 'Roll initiative and record surprise')}</button>
+
+      <button data-testid="initiative-roll" className={combatPrimary} disabled={busy || !valid || cannotMakeCheck(character, combat)} onClick={e => {if (e.detail < 2) void resolution.run(selection);}}>{l('掷先攻并记录突袭', 'Roll initiative and record surprise')}</button>
     </>}
     {resolution.error && <p role="alert">{l('未保存：请核对角色状态、原始骰点、加值依据和当前战斗记录。', 'Not saved: check character state, raw dice, modifier reason and the current combat record.')}</p>}
-    <InfusionAttunementControls key={`${character.id}:${JSON.stringify(combat.classState.artificer.infusions.attunement.otherItems)}`} character={character} zh={zh} busy={busy} onAction={onAction} kind={HELM_AWARENESS}/>
+    <InfusionAttunementControls key={`${character.id}:${JSON.stringify(combat.classState.artificer.infusions.attunement.otherItems)}`} character={character} zh={zh} busy={busy} onAction={onAction} kind={HELM_AWARENESS} onOpenRest={onOpenRest}/>
   </section>;
 }

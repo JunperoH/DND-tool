@@ -1,3 +1,6 @@
+import { FeatureDescriptionContent } from '@/components/combat/FeatureRules'
+import { WizardChoiceList } from './WizardChoiceList'
+import { WizardSelectionFilter } from './WizardSelectionFilter'
 // ============================================================
 // FeaturesStep — database-driven subclass and feature choices
 // ============================================================
@@ -94,6 +97,7 @@ async function resolveMissingFeatureOptions(
     }
 
     if (result.resolution.status === 'resolved') {
+      if (choice.choice_type === 'Companion') customChoiceIds.add(choice.id)
       options.set(choice.id, isStructuredFeatureChoice(choice)
         ? result.options.filter(
             (option) => option.option_type === 'class_feature',
@@ -140,6 +144,7 @@ export default function FeaturesStep() {
   )
   const setSubclass = useWizardStore((state) => state.setSubclass)
   const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({})
+  const [selectedOnly, setSelectedOnly] = useState(false)
   const setStepValidation = useWizardStore(
     (state) => state.setStepValidation,
   )
@@ -271,6 +276,7 @@ export default function FeaturesStep() {
 
   const choicesByClass = new Map<string, StructuredFeatureChoiceGroup[]>()
   for (const group of choiceGroups) {
+    if (selectedOnly && !featureChoices[group.choiceId]?.length) continue
     const values = choicesByClass.get(group.classId) ?? []
     values.push(group)
     choicesByClass.set(group.classId, values)
@@ -333,15 +339,18 @@ export default function FeaturesStep() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-semibold">{label('职业特性', 'Class features')}</h3>
-        <p className="text-sm text-muted-foreground">
-          {label('以下选择来自已启用的 2014 规则内容包，并按职业等级展开', 'Choices from your enabled 2014 rules are organized by class level.')}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold">{label('职业特性', 'Class features')}</h3>
+          <p className="text-sm text-muted-foreground">
+            {label('以下选择来自已启用的 2014 规则内容包，并按职业等级展开', 'Choices from your enabled 2014 rules are organized by class level.')}
+          </p>
+        </div>
+        <WizardSelectionFilter selectedOnly={selectedOnly} onChange={setSelectedOnly} />
       </div>
 
       {(currentResult?.warnings.length ?? 0) > 0 && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
+        <div className="rounded-md border border-warning-edge bg-warning-surface px-4 py-3 text-sm text-warning">
           {currentResult?.warnings.map((warning) => featureChoiceWarning(warning, locale)).join(zh ? '；' : ' ')}
         </div>
       )}
@@ -350,6 +359,7 @@ export default function FeaturesStep() {
         const className = featureStepName(classNameMap[wizardClass.classId] ?? {}, locale, wizardClass.classId)
         const passive = passiveByClass.get(wizardClass.classId) ?? []
         const groups = choicesByClass.get(wizardClass.classId) ?? []
+        if (selectedOnly && !wizardClass.subclassId && groups.length === 0) return null
         const allSubclasses = subclassMap[wizardClass.classId] ?? []
         const eligibleSubclasses = allSubclasses.filter(
           (subclass) => subclass.unlock_level <= wizardClass.level,
@@ -370,14 +380,14 @@ export default function FeaturesStep() {
               </h4>
 
               {eligibleSubclasses.length > 0 && (
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">{label('子职业:', 'Subclass:')}</span>
                   <select
                     aria-label={label(`${className}子职业`, `${className} subclass`)}
                     value={wizardClass.subclassId ?? ''}
                     onChange={(event) =>
                       setSubclass(classIndex, event.target.value)}
-                    className="h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-8 min-w-0 max-w-full flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <option value="">{label('-- 选择子职业 --', '-- Choose a subclass --')}</option>
                     {eligibleSubclasses.map((subclass) => (
@@ -391,7 +401,7 @@ export default function FeaturesStep() {
                   {!wizardClass.subclassId && (
                     <Badge
                       variant="outline"
-                      className="border-amber-600/30 text-xs text-amber-600"
+                      className="border-warning-edge text-xs text-warning"
                     >
                       {label('未选择', 'Not selected')}
                     </Badge>
@@ -406,39 +416,26 @@ export default function FeaturesStep() {
               )}
             </div>
 
-            {passive.length > 0 && (
+            {!selectedOnly && passive.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {label('已获特性', 'Granted features')}
                 </p>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {passive.map((item) => {
-                    const localized = { name: featureStepName(item.feature, locale), description: featureStepDescription(item.feature, locale) }
-                    return (
-                      <Card key={item.feature.id}>
-                        <CardHeader className="px-4 pb-1 pt-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <CardTitle className="text-sm">
-                              {localized.name}
-                            </CardTitle>
-                            <Badge variant="outline" className="shrink-0">
-                              Lv.{item.feature.level}
-                            </Badge>
-                          </div>
-                        </CardHeader>
-                        <CardContent className="px-4 pb-3">
-                          <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                            {localized.description || label('暂无描述', 'No description available.')}
-                          </p>
-                          {localized.description && <details className="mt-2 text-xs">
-                            <summary className="cursor-pointer text-primary">{label('完整描述', 'Full description')}</summary>
-                            <p className="mt-2 whitespace-pre-wrap leading-relaxed">{localized.description}</p>
-                          </details>}
-                        </CardContent>
-                      </Card>
-                    )
-                  })}
-                </div>
+                <WizardChoiceList label={label('已获特性', 'Granted features')} groups={[{
+                  id: 'granted',
+                  items: passive.map(({ feature }) => {
+                    const name = featureStepName(feature, locale)
+                    const description = featureStepDescription(feature, locale)
+                    return {
+                      id: feature.id,
+                      name,
+                      meta: `Lv.${feature.level}`,
+                      details: () => description
+                        ? <FeatureDescriptionContent description={description} featureId={feature.id} locale={zh ? 'zh' : 'en'} caption={name} />
+                        : <p className="text-sm text-muted-foreground">{label('暂无描述', 'No description available.')}</p>,
+                    }
+                  }),
+                }]} />
               </div>
             )}
 
@@ -450,8 +447,8 @@ export default function FeaturesStep() {
                 {groups.map((group) => {
                   const selected = featureChoices[group.choiceId] ?? []
                   const customSelected = selected.filter(
-                    (choice) => choice.optionType === 'companion'
-                      || choice.optionType === 'custom',
+                    (choice) => (choice.optionType === 'companion' || choice.optionType === 'custom')
+                      && !group.options.some(option => option.id === choice.id),
                   )
                   const customDraft = customDrafts[group.choiceId] ?? ''
                   const selectedElsewhere = selectedOptionIdsOutsideChoice(
@@ -497,19 +494,15 @@ export default function FeaturesStep() {
                       </CardHeader>
                       <CardContent className="space-y-3 px-4 pb-3">
                         {group.ownerId === 'artificer--infuse-item--lvl2' && group.name_en.startsWith('Artificer Infusion (Level ') && <p className="text-xs text-muted-foreground">{label('每获得一个新的奇械师等级可替换一项已知注法。删除知识不会返还学习位置；开始跑团操作后，本级未使用的替换机会结束。', 'Each new artificer level permits one replacement. Removing knowledge does not free its learned slot; starting sheet actions closes the unused replacement opportunity for this level.')}</p>}
-                        {group.options.length > 0 && (
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                          {group.options.map((option) => {
+                        <WizardChoiceList label={featureStepName(group, locale)} selectedOnly={selectedOnly} groups={[{
+                          id: group.choiceId,
+                          items: group.options.map(option => {
                             const detail = currentResult?.featureDetails[option.id]
                             const description = featureStepDescription(detail ?? option, locale)
-                            const isSelected = selected.some(
-                              (choice) => choice.id === option.id,
-                            )
+                            const name = featureStepName(option, locale)
+                            const isSelected = selected.some(choice => choice.id === option.id)
                             const duplicate = selectedElsewhere.has(option.id)
-                            const atMax =
-                              !isSelected
-                              && selected.length >= group.maxPicks
-                            const disabled = duplicate || atMax
+                            const atMax = !isSelected && selected.length >= group.maxPicks
                             const storedChoice: FeatureChoice = {
                               id: option.id,
                               choiceId: group.choiceId,
@@ -522,75 +515,24 @@ export default function FeaturesStep() {
                               name_en: option.name_en,
                               metadata_json: option.metadata_json,
                             }
-                            return (
-                              <div key={option.id} className="min-w-0">
-                              <button
-                                type="button"
-                                data-testid={`feature-option-${option.id}`}
-                                aria-pressed={isSelected}
-                                disabled={disabled}
-                                onClick={() =>
-                                  toggleFeatureChoice(
-                                    group.choiceId,
-                                    storedChoice,
-                                  )}
-                                className={[
-                                  'min-h-11 w-full rounded-lg border p-2.5 text-left transition-colors',
-                                  isSelected
-                                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                                    : disabled
-                                      ? 'cursor-not-allowed border-border/40 opacity-40'
-                                      : 'border-border hover:border-primary/50 hover:bg-muted/50',
-                                ].join(' ')}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className={[
-                                      'flex size-4 shrink-0 items-center justify-center rounded-sm border',
-                                      isSelected
-                                        ? 'border-primary bg-primary text-primary-foreground'
-                                        : 'border-muted-foreground/30',
-                                    ].join(' ')}
-                                  >
-                                    {isSelected && (
-                                      <svg
-                                        viewBox="0 0 16 16"
-                                        fill="none"
-                                        className="size-3 stroke-current"
-                                        strokeWidth={3}
-                                      >
-                                        <path
-                                          d="M3 8.5L6.5 12L13 4"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        />
-                                      </svg>
-                                    )}
-                                  </span>
-                                  <span className="text-sm font-medium">
-                                    {featureStepName(option, locale)}
-                                  </span>
-                                </div>
-                                {description && (
-                                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                                    {description}
-                                  </p>
-                                )}
-                                {duplicate && (
-                                  <p className="mt-1 text-xs text-amber-600">
-                                    {label('已在较早等级选择', 'Already chosen at an earlier level')}
-                                  </p>
-                                )}
-                              </button>
-                              {description && <details className="mt-1 px-1 text-xs">
-                                <summary className="cursor-pointer text-primary">{label('完整描述', 'Full description')}</summary>
-                                <p className="mt-2 whitespace-pre-wrap leading-relaxed">{description}</p>
-                              </details>}
-                              </div>
-                            )
-                          })}
-                          </div>
-                        )}
+                            return {
+                              id: option.id,
+                              name,
+                              action: {
+                                selected: isSelected,
+                                disabled: duplicate || atMax,
+                                testId: `feature-option-${option.id}`,
+                                toggle: () => toggleFeatureChoice(group.choiceId, storedChoice),
+                              },
+                              details: () => <>
+                                {duplicate && <p className="text-sm text-warning">{label('已在较早等级选择', 'Already chosen at an earlier level')}</p>}
+                                {description
+                                  ? <FeatureDescriptionContent description={description} featureId={option.id} locale={zh ? 'zh' : 'en'} caption={name} />
+                                  : <p className="text-sm text-muted-foreground">{label('暂无描述', 'No description available.')}</p>}
+                              </>,
+                            }
+                          }),
+                        }]} />
 
                         {customSelected.length > 0 && (
                           <div className="flex flex-wrap gap-2">
@@ -610,10 +552,10 @@ export default function FeaturesStep() {
                           </div>
                         )}
 
-                        {group.allowCustom && (
-                          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
-                            <p className="mb-2 text-xs text-amber-700">
-                              {label('当前规则库缺少完整候选表，请手动填写你的选择；该名称会随角色保存。', 'The rules library has no complete option list. Enter your choice manually; its name will be saved with the character.')}
+                        {!selectedOnly && group.allowCustom && (
+                          <div className="rounded-md border border-warning-edge bg-warning-surface/60 p-3">
+                            <p className="mb-2 text-xs text-warning">
+                              {label('也可以录入由 DM 确认的选项。名称会随角色保存。', 'You can also enter an option approved by your DM. The name will be saved with the character.')}
                             </p>
                             <div className="flex flex-col gap-2 sm:flex-row">
                               <input
@@ -674,7 +616,7 @@ export default function FeaturesStep() {
               </div>
             )}
 
-            {passive.length === 0 && groups.length === 0 && (
+            {!selectedOnly && passive.length === 0 && groups.length === 0 && (
               <div className="rounded-lg border border-dashed border-border p-6 text-center">
                 <p className="text-sm text-muted-foreground">
                   {!wizardClass.subclassId && eligibleSubclasses.length > 0
@@ -686,6 +628,9 @@ export default function FeaturesStep() {
           </div>
         )
       })}
+      {selectedOnly && choicesByClass.size === 0 && (
+        <p className="wizard-selection-empty" role="status">{label('尚未选择额外特性。', 'No additional features selected yet.')}</p>
+      )}
     </div>
   )
 }

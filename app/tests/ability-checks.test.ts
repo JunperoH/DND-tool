@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
-import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { loadCharacterRecord } from '../server/character-store.js';
+import { createTrackedCharacterRecord as createCharacterRecord } from './tracked-fixture.js';
 import { queryOne, queryAll } from '../server/db.js';
 import { classCombatCommandSchema, resolveClassCombat, classCombatAbilityFor, type ClassCombatSelection, type CombatRules } from '../shared/class-combat.js';
 import { combatStateSchema, readCombatState } from '../shared/combat.js';
@@ -90,7 +91,16 @@ assert.equal(abilityCheckBonus(champion.character,'str').bonus,6);assert.equal(a
 const bookkeeping=c();check(bookkeeping);const state=bookkeeping.combat;state.classState.reactionUsed=true;state.classState.attacks.bonusUsed=true;state.classState.monk.missile={id:crypto.randomUUID(),weaponId:'dagger',attackId:null,damageId:null,outcome:'pending'};bookkeeping.character.combat_state_json=JSON.stringify(state);
 guide(bookkeeping);assert.equal(bookkeeping.combat.classState.reactionUsed,true);assert.equal(bookkeeping.combat.classState.attacks.bonusUsed,true);assert.ok(bookkeeping.combat.classState.monk.missile);
 bookkeeping.setHp(0);bookkeeping.resolve({ability:'close-ability-check',checkId:latest(bookkeeping).id,resolvedOrCancelled:true});assert.equal(points(bookkeeping),1);
-const full=c();for(let i=0;i<40;i++)check(full);assert.throws(()=>check(full),/Close older/);assert.equal(full.combat.classState.abilityChecks.length,40);
+const full = c();
+full.resolve({ ability: 'roll-initiative', newCombat: true, surprised: false, rolls: [10] });
+const initiativeId = latest(full).id;
+check(full);
+const oldestCheckId = latest(full).id;
+for (let index = 0; index < 39; index++) check(full);
+assert.equal(full.combat.classState.abilityChecks.length, 40);
+assert.equal(full.combat.classState.abilityChecks[0].id, initiativeId, 'an active initiative record stays addressable');
+assert.ok(!full.combat.classState.abilityChecks.some(entry => entry.id === oldestCheckId), 'new checks retire the oldest prior check');
+assert.equal(latest(full).original.total, 5);
 assert.equal(readCombatState(null).classState.abilityChecks.length,0);
 assert.equal(abilityCheckMode(c().character,c().combat,'wis','normal',false),'normal');
 const condition=(f:ReturnType<typeof fixture>,name:'poisoned'|'frightened'|'blinded'|'unconscious'|'incapacitated')=>{const state=f.combat;state.selfEffects.push({id:crypto.randomUUID(),name,nameEn:name,kind:'other',fromSpell:false,conditions:[name],expiry:null});f.character.combat_state_json=JSON.stringify(state);};

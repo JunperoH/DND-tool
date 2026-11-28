@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,11 +51,11 @@ try:
    id=create(6,subclass_id='storm-sorcery',_classes=[{'class_id':'sorcerer','subclass_id':'storm-sorcery','level':6}],_features=[{'feature_id':'storm-sorcery--storm-guide--lvl6','name':'Storm Guide'}],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('storm-guide-controls');expect(panel.get_by_test_id('storm-guide-start-rain')).to_be_disabled();panel.get_by_test_id('storm-guide-raining').check();panel.get_by_test_id('storm-guide-start-rain').click();expect(panel.get_by_test_id('storm-guide-rain')).to_contain_text('suppressed' if en else '生效')
-   panel.get_by_test_id('storm-guide-windy').check();panel.get_by_test_id('storm-guide-direction').fill('East');panel.get_by_test_id('storm-guide-wind').click();expect(panel.get_by_test_id('storm-guide-wind-status')).to_contain_text('East');expect(panel.get_by_test_id('storm-guide-end-rain')).to_be_disabled()
-   panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('storm-guide-en.png' if en else 'storm-guide-zh.png')))
-   turn(id);open_all(page,id,en);expect(panel.get_by_test_id('storm-guide-wind-status')).to_contain_text('East');panel.get_by_test_id('storm-guide-end-rain').click();expect(panel.get_by_test_id('storm-guide-rain')).to_contain_text('inactive' if en else '未启用')
-   turn(id);open_all(page,id,en);expect(panel.get_by_test_id('storm-guide-wind-status')).to_contain_text('No wind' if en else '无风向');assert not errors,errors;page.close()
+   panel=page.get_by_test_id('storm-guide-controls');expect(ready(panel.get_by_test_id('storm-guide-start-rain'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('storm-guide-raining')).check();ready(panel.get_by_test_id('storm-guide-start-rain')).click();expect(ready(panel.get_by_test_id('storm-guide-rain'), interact=False)).to_contain_text('suppressed' if en else '生效')
+   ready(panel.get_by_test_id('storm-guide-windy')).check();ready(panel.get_by_test_id('storm-guide-direction')).fill('East');ready(panel.get_by_test_id('storm-guide-wind')).click();expect(ready(panel.get_by_test_id('storm-guide-wind-status'), interact=False)).to_contain_text('East');expect(ready(panel.get_by_test_id('storm-guide-end-rain'), interact=False)).to_be_disabled()
+   ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('storm-guide-en.png' if en else 'storm-guide-zh.png')))
+   turn(id);open_all(page,id,en);expect(ready(panel.get_by_test_id('storm-guide-wind-status'), interact=False)).to_contain_text('East');ready(panel.get_by_test_id('storm-guide-end-rain')).click();expect(ready(panel.get_by_test_id('storm-guide-rain'), interact=False)).to_contain_text('inactive' if en else '未启用')
+   turn(id);open_all(page,id,en);expect(ready(panel.get_by_test_id('storm-guide-wind-status'), interact=False)).to_contain_text('No wind' if en else '无风向');assert not errors,errors;page.close()
   browser.close()
  print('PASS Storm Guide UI: zh/en desktop/mobile, rain, wind, bonus lock, own-turn expiry and refresh')
 finally:

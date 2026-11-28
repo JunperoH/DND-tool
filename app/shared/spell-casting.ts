@@ -52,6 +52,8 @@ import { SPELL_SLOT_POOLS, spellPoolName } from './spell-slots.js';
 import { SORCERY_POINTS } from './sorcerer-combat.js';
 import { CAST_METAMAGIC, spellCastRecordSchema } from './spell-cast-state.js';
 import { castMetamagicProfiles, metamagicErrors, prepareCastMetamagic } from './spell-metamagic.js';
+import { tempHpCastChoiceSchema } from './temp-hp-state.js';
+import { planSpellTempHp, reconcileSpellTempHp } from './spell-temp-hp.js';
 
 export const spellCastSelectionSchema = z.object({
   teleport:mistyStepChoice.optional(),
@@ -69,6 +71,7 @@ export const spellCastSelectionSchema = z.object({
   damageConversion: spellDamageConversionSchema.optional(),
   twin: spellTwinChoiceSchema.optional(),
   targetMark: markTargetChoiceSchema.optional(),
+  temporaryHp: tempHpCastChoiceSchema.optional(),
   attackReplacement: z.object({ sequenceId: z.string().uuid(), index: z.number().int().min(0).max(3) }).optional(),
 });
 type Selection = z.infer<typeof spellCastSelectionSchema>;
@@ -77,7 +80,7 @@ const properties = (spell: SpellData) => ({ castingTime: spell.casting_time ?? '
   components: spell.components ?? null, material: spell.material ?? null, concentration: !!spell.concentration });
 
 /** The caller owns the transaction: payment, timing, concentration and receipt commit together. */
-export function resolveSpellCast(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, selection: Selection, requestId: string, rules?: Rules, ritual?: SpellCastRecord['ritual']) {
+export function resolveSpellCast(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, selection: Selection, requestId: string, die: (sides: number) => number, rules?: Rules, ritual?: SpellCastRecord['ritual']) {
   if(combat.classState.polymorph||current.polymorph)throw new CharacterRuntimeError('Polymorph prevents spellcasting');
   const armorIssue = armorSpellIssue(character);
   if (armorIssue) throw new CharacterRuntimeError(armorIssue);
@@ -152,7 +155,9 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   const receipt = spellCastRecordSchema.parse({teleport, actionSource:!ritual&&!selection.attackReplacement&&!selection.wildActionId&&/^1 action$/i.test((spell.casting_time??'').trim())?selection.actionSource??'normal':undefined,wildActionId:selection.wildActionId,id: requestId, at: new Date().toISOString(), turn: combat.classState.turn,
     surgeDamageId, surgeSaveId, psionicSorcery:selection.psionicSorcery, psionicMaterials:selection.psionicSorcery?psionicItems:undefined, shadowDarkness:selection.shadowDarkness, heartStorm, tempestuous, ritual, wizardCasting, artificerFocus: focus?.receipt, preset: presetSnapshot, spellId: spell.id, name, nameEn, castingClass, availableSources: sources,
     baseLevel: spell.level, castLevel: spell.level ? selection.slotLevel : 0, pool: selection.pool ?? null,
+    guardianNatureForm: original.id === 'guardian-of-nature' ? selection.temporaryHp?.form : undefined,
     metamagic: selection.metamagic ?? null, twinTargets: twinTargets ?? null, visualTargets:selection.targets?.targets.map(target=>({name:target.name,visual:target.visual??target.surgeSight?.visual})), twinVisual:selection.twin?selection.twin.targets.map((_,index)=>selection.twin?.visual?.[index]??selection.twin?.surgeSight?.[index]?.visual??null):undefined, twinSightSources:selection.twin?.surgeSight?.map(sight=>sight?.sourceId??null), extendedMode: selection.extendedMode ?? null, damageConversion: damageConversion ?? null, sorceryPoints: cost+(selection.psionicSorcery?original.level:selection.shadowDarkness?2:0), original: properties(original), effective: { ...properties(spell), ...(ritual ? { castingTime: `${ritual.seconds} seconds` } : {}) } });
+  runtime = planSpellTempHp(character, combat, reconcileSpellTempHp(combat, runtime), receipt, selection.temporaryHp, die);
   if(surgeDamageId&&nextDamage)nextDamage.seconds=0;
   if(surgeSaveId&&nextSave)nextSave.seconds=0;
   openSurge(character,combat,receipt);
@@ -180,6 +185,14 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   if(tempestuous){summary+=`；暴风魔法：紧接施法${tempestuous.timing==='before'?'前':'后'}飞行${tempestuous.feet}尺，${tempestuous.route}；消耗附赠动作，不引发借机攻击`;summaryEn+=`; Tempestuous Magic: fly ${tempestuous.feet} ft immediately ${tempestuous.timing} casting, ${tempestuous.route}; bonus action, no opportunity attacks`;}
   if (preset) { summary += `；预设 ${preset.name}`; summaryEn += `; preset ${preset.name}`; }
   if (selection.targetMark) { summary += `；标记 ${selection.targetMark.target}`; summaryEn += `; marked ${selection.targetMark.target}`; }
+  const temporaryHp = combat.spellTempHp?.find(entry => entry.castId === receipt.id);
+  if (temporaryHp?.status === 'applied') {
+    summary += `；获得 ${temporaryHp.amount} 点临时生命`;
+    summaryEn += `; gained ${temporaryHp.amount} temporary hit points`;
+  } else if (temporaryHp?.status === 'choose') {
+    summary += `；可用 ${temporaryHp.amount} 点临时生命替换当前值`;
+    summaryEn += `; choose whether to replace your current temporary hit points with ${temporaryHp.amount}`;
+  }
   if (focus) {summary += `；${focus.receipt.kind === 'arcane-armor' ? '穿戴法器' : '手持法器'} ${focus.receipt.name}`; summaryEn += `; ${focus.receipt.kind === 'arcane-armor' ? 'worn' : 'held'} focus ${focus.receipt.nameEn}`;
     if (focus.receipt.materials) {summary += focus.receipt.materials.consumed ? '；已消耗所选材料' : '；保留有价材料'; summaryEn += focus.receipt.materials.consumed ? '; selected materials consumed' : '; priced materials retained';}}
   endSurgeInvisibility(combat,'spell');

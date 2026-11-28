@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,11 +51,11 @@ try:
    id=create(1,max_hp=20,current_hp=5,subclass_id='shadow-magic',_classes=[{'class_id':'sorcerer','subclass_id':'shadow-magic','level':1}],_features=[{'feature_id':'shadow-magic--strength-of-the-grave--lvl1','name':'Strength of the Grave'}],_spells=[],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   modifiers=page.get_by_test_id('damage-modifiers');modifiers.locator('summary').click();modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True).select_option('fire')
-   panel=modifiers.get_by_test_id('strength-grave-controls');panel.get_by_test_id('strength-grave-enable').check();panel.get_by_test_id('strength-grave-rolls').fill('1');page.get_by_test_id('hp-amount').fill('5');page.get_by_test_id('take-damage').click();expect(panel.get_by_test_id('strength-grave-result')).to_contain_text('failed' if en else '失败');assert record(id)['current_hp']==0
-   runtime(id,{'type':'heal','amount':5});page.reload(wait_until='networkidle');modifiers.locator('summary').click();modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True).select_option('fire');panel.get_by_test_id('strength-grave-enable').check();panel.get_by_test_id('strength-grave-rolls').fill('20');panel.get_by_test_id('strength-grave-bonus').fill('1');panel.get_by_test_id('strength-grave-reason').fill('Bless physical d4 = 1');page.get_by_test_id('hp-amount').fill('5');page.get_by_test_id('take-damage').click();expect(panel.get_by_test_id('strength-grave-result')).to_contain_text('success' if en else '成功');assert record(id)['current_hp']==1;expect(panel.get_by_test_id('strength-grave-result')).to_contain_text('28')
-   panel.get_by_test_id('strength-grave-enable').uncheck();expect(panel.get_by_test_id('strength-grave-enable')).to_be_disabled();panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('strength-grave-en.png' if en else 'strength-grave-zh.png')))
-   page.reload(wait_until='networkidle');modifiers.locator('summary').click();expect(panel.get_by_test_id('strength-grave-availability')).to_contain_text('long rest' if en else '长休');assert not errors,errors;page.close()
+   modifiers=page.get_by_test_id('damage-modifiers');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True)).select_option('fire')
+   panel=modifiers.get_by_test_id('strength-grave-controls');ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-rolls')).fill('1');ready(page.get_by_test_id('hp-amount')).fill('5');ready(page.get_by_test_id('take-damage')).click();expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('failed' if en else '失败');assert record(id)['current_hp']==0
+   runtime(id,{'type':'heal','amount':5});page.reload(wait_until='networkidle');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True)).select_option('fire');ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-rolls')).fill('20');ready(panel.get_by_test_id('strength-grave-bonus')).fill('1');ready(panel.get_by_test_id('strength-grave-reason')).fill('Bless physical d4 = 1');ready(page.get_by_test_id('hp-amount')).fill('5');ready(page.get_by_test_id('take-damage')).click();expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('success' if en else '成功');assert record(id)['current_hp']==1;expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('28')
+   ready(panel.get_by_test_id('strength-grave-enable')).uncheck();expect(ready(panel.get_by_test_id('strength-grave-enable'), interact=False)).to_be_disabled();ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('strength-grave-en.png' if en else 'strength-grave-zh.png')))
+   page.reload(wait_until='networkidle');ready(modifiers.locator('summary')).click();expect(ready(panel.get_by_test_id('strength-grave-availability'), interact=False)).to_contain_text('long rest' if en else '长休');assert not errors,errors;page.close()
   browser.close()
  print('PASS Strength of the Grave UI: zh/en desktop/mobile, failed attempt retains use, later success leaves 1 HP, spent state survives refresh')
 finally:

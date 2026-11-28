@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Telepathic Speech connection lifecycle in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,10 +51,10 @@ try:
    id=create(3,subclass_id='aberrant-mind',_classes=[{'class_id':'sorcerer','subclass_id':'aberrant-mind','level':3}],_features=[{'feature_id':'aberrant-mind--telepathic-speech--lvl1','name':'Telepathic Speech'}],_spells=[],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('speech-controls');panel.get_by_test_id('speech-target').fill('Scout');panel.get_by_test_id('speech-visible').check();panel.get_by_test_id('speech-connect').click();expect(panel.get_by_test_id('speech-status')).to_contain_text('180');expect(panel.get_by_test_id('speech-connect')).to_be_disabled()
-   panel.get_by_test_id('speech-distance').fill('6');panel.get_by_test_id('speech-distance-confirmed').check();panel.get_by_test_id('speech-mutual').check();panel.get_by_test_id('speech-language').fill('Common');panel.get_by_test_id('speech-check').click();expect(panel.get_by_test_id('speech-communication')).to_contain_text('prevents communication' if en else '不满足');assert state(id)['classState']['sorcerer']['speech']['ended'] is None
-   panel.get_by_test_id('speech-distance').fill('1');panel.get_by_test_id('speech-distance-confirmed').check();panel.get_by_test_id('speech-check').click();expect(panel.get_by_test_id('speech-communication')).to_contain_text('conditions confirmed' if en else '条件已确认');open_all(page,id,en);expect(panel.get_by_test_id('speech-communication')).to_contain_text('conditions confirmed' if en else '条件已确认');expect(panel.get_by_test_id('speech-distance')).to_have_value('1');expect(panel.get_by_test_id('speech-mutual')).to_be_checked();expect(panel.get_by_test_id('speech-language')).to_have_value('Common');expect(panel.get_by_test_id('speech-distance-confirmed')).not_to_be_checked();panel.get_by_test_id('speech-status').scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('speech-en.png' if en else 'speech-zh.png')))
-   panel.get_by_test_id('speech-seconds').fill('180');panel.get_by_test_id('speech-elapsed').check();panel.get_by_test_id('speech-time').click();expect(panel.get_by_test_id('speech-status')).to_contain_text('ended' if en else '结束');assert not errors,errors;page.close()
+   panel=page.get_by_test_id('speech-controls');ready(panel.get_by_test_id('speech-target')).fill('Scout');ready(panel.get_by_test_id('speech-visible')).check();ready(panel.get_by_test_id('speech-connect')).click();expect(ready(panel.get_by_test_id('speech-status'), interact=False)).to_contain_text('180');expect(ready(panel.get_by_test_id('speech-connect'), interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('speech-distance')).fill('6');ready(panel.get_by_test_id('speech-distance-confirmed')).check();ready(panel.get_by_test_id('speech-mutual')).check();ready(panel.get_by_test_id('speech-language')).fill('Common');ready(panel.get_by_test_id('speech-check')).click();expect(ready(panel.get_by_test_id('speech-communication'), interact=False)).to_contain_text('prevents communication' if en else '不满足');assert state(id)['classState']['sorcerer']['speech']['ended'] is None
+   ready(panel.get_by_test_id('speech-distance')).fill('1');ready(panel.get_by_test_id('speech-distance-confirmed')).check();ready(panel.get_by_test_id('speech-check')).click();expect(ready(panel.get_by_test_id('speech-communication'), interact=False)).to_contain_text('conditions confirmed' if en else '条件已确认');open_all(page,id,en);expect(ready(panel.get_by_test_id('speech-communication'), interact=False)).to_contain_text('conditions confirmed' if en else '条件已确认');expect(ready(panel.get_by_test_id('speech-distance'), interact=False)).to_have_value('1');expect(ready(panel.get_by_test_id('speech-mutual'), interact=False)).to_be_checked();expect(ready(panel.get_by_test_id('speech-language'), interact=False)).to_have_value('Common');expect(panel.get_by_test_id('speech-distance-confirmed')).not_to_be_checked();ready(panel.get_by_test_id('speech-status')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('speech-en.png' if en else 'speech-zh.png')))
+   ready(panel.get_by_test_id('speech-seconds')).fill('180');ready(panel.get_by_test_id('speech-elapsed')).check();ready(panel.get_by_test_id('speech-time')).click();expect(ready(panel.get_by_test_id('speech-status'), interact=False)).to_contain_text('ended' if en else '结束');assert not errors,errors;page.close()
   browser.close()
  print('PASS Telepathic Speech UI: zh/en desktop/mobile connect, range/language checks, out/in range, refresh and expiry')
 finally:

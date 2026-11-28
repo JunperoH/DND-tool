@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Astral position and both local surge teleports, using isolated characters."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -31,7 +35,7 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 try:
  with sync_playwright() as p:
@@ -44,11 +48,11 @@ try:
     source=choose(31);action(id,{'ability':'wild-surge-effect','id':source,'astral':{'plane':'Material','location':'Original bridge','transportedInScene':True}});turn(id);source=choose(roll)
     if roll==43:action(id,{'ability':'wild-surge-effect','id':source})
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-    prefix='surge-relocation' if roll==29 else 'surge-teleport';expect(page.get_by_test_id(prefix+'-plane')).to_contain_text('Astral')
-    for field,value in [('from','Astral arrival'),('to','Astral terrace'),('feet','20')]:page.get_by_test_id(prefix+'-'+field).fill(value)
-    button=page.get_by_test_id('surge-effect' if roll==29 else 'surge-teleport-use');expect(button).to_be_disabled();page.get_by_test_id(prefix+'-confirm').check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
-    assert response.value.status==200,response.value.text();expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Astral terrace');assert state(id)['classState']['sorcerer']['surge']['astral'][0]['location']=='Original bridge';overflow(page);page.get_by_test_id('astral-current-plane').screenshot(path=str(artifacts/f'astral-teleport-{roll}-{en}-{width}.png'));page.reload(wait_until='networkidle');expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Astral terrace');page.close()
+    prefix='surge-relocation' if roll==29 else 'surge-teleport';expect(ready(page.get_by_test_id(prefix+'-plane'), interact=False)).to_contain_text('Astral')
+    for field,value in [('from','Astral arrival'),('to','Astral terrace'),('feet','20')]:ready(page.get_by_test_id(prefix+'-'+field)).fill(value)
+    button=page.get_by_test_id('surge-effect' if roll==29 else 'surge-teleport-use');expect(ready(button, interact=False)).to_be_disabled();ready(page.get_by_test_id(prefix+'-confirm')).check()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
+    assert response.value.status==200,response.value.text();expect(ready(page.get_by_test_id('astral-current-plane'), interact=False)).to_contain_text('Astral terrace');assert state(id)['classState']['sorcerer']['surge']['astral'][0]['location']=='Original bridge';overflow(page);page.get_by_test_id('astral-current-plane').screenshot(path=str(artifacts/f'astral-teleport-{roll}-{en}-{width}.png'));page.reload(wait_until='networkidle');expect(ready(page.get_by_test_id('astral-current-plane'), interact=False)).to_contain_text('Astral terrace');page.close()
   browser.close()
  print('PASS Astral local teleport UI: both surge teleports, current-plane confirmation, new position without changing return anchor, bilingual desktop/mobile and reload')
 finally:

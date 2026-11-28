@@ -7,6 +7,7 @@ export function manualActionState(saved: CombatState): CombatState {
   if (saved.turnMode === 'tracked') return saved;
   const combat = structuredClone(saved);
   const state = combat.classState;
+  if (!state.ownTurn && state.effects.reckless) state.effects.recklessAttackEnded = true;
   state.ownTurn = true;
   state.reactionUsed = false;
   state.usedThisTurn = [];

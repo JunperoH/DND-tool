@@ -25,7 +25,7 @@ function AfterWindow({window,...props}:Props&{window:CombatState['classState']['
  const [choice,setChoice]=useState<FoeSlayerChoice>(),[confirmed,setConfirmed]=useState(false);
  let valid=false;try{valid=!!choice&&!!planFoeSlayerAfter(character,combat,window.roll.id,choice);}catch{/* Inline eligibility explains the disabled action. */}
  const adjustment=window.adjustmentId?combat.history.find(row=>row.id===window.adjustmentId):undefined;
- return <div className="min-w-0 space-y-2 rounded border border-[#c2d2c9] p-3 text-sm" data-testid={`foe-slayer-window-${window.roll.kind}`}>
+ return <div className="min-w-0 space-y-2 rounded border border-success-edge p-3 text-sm" data-testid={`foe-slayer-window-${window.roll.kind}`}>
  <p>{l('原始结果','Original result')}: {window.roll.total} · {window.attack.target} · {window.roll.kind==='attack'?l('命中','Attack'):l('伤害','Damage')}</p>
  {adjustment?<RollResult record={adjustment} zh={zh}/>:!window.closed&&<><FoeSlayerChoiceFields value={choice} onChange={setChoice} target={window.attack.target} zh={zh}/>
  <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('此结果的效果尚未应用','The effects of this result have not been applied')}</label>

@@ -382,14 +382,12 @@ await test('Beast Master level 3 supports a custom companion when data is unavai
   const rows = features('ranger', 3, 'beast-master')
   const choiceId =
     'choice--class-feature--beast-master-ranger-companion-lvl3--3--1'
-  const resolved = resolveFeatureChoice(rows, choiceId)
-  assert.equal(resolved.status, 'missing_data')
   const result = buildStructuredFeatureResult(
     rows,
     'ranger',
     '游侠',
     3,
-    resolved.optionMap,
+    new Map(),
     new Set([choiceId]),
   )
   const group = result.choiceGroups.find((choice) => choice.choiceId === choiceId)

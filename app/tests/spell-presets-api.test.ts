@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import { SPELL_DAMAGE_TYPES } from '../shared/spell-roll-state.js';
 import { dicePresetSchema } from '../shared/combat.js';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ const picks = options.map((option, i) => { const level = i < 2 ? 3 : i === 2 ? 1
 const session = (record: { combat_state_json: string }) => combat(record).classState.spellRolls.at(-1)!;
 const cast = (spellId: string, metamagic?: CastMetamagic, slotLevel?: number, pool: 'regular' | 'pact' | 'created' = 'regular'): Extract<ClassCombatSelection, { ability: 'cast-spell' }> => ({ ability: 'cast-spell', spellId, metamagic, ...(slotLevel ? { slotLevel, pool } : {}) });
 async function req(path: string, method = 'GET', body?: unknown, revision?: number) {
-  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body)) });
 }
 async function read(id: number) { return (await req(`/characters/${id}`)).json(); }
 const combat = (record: { combat_state_json: string }) => readCombatState(record.combat_state_json);

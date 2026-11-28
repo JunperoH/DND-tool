@@ -4,9 +4,13 @@ import { initReactI18next } from 'react-i18next';
 export const resources = {
   zh: {
     translation: {
-      app: { title: 'D&D 5e 角色创建器', subtitle: '构建你的冒险者' },
+      app: { title: 'D&D 5e 角色卡', subtitle: '构建你的冒险者' },
       nav: { home: '首页', characters: '角色列表', create: '创建角色' },
+      notFound: { title: '未找到页面', description: '请从导航返回首页或打开角色列表。' },
       home: {
+        resume: '继续使用角色',
+        tabletopTitle: '跑团角色卡',
+        tabletopDescription: '建卡、查看角色数据，或在桌上掷骰时快速查数值。',
         eyebrow: 'D&D 5e · 中文角色构筑',
         welcome: '每场冒险，都从一个角色开始。',
         desc: '选择种族、职业与背景，让规则引擎替你处理计算与校验；你只需要决定，这位冒险者将成为什么样的人。',
@@ -29,7 +33,13 @@ export const resources = {
         factSources: '个可组合规则来源',
         factRules: '属性与规则自动计算',
       },
+      wizardDraft: { discard: '丢弃草稿', discardDescription: '这会清除本次未保存的建卡或编辑内容。', saved: '草稿已保存在此浏览器', stale: '存档已更新。已载入最新角色，旧草稿未套用。', unavailable: '此浏览器无法保存草稿', leave: '离开页面', backToSheet: '返回角色卡', editSources: '已启用的规则来源随角色保留。可以添加扩展。' },
       charactersPage: {
+        search: '搜索角色、玩家或职业',
+        noMatches: '没有匹配的角色。',
+        retry: '重新载入',
+        tempHp: '临时生命',
+        pendingConcentration: '专注豁免 DC {{dc}}',
         eyebrow: '本地角色档案',
         description: '查看、复制或继续编辑已经保存的角色；也可以导入由本工具导出的角色 JSON。',
         importJson: '导入 JSON',
@@ -649,9 +659,13 @@ export const resources = {
   },
   en: {
     translation: {
-      app: { title: 'D&D 5e Character Builder', subtitle: 'Build Your Adventurer' },
+      app: { title: 'D&D 5e Character Sheets', subtitle: 'Build Your Adventurer' },
       nav: { home: 'Home', characters: 'Characters', create: 'Create' },
+      notFound: { title: 'Page not found', description: 'Use the navigation to return home or open the character list.' },
       home: {
+        resume: 'Continue playing',
+        tabletopTitle: 'Tabletop character sheets',
+        tabletopDescription: 'Build an adventurer, check their stats, and roll at the table.',
         eyebrow: 'D&D 5e · Character Builder',
         welcome: 'Every adventure begins with a character.',
         desc: 'Choose a race, class, and background while the rules engine handles calculation and validation. You decide who this adventurer will become.',
@@ -674,7 +688,13 @@ export const resources = {
         factSources: 'combinable rule sources',
         factRules: 'automatic rules calculation',
       },
+      wizardDraft: { discard: 'Discard draft', discardDescription: 'This clears the unsaved changes in this draft.', saved: 'Draft saved in this browser', stale: 'The character was updated. The latest sheet has been loaded without applying the older draft.', unavailable: 'This browser could not save the draft', leave: 'Leave page', backToSheet: 'Back to sheet', editSources: 'Keep the rules already enabled for this character. You can add expansions.' },
       charactersPage: {
+        search: 'Search names, players, or classes',
+        noMatches: 'No matching characters.',
+        retry: 'Reload characters',
+        tempHp: 'temp HP',
+        pendingConcentration: 'Concentration save DC {{dc}}',
         eyebrow: 'LOCAL CHARACTER LIBRARY',
         description: 'Review, copy, or continue editing saved characters, or import a character JSON exported by this tool.',
         importJson: 'Import JSON',
@@ -1297,6 +1317,7 @@ export const resources = {
 let preferredLanguage = 'zh';
 try { preferredLanguage = localStorage.getItem('dnd-language') === 'en' ? 'en' : 'zh'; } catch { /* Storage may be disabled. */ }
 i18n.on('languageChanged', (language) => {
+  if (typeof document !== 'undefined') document.documentElement.lang = language.startsWith('en') ? 'en' : 'zh-CN';
   try { localStorage.setItem('dnd-language', language.startsWith('en') ? 'en' : 'zh'); } catch { /* Keep the in-memory preference. */ }
 });
 i18n.use(initReactI18next).init({

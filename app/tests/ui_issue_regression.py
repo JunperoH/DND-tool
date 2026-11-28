@@ -246,22 +246,22 @@ def main():
             headless=True,
             executable_path=browser_executable(),
         )
-        page = browser.new_page(viewport={"width": 1440, "height": 1100})
         try:
-            verify_tasha(page)
-            print("PASS translated language choices and Tasha allocation")
-            verify_custom_background(page)
-            print("PASS custom background configuration and skill propagation")
-            verify_expertise(page)
-            print("PASS expertise selection")
-            verify_duplicate_skill_replacement(page)
-            print("PASS duplicate skill replacement")
-            verify_rogue_tool_expertise(page)
-            print("PASS rogue thieves-tools expertise")
-            verify_spell_search(page)
-            print("PASS spell search filtering and clearing")
-            verify_equipment_category_picker(page)
-            print("PASS concrete musical instrument category picker")
+            for verify, result_label in (
+                (verify_tasha, "PASS translated language choices and Tasha allocation"),
+                (verify_custom_background, "PASS custom background configuration and skill propagation"),
+                (verify_expertise, "PASS expertise selection"),
+                (verify_duplicate_skill_replacement, "PASS duplicate skill replacement"),
+                (verify_rogue_tool_expertise, "PASS rogue thieves-tools expertise"),
+                (verify_spell_search, "PASS spell search filtering and clearing"),
+                (verify_equipment_category_picker, "PASS concrete musical instrument category picker"),
+            ):
+                page = browser.new_page(viewport={"width": 1440, "height": 1100})
+                try:
+                    verify(page)
+                    print(result_label)
+                finally:
+                    page.close()
         finally:
             browser.close()
 

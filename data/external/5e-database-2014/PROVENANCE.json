@@ -8,6 +8,10 @@
       "path": "src/2014/en/5e-SRD-Monsters.json",
       "sha256": "cbf1b6d0a94f6e13afd1480d647d288c61ba0ddc3d3a7842d1501852dc954237"
     },
+    "5e-SRD-Magic-Items.json": {
+      "path": "src/2014/en/5e-SRD-Magic-Items.json",
+      "sha256": "9a6f928cbf36b268b02e09dc116995efce8a74380df0450e197117886b64993d"
+    },
     "LICENSE.md": {
       "path": "LICENSE.md",
       "sha256": "86271294069a91d9f43d9e902d9710719998fe8dd040d607737c85617617baa9"

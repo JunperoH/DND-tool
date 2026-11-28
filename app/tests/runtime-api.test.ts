@@ -231,7 +231,8 @@ await test('mixed Hit Dice, automatic resources, refunds and rest allocations pe
     const downgrade = await fetch(`${BASE}/characters/${mixedId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: 2, _classes: [{ class_id: 'wizard', level: 2 }] }) });
     assert.equal(downgrade.status, 200);
     const lower = await downgrade.json() as CharacterRecord;
-    assert.equal(lower.hit_dice_used, 0, 'removing a class removes its assigned spent dice');
+    assert.equal(lower.hit_dice_used, 1, 'removing a class preserves spent dice until their normal recovery');
+    assert.equal(JSON.parse(lower.hit_dice_pools_json!).fighter.inactive, true, 'removed class spending remains in an inactive pool');
     assert.equal((await action({ type: 'spendHitDie', classId: 'wizard', roll: 2 })).status, 200);
   } finally {
     for (const cleanupId of cleanup) await fetch(`${BASE}/characters/${cleanupId}`, { method: 'DELETE' });

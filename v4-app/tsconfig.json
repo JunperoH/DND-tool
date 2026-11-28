@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "esnext",
+    "typeRoots": ["../app/node_modules/@types"],
+    "skipLibCheck": true,
+    "baseUrl": "../app",
+    "ignoreDeprecations": "6.0",
+    "paths": {
+      "@v4/*": ["../v4-app/src/*"],
+      "@/*": ["./src/*"],
+      "@shared/*": ["./shared/*"],
+      "*": ["./node_modules/@types/*", "./node_modules/*"]
+    },
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}

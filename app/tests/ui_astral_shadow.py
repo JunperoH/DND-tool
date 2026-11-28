@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Astral position and both local surge teleports, using isolated characters."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -31,7 +35,7 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 try:
  with sync_playwright() as p:
@@ -40,11 +44,11 @@ try:
    id=create(18,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':18}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
    action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[31]});action(id,{'ability':'wild-surge-effect','id':source,'astral':{'plane':'Material','location':'Old bridge','transportedInScene':True}})
    api(f'/characters/{id}','PUT',{'subclass_id':'shadow-magic','_classes':[{'class_id':'sorcerer','subclass_id':'shadow-magic','level':18}],'_features':[{'feature_id':'shadow-magic--shadow-walk--lvl14','name':'Shadow Walk'}]});turn(id)
-   page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);expect(page.get_by_test_id('shadow-plane')).to_contain_text('Astral')
-   for field,value in [('from','Astral shadow'),('to','Astral arch'),('feet','120')]:page.get_by_test_id('shadow-'+field).fill(value)
-   expect(page.get_by_test_id('shadow-walk')).to_be_disabled();page.get_by_test_id('shadow-visible').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:page.get_by_test_id('shadow-walk').click()
-   assert response.value.status==200,response.value.text();expect(page.get_by_test_id('shadow-walk-receipt')).to_contain_text('Astral arch');current=state(id)['classState']['sorcerer'];assert current['shadowWalk']['plane']=='Astral';assert current['surge']['planarPosition']['location']=='Astral arch';assert current['surge']['astral'][0]['location']=='Old bridge';overflow(page);page.get_by_test_id('shadow-transform-controls').screenshot(path=str(artifacts/f'astral-shadow-{en}-{width}.png'));page.reload(wait_until='networkidle');expect(page.get_by_test_id('shadow-walk-receipt')).to_contain_text('Astral arch');page.close()
+   page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);expect(ready(page.get_by_test_id('shadow-plane'), interact=False)).to_contain_text('Astral')
+   for field,value in [('from','Astral shadow'),('to','Astral arch'),('feet','120')]:ready(page.get_by_test_id('shadow-'+field)).fill(value)
+   expect(ready(page.get_by_test_id('shadow-walk'), interact=False)).to_be_disabled();ready(page.get_by_test_id('shadow-visible')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(page.get_by_test_id('shadow-walk')).click()
+   assert response.value.status==200,response.value.text();expect(ready(page.get_by_test_id('shadow-walk-receipt'), interact=False)).to_contain_text('Astral arch');current=state(id)['classState']['sorcerer'];assert current['shadowWalk']['plane']=='Astral';assert current['surge']['planarPosition']['location']=='Astral arch';assert current['surge']['astral'][0]['location']=='Old bridge';overflow(page);page.get_by_test_id('shadow-transform-controls').screenshot(path=str(artifacts/f'astral-shadow-{en}-{width}.png'));page.reload(wait_until='networkidle');expect(ready(page.get_by_test_id('shadow-walk-receipt'), interact=False)).to_contain_text('Astral arch');page.close()
   browser.close()
  print('PASS Astral Shadow Walk UI: same-plane confirmation, current location, preserved return anchor, bilingual desktop/mobile and reload')
 finally:

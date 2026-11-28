@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 export const SORCERER_SPELL_UNLOCKS = [1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17] as const;
 const spell = z.string().min(1).max(160);
+export const sorcererLearningRepairSchema = z.object({
+  expectedRevision: z.number().int().positive(),
+  selections: z.record(spell, z.string().min(1).max(160).nullable()),
+});
+export type SorcererLearningRepair = z.infer<typeof sorcererLearningRepairSchema>;
 export const sorcererLearningSchema = z.object({
   level: z.number().int().min(0).max(20), highestLevel: z.number().int().min(1).max(20),
   slots: z.array(z.object({ spell: spell.nullable(), trainedAt: z.number().int().min(1).max(20) })).max(15),

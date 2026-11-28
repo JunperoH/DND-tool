@@ -1,3 +1,6 @@
+import { RuleDetail } from '@/components/combat/RuleDetail';
+import { WizardChoiceList } from './WizardChoiceList';
+import { WizardSelectionFilter } from './WizardSelectionFilter';
 // ============================================================
 // SpellStep — Spell selection with D&D 5e spell slot & budget
 // ============================================================
@@ -24,7 +27,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchIcon, XIcon } from 'lucide-react';
 import {
   getSingleClassSlots,
@@ -41,6 +43,7 @@ import { abilityModifier } from '@/engine/types';
 import type { AbilityBonus, AbilityScores, ClassData } from '@/engine/types';
 import { fetchDefaultRacialBonuses } from '@/lib/racial';
 import { selectedOptionIdsByType } from '@/lib/rule-choice-selections';
+import { isManagedSorcererSpellOwner, sorcererBonusSpells } from '@/lib/sorcerer-bonus-spells';
 import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 import { activeRaceChoices } from '@/lib/race-choice-groups';
 import {
@@ -48,7 +51,7 @@ import {
   SPELL_SCHOOL_ZH,
 } from '@/lib/spell-search';
 import { ruleSourceLabel } from '@/lib/source-labels';
-import { localizeSpellCastingTime, localizeSpellDuration, localizeSpellRange } from '@/lib/spell-presentation';
+import { wizardSpellSource } from '@/lib/wizard-spell-source';
 import { useSpellEquipmentLocale } from './spell-equipment-locale';
 import { divineAffinityOwner } from '../../../shared/sorcerer-origin';
 
@@ -131,9 +134,10 @@ interface DatabaseSpellChoiceGroup {
 
 export default function SpellStep() {
   const { tx, isZh, ruleName } = useSpellEquipmentLocale();
-  const locale = isZh ? 'zh' : 'en';
   const {
     classes,
+    editingSorcererBonuses,
+    editingSpellSources,
     selectedSpells,
     toggleSpell,
     setSpells,
@@ -169,6 +173,8 @@ export default function SpellStep() {
     error: string | null;
   } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [classFilter, setClassFilter] = useState('');
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
   const racialAbilityChoiceKey = selectedOptionIdsByType(
@@ -403,7 +409,7 @@ export default function SpellStep() {
         for (const feature of visible) {
           for (const choice of feature.choices ?? []) {
             if (
-              choice.choice_type === 'Spell'
+              choice.choice_type === 'Spell' && !isManagedSorcererSpellOwner(choice.owner_id)
               && choice.level <= wizardClass.level
             ) {
               entries.push({ choice, classId: wizardClass.classId });
@@ -594,14 +600,20 @@ export default function SpellStep() {
   // not sufficient (for example, Wizard 1 / Cleric 5 cannot learn a 3rd-level
   // wizard spell just because the cleric levels provide 3rd-level slots).
   const shadowBonus=classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=3);
-  const availableSpells = useMemo(() => {
+  const bonusSpells = useMemo(() => sorcererBonusSpells(classes, editingSorcererBonuses), [classes, editingSorcererBonuses]);
+  const eligibleBySpell = useMemo(() => {
     const classSpellIds = spellResult?.key === spellLoadKey
       ? spellResult.classSpellIds
       : {};
-    return spells.filter((spell) => casterInfos.some((caster) =>
-      !(shadowBonus&&caster.classId==='sorcerer'&&spell.id==='darkness') && (classSpellIds[caster.classId] ?? []).includes(spell.id)
-      && (spell.level === 0 || spell.level <= caster.maxSpellLevel)));
-  }, [casterInfos, spellLoadKey, spellResult, spells, shadowBonus]);
+    const lists = new Map(Object.entries(classSpellIds).map(([id, ids]) => [id, new Set(ids)]));
+    return new Map(spells.filter(spell => !bonusSpells?.ids.includes(spell.id)).map(spell => [
+      spell.id,
+      casterInfos.filter(caster => lists.get(caster.classId)?.has(spell.id)
+        && !(shadowBonus && caster.classId === 'sorcerer' && spell.id === 'darkness')
+        && (spell.level === 0 ? caster.cantripBudget > 0 : spell.level <= caster.maxSpellLevel)),
+    ]));
+  }, [bonusSpells, casterInfos, spellLoadKey, spellResult, spells, shadowBonus]);
+  const availableSpells = useMemo(() => spells.filter(spell => eligibleBySpell.get(spell.id)?.length), [eligibleBySpell, spells]);
   const availableSpellMap = useMemo(
     () => new Map(availableSpells.map((spell) => [spell.id, spell])),
     [availableSpells],
@@ -634,6 +646,46 @@ export default function SpellStep() {
     (id) => (availableSpellMap.get(id)?.level ?? 0) > 0,
   ).length;
   const cantripFull = selectedCantrips >= totalCantripBudget;
+  const { usedByClass, confirmedSources, unassigned, unassignedLeveled } = useMemo(() => {
+    const usedByClass = new Map(casterInfos.map(caster => [caster.classId, { cantrips: 0, spells: 0 }]));
+    const confirmedSources = new Map<string, string>();
+    let unassigned = 0;
+    let unassignedLeveled = 0;
+    for (const id of selectedSpells) {
+      const spell = availableSpellMap.get(id);
+      if (!spell) continue;
+      const eligible = eligibleBySpell.get(id)?.map(caster => caster.classId) ?? [];
+      const source = wizardSpellSource(eligible, editingSpellSources[id]);
+      if (!source) {
+        unassigned++;
+        if (spell.level > 0) unassignedLeveled++;
+        continue;
+      }
+      confirmedSources.set(id, source);
+      const usage = usedByClass.get(source)!;
+      if (spell.level === 0) usage.cantrips++;
+      else usage.spells++;
+    }
+    return { usedByClass, confirmedSources, unassigned, unassignedLeveled };
+  }, [availableSpellMap, casterInfos, editingSpellSources, eligibleBySpell, selectedSpells]);
+  const poolFor = (caster: CasterInfo, level: number) => {
+    const usage = usedByClass.get(caster.classId)!;
+    return level === 0
+      ? { used: usage.cantrips, limit: caster.cantripBudget }
+      : { used: usage.spells, limit: caster.spellsBudget };
+  };
+  const classHasRoom = (caster: CasterInfo, level: number) => {
+    const { used, limit } = poolFor(caster, level);
+    return used < limit;
+  };
+  const classesForPick = (spellId: string) => {
+    const eligible = eligibleBySpell.get(spellId) ?? [];
+    const saved = eligible.find(caster => caster.classId === editingSpellSources[spellId]);
+    return saved ? [saved] : eligible;
+  };
+  const overClassBudget = casterInfos.some(caster =>
+    poolFor(caster, 0).used > caster.cantripBudget || poolFor(caster, 1).used > caster.spellsBudget);
+  const activeClassFilter = casterInfos.some(caster => caster.classId === classFilter) ? classFilter : '';
 
   const handleToggleSpell = (spellId: string) => {
       const spell = availableSpellMap.get(spellId);
@@ -646,6 +698,7 @@ export default function SpellStep() {
         return;
       }
       if (databaseSelectedSpellIds.includes(spellId)) return;
+      if (!classesForPick(spellId).some(caster => classHasRoom(caster, spell.level))) return;
 
       // Check budget: cantrips vs leveled spells
       if (spell.level === 0) {
@@ -665,9 +718,20 @@ export default function SpellStep() {
 
   const filteredSpells = useMemo(
     () => availableSpells.filter((spell) =>
-      matchesSpellSearch(spell, searchQuery)),
-    [availableSpells, searchQuery],
+      (!selectedOnly || selectedSpells.includes(spell.id))
+      && (!activeClassFilter || eligibleBySpell.get(spell.id)?.some(caster => caster.classId === activeClassFilter))
+      && matchesSpellSearch(spell, searchQuery)),
+    [activeClassFilter, availableSpells, eligibleBySpell, searchQuery, selectedOnly, selectedSpells],
   );
+  const visibleDatabaseGroups = databaseGroups.map(group => ({
+    group,
+    options: selectedOnly ? group.options.filter(option =>
+      featureChoices[group.choice.id]?.some(choice => choice.id === option.option_id)
+      && matchesSpellSearch(availableSpellMap.get(option.option_id) ?? {
+        id: option.option_id, name_en: option.name_en ?? '', name_zh: option.name_zh, school_id: null,
+      }, searchQuery)) : group.options,
+  })).filter(({ options }) => !selectedOnly || options.length > 0);
+  const visibleSelectedCount = filteredSpells.length + visibleDatabaseGroups.reduce((count, { options }) => count + options.length, 0);
 
   const grouped = useMemo(() => {
     const map = new Map<number, SpellSummary[]>();
@@ -700,6 +764,7 @@ export default function SpellStep() {
     if (!databaseChoicesComplete) return { valid: false, message: '请完成全部数据库法术选择' };
     if (loading) return { valid: false, message: '正在加载职业法术列表…' };
     if (spellError) return { valid: false, message: '职业法术列表加载失败，请重新加载' };
+    if (overClassBudget) return { valid: false, message: '有职业的法术名额超额，请切到「已选」调整。' };
     if (!spellBudgetsComplete) {
       return { valid: false, message: '请按额度选满戏法与已知/准备法术' };
     }
@@ -711,6 +776,7 @@ export default function SpellStep() {
     databaseChoiceLoading,
     databaseChoicesComplete,
     loading,
+    overClassBudget,
     spellBudgetsComplete,
     spellError,
   ]);
@@ -803,11 +869,13 @@ export default function SpellStep() {
   return (
     <div className="space-y-5">
       {shadowBonus&&<p data-testid="shadow-darkness-grant" className="text-sm">{isZh?'幽暗之瞳赠送黑暗术，不占下方术士已知法术名额；无需重复选择。':'Eyes of the Dark grants Darkness in addition to your sorcerer spells known; no separate selection is needed.'}</p>}
+      {bonusSpells && <p className="text-sm">{isZh ? '子职业赠法自动获得，不占已知法术名额。升级后的赠法替换在角色卡的法术页办理。' : 'Subclass bonus spells are granted automatically. Replace them after leveling up from the character sheet’s Spells tab.'}</p>}
       {/* ===== Header: caster info + budget ===== */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-lg font-semibold">{tx("法术选择")}</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {casterInfos.length > 1 && <span className="text-xs text-muted-foreground">{isZh ? '合计' : 'Total'}</span>}
             {totalCantripBudget > 0 && (
               <Badge
                 variant={cantripFull ? 'destructive' : selectedCantrips === 0 ? 'outline' : 'default'}
@@ -829,36 +897,52 @@ export default function SpellStep() {
 
         {/* Per-class summary */}
         <div className="grid gap-2 sm:grid-cols-2">
-          {casterInfos.map((info) => (
-            <div
-              key={info.classId}
-              className="flex items-center justify-between rounded-lg border border-border/50 p-2.5"
-            >
-              <div>
-                <span className="text-sm font-medium">{ruleName(info)}</span>
-                <span className="ml-1.5 text-xs text-muted-foreground">
-                  Lv.{info.level} · {tx(CASTER_LABEL[info.spellcastingType] ?? info.spellcastingType)}
-                </span>
+          {casterInfos.map((info) => {
+            const { used, limit } = poolFor(info, 1);
+            const remaining = limit - used;
+            const spellStatus = remaining < 0
+              ? (isZh ? `超出 ${-remaining}` : `${-remaining} over`)
+              : remaining === 0
+                ? (isZh ? '已满' : 'Full')
+                : (isZh ? `${unassignedLeveled ? '最多' : ''}剩 ${remaining}`
+                  : `${unassignedLeveled ? 'Up to ' : ''}${remaining} left`);
+            return (
+              <div
+                key={info.classId}
+                data-testid={`wizard-spell-budget-${info.classId}`}
+                className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-lg border border-border/50 p-2.5"
+              >
+                <div className="min-w-0">
+                  <span className="text-sm font-medium">{ruleName(info)}</span>
+                  <span className="ml-1.5 text-xs text-muted-foreground">
+                    Lv.{info.level} · {tx(CASTER_LABEL[info.spellcastingType] ?? info.spellcastingType)}
+                  </span>
+                  {info.maxSpellLevel > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {isZh ? `最高可选 ${levelLabel(info.maxSpellLevel, true)}` : `Can learn up to level ${info.maxSpellLevel}`}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {info.cantripBudget > 0 && (
+                    <Badge variant="outline" className="text-xs tabular-nums">
+                      {tx("戏法")} {poolFor(info, 0).used}/{info.cantripBudget}
+                    </Badge>
+                  )}
+                  {info.spellsBudget > 0 && (
+                    <Badge variant={remaining < 0 ? 'destructive' : remaining === 0 ? 'outline' : 'secondary'} className="text-xs tabular-nums">
+                      {tx(isKnownCaster(info.classId) ? '已知' : '可准备')} {used}/{limit} · {spellStatus}
+                    </Badge>
+                  )}
+                  {info.spellcastingType === 'tertiary' && (
+                    <Badge variant="secondary" className="text-[11px]">
+                      {tx("按等级规则组选择")}
+                    </Badge>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1">
-                {info.cantripBudget > 0 && (
-                  <Badge variant="outline" className="text-[11px] tabular-nums">
-                    {tx("戏法")} {info.cantripBudget}
-                  </Badge>
-                )}
-                {info.spellsBudget > 0 && (
-                  <Badge variant="secondary" className="text-[11px] tabular-nums">
-                     {tx(isKnownCaster(info.classId) ? '已知' : '可准备')} {info.spellsBudget}{isZh ? ' 个' : ''}
-                  </Badge>
-                )}
-                {info.spellcastingType === 'tertiary' && (
-                  <Badge variant="secondary" className="text-[11px]">
-                    {tx("按等级规则组选择")}
-                  </Badge>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {pendingCasterInfos.length > 0 && pendingCasterInfos.map((info) => (
           <div
@@ -876,9 +960,13 @@ export default function SpellStep() {
             </Badge>
           </div>
         ))}
-        <p className="text-xs text-muted-foreground">
-          {isZh ? `「${budgetLabel}」是你学会的法术总量，可在各环位中自由分配；「法术位」是每日施法次数` : `“${tx(budgetLabel)}” is the number of spells you can select across eligible spell levels. Spell slots are the uses available for casting.`}
-        </p>
+        {casterInfos.length > 1 && <p className="text-xs text-muted-foreground">
+          {isZh ? '各职业的法术名额和可选环级分别计算。法术位用于施法。' : 'Selection limits and eligible spell levels are calculated per class. Spell slots are used for casting.'}
+        </p>}
+        {unassigned > 0 && <p role="status" className="text-xs text-warning">
+          {isZh ? `有 ${unassigned} 个已选法术适用于多个职业，职业计数只含已确定归属的法术。`
+            : `${unassigned} selected spells are eligible for multiple classes. Class totals count spells with a confirmed source.`}
+        </p>}
       </div>
 
       {currentDatabaseChoices?.error && (
@@ -898,7 +986,103 @@ export default function SpellStep() {
         </div>
       )}
 
-      {databaseGroups.length > 0 && (
+      {/* ===== Spell slot tables (regular + pact, kept separate) ===== */}
+      {(hasRegularSlots || hasPactSlots) && (
+        <div className="space-y-3 rounded-lg border border-border/50 p-3">
+          <p className="text-xs font-medium text-muted-foreground">
+            {tx("法术位（施法次数参考，不影响可选法术数量）")}
+          </p>
+
+          {/* Regular spell slots — restore on long rest */}
+          {hasRegularSlots && (
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="inline-block size-1.5 rounded-full bg-primary" />
+                {tx("常规法术位（长休恢复）")}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {slotPools.regular.map((count, idx) => (
+                  count > 0 && (
+                    <Badge key={idx} variant="outline" className="text-[11px] tabular-nums">
+                      {levelSlotLabel(idx, isZh)}: {count}{isZh ? ' 个' : ''}
+                    </Badge>
+                  )
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Pact magic slots (warlock) — restore on short rest */}
+          {hasPactSlots && slotPools.pact && (
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="inline-block size-1.5 rounded-full bg-warning" />
+                {isZh ? `契约法术位（短休恢复，固定环位 ${levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)}）` : `Pact Magic slots (recover on a short rest; fixed at ${levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)})`}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge
+                  variant="secondary"
+                  className="text-[11px] tabular-nums border-warning-edge bg-warning-surface text-warning"
+                >
+                  {levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)}: {slotPools.pact.slots}{isZh ? ' 个' : ''}
+                </Badge>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <Separator />
+
+      {/* ===== Spell list ===== */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <label className="relative block w-full min-w-0 sm:max-w-md">
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label={tx("搜索法术")}
+            placeholder={tx("搜索中文名、英文名、法术 ID 或学派…")}
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setSearchQuery('');
+            }}
+            className="h-10 pl-9 pr-10 [&::-webkit-search-cancel-button]:appearance-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label={tx("清空法术搜索")}
+              title={tx("清空搜索")}
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <XIcon aria-hidden="true" className="size-4" />
+            </button>
+          )}
+        </label>
+        {casterInfos.length > 1 && (
+          <select aria-label={isZh ? '按职业筛选普通法术' : 'Filter ordinary spells by class'}
+            className="min-h-11 rounded border border-input bg-background px-3 text-sm sm:w-auto"
+            value={activeClassFilter} onChange={event => setClassFilter(event.target.value)}>
+            <option value="">{isZh ? '全部职业' : 'All classes'}</option>
+            {casterInfos.map(caster => <option key={caster.classId} value={caster.classId}>{ruleName(caster)}</option>)}
+          </select>
+        )}
+        <WizardSelectionFilter selectedOnly={selectedOnly} onChange={setSelectedOnly} />
+        <p className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+          {selectedOnly
+            ? (isZh ? `显示 ${visibleSelectedCount} 个已选法术` : `Showing ${visibleSelectedCount} selected spells`)
+            : searchQuery.trim()
+            ? (isZh ? `找到 ${filteredSpells.length} / ${availableSpells.length} 个法术` : `${filteredSpells.length} / ${availableSpells.length} spells found`)
+            : (isZh ? `共 ${filteredSpells.length} 个可选法术` : `${filteredSpells.length} spells available`)}
+        </p>
+      </div>
+
+      {visibleDatabaseGroups.length > 0 && (
         <div className="space-y-4">
           <div>
             <h3 className="text-lg font-medium">{tx("规则授予的法术选择")}</h3>
@@ -906,7 +1090,7 @@ export default function SpellStep() {
               {tx("种族、子职业和专长的法术候选由数据库 choice 组解析，并按来源分别限制数量")}
             </p>
           </div>
-          {databaseGroups.map((group) => {
+          {visibleDatabaseGroups.map(({ group, options }) => {
             const selected = featureChoices[group.choice.id] ?? [];
             const forced = (!divineAffinityOwner(group.choice.owner_id) || (casterInfos.find(caster => caster.classId === group.classId)?.level ?? 1) === 1) && group.options.some(
               (option) => option.is_default === 1,
@@ -949,22 +1133,18 @@ export default function SpellStep() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {group.options.length === 0 ? (
-                    <p className="text-sm text-amber-700">
+                  {options.length === 0 ? (
+                    <p className="text-sm text-warning">
                       {group.warnings.length ? group.warnings.map(tx).join(isZh ? '；' : '; ') : tx('当前规则组没有可用法术')}
                     </p>
                   ) : (
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {group.options.map((option) => {
-                        const isSelected = selected.some(
-                          (choice) => choice.id === option.option_id,
-                        );
+                    <WizardChoiceList label={ruleName(group.choice)} groups={[{
+                      id: group.choice.id,
+                      items: options.map(option => {
+                        const isSelected = selected.some(choice => choice.id === option.option_id);
                         const isForced = forced && option.is_default === 1;
-                        const duplicate = !isSelected
-                          && selectedElsewhere.has(option.option_id);
-                        const atMax = !isSelected
-                          && selected.length >= group.choice.choose_count;
-                        const disabled = isForced || duplicate || atMax;
+                        const duplicate = !isSelected && selectedElsewhere.has(option.option_id);
+                        const atMax = !isSelected && selected.length >= group.choice.choose_count;
                         const optionLevel = spellOptionLevel(option);
                         const storedChoice: FeatureChoice = {
                           id: option.option_id,
@@ -978,45 +1158,24 @@ export default function SpellStep() {
                           name_en: option.name_en ?? option.option_id,
                           metadata_json: option.metadata_json,
                         };
-                        return (
-                          <button
-                            type="button"
-                            key={option.option_id}
-                            data-testid={`choice-spell-${option.option_id}`}
-                            disabled={disabled}
-                            onClick={() =>
-                              toggleFeatureChoice(
-                                group.choice.id,
-                                storedChoice,
-                              )}
-                            className={[
-                              'rounded-lg border p-2.5 text-left transition-colors',
-                              isSelected
-                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                                : disabled
-                                  ? 'cursor-not-allowed opacity-40'
-                                  : 'hover:border-primary/50 hover:bg-muted/50',
-                            ].join(' ')}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="text-sm font-medium">
-                                {ruleName(option)}
-                              </span>
-                              {optionLevel != null && (
-                                <Badge variant="outline" className="shrink-0 text-xs">
-                                  {levelLabel(optionLevel, isZh)}
-                                </Badge>
-                              )}
-                            </div>
-                            {duplicate && (
-                              <p className="mt-1 text-xs text-amber-700">
-                                {tx("已从其他来源选择")}
-                              </p>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                        return {
+                          id: option.option_id,
+                          name: ruleName(option),
+                          subtitle: isZh && option.name_zh !== option.name_en && option.name_zh ? option.name_en ?? undefined : undefined,
+                          meta: optionLevel != null ? levelLabel(optionLevel, isZh) : undefined,
+                          action: {
+                            selected: isSelected,
+                            disabled: isForced || duplicate || atMax,
+                            testId: `choice-spell-${option.option_id}`,
+                            toggle: () => toggleFeatureChoice(group.choice.id, storedChoice),
+                          },
+                          details: () => <>
+                            {duplicate && <p className="text-sm text-warning">{tx("已从其他来源选择")}</p>}
+                            <RuleDetail kind="spell" id={option.option_id} zh={isZh} />
+                          </>,
+                        };
+                      }),
+                    }]} />
                   )}
                 </CardContent>
               </Card>
@@ -1024,92 +1183,7 @@ export default function SpellStep() {
           })}
         </div>
       )}
-
-      {/* ===== Spell slot tables (regular + pact, kept separate) ===== */}
-      {(hasRegularSlots || hasPactSlots) && (
-        <div className="space-y-3 rounded-lg border border-border/50 p-3">
-          <p className="text-xs font-medium text-muted-foreground">
-            {tx("法术位（施法次数参考，不影响可选法术数量）")}
-          </p>
-
-          {/* Regular spell slots — restore on long rest */}
-          {hasRegularSlots && (
-            <div className="space-y-1.5">
-              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className="inline-block size-1.5 rounded-full bg-primary" />
-                {tx("常规法术位（长休恢复）")}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {slotPools.regular.map((count, idx) => (
-                  count > 0 && (
-                    <Badge key={idx} variant="outline" className="text-[11px] tabular-nums">
-                      {levelSlotLabel(idx, isZh)}: {count}{isZh ? ' 个' : ''}
-                    </Badge>
-                  )
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Pact magic slots (warlock) — restore on short rest */}
-          {hasPactSlots && slotPools.pact && (
-            <div className="space-y-1.5">
-              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className="inline-block size-1.5 rounded-full bg-amber-500" />
-                {isZh ? `契约法术位（短休恢复，固定环位 ${levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)}）` : `Pact Magic slots (recover on a short rest; fixed at ${levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)})`}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge
-                  variant="secondary"
-                  className="text-[11px] tabular-nums border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                >
-                  {levelSlotLabel(slotPools.pact.slotLevel - 1, isZh)}: {slotPools.pact.slots}{isZh ? ' 个' : ''}
-                </Badge>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      <Separator />
-
-      {/* ===== Spell list ===== */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <label className="relative block w-full sm:max-w-md">
-          <SearchIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            aria-label={tx("搜索法术")}
-            placeholder={tx("搜索中文名、英文名、法术 ID 或学派…")}
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setSearchQuery('');
-            }}
-            className="h-10 pl-9 pr-10 [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              aria-label={tx("清空法术搜索")}
-              title={tx("清空搜索")}
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <XIcon aria-hidden="true" className="size-4" />
-            </button>
-          )}
-        </label>
-        <p className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-live="polite">
-          {searchQuery.trim()
-            ? (isZh ? `找到 ${filteredSpells.length} / ${availableSpells.length} 个法术` : `${filteredSpells.length} / ${availableSpells.length} spells found`)
-            : (isZh ? `共 ${availableSpells.length} 个可选法术` : `${availableSpells.length} spells available`)}
-        </p>
-      </div>
-      <ScrollArea className="h-[500px]">
+      <div>
         {loading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
             {tx("加载法术列表中...")}
@@ -1128,6 +1202,12 @@ export default function SpellStep() {
               {tx("重新加载")}
             </Button>
           </div>
+        ) : grouped.length === 0 && selectedOnly ? (
+          !databaseChoiceLoading && visibleDatabaseGroups.length === 0 && <p className="wizard-selection-empty" role="status">
+            {searchQuery.trim()
+              ? (isZh ? '没有匹配的已选法术。' : 'No selected spells match this search.')
+              : (isZh ? '尚未选择法术。' : 'No spells selected yet.')}
+          </p>
         ) : grouped.length === 0 && searchQuery.trim() ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
             <SearchIcon aria-hidden="true" className="size-7 opacity-40" />
@@ -1145,111 +1225,60 @@ export default function SpellStep() {
             {tx("没有可选择的法术（请确认已选择施法职业且等级足够）")}
           </div>
         ) : (
-          <div className="space-y-6">
-            {grouped.map(([level, levelSpells]) => (
-              <div key={level} className="space-y-2">
-                <h3 className="sticky top-0 z-10 bg-card py-1.5 text-sm font-semibold text-muted-foreground">
-                  {levelLabel(level, isZh)} ({levelSpells.length})
-                </h3>
-                <div className="grid gap-2">
-                  {levelSpells.map((spell) => {
-                    const isSelected = selectedSpells.includes(spell.id);
-                    const selectedByRule = databaseSelectedSpellIds.includes(
-                      spell.id,
-                    );
-                    const canSelect = isSelected
-                      || (!selectedByRule
-                        && (spell.level === 0 ? !cantripFull : !budgetFull));
-
-                    return (
-                      <Card
-                        key={spell.id}
-                        data-testid={`creation-spell-${spell.id}`}
-                        role="button"
-                        tabIndex={canSelect ? 0 : -1}
-                        aria-label={`${ruleName(spell)} · ${levelLabel(spell.level, isZh)}`}
-                        aria-pressed={isSelected}
-                        aria-disabled={!canSelect}
-                        className={[
-                          'cursor-pointer transition-colors hover:bg-accent/50',
-                          isSelected ? 'ring-2 ring-primary' : 'ring-1 ring-border',
-                          !canSelect && 'opacity-50 cursor-not-allowed',
-                        ].filter(Boolean).join(' ')}
-                        size="sm"
-                        onClick={() => canSelect && handleToggleSpell(spell.id)}
-                        onKeyDown={(event) => {
-                          if (!canSelect || (event.key !== 'Enter' && event.key !== ' ')) {
-                            return;
-                          }
-                          event.preventDefault();
-                          handleToggleSpell(spell.id);
-                        }}
-                      >
-                        <CardHeader className="pb-1">
-                          <CardTitle className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <span className="block truncate">
-                                {ruleName(spell)}
-                              </span>
-                              {isZh && spell.name_zh && spell.name_en && (
-                                <span className="block truncate text-xs font-normal text-muted-foreground">
-                                  {spell.name_en}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              {spell.source && spell.source !== 'phb2014' && (
-                                <Badge variant="outline" className="text-xs">
-                                  {tx(ruleSourceLabel(spell.source))}
-                                </Badge>
-                              )}
-                              {spell.concentration === 1 && (
-                                <Badge variant="outline" className="text-xs">
-                                  {tx("专注")}
-                                </Badge>
-                              )}
-                              {spell.ritual === 1 && (
-                                <Badge variant="secondary" className="text-xs">
-                                  {tx("仪式")}
-                                </Badge>
-                              )}
-                              <Badge
-                                variant={isSelected ? 'default' : 'secondary'}
-                                className="text-xs"
-                              >
-                                {tx(isSelected
-                                  ? '已选'
-                                  : selectedByRule
-                                    ? '规则已授予'
-                                    : canSelect
-                                      ? '选择'
-                                      : spell.level === 0
-                                        ? '戏法已满'
-                                        : '已满')}
-                              </Badge>
-                            </div>
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent className="pt-0">
-                          <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-                            <span>
-                              {tx("学派:")}{' '}
-                              {isZh ? SPELL_SCHOOL_ZH[spell.school_id || ''] || spell.school_name_zh || spell.school_id || tx('未知') : spell.school_id || spell.school_name_zh || tx('未知')}
-                            </span>
-                            <span>{tx('施法时间:')} {localizeSpellCastingTime(spell.casting_time, locale)}</span>
-                            <span>{tx('距离:')} {localizeSpellRange(spell.range, locale)}</span>
-                            <span>{tx('持续:')} {localizeSpellDuration(spell.duration, locale)}</span>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+          <WizardChoiceList label={tx("法术")} groups={grouped.map(([level, levelSpells]) => ({
+            id: String(level),
+            heading: `${levelLabel(level, isZh)} (${levelSpells.length})`,
+            items: levelSpells.map(spell => {
+              const isSelected = selectedSpells.includes(spell.id);
+              const selectedByRule = databaseSelectedSpellIds.includes(spell.id);
+              const atLimit = spell.level === 0 ? cantripFull : budgetFull;
+              const eligible = eligibleBySpell.get(spell.id) ?? [];
+              const pickClasses = classesForPick(spell.id);
+              const classFull = !pickClasses.some(caster => classHasRoom(caster, spell.level));
+              const assigned = eligible.find(caster => caster.classId === confirmedSources.get(spell.id));
+              const classNames = casterInfos.length > 1 ? eligible.map(ruleName).join(isZh ? '、' : ', ') : '';
+              const book = spell.source && spell.source !== 'phb2014' ? tx(ruleSourceLabel(spell.source)) : '';
+              const school = isZh
+                ? SPELL_SCHOOL_ZH[spell.school_id || ''] || spell.school_name_zh || spell.school_id
+                : spell.school_id;
+              return {
+                id: spell.id,
+                name: ruleName(spell),
+                subtitle: isZh && spell.name_zh && spell.name_zh !== spell.name_en ? spell.name_en : undefined,
+                meta: [classNames, !isSelected && !selectedByRule && classFull && tx('已满'), book].filter(Boolean).join(' · '),
+                action: {
+                  selected: isSelected || selectedByRule,
+                  disabled: !isSelected && (selectedByRule || atLimit || classFull),
+                  testId: `creation-spell-${spell.id}`,
+                  toggle: () => handleToggleSpell(spell.id),
+                },
+                details: () => <>
+                  <p className="text-sm text-muted-foreground">{levelLabel(spell.level, isZh)}{school && ` · ${school}`}</p>
+                  {selectedByRule && <p className="text-sm text-warning">{tx('规则已授予')}</p>}
+                  {!selectedByRule && <div className="space-y-1.5 text-sm">
+                    <p>{isZh ? '可选职业' : 'Eligible classes'}</p>
+                    <ul className="flex flex-wrap gap-1.5">
+                      {eligible.map(caster => {
+                        const { used, limit } = poolFor(caster, spell.level);
+                        return <li key={caster.classId}>
+                          <Badge variant="outline" className="text-xs tabular-nums">{ruleName(caster)} · {used}/{limit}</Badge>
+                        </li>;
+                      })}
+                    </ul>
+                    {assigned && <p className="text-muted-foreground">{isZh ? `当前计入 ${ruleName(assigned)}` : `Counts toward ${ruleName(assigned)}`}</p>}
+                  </div>}
+                  {!isSelected && !selectedByRule && classFull && <p className="text-sm text-warning">
+                    {isZh ? `${pickClasses.map(ruleName).join('、')}的${spell.level === 0 ? '戏法' : '法术'}名额已满。`
+                      : `No ${spell.level === 0 ? 'cantrip' : 'spell'} choices left for ${pickClasses.map(ruleName).join(', ')}.`}
+                  </p>}
+                  {!isSelected && !selectedByRule && !classFull && atLimit && <p className="text-sm text-warning">{tx(spell.level === 0 ? '戏法已满' : '已满')}</p>}
+                  <RuleDetail kind="spell" id={spell.id} zh={isZh} />
+                </>,
+              };
+            }),
+          }))} />
         )}
-      </ScrollArea>
+      </div>
     </div>
   );
 }

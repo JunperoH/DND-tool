@@ -47,11 +47,11 @@ class Validator:
             'subclasses': (5, 120),
             'class_features': (100, 1500),
             'spell_slots': 60,
-            'spells': (200, 500),
+            'spells': (200, 650),
             'spell_classes': (500, 2000),
             'spell_subclasses': (100, 1000),
-            'equipment': (100, 500),
-            'backgrounds': (0, 20),
+            'equipment': (100, 750),
+            'backgrounds': (0, 70),
             'feats': (0, 100),
         }
         

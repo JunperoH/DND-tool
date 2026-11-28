@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,15 +37,15 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 def click(page, button):
- with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: button.click()
+ with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: ready(button).click()
  assert response.value.status==200,response.value.text()
 
 try:
@@ -55,16 +59,16 @@ try:
     if result==63:selection['area']={'location':'Courtyard'}
     action(id,selection)
    page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('bend-luck-controls');panel.get_by_test_id('bend-target').fill('Guard');panel.get_by_test_id('bend-surge-sight').check();panel.get_by_test_id('bend-before').check();panel.get_by_test_id('bend-die').fill('2');ray=panel.get_by_test_id('bend-fog-ray');expect(ray).to_have_value('unknown')
+   panel=page.get_by_test_id('bend-luck-controls');ready(panel.get_by_test_id('bend-target')).fill('Guard');ready(panel.get_by_test_id('bend-surge-sight')).check();ready(panel.get_by_test_id('bend-before')).check();ready(panel.get_by_test_id('bend-die')).fill('2');ray=panel.get_by_test_id('bend-fog-ray');expect(ready(ray, interact=False)).to_have_value('unknown')
    before=record(id)
    for relation in ['unknown','observer-inside','target-inside','crosses']:
-    ray.select_option(relation);expect(panel.get_by_test_id('bend-visible')).to_be_disabled();expect(panel.get_by_test_id('bend-use')).to_be_disabled();expect(panel.get_by_test_id('bend-visual-blocked')).to_be_visible()
-   ray.select_option('clear');panel.get_by_test_id('bend-obstructed').check();expect(panel.get_by_test_id('bend-visible')).to_be_disabled();panel.get_by_test_id('bend-obstructed').uncheck();panel.get_by_test_id('bend-visible').check();expect(panel.get_by_test_id('bend-use')).to_be_enabled()
+    ready(ray).select_option(relation);expect(ready(panel.get_by_test_id('bend-visible'), interact=False)).to_be_disabled();expect(ready(panel.get_by_test_id('bend-use'), interact=False)).to_be_disabled();expect(ready(panel.get_by_test_id('bend-visual-blocked'), interact=False)).to_be_visible()
+   ready(ray).select_option('clear');ready(panel.get_by_test_id('bend-obstructed')).check();expect(ready(panel.get_by_test_id('bend-visible'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('bend-obstructed')).uncheck();ready(panel.get_by_test_id('bend-visible')).check();expect(ready(panel.get_by_test_id('bend-use'), interact=False)).to_be_enabled()
    assert record(id)['revision']==before['revision'];assert used(id)==0
-   click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));expect(ray).to_have_value('unknown');expect(panel.get_by_test_id('bend-use')).to_be_disabled()
-   ray.select_option('clear');panel.get_by_test_id('bend-visible').check();click(page,panel.get_by_test_id('bend-use'));expect(panel.get_by_test_id('bend-result')).to_contain_text('12');expect(panel.get_by_test_id('bend-visual-evidence')).to_contain_text('1');assert used(id)==2
+   click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));expect(ready(ray, interact=False)).to_have_value('unknown');expect(ready(panel.get_by_test_id('bend-use'), interact=False)).to_be_disabled()
+   ready(ray).select_option('clear');ready(panel.get_by_test_id('bend-visible')).check();click(page,panel.get_by_test_id('bend-use'));expect(ready(panel.get_by_test_id('bend-result'), interact=False)).to_contain_text('12');expect(ready(panel.get_by_test_id('bend-visual-evidence'), interact=False)).to_contain_text('1');assert used(id)==2
    saved=state(id)['classState']['sorcerer']['bendLuck'][0];assert saved['visual']['fog'][0]['relation']=='clear';assert saved['visual']['surgeSightSourceId']==source
-   action(id,{'ability':'wild-surge-area-ended','castId':saved['visual']['fog'][0]['castId'],'reason':'wind','windMph':10,'note':'Wind dispersed cloud','resolvedAtTable':True});open_all(page,id,en);expect(panel.get_by_test_id('bend-fog-ray')).to_have_count(0);expect(panel.get_by_test_id('bend-visual-evidence')).to_contain_text('1');click(page,panel.get_by_test_id('bend-applied'));assert used(id)==2;assert state(id)['classState']['sorcerer']['bendLuck'][0]['visual']==saved['visual'];overflow(page);assert not errors,errors;page.close()
+   action(id,{'ability':'wild-surge-area-ended','castId':saved['visual']['fog'][0]['castId'],'reason':'wind','windMph':10,'note':'Wind dispersed cloud','resolvedAtTable':True});open_all(page,id,en);expect(panel.get_by_test_id('bend-fog-ray')).to_have_count(0);expect(ready(panel.get_by_test_id('bend-visual-evidence'), interact=False)).to_contain_text('1');click(page,panel.get_by_test_id('bend-applied'));assert used(id)==2;assert state(id)['classState']['sorcerer']['bendLuck'][0]['visual']==saved['visual'];overflow(page);assert not errors,errors;page.close()
   browser.close()
  print('PASS Bend Luck fog UI: zh/en 1440/390 unknown/inside/crossed/other obstruction, source, revision invalidation, actual use, historical receipt and refresh')
 finally:

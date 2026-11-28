@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Ordinary movement and shared allowance, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,22 +51,22 @@ try:
    id=create(3,_inventory=[])
    page=browser.new_page(viewport={'width':width,'height':1050})
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'))
-   open_all(page,id,en);panel=page.get_by_test_id('movement-controls');panel.locator('summary').click()
-   panel.get_by_test_id('movement-mode').select_option('fly');expect(panel.get_by_test_id('movement-remaining')).to_contain_text('No recorded' if en else '没有已记录')
-   panel.get_by_test_id('movement-mode').select_option('walk');panel.get_by_test_id('movement-feet').fill('10');panel.get_by_test_id('movement-difficult').check();panel.get_by_test_id('movement-route').fill('Across the muddy courtyard');panel.get_by_test_id('movement-confirm').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('movement-save').click()
-   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('movement-budget')).to_contain_text('20');expect(panel.get_by_test_id('movement-remaining')).to_contain_text('10')
-   panel.get_by_test_id('movement-confirm').check();expect(panel.get_by_test_id('movement-save')).to_be_disabled()
-   panel.get_by_test_id('movement-difficult').uncheck();panel.get_by_test_id('movement-feet').fill('5');panel.get_by_test_id('movement-confirm').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('movement-save').click()
-   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('movement-budget')).to_contain_text('25')
-   open_all(page,id,en);panel.locator('summary').click();expect(panel.get_by_test_id('movement-remaining')).to_contain_text('5');overflow(page)
+   open_all(page,id,en);panel=page.get_by_test_id('movement-controls');ready(panel.locator('summary')).click()
+   ready(panel.get_by_test_id('movement-mode')).select_option('fly');expect(ready(panel.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('No recorded' if en else '没有已记录')
+   ready(panel.get_by_test_id('movement-mode')).select_option('walk');ready(panel.get_by_test_id('movement-feet')).fill('10');ready(panel.get_by_test_id('movement-difficult')).check();ready(panel.get_by_test_id('movement-route')).fill('Across the muddy courtyard');ready(panel.get_by_test_id('movement-confirm')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('movement-save')).click()
+   assert response.value.status==200,response.value.text();expect(ready(panel.get_by_test_id('movement-budget'), interact=False)).to_contain_text('20');expect(ready(panel.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('10')
+   ready(panel.get_by_test_id('movement-confirm')).check();expect(ready(panel.get_by_test_id('movement-save'), interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('movement-difficult')).uncheck();ready(panel.get_by_test_id('movement-feet')).fill('5');ready(panel.get_by_test_id('movement-confirm')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('movement-save')).click()
+   assert response.value.status==200,response.value.text();expect(ready(panel.get_by_test_id('movement-budget'), interact=False)).to_contain_text('25')
+   open_all(page,id,en);ready(panel.locator('summary')).click();expect(ready(panel.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('5');overflow(page)
    action(id,{'ability':'apply-self-effect','name':'Prone and frightened','kind':'other','conditions':['prone','frightened']})
-   open_all(page,id,en);panel.locator('summary').click();panel.get_by_test_id('standing-confirm').check();expect(panel.get_by_test_id('movement-stand')).to_be_disabled();expect(panel.get_by_test_id('standing-cost')).to_contain_text('15')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('movement-dash').click()
-   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('movement-dash')).to_be_disabled()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('movement-stand').click()
-   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('movement-stand')).to_have_count(0);expect(panel.get_by_test_id('movement-budget')).to_contain_text('40');expect(panel.get_by_test_id('movement-remaining')).to_contain_text('20')
+   open_all(page,id,en);ready(panel.locator('summary')).click();ready(panel.get_by_test_id('standing-confirm')).check();expect(ready(panel.get_by_test_id('movement-stand'), interact=False)).to_be_disabled();expect(ready(panel.get_by_test_id('standing-cost'), interact=False)).to_contain_text('15')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('movement-dash')).click()
+   assert response.value.status==200,response.value.text();expect(ready(panel.get_by_test_id('movement-dash'), interact=False)).to_be_disabled()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('movement-stand')).click()
+   assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('movement-stand')).to_have_count(0);expect(ready(panel.get_by_test_id('movement-budget'), interact=False)).to_contain_text('40');expect(ready(panel.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('20')
    overflow(page);panel.screenshot(path=str(artifacts/f'movement-{en}-{width}.png'));page.close()
   browser.close()
  print('PASS movement UI: terrain spending, over-budget prevention, speed sources, reload, bilingual desktop and mobile')

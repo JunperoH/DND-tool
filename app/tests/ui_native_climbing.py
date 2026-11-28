@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Native and walking-speed climbing choices, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  origin=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
@@ -61,28 +65,28 @@ try:
     id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_inventory=[],combat_state_json=json.dumps(seed))
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     if mode=='ordinary':
-     panel=page.get_by_test_id('movement-controls');panel.locator('summary').first.click();panel.get_by_test_id('movement-mode').select_option('climb');expect(panel.get_by_test_id('movement-remaining')).to_contain_text('40')
-     panel.get_by_test_id('movement-feet').fill('41');panel.get_by_test_id('movement-route').fill('Along first wall');panel.get_by_test_id('movement-confirm').check();button=panel.get_by_test_id('movement-save');expect(button).to_be_disabled();panel.get_by_test_id('movement-feet').fill('40');panel.get_by_test_id('movement-confirm').check()
+     panel=page.get_by_test_id('movement-controls');ready(panel.locator('summary').first).click();ready(panel.get_by_test_id('movement-mode')).select_option('climb');expect(ready(panel.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('40')
+     ready(panel.get_by_test_id('movement-feet')).fill('41');ready(panel.get_by_test_id('movement-route')).fill('Along first wall');ready(panel.get_by_test_id('movement-confirm')).check();button=panel.get_by_test_id('movement-save');expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('movement-feet')).fill('40');ready(panel.get_by_test_id('movement-confirm')).check()
     elif mode=='aerial':
-     panel=page.get_by_test_id('aerial-result');panel.locator('details summary').click();panel.get_by_test_id('aerial-location').fill('Along first wall');panel.get_by_test_id('aerial-support-feet').fill('41');panel.get_by_test_id('aerial-support-confirm').check();button=panel.get_by_test_id('aerial-support');expect(button).to_be_disabled();panel.get_by_test_id('aerial-support-feet').fill('40')
+     panel=page.get_by_test_id('aerial-result');ready(panel.locator('details summary')).click();ready(panel.get_by_test_id('aerial-location')).fill('Along first wall');ready(panel.get_by_test_id('aerial-support-feet')).fill('41');ready(panel.get_by_test_id('aerial-support-confirm')).check();button=panel.get_by_test_id('aerial-support');expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('aerial-support-feet')).fill('40')
     else:
-     panel=page.get_by_test_id('confusion-movement');panel.get_by_test_id('confusion-move-locomotion').select_option('climb');expect(panel.get_by_test_id('confusion-move-budget')).to_have_value('40');panel.get_by_test_id('confusion-fixed-support').check()
-     for field,value in [('feet','40'),('cost','40'),('route','North along first wall'),('basis','Panther climbing speed 40')]:panel.get_by_test_id('confusion-move-'+field).fill(value)
-     panel.get_by_test_id('confusion-move-confirm').check();panel.get_by_test_id('confusion-move-add').click();button=None
+     panel=page.get_by_test_id('confusion-movement');ready(panel.get_by_test_id('confusion-move-locomotion')).select_option('climb');expect(ready(panel.get_by_test_id('confusion-move-budget'), interact=False)).to_have_value('40');ready(panel.get_by_test_id('confusion-fixed-support')).check()
+     for field,value in [('feet','40'),('cost','40'),('route','North along first wall'),('basis','Panther climbing speed 40')]:ready(panel.get_by_test_id('confusion-move-'+field)).fill(value)
+     ready(panel.get_by_test_id('confusion-move-confirm')).check();ready(panel.get_by_test_id('confusion-move-add')).click();button=None
     if button is not None:
-     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
      assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==40
-    panel.get_by_test_id('walking-speed-option').check()
+    ready(panel.get_by_test_id('walking-speed-option')).check()
     if mode=='ordinary':
-     expect(panel.get_by_test_id('movement-remaining')).to_contain_text('10');panel.get_by_test_id('movement-feet').fill('5');panel.get_by_test_id('movement-route').fill('Along second wall');panel.get_by_test_id('movement-confirm').check()
+     expect(ready(panel.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('10');ready(panel.get_by_test_id('movement-feet')).fill('5');ready(panel.get_by_test_id('movement-route')).fill('Along second wall');ready(panel.get_by_test_id('movement-confirm')).check()
     elif mode=='aerial':
-     panel.get_by_test_id('aerial-support-feet').fill('5');panel.get_by_test_id('aerial-location').fill('Along second wall');panel.get_by_test_id('aerial-support-confirm').check()
+     ready(panel.get_by_test_id('aerial-support-feet')).fill('5');ready(panel.get_by_test_id('aerial-location')).fill('Along second wall');ready(panel.get_by_test_id('aerial-support-confirm')).check()
     else:
-     expect(panel.get_by_test_id('confusion-move-budget')).to_have_value('10')
-     for field,value in [('feet','5'),('cost','10'),('route','North along second wall'),('basis','Walking speed 50, climbing costs two per foot')]:panel.get_by_test_id('confusion-move-'+field).fill(value)
-     panel.get_by_test_id('confusion-move-confirm').check();button=panel.get_by_test_id('confusion-move-save')
+     expect(ready(panel.get_by_test_id('confusion-move-budget'), interact=False)).to_have_value('10')
+     for field,value in [('feet','5'),('cost','10'),('route','North along second wall'),('basis','Walking speed 50, climbing costs two per foot')]:ready(panel.get_by_test_id('confusion-move-'+field)).fill(value)
+     ready(panel.get_by_test_id('confusion-move-confirm')).check();button=panel.get_by_test_id('confusion-move-save')
     overflow(page);panel.screenshot(path=str(artifacts/f'native-climb-{mode}-{en}-{width}.png'))
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
     assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==50
     page.reload(wait_until='networkidle');assert state(id)['classState']['movement']['spent']==50;overflow(page);page.close()
   browser.close()

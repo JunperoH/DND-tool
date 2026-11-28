@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -49,15 +53,15 @@ try:
    action(id,{'ability':'wild-magic-surge','castId':cast_id,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[31]})
    page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   form=page.get_by_test_id('astral-choice');expect(form.get_by_test_id('astral-create')).to_be_disabled();form.get_by_test_id('astral-plane').fill('Material');form.get_by_test_id('astral-origin').fill('Bridge center');form.get_by_test_id('astral-confirm').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:form.get_by_test_id('astral-create').click()
-   assert response.value.status==200,response.value.text();panel=page.get_by_test_id('astral-result');expect(panel.get_by_test_id('astral-status')).to_contain_text('2');expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Astral Plane' if en else '星界')
-   turn(id);open_all(page,id,en);expect(panel.get_by_test_id('astral-status')).to_contain_text('1');expect(panel.get_by_test_id('astral-return')).to_have_count(0)
-   action(id,{'ability':'next-turn'});open_all(page,id,en);expect(panel.get_by_test_id('astral-return')).to_be_disabled()
-   if en:panel.get_by_test_id('astral-occupied').check();panel.get_by_test_id('astral-destination').fill('Nearest free square')
-   panel.get_by_test_id('astral-return-confirm').check();overflow(page);panel.screenshot(path=str(artifacts/f'astral-return-{en}-{width}.png'))
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('astral-return').click()
-   assert response.value.status==200,response.value.text();open_all(page,id,en);expect(panel.get_by_test_id('astral-status')).to_contain_text('Nearest free square' if en else 'Bridge center');expect(panel.get_by_test_id('astral-return')).to_have_count(0);expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Material');expect(page.get_by_test_id('astral-current-plane')).to_contain_text('Nearest free square' if en else 'Bridge center');assert not errors,errors;page.close()
+   form=page.get_by_test_id('astral-choice');expect(ready(form.get_by_test_id('astral-create'), interact=False)).to_be_disabled();ready(form.get_by_test_id('astral-plane')).fill('Material');ready(form.get_by_test_id('astral-origin')).fill('Bridge center');ready(form.get_by_test_id('astral-confirm')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(form.get_by_test_id('astral-create')).click()
+   assert response.value.status==200,response.value.text();panel=page.get_by_test_id('astral-result');expect(ready(panel.get_by_test_id('astral-status'), interact=False)).to_contain_text('2');expect(ready(page.get_by_test_id('astral-current-plane'), interact=False)).to_contain_text('Astral Plane' if en else '星界')
+   turn(id);open_all(page,id,en);expect(ready(panel.get_by_test_id('astral-status'), interact=False)).to_contain_text('1');expect(panel.get_by_test_id('astral-return')).to_have_count(0)
+   action(id,{'ability':'next-turn'});open_all(page,id,en);expect(ready(panel.get_by_test_id('astral-return'), interact=False)).to_be_disabled()
+   if en:ready(panel.get_by_test_id('astral-occupied')).check();ready(panel.get_by_test_id('astral-destination')).fill('Nearest free square')
+   ready(panel.get_by_test_id('astral-return-confirm')).check();overflow(page);panel.screenshot(path=str(artifacts/f'astral-return-{en}-{width}.png'))
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('astral-return')).click()
+   assert response.value.status==200,response.value.text();open_all(page,id,en);expect(ready(panel.get_by_test_id('astral-status'), interact=False)).to_contain_text('Nearest free square' if en else 'Bridge center');expect(panel.get_by_test_id('astral-return')).to_have_count(0);expect(ready(page.get_by_test_id('astral-current-plane'), interact=False)).to_contain_text('Material');expect(ready(page.get_by_test_id('astral-current-plane'), interact=False)).to_contain_text('Nearest free square' if en else 'Bridge center');assert not errors,errors;page.close()
   browser.close()
  print('PASS Astral surge UI: origin, timing, return position, reload and bilingual layout')
 finally:

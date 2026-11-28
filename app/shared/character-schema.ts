@@ -7,6 +7,7 @@ import {
   CHARACTER_EXPORT_FORMAT,
 } from './character-document.js';
 import { CHARACTER_OVERRIDE_KEYS } from './character-action.js';
+import { MAX_SPELL_SAVE_DC_BONUS } from './magic-equipment.js';
 
 const jsonString = z.string().refine((value) => {
   try {
@@ -18,6 +19,15 @@ const jsonString = z.string().refine((value) => {
 }, 'must be valid JSON');
 
 const nullableJson = jsonString.nullable();
+export const inventoryItemDetailsSchema = z.object({
+  magical: z.boolean().optional(),
+  rarity: z.enum(['common', 'uncommon', 'rare', 'very-rare', 'legendary', 'artifact', 'custom']).optional(),
+  requiresAttunement: z.boolean().optional(),
+  attuned: z.boolean().optional(),
+  spellSaveDcBonus: z.number().int().min(1).max(MAX_SPELL_SAVE_DC_BONUS).optional(),
+  charges: z.object({ current: z.number().int().min(0).max(10000), max: z.number().int().min(1).max(10000), recharge: z.string().max(300).optional() })
+    .refine(value => value.current <= value.max, 'Remaining charges cannot exceed the maximum').optional(),
+}).strict();
 function encodedJson(schema: z.ZodType) {
   return z.string().refine((value) => {
     try { return schema.safeParse(JSON.parse(value)).success; } catch { return false; }
@@ -85,7 +95,7 @@ const wizardInput = z.object({
     optionType: z.string(), classId: z.string().optional(), level: z.number().int().min(0),
     name_zh: z.string().nullable(), name_en: z.string(), metadata_json: jsonString.nullable(),
   }))).optional(),
-  inventory: z.array(z.object({ instanceId: z.string().max(100).optional(), equipmentId: z.string(), customName: z.string().optional(), customWeight: z.number().nonnegative().nullable().optional(), notes: z.string().nullable().optional(), quantity: z.number().int().positive(), isEquipped: z.boolean() })).optional(),
+  inventory: z.array(z.object({ instanceId: z.string().max(100).optional(), equipmentId: z.string(), customName: z.string().optional(), customWeight: z.number().nonnegative().nullable().optional(), itemDetailsJson: encodedJson(inventoryItemDetailsSchema).nullable().optional(), notes: z.string().nullable().optional(), quantity: z.number().int().positive(), isEquipped: z.boolean() })).optional(),
   levelChoices: z.array(z.object({ classId: z.string(), level: z.number().int().min(1).max(20), type: z.enum(['asi', 'feat']), abilityIncreases: scores.partial().optional(), featId: z.string().optional() })).optional(),
   customRacialBonuses: z.array(z.object({ ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), bonus: z.number().int() })).optional(),
   selectedSpells: names.optional(), skillProficiencies: names.optional(),
@@ -143,6 +153,7 @@ export const characterSpellDocumentSchema = z.object({
 });
 
 export const characterInventoryDocumentSchema = z.object({
+  item_details_json: encodedJson(inventoryItemDetailsSchema).nullable().optional(),
   instance_id: z.string().trim().min(1).max(100).nullable().optional(),
   equipment_id: z.string().min(1).nullable().optional(),
   custom_name: z.string().min(1).nullable().optional(),
@@ -284,6 +295,7 @@ export const characterActionSchema = z.union([
     gold: z.number().int().min(0), silver: z.number().int().min(0), copper: z.number().int().min(0) }),
   z.object({
     type: z.literal('addInventory'),
+    itemDetails: inventoryItemDetailsSchema.nullable().optional(),
     equipmentId: z.string().trim().min(1).max(120).optional(),
     customName: z.string().trim().min(1).max(200).optional(),
     customWeight: z.number().nonnegative().nullable().optional(),
@@ -294,6 +306,8 @@ export const characterActionSchema = z.union([
   }),
   z.object({
     type: z.literal('updateInventory'),
+    equipmentId: z.string().trim().min(1).max(120).nullable().optional(),
+    itemDetails: inventoryItemDetailsSchema.nullable().optional(),
     itemId: positiveInteger,
     customName: z.string().trim().min(1).max(200).nullable().optional(),
     customWeight: z.number().nonnegative().nullable().optional(),

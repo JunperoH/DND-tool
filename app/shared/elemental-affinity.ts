@@ -2,6 +2,7 @@ import type {z} from 'zod';
 import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
 import type {SpellRollSession,SpellDamageRoll} from './spell-roll-state.js';
+import {spellDamagePartTotal} from './spell-damage-stages.js';
 import {affinityChoiceSchema,affinitySourceSchema} from './elemental-affinity-state.js';
 import {selectedDragonAncestor} from './dragon-ancestor.js';
 import {ownsSorcererOriginFeature} from './sorcerer-origin.js';
@@ -24,7 +25,7 @@ export function applyElementalAffinity(c:CharacterRecord,runtime:CharacterRuntim
  part.bonus+=source.bonus;
  part.name=((part.name??session.cast.name)+` · 元素亲和 ${source.bonus>=0?'+':''}${source.bonus}`).slice(0,120);
  part.nameEn=((part.nameEn??session.cast.nameEn)+` · Elemental Affinity ${source.bonus>=0?'+':''}${source.bonus}`).slice(0,120);
- part.total=Math.max(0,part.dice.reduce((sum,d)=>sum+d.value,part.bonus))*(damage.multiplier??1);
+ part.total=spellDamagePartTotal(part,damage.multiplier);
  damage.total=damage.parts.reduce((sum,p)=>sum+p.total,0);
  session.affinityUsed={...source,index,damageId:damage.id,partId:part.id,resistance:choice.resistance};
  if(choice.resistance)combat.classState.sorcerer.affinityResistance={castId:session.cast.id,type:source.type,remainingSeconds:3600};

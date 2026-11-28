@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
@@ -5,15 +6,16 @@ import { castingSources } from '../shared/spell-source.js';
 import { isArtificerPrepared } from '../shared/artificer-preparation.js';
 const base = process.env.API_BASE!; assert.ok(base && !base.includes(':3001'));
 const ids: number[] = [];
-const req = (path: string, method = 'GET', body?: unknown) => fetch(base + path, {method, headers: {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+const req = (path: string, method = 'GET', body?: unknown) => fetch(base + path, {method, headers: {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body))});
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state_json);
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  const text = await response.text();
+  assert.equal(response.status, expected, text);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
-  return response.json();
+  return text ? JSON.parse(text) : null;
 }
 async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};

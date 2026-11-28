@@ -11,6 +11,7 @@ import { enemyChoiceLabel,type EnemyCheckChoice,type EnemyEvidence } from '../..
 import { hunterTrackingEvidence } from '../../../shared/mark-checks';
 import { armorDisadvantage } from '../../../shared/armor-rules';
 import { useState } from 'react';
+import { Dices } from 'lucide-react';
 import type { CharacterRecord } from '../../../shared/character-document';
 import type { CharacterAction } from '../../../shared/character-action';
 import { readCombatState } from '../../../shared/combat';
@@ -21,9 +22,9 @@ import { activeConditions } from '../../../shared/conditions';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput, combatPrimary } from './styles';
 
-type Props = { character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean> };
-const diceValues = (text: string) => text.trim() ? text.trim().split(/[，,\s]+/).map(Number) : [];
-const validDice = (dice: number[], count: number) => dice.length === count && dice.every(value => Number.isInteger(value) && value >= 1 && value <= 20);
+export type CheckSelection = typeof CHECK_SKILLS[number] | typeof CHECK_ABILITIES[number];
+
+type Props = { character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean>; initialSelection?: CheckSelection };
 
 export function AbilityChecks(props: Props) {
   const { character, zh, busy } = props, l = (cn: string, en: string) => zh ? cn : en;
@@ -31,10 +32,14 @@ export function AbilityChecks(props: Props) {
   const [restoreBalance,setRestoreBalance]=useState(false);
   const [toolKey, setToolKey] = useState(''), [toolUsable, setToolUsable] = useState(false);
   const tools = toolCheckOptions(character, combat);
-  const [skill, setSkill] = useState<typeof CHECK_SKILLS[number] | ''>('perception'), [attribute, setAttribute] = useState<AbilityCheck['attribute']>('wis');
-  const [mode, setMode] = useState<AbilityCheck['mode']>('normal'), [context, setContext] = useState(''), [dc, setDc] = useState('');
-  const [manual, setManual] = useState(false), [raw, setRaw] = useState(''), [fear, setFear] = useState(false);
-  const [extra, setExtra] = useState('0'), [reason, setReason] = useState(''), [visual, setVisual] = useState(false), [sight, setSight] = useState(false), [hearing, setHearing] = useState(false);
+  const initial = props.initialSelection ?? 'perception';
+  const initialSkill = initial in checkSkillInfo ? initial as typeof CHECK_SKILLS[number] : '';
+  const [skill, setSkill] = useState<typeof CHECK_SKILLS[number] | ''>(initialSkill);
+  const [attribute, setAttribute] = useState<AbilityCheck['attribute']>(initialSkill ? checkSkillInfo[initialSkill][0] : initial as AbilityCheck['attribute']);
+  const [mode, setMode] = useState<AbilityCheck['mode']>('normal');
+
+  const [fear, setFear] = useState(false);
+  const [extra, setExtra] = useState(''), [visual, setVisual] = useState(false);
   const [dragon,setDragon]=useState(false),[dragonTarget,setDragonTarget]=useState('');
   const [favoredEnemy,setFavoredEnemy]=useState<EnemyCheckChoice>();
   const [tracking, setTracking] = useState<{ castId: string; target: string } | null>(null);
@@ -47,22 +52,23 @@ export function AbilityChecks(props: Props) {
   try{enemyEvidence=favoredEnemyCheck(character,combat,attribute,skill||undefined,favoredEnemy);}catch{enemyInvalid=true;}
   let toolBase: ReturnType<typeof resolveToolCheck> | undefined, toolInvalid = false;
   if (toolKey) {try {toolBase = resolveToolCheck(character, combat, attribute, {itemKey: toolKey, usable: true});} catch {toolInvalid = true;}}
-  const base = toolBase ?? abilityCheckBonus(character, attribute, skill || undefined), originalMode = abilityCheckMode(character, combat, attribute, mode, fear, skill || undefined, !!trackingEvidence || !!enemyEvidence, sight || visual);
+  const base = toolBase ?? abilityCheckBonus(character, attribute, skill || undefined), originalMode = abilityCheckMode(character, combat, attribute, mode, fear, skill || undefined, !!trackingEvidence || !!enemyEvidence, visual);
   const balanceAvailable=ownsSorcererOriginFeature(character,'clockwork-soul',1,RESTORE_BALANCE),balanceRemaining=Math.max(0,combatProficiency(character)-(combat.classState.sorcerer.balance?.used??0)),effective=restoreBalance?'normal':originalMode;
   const dragonInteraction=dragon?{target:dragonTarget,dragon:true as const}:undefined;
   let dragonEvidence:ReturnType<typeof dragonInteractionBonus>,dragonInvalid=false;
   try{dragonEvidence=dragonInteractionBonus(character,attribute,skill||undefined,dragonInteraction,toolBase?.tool);}catch{dragonInvalid=true;}
-  const dice = diceValues(raw), count = effective === 'normal' ? 1 : 2, points = availableSorceryPoints(character);
-  const conditions = activeConditions(character, combat), automaticFailure = (sight && conditions.has('blinded')) || (hearing && conditions.has('deafened'));
-  const validExtra = extra.trim() !== '' && Number.isInteger(Number(extra)) && Math.abs(Number(extra)) <= 1000 && (!Number(extra) || !!reason.trim());
-  const validDc = !dc.trim() || (Number.isInteger(Number(dc)) && Number(dc) >= 1 && Number(dc) <= 1000);
-  const ready = (!restoreBalance||(balanceAvailable&&balanceRemaining>0&&!combat.classState.reactionUsed&&originalMode!=='normal')) && !dragonInvalid && !toolInvalid && (!toolKey || toolUsable) && !enemyInvalid && !trackingInvalid && !busy && !cannotMakeCheck(character, combat) && !automaticFailure && validExtra && validDc && (!manual || validDice(dice, count)) && combat.classState.abilityChecks.length < 40;
-  return <section id="ability-checks" className="scroll-mt-36 space-y-3 rounded-lg border border-[#c9c2b8] bg-[#fffdfa] p-4" data-testid="ability-checks">
-    <h3 className="font-semibold">{l('属性、技能与工具检定', 'Ability, skill & tool checks')}</h3>
-    {hasMagicalGuidance(character) && <p className="text-sm">{l(`失败后可使用魔法指引 · 1 术法点；剩余 ${points} 点。`, `Use Magical Guidance after a failed check · 1 sorcery point; ${points} remaining.`)}</p>}
-    {armorDisadvantage(character, attribute, skill || undefined) && <p>{l('当前装备使本次检定具有劣势；与其他优势相消。', 'Current armor gives this check disadvantage; other advantage cancels it.')}</p>}
+  const count = effective === 'normal' ? 1 : 2;
+  const conditions = activeConditions(character, combat);
+  const extraBonus = Number(extra);
+  const validExtra = Number.isInteger(extraBonus) && Math.abs(extraBonus) <= 1000;
+  const modifier = base.bonus + (dragonEvidence?.bonus ?? 0) + extraBonus;
+  const ready = (!restoreBalance||(balanceAvailable&&balanceRemaining>0&&!combat.classState.reactionUsed&&originalMode!=='normal')) && !dragonInvalid && !toolInvalid && (!toolKey || toolUsable) && !enemyInvalid && !trackingInvalid && !busy && !cannotMakeCheck(character, combat) && validExtra;
+  const latest = combat.classState.abilityChecks.at(-1);
+  return <section id="ability-checks" className="v3-dock-card v3-sidebar-checks" data-testid="ability-checks">
+    <header><h2><Dices size={16} aria-hidden="true" />{l('属性与技能检定', 'Ability & skill checks')}</h2></header>
+    {armorDisadvantage(character, attribute, skill || undefined) && <p className="mb-2 text-xs">{l('当前装备使本次检定具有劣势。', 'Current armor gives this check disadvantage.')}</p>}
     <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm" data-testid="ability-check-form">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="v3-check-fields">
         <label className="min-w-0">{l('检定项目', 'Check to make')}<select className={combatInput} aria-label={l('检定项目', 'Check to make')} value={toolKey ? `tool:${toolKey}` : skill || attribute} onChange={e => {
           const key = e.target.value; setToolUsable(false);
           if (key.startsWith('tool:')) {setTracking(null); setFavoredEnemy(undefined); setToolKey(key.slice(5)); setSkill(''); return;}
@@ -83,43 +89,40 @@ export function AbilityChecks(props: Props) {
         {trackingInvalid && <p role="alert">{l('选择感知（察觉／求生），并重新确认当前标记目标。', 'Choose Wisdom (Perception/Survival) and reconfirm the current marked target.')}</p>}
         {trackingEvidence && <p>{l('猎人印记的优势已纳入本次检定；与劣势相消。', 'Hunter’s Mark advantage is included; disadvantage cancels it.')}</p>}
       </div>}
-      <label className="block">{l('检定用途', 'Check context')}<input className={combatInput} maxLength={200} value={context} onChange={e => setContext(e.target.value)} /></label>
-      <label className="block">{l('已知 DC（可留空）', 'Known DC (optional)')}<input className={combatInput} inputMode="numeric" value={dc} onChange={e => setDc(e.target.value)} /></label>
       {conditions.has('frightened') && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={fear} onChange={e => setFear(e.target.checked)} />{l('恐慌来源在视线内', 'Fear source is visible')}</label>}
-      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={manual} onChange={e => setManual(e.target.checked)} />{l('录入本次实体骰', 'Enter physical check dice')}</label>
-      {manual && <label className="block">{l(`原始 d20 点数（${count} 颗）`, `Raw d20 results (${count} dice)`)}<input className={combatInput} value={raw} onChange={e => setRaw(e.target.value)} /></label>}
+
         {attribute==='wis'&&skill==='perception'&&(combat.classState.sorcerer.surge?.eye?.seconds??0)>0&&<label className="flex min-h-11 items-center gap-2"><input data-testid="check-surge-visual" type="checkbox" checked={visual} onChange={e=>setVisual(e.target.checked)}/>{l('本次感知依赖视觉：浪涌眼睛提供优势','This Perception check relies on sight: surge eye grants advantage')}</label>}
-      <details><summary className="min-h-11 cursor-pointer py-3">{l('场景修正与其他属性', 'Situational modifiers & alternate ability')}</summary><div className="space-y-3">
-        <label className="block">{l('本次使用属性', 'Ability for this check')}<select className={combatInput} aria-label={l('本次使用属性', 'Ability for this check')} value={attribute} onChange={e => setAttribute(e.target.value as AbilityCheck['attribute'])}>{CHECK_ABILITIES.map(key => <option key={key} value={key}>{checkLabels[key][zh ? 0 : 1]}</option>)}</select></label>
-        <label className="block">{l('额外检定加值', 'Extra check modifier')}<input className={combatInput} inputMode="numeric" value={extra} onChange={e => setExtra(e.target.value)} /></label>
-        <label className="block">{l('额外加值来源', 'Extra modifier source')}<input className={combatInput} value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
-        <p>{l('技能／工具熟练、专精及已计算加值已包含。法术或场景的其他修正由玩家确认；已掷出的额外骰保留合计，不随 d20 重掷。', 'Skill/tool proficiency, expertise and derived modifiers are included. Confirm other spell or situational modifiers; keep already-rolled bonus dice as a fixed total when rerolling the d20.')}</p>
-        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={sight} onChange={e => setSight(e.target.checked)} />{l('检定完全依赖视觉', 'Check relies entirely on sight')}</label>
-        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={hearing} onChange={e => setHearing(e.target.checked)} />{l('检定完全依赖听觉', 'Check relies entirely on hearing')}</label>
-      </div></details>
+      <div className="v3-check-options">
+        <details className="v3-check-disclosure"><summary>{l('更多检定选项', 'More check options')}{extraBonus !== 0 && validExtra && ` · ${extraBonus > 0 ? '+' : ''}${extraBonus}`}</summary>
+          <label className="block">{l('额外检定加值', 'Extra check modifier')}<input className={combatInput} type="number" min="-1000" max="1000" step="1" placeholder="0" value={extra} onChange={e => setExtra(e.target.value)} /></label>
+        </details>
+
+      </div>
       {ownsDragonAncestor(character)&&<div data-testid="dragon-interaction"><label className="flex min-h-11 items-center gap-2"><input data-testid="dragon-interaction-confirm" type="checkbox" checked={dragon} onChange={e=>setDragon(e.target.checked)}/>{l('本次魅力检定正在与龙互动','This Charisma check is an interaction with a dragon')}</label>{dragon&&<label className="block">{l('互动的龙','Dragon you are interacting with')}<input data-testid="dragon-interaction-target" className={combatInput} value={dragonTarget} onChange={e=>setDragonTarget(e.target.value)}/></label>}{dragonEvidence&&<p>{l('龙族先祖追加熟练贡献','Dragon Ancestor additional proficiency')} +{dragonEvidence.bonus}{dragonEvidence.alreadyDoubled&&l('（已有专精，不重复翻倍）',' (already doubled; does not stack)')}</p>}{dragonInvalid&&<p role="alert">{l('请选择魅力检定并填写龙的名称。','Choose a Charisma check and name the dragon.')}</p>}</div>}
       <FavoredEnemyCheckControls character={character} zh={zh} value={favoredEnemy} onChange={setFavoredEnemy}/>
       {enemyInvalid&&<p>{l('宿敌资格不匹配：检查用途、技能、目标类型与种族。','Favored enemy does not match: check purpose, skill, target type and race.')}</p>}
-      {balanceAvailable&&<label className="flex min-h-11 items-center gap-2"><input data-testid="check-restore-balance" type="checkbox" checked={restoreBalance} onChange={e=>{setRestoreBalance(e.target.checked);setRaw('');}}/>{l(`本次掷骰前使用恢复平衡：我能看见自己；消耗反应与1次（剩余${balanceRemaining}次）`,`Use Restore Balance before this roll: I can see myself; costs a reaction and one use (${balanceRemaining} remain)`)}</label>}
+      {balanceAvailable&&<label className="flex min-h-11 items-center gap-2"><input data-testid="check-restore-balance" type="checkbox" checked={restoreBalance} onChange={e=>{setRestoreBalance(e.target.checked);}}/>{l(`本次掷骰前使用恢复平衡：我能看见自己；消耗反应与1次（剩余${balanceRemaining}次）`,`Use Restore Balance before this roll: I can see myself; costs a reaction and one use (${balanceRemaining} remain)`)}</label>}
       {restoreBalance&&originalMode==='normal'&&<p role="alert">{l('当前没有实际优势或劣势，不能使用恢复平衡。','This check has no effective advantage or disadvantage; Restore Balance is unavailable.')}</p>}
-      <p data-testid="ability-check-preview">{count}d20{effective === 'advantage' ? 'kh1' : effective === 'disadvantage' ? 'kl1' : ''} {base.bonus + (dragonEvidence?.bonus??0) + Number(extra) >= 0 ? '+' : ''}{validExtra ? base.bonus + (dragonEvidence?.bonus??0) + Number(extra) : '—'}{base.floor > 1 && l(` · d20 最低视为 ${base.floor}`, ` · d20 treated as at least ${base.floor}`)}</p>
-      {automaticFailure && <p role="alert">{l('所需感官不可用，本次检定自动失败，不能用重掷避免。', 'The required sense is unavailable: this check fails automatically and cannot be rescued by a reroll.')}</p>}
-      {combat.classState.abilityChecks.length >= 40 && <p role="alert">{l('先关闭部分旧检定记录。', 'Close some older check records first.')}</p>}
-      <button className={combatPrimary} data-testid="roll-ability-check" disabled={!ready} onClick={e => { if (e.detail < 2) void resolution.run({ ability: 'roll-ability-check', restoreBalance:restoreBalance?{visible:true}:undefined, dragonInteraction, tool: toolKey ? {itemKey: toolKey, usable: true} : undefined, markSearch, favoredEnemy, attribute, ...(skill ? { skill } : {}), context,
-        mode, fearSourceVisible: fear, sightOnly: sight, sightBased: visual, hearingOnly: hearing, extraBonus: Number(extra), extraReason: reason, ...(dc.trim() ? { dc: Number(dc) } : {}), ...(manual ? { rolls: dice } : {}) }).then(ok=>{if(ok){setRestoreBalance(false);setRaw('');}}); }}>{manual ? l('记录本次检定', 'Record this check') : l('掷检定骰', 'Roll check')}</button>
+      <div className="v3-check-submit">
+        <p data-testid="ability-check-preview">{count}d20{effective === 'advantage' ? 'kh1' : effective === 'disadvantage' ? 'kl1' : ''} {validExtra ? (modifier >= 0 ? '+' : '') + modifier : '—'}{base.floor > 1 && l(` · d20 最低视为 ${base.floor}`, ` · d20 treated as at least ${base.floor}`)}</p>
+        <button type="button" className="v3-small-button v3-primary" data-testid="roll-ability-check" disabled={!ready} onClick={e => { if (e.detail < 2) void resolution.run({ ability: 'roll-ability-check', restoreBalance:restoreBalance?{visible:true}:undefined, dragonInteraction, tool: toolKey ? {itemKey: toolKey, usable: true} : undefined, markSearch, favoredEnemy, attribute, ...(skill ? { skill } : {}),
+          mode, fearSourceVisible: fear, sightBased: visual, extraBonus, extraReason: extraBonus ? l('手动加值', 'Manual modifier') : '' }).then(ok=>{if(ok){setRestoreBalance(false);setExtra('');}}); }}>{l('掷检定骰', 'Roll check')}</button>
+      </div>
       {resolution.error && <p role="alert">{l('检定未保存，请检查当前状态并刷新后重试。', 'Check not saved; verify your current state and refresh to retry.')}</p>}
     </fieldset>
-    <AbilityCheckResults {...props} />
+    {latest && <details className="v3-check-disclosure v3-check-records"><summary>
+      <span>{l('检定记录', 'Check records')}</span><strong role="status">{zh ? latest.name : latest.nameEn} {currentAbilityCheckResult(latest).total}</strong>
+    </summary><AbilityCheckResults {...props} /></details>}
   </section>;
 }
 
 function CheckResult({ check, ...props }: Props & { check: AbilityCheck }) {
   const { character, zh, busy } = props, l = (cn: string, en: string) => zh ? cn : en;
-  const [selected, setSelected] = useState(0), [manual, setManual] = useState(false), [raw, setRaw] = useState(''), [confirmed, setConfirmed] = useState(false);
+  const [selected, setSelected] = useState(0), [confirmed, setConfirmed] = useState(false);
   const resolution = useCombatResolution(character, busy, props.onAction), result = currentAbilityCheckResult(check), points = availableSorceryPoints(character);
   const available = check.subject !== 'target' && hasMagicalGuidance(character) && check.opportunity && check.outcome === 'failed' && !check.guidance;
-  const ready = !busy && !cannotMakeCheck(character) && points > 0 && confirmed && (!manual || validDice(diceValues(raw), 1));
-  return <section className="min-w-0 space-y-2 rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3 text-sm [overflow-wrap:anywhere]" data-testid="ability-check-result">
+  const ready = !busy && !cannotMakeCheck(character) && points > 0 && confirmed;
+  return <section className="min-w-0 space-y-2 rounded-md border border-success-edge bg-success-surface p-3 text-sm [overflow-wrap:anywhere]" data-testid="ability-check-result">
     <h4 className="font-semibold">{zh ? check.name : check.nameEn}{check.context && ` · ${check.context}`}</h4>
     {check.dragonInteraction&&<p data-testid="check-dragon-evidence">{l('龙族先祖','Dragon Ancestor')} · {check.dragonInteraction.target} · +{check.dragonInteraction.bonus}</p>}
     {check.favoredEnemy&&<p data-testid="check-favored-enemy-evidence">{l('宿敌优势来源','Favored Enemy advantage source')}: {enemyChoiceLabel(check.favoredEnemy.choice,zh)} · {check.favoredEnemy.target.target}</p>}
@@ -139,10 +142,9 @@ function CheckResult({ check, ...props }: Props & { check: AbilityCheck }) {
     {available && <fieldset disabled={busy} className="min-w-0 space-y-2" data-testid="guidance-controls">
       <legend className="font-semibold">{l(`魔法指引 · 1 术法点（剩余 ${points}）`, `Magical Guidance · 1 sorcery point (${points} left)`)}</legend>
       {result.dice.length > 1 && <label className="block">{l('选择重掷的 d20', 'Choose d20 to reroll')}<select className={combatInput} aria-label={l('选择重掷的 d20', 'Choose d20 to reroll')} value={selected} onChange={e => setSelected(Number(e.target.value))}>{result.dice.map((value, i) => <option key={i} value={i}>{i + 1} · {value}</option>)}</select></label>}
-      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={manual} onChange={e => setManual(e.target.checked)} />{l('录入魔法指引实体骰', 'Enter physical guidance die')}</label>
-      {manual && <label className="block">{l('魔法指引的新 d20', 'New guidance d20')}<input className={combatInput} inputMode="numeric" value={raw} onChange={e => setRaw(e.target.value)} /></label>}
+
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />{l('仍在结算这次失败检定，并采用新结果', 'Still resolving this failed check; use the new result')}</label>
-      <button className={combatPrimary} data-testid="use-magical-guidance" disabled={!ready} onClick={e => { if (e.detail < 2) void resolution.run({ ability: 'magical-guidance', checkId: check.id, resultId: result.id, dieIndex: selected, stillResolving: true, ...(manual ? { roll: Number(raw.trim()) } : {}) }); }}>{l('消耗 1 点 · 重掷', 'Spend 1 point · reroll')}</button>
+      <button className={combatPrimary} data-testid="use-magical-guidance" disabled={!ready} onClick={e => { if (e.detail < 2) void resolution.run({ ability: 'magical-guidance', checkId: check.id, resultId: result.id, dieIndex: selected, stillResolving: true }); }}>{l('消耗 1 点 · 重掷', 'Spend 1 point · reroll')}</button>
     </fieldset>}
     {check.subject !== 'target' && !check.opportunity && !check.guidance && <p>{l('此检定的即时重掷时机已结束。', 'The immediate reroll opportunity for this check has ended.')}</p>}
     <button className={combatButton} disabled={busy} data-testid="close-ability-check" onClick={() => void resolution.run({ ability: 'close-ability-check', checkId: check.id, resolvedOrCancelled: true })}>{l('关闭检定记录', 'Close check record')}</button>
@@ -155,8 +157,9 @@ export function AbilityCheckResults({ latestOnly, markCastId, ...props }: Props 
     {!latestOnly && checks.length > 3 && <details><summary className="min-h-11 cursor-pointer py-3">{props.zh ? '更多检定记录' : 'More check records'} · {checks.length - 3}</summary><div className="space-y-3">{checks.slice(3).map(check => <CheckResult key={check.id} check={check} {...props} />)}</div></details>}
   </div>;
 }
-export function MagicalGuidanceControls(props: Props) {
+export function MagicalGuidanceControls({ onOpenChecks, ...props }: Props & { onOpenChecks?: () => void }) {
   return <div className="space-y-2 text-sm" data-testid="magical-guidance-action"><p>{props.zh ? '失败的属性检定可花费 1 术法点重掷一颗 d20；不额外消耗动作或反应。' : 'Spend 1 sorcery point to reroll one d20 of a failed ability check; no additional action or reaction.'}</p>
-    <a className={combatButton} href="#ability-checks">{props.zh ? '进行属性或技能检定' : 'Make an ability or skill check'}</a><AbilityCheckResults {...props} latestOnly />
+    {onOpenChecks && <button type="button" className={combatButton} onClick={onOpenChecks}>{props.zh ? '进行属性或技能检定' : 'Make an ability or skill check'}</button>}
+    <AbilityCheckResults {...props} latestOnly />
   </div>;
 }

@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,24 +51,24 @@ try:
    id=create(18,subclass_id='draconic',_classes=[{'class_id':'sorcerer','subclass_id':'draconic','level':18}],_features=[{'feature_id':f,'name':f} for f in ['draconic-presence','font-of-magic']])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1100});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('draconic-presence-panel');panel.get_by_test_id('presence-mode').select_option('fear');panel.get_by_test_id('presence-start').click()
-   expect(panel.get_by_test_id('presence-status')).to_contain_text('19');assert used(id)==5
-   panel.get_by_test_id('presence-name').fill('Ogre');panel.get_by_test_id('presence-add').click();expect(panel.get_by_test_id('presence-target').locator('option')).to_have_count(2)
-   tid=state(id)['classState']['sorcerer']['presence']['targets'][0]['id'];panel.get_by_test_id('presence-target').select_option(tid)
-   panel.get_by_test_id('presence-input-mode').select_option('total');panel.get_by_test_id('presence-total').fill('18');expect(panel.get_by_test_id('presence-save')).to_be_disabled();panel.get_by_test_id('presence-confirm').check();panel.get_by_test_id('presence-save').click()
-   expect(panel.get_by_test_id('presence-target-status')).to_contain_text('Frightened' if en else '恐慌')
-   panel.get_by_test_id('presence-total').fill('19');panel.get_by_test_id('presence-confirm').check();panel.get_by_test_id('presence-save').click();expect(panel.get_by_test_id('presence-target-status')).to_contain_text('86400');expect(panel.get_by_test_id('presence-save')).to_be_disabled()
-   panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('draconic-presence-en.png' if en else 'draconic-presence-zh.png')))
-   panel.get_by_test_id('presence-seconds').fill('60');panel.get_by_test_id('presence-elapsed').check();panel.get_by_test_id('presence-time').click();expect(panel.get_by_test_id('presence-status')).to_contain_text('ended' if en else '结束')
-   open_all(page,id,en);panel.get_by_test_id('presence-target').select_option(tid);expect(panel.get_by_test_id('presence-target-status')).to_contain_text('86340')
-   turn(id);open_all(page,id,en);panel.get_by_test_id('presence-start').click();expect(panel.get_by_test_id('presence-status')).to_contain_text('19')
-   panel.get_by_test_id('presence-name').fill('Rolled guard');panel.get_by_test_id('presence-add').click();expect(panel.get_by_test_id('presence-target').locator('option')).to_have_count(3)
-   rid=state(id)['classState']['sorcerer']['presence']['targets'][1]['id'];panel.get_by_test_id('presence-target').select_option(rid)
-   panel.get_by_test_id('presence-input-mode').select_option('physical');panel.get_by_test_id('presence-advantage').check();panel.get_by_test_id('presence-bonus').fill('-5');panel.get_by_test_id('presence-dice').fill('2');panel.get_by_test_id('presence-confirm').check();expect(panel.get_by_test_id('presence-save')).to_be_disabled()
-   panel.get_by_test_id('presence-dice').fill('2 19');panel.get_by_test_id('presence-note').fill('Wisdom adjustment');panel.get_by_test_id('presence-save').click();expect(panel.get_by_test_id('presence-roll-receipt')).to_contain_text('[2, 19]');expect(panel.get_by_test_id('presence-roll-receipt')).to_contain_text('= 14')
-   panel.get_by_test_id('presence-roll-receipt').scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('draconic-presence-roll-en.png' if en else 'draconic-presence-roll-zh.png')))
-   open_all(page,id,en);panel.get_by_test_id('presence-target').select_option(rid);expect(panel.get_by_test_id('presence-roll-receipt')).to_contain_text('Wisdom adjustment')
-   panel.get_by_test_id('presence-bonus').fill('-100');panel.get_by_test_id('presence-confirm').check();panel.get_by_test_id('presence-save').click();expect(panel.get_by_test_id('presence-roll-receipt')).to_contain_text('modifier -100' if en else '修正 -100')
+   panel=page.get_by_test_id('draconic-presence-panel');ready(panel.get_by_test_id('presence-mode')).select_option('fear');ready(panel.get_by_test_id('presence-start')).click()
+   expect(ready(panel.get_by_test_id('presence-status'), interact=False)).to_contain_text('19');assert used(id)==5
+   ready(panel.get_by_test_id('presence-name')).fill('Ogre');ready(panel.get_by_test_id('presence-add')).click();expect(panel.get_by_test_id('presence-target').locator('option')).to_have_count(2)
+   tid=state(id)['classState']['sorcerer']['presence']['targets'][0]['id'];ready(panel.get_by_test_id('presence-target')).select_option(tid)
+   ready(panel.get_by_test_id('presence-input-mode')).select_option('total');ready(panel.get_by_test_id('presence-total')).fill('18');expect(ready(panel.get_by_test_id('presence-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('presence-confirm')).check();ready(panel.get_by_test_id('presence-save')).click()
+   expect(ready(panel.get_by_test_id('presence-target-status'), interact=False)).to_contain_text('Frightened' if en else '恐慌')
+   ready(panel.get_by_test_id('presence-total')).fill('19');ready(panel.get_by_test_id('presence-confirm')).check();ready(panel.get_by_test_id('presence-save')).click();expect(ready(panel.get_by_test_id('presence-target-status'), interact=False)).to_contain_text('86400');expect(ready(panel.get_by_test_id('presence-save'), interact=False)).to_be_disabled()
+   ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('draconic-presence-en.png' if en else 'draconic-presence-zh.png')))
+   ready(panel.get_by_test_id('presence-seconds')).fill('60');ready(panel.get_by_test_id('presence-elapsed')).check();ready(panel.get_by_test_id('presence-time')).click();expect(ready(panel.get_by_test_id('presence-status'), interact=False)).to_contain_text('ended' if en else '结束')
+   open_all(page,id,en);ready(panel.get_by_test_id('presence-target')).select_option(tid);expect(ready(panel.get_by_test_id('presence-target-status'), interact=False)).to_contain_text('86340')
+   turn(id);open_all(page,id,en);ready(panel.get_by_test_id('presence-start')).click();expect(ready(panel.get_by_test_id('presence-status'), interact=False)).to_contain_text('19')
+   ready(panel.get_by_test_id('presence-name')).fill('Rolled guard');ready(panel.get_by_test_id('presence-add')).click();expect(panel.get_by_test_id('presence-target').locator('option')).to_have_count(3)
+   rid=state(id)['classState']['sorcerer']['presence']['targets'][1]['id'];ready(panel.get_by_test_id('presence-target')).select_option(rid)
+   ready(panel.get_by_test_id('presence-input-mode')).select_option('physical');ready(panel.get_by_test_id('presence-advantage')).check();ready(panel.get_by_test_id('presence-bonus')).fill('-5');ready(panel.get_by_test_id('presence-dice')).fill('2');ready(panel.get_by_test_id('presence-confirm')).check();expect(ready(panel.get_by_test_id('presence-save'), interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('presence-dice')).fill('2 19');ready(panel.get_by_test_id('presence-note')).fill('Wisdom adjustment');ready(panel.get_by_test_id('presence-save')).click();expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('[2, 19]');expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('= 14')
+   ready(panel.get_by_test_id('presence-roll-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('draconic-presence-roll-en.png' if en else 'draconic-presence-roll-zh.png')))
+   open_all(page,id,en);ready(panel.get_by_test_id('presence-target')).select_option(rid);expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('Wisdom adjustment')
+   ready(panel.get_by_test_id('presence-bonus')).fill('-100');ready(panel.get_by_test_id('presence-confirm')).check();ready(panel.get_by_test_id('presence-save')).click();expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('modifier -100' if en else '修正 -100')
    saves=state(id)['classState']['sorcerer']['presence']['targets'][1]['saves'];assert len(saves)==2 and saves[1]['roll']['manualDice']==False
    assert not errors,errors;page.close()
   browser.close()

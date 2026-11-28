@@ -26,16 +26,15 @@ function LightningTarget({id,index,...props}:Props&{id:string;index:number}){
 }
 function LightningChoice({recordId,...props}:Props&{recordId:string}){
  const {zh,busy}=props,l=(a:string,b:string)=>zh?a:b,resolution=useCombatResolution(props.character,busy,props.onAction);
- const [targets,setTargets]=useState([{name:'',feet:30}]),[confirmed,setConfirmed]=useState(false),[raw,setRaw]=useState('');
- const rolls=raw.trim()?raw.trim().split(/[ ,，]+/).map(Number):undefined;
- const valid=targets.every(t=>!!t.name.trim()&&Number.isFinite(t.feet)&&t.feet>=0&&t.feet<=30)&&new Set(targets.map(t=>t.name.trim().toLowerCase())).size===targets.length&&(targets.length===0||!rolls||rolls.length===4&&rolls.every(v=>Number.isInteger(v)&&v>=1&&v<=10));
+ const [targets,setTargets]=useState([{name:'',feet:30}]),[confirmed,setConfirmed]=useState(false);
+ const valid=targets.every(t=>!!t.name.trim()&&Number.isFinite(t.feet)&&t.feet>=0&&t.feet<=30)&&new Set(targets.map(t=>t.name.trim().toLowerCase())).size===targets.length;
  return <div className="space-y-2" data-testid="surge-lightning-choice"><p>{l('选择30尺内至多三个生物，共享4d10闪电伤害，无需豁免。','Choose up to three creatures within 30 ft; shared 4d10 lightning damage, no save.')}</p>
  {targets.map((t,index)=><div className="space-y-2" key={index}><label className="block">{l('目标','Target')} {index+1}<input data-testid={`lightning-name-${index}`} className={combatInput} maxLength={100} value={t.name} onChange={e=>setTargets(targets.map((v,i)=>i===index?{...v,name:e.target.value}:v))}/></label><label className="block">{l('距离（尺）','Distance (ft)')}<input data-testid={`lightning-feet-${index}`} className={combatInput} type="number" min={0} max={30} value={t.feet} onChange={e=>setTargets(targets.map((v,i)=>i===index?{...v,feet:Number(e.target.value)}:v))}/></label><button className={combatButton} onClick={()=>setTargets(targets.filter((_,i)=>i!==index))}>{l('移除目标','Remove target')}</button></div>)}
  {targets.length<3&&<button data-testid="lightning-add-target" className={combatButton} onClick={()=>setTargets([...targets,{name:'',feet:30}])}>{l('添加目标','Add target')}</button>}
  <p>{l('已选目标','Chosen targets')}: {targets.length}/3</p>
- {!!targets.length&&<label className="block">{l('4d10原值（空格分隔，留空自动）','4d10 results (space-separated, blank to roll)')}<input data-testid="lightning-dice" className={combatInput} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
+
  <label className="flex gap-2"><input data-testid="lightning-targets-confirm" type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('目标均为范围内生物，选择已确定','All targets are creatures in range; the selection is final')}</label>
- <button data-testid="surge-lightning-use" className={combatPrimary} disabled={busy||!confirmed||!valid} onClick={()=>void resolution.run({ability:'wild-surge-effect',id:recordId,lightning:{targets,creaturesInRange:true,rolls:targets.length?rolls:undefined}})}>{l('结算浪涌闪电','Resolve surge lightning')}</button>
+ <button data-testid="surge-lightning-use" className={combatPrimary} disabled={busy||!confirmed||!valid} onClick={()=>void resolution.run({ability:'wild-surge-effect',id:recordId,lightning:{targets,creaturesInRange:true}})}>{l('结算浪涌闪电','Resolve surge lightning')}</button>
  {resolution.error&&<p role="alert">{l('操作未保存，请核对目标和骰点。','Not saved; check targets and dice.')}</p>}</div>;
 }
 export function SurgeLightning({recordId,...props}:Props&{recordId?:string}){

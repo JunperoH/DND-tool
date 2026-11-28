@@ -10,8 +10,8 @@ import { damageLabels } from '../../lib/combat-presets';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput } from './styles';
 
-export function DomainDamageOptions({ character, zh, disabled, parts, value, onChange, attack = true, actionId, rawDice = false, target, allowMaximize = true }: {
-  allowMaximize?: boolean; rawDice?: boolean; target?: string; actionId?: string; attack?: boolean; character: CharacterRecord; zh: boolean; disabled: boolean; parts: Array<{ damageType: string; count: number }>;
+export function DomainDamageOptions({ character, zh, disabled, parts, value, onChange, attack = true, actionId, target, allowMaximize = true }: {
+  allowMaximize?: boolean; target?: string; actionId?: string; attack?: boolean; character: CharacterRecord; zh: boolean; disabled: boolean; parts: Array<{ damageType: string; count: number }>;
   value: ClericDamageChoice; onChange: (value: ClericDamageChoice) => void;
 }) {
   const l = (cn: string, en: string) => zh ? cn : en;
@@ -21,9 +21,9 @@ export function DomainDamageOptions({ character, zh, disabled, parts, value, onC
   if (!maximize && !graves.length && !choice.graveId && !choice.maximize) return null;
   const grave = graves.find((entry) => entry.id === choice.graveId);
   const types = [...new Set(parts.map((part) => part.damageType))];
-  return <div className="min-w-0 space-y-2 rounded-md border border-[#c8d5d0] bg-[#f3f6f3] p-3 text-sm" data-testid="domain-damage-options">
+  return <div className="min-w-0 space-y-2 rounded-md border border-success-edge bg-success-surface p-3 text-sm" data-testid="domain-damage-options">
     {(maximize || choice.maximize) && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={choice.maximize} disabled={disabled || (!maximize && !choice.maximize)} onChange={(e) => onChange({ ...choice, maximize: e.target.checked })} />{l('毁灭狂怒：雷鸣／闪电取最大值', 'Destructive Wrath: maximize thunder / lightning')} · {channelLeft(character)} {l('次', 'left')}</label>}
-    {choice.maximize && <p>{rawDice ? l('本次伤害消耗 1 次引导神力；雷鸣／闪电自动取最大值，仅录入其他类型的原始骰，按下列骰组顺序填写。', 'Spends 1 Channel Divinity. Thunder / lightning dice are filled at their maximum automatically; enter only the other raw dice in the displayed group order.') : l('本次伤害消耗 1 次引导神力；其他类型照常掷骰。实体骰录入时，最大化分项须填写公式的最大总值。', 'This damage roll spends 1 Channel Divinity; other types roll normally. For physical dice, enter the exact maximized subtotal for maximized groups.')}</p>}
+    {choice.maximize && <p>{l('本次伤害消耗 1 次引导神力。雷鸣与闪电取最大值，其他类型照常掷骰。', 'This roll spends 1 Channel Divinity. Thunder and lightning are maximized, and other damage rolls normally.')}</p>}
     {(graves.length > 0 || choice.graveId) && <label className="block space-y-1"><span>{l('往墓之途目标', 'Path to the Grave target')}</span><select aria-label={l('往墓之途目标', 'Path to the Grave target')} className={combatInput} disabled={disabled} value={choice.graveId ?? ''} onChange={(e) => onChange({ ...choice, graveId: e.target.value || undefined, firstHit: false, modifiers: [] })}><option value="">{l('本击不使用诅咒', 'No curse for this attack')}</option>{choice.graveId && !grave && <option value={choice.graveId} disabled>{l('该诅咒已失效或不适用于此目标', 'Curse expired, consumed, or for another target')}</option>}{graves.map((entry) => <option key={entry.id} value={entry.id}>{entry.target} · {entry.status === 'hit' ? l('已绑定命中', 'hit recorded') : l('等待首次命中', 'awaiting first hit')}</option>)}</select></label>}
     {choice.graveId && <>
       {!grave && <p role="alert">{l('该诅咒已使用、到期或不适用于此目标；请选择“本击不使用诅咒”或另一条有效诅咒。', 'This curse was consumed, expired, or belongs to another target. Choose “No curse for this attack” or another valid curse.')}</p>}

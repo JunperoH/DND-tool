@@ -658,9 +658,9 @@ export default function SkillStep() {
           <>
             <Separator />
             <section className="space-y-3">
-              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
-                <Label className="text-sm font-medium text-amber-800 dark:text-amber-200">{tx("重复熟练替代")}</Label>
-                <p className="mt-1 text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">{tx("2014规则：从两个来源获得同一种熟练时，不会变成双倍熟练；请为每个重复项选择一个同类且尚未熟练的替代项。")}</p>
+              <div className="rounded-lg border border-warning-edge bg-warning-surface p-3">
+                <Label className="text-sm font-medium text-warning">{tx("重复熟练替代")}</Label>
+                <p className="mt-1 text-xs leading-relaxed text-warning/80">{tx("2014规则：从两个来源获得同一种熟练时，不会变成双倍熟练；请为每个重复项选择一个同类且尚未熟练的替代项。")}</p>
               </div>
               {skillReplacementPlan.requiredCount > 0 && (
                 <ReplacementGroup
@@ -783,7 +783,7 @@ export default function SkillStep() {
                       'ml-auto shrink-0 px-1.5 py-0 text-xs font-normal',
                       state === 'expertise' && 'bg-primary text-primary-foreground',
                       (state === 'half-down' || state === 'half-up')
-                        && 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+                        && 'border-warning-edge bg-warning-surface text-warning',
                     )}
                     title={state === 'half-up'
                       ? tx('熟练加值的一半（向上取整）')
@@ -925,7 +925,7 @@ function ProficiencyGroup({
                 </span>
               )}
               {createsDuplicate && (
-                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-xs text-amber-700 dark:text-amber-300">{tx("选择后需替代")}</span>
+                <span className="rounded bg-warning-surface px-1 py-0.5 text-xs text-warning">{tx("选择后需替代")}</span>
               )}
             </button>
           )
@@ -975,7 +975,7 @@ function ReplacementGroup({
         {plan.conflicts.map((conflict) => (
           <span
             key={conflict.id}
-            className="rounded border border-amber-500/30 bg-amber-500/5 px-2 py-1"
+            className="rounded border border-warning-edge bg-warning-surface/60 px-2 py-1"
           >
             {isZh ? `${nameForId(conflict.id)}：来自 ${conflict.sourceIds.length} 个来源，需替代 ${conflict.extraCount} 项` : `${nameForId(conflict.id)}: ${conflict.sourceIds.length} sources; ${conflict.extraCount} replacement(s) required`}</span>
         ))}

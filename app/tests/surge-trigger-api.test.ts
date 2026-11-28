@@ -1,8 +1,9 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
 const ids:number[]=[];
-const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(path, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(c:{combat_state_json:string})=>readCombatState(c.combat_state_json);
 const surge=(c:{combat_state_json:string})=>combat(c).classState.sorcerer.surge!;

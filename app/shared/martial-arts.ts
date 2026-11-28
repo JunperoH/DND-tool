@@ -1,4 +1,5 @@
 import type { CharacterRecord } from './character-document.js';
+import { baseEquipmentId } from './magic-equipment.js';
 import type { EquipmentData } from '../src/engine/types.js';
 import { classLevel, hasCombatFeature, parseCombatJson } from './combat-character.js';
 
@@ -16,7 +17,7 @@ export function martialArtsDamage(formula: string, monkDie: number) {
 }
 export function isMonkWeapon(weapon: MartialWeapon) {
   const properties = parseCombatJson<string[]>(weapon.properties_json, []);
-  return weapon.id === UNARMED_STRIKE || weapon.id === 'shortsword'
+  return weapon.id === UNARMED_STRIKE || baseEquipmentId(weapon.id) === 'shortsword'
     || (weapon.category === 'weapon' && /simple melee/i.test(weapon.subcategory ?? '') && !properties.some((key) => ['two-handed', 'heavy'].includes(key)));
 }
 /** Equipped weapons represent weapons currently wielded on the character sheet. */

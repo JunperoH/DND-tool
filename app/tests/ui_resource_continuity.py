@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Resource spending survives capacity edits; zero remaining and inactive UI."""
 import json
 import os
@@ -12,6 +14,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 
 
 def api(path, method='GET', body=None, revision=None):
+    body = tracked_creation_body(path, method, body)
     headers = {'Content-Type': 'application/json'}
     if revision is not None: headers['If-Match'] = str(revision)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers=headers)) as response:
@@ -42,28 +45,27 @@ try:
             resize(id, 9)
             page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
             row = page.get_by_test_id('resource-rule:fighter:indomitable')
-            expect(row).to_contain_text('0 / 1')
-            expect(row).to_contain_text(l('已用 3', '3 spent'))
+            expect(ready(row, interact=False)).to_contain_text('0 / 1')
+            expect(ready(row, interact=False)).to_contain_text(l('已用 3', '3 spent'))
             # The first button is the row's existing use action, preceding Return.
-            expect(row.get_by_role('button').nth(0)).to_be_disabled()
-            row.get_by_label(l('资源数量', 'Resource amount'), exact=True).fill('1')
-            row.get_by_role('button', name=l('返还', 'Return'), exact=True).click()
-            expect(row).to_contain_text(l('已用 2', '2 spent'))
+            expect(ready(row.get_by_role('button').nth(0), interact=False)).to_be_disabled()
+            ready(row.get_by_test_id('return-rule:fighter:indomitable')).click()
+            expect(ready(row, interact=False)).to_contain_text(l('已用 2', '2 spent'))
             resize(id, 8); page.reload(wait_until='networkidle')
-            expect(row).to_contain_text(l('当前不可用，保留已用次数', 'Unavailable; spending retained'))
-            expect(row).to_contain_text('0 / 0')
-            expect(row.get_by_role('button').nth(0)).to_be_disabled()
-            row.scroll_into_view_if_needed()
+            expect(ready(row, interact=False)).to_contain_text(l('当前不可用，保留已用次数', 'Unavailable; spending retained'))
+            expect(ready(row, interact=False)).to_contain_text('0 / 0')
+            expect(ready(row.get_by_role('button').nth(0), interact=False)).to_be_disabled()
+            ready(row).scroll_into_view_if_needed()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors
             page.screenshot(path=str(artifacts / f'resource-continuity-{lang}.png'))
             resize(id, 17); page.reload(wait_until='networkidle')
-            expect(row).to_contain_text('1 / 3')
-            expect(row.get_by_role('button').nth(0)).to_be_enabled()
-            row.get_by_role('button').nth(0).click()
-            expect(row).to_contain_text('0 / 3')
+            expect(ready(row, interact=False)).to_contain_text('1 / 3')
+            expect(ready(row.get_by_role('button').nth(0), interact=False)).to_be_enabled()
+            ready(row.get_by_role('button').nth(0)).click()
+            expect(ready(row, interact=False)).to_contain_text('0 / 3')
             api(f'/characters/{id}/actions', 'POST', {'type': 'longRest'})
-            page.reload(wait_until='networkidle'); expect(row).to_contain_text('3 / 3')
+            page.reload(wait_until='networkidle'); expect(ready(row, interact=False)).to_contain_text('3 / 3')
             context.close()
         browser.close()
     print('PASS resource continuity UI: capacity debt shown with zero remaining, exact explicit return, inactive source, restore without refund, spend gate, long-rest recovery and zh1440/en390')

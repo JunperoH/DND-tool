@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Polymorph defenses use the current body, using isolated imported nested forms."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -31,7 +35,7 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 try:
  with sync_playwright() as p:
@@ -41,19 +45,19 @@ try:
    runtime(id,{'type':'useFeatureResource','resourceId':'rule:sorcerer:font-of-magic','amount':6})
    action(id,{'ability':'cast-spell','spellId':'misty-step','pool':'regular','slotLevel':2});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});surge=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':surge,'rolls':[77]});action(id,{'ability':'wild-surge-effect','id':surge,'polymorph':{'componentsAvailable':True,'shapechanger':False,'rolls':[1]}});pending=state(id)['classState']['sorcerer']['surge']['polymorphs'][0];action(id,{'ability':'wild-surge-polymorph-resolve','castId':pending['cast']['id'],'rollId':pending['save']['id']})
    page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   page.get_by_test_id('hp-amount').fill('1')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:page.get_by_test_id('take-damage').click()
-   assert response.value.status==200,response.value.text();expect(page.get_by_test_id('hp-current')).to_have_text('2')
-   rests=page.get_by_test_id('rest-controls');rests.locator(':scope > summary').click();pool=rests.get_by_test_id('hit-dice-polymorph:'+pending['cast']['id']);expect(pool).to_contain_text('Sheep' if en else '绵羊')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:pool.get_by_role('button').click()
-   assert response.value.status==200,response.value.text();expect(page.get_by_test_id('hp-current')).to_have_text('3');assert record(id)['current_hp']==21 and record(id)['hit_dice_used']==4
-   rests.get_by_test_id('short-rest').click();expect(rests.get_by_test_id('sorcery-rest-preview')).to_contain_text('4')
+   ready(page.get_by_test_id('hp-amount')).fill('1')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(page.get_by_test_id('take-damage')).click()
+   assert response.value.status==200,response.value.text();expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('2')
+   rests=page.get_by_test_id('rest-controls');ready(rests.locator(':scope > summary')).click();pool=rests.get_by_test_id('hit-dice-polymorph:'+pending['cast']['id']);expect(ready(pool, interact=False)).to_contain_text('Sheep' if en else '绵羊')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(pool.get_by_role('button')).click()
+   assert response.value.status==200,response.value.text();expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('3');assert record(id)['current_hp']==21 and record(id)['hit_dice_used']==4
+   ready(rests.get_by_test_id('short-rest')).click();expect(ready(rests.get_by_test_id('sorcery-rest-preview'), interact=False)).to_contain_text('4')
    before=record(id)
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:rests.get_by_test_id('confirm-rest').click()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(rests.get_by_test_id('confirm-rest')).click()
    assert response.value.status==200,response.value.text();after=record(id)
    assert state(id)['classState'].get('polymorph') is None and after['current_hp']==21 and after['hit_dice_used']==4
    assert json.loads(after['feature_resources_json'])['rule:sorcerer:font-of-magic']['used']==2 and after['spell_slots_used_json']==before['spell_slots_used_json']
-   expect(page.get_by_test_id('hp-current')).to_have_text('21');overflow(page);page.reload(wait_until='networkidle');expect(page.get_by_test_id('hp-current')).to_have_text('21');page.close()
+   expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('21');overflow(page);page.reload(wait_until='networkidle');expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('21');page.close()
   browser.close()
  print('PASS Polymorph short-rest UI: four actual surge chains, sheep Hit Die healing, original spending preserved, correct Sorcerous Restoration preview and actual recovery, no slot refund, reload')
 finally:

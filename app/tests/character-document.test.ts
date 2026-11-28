@@ -7,6 +7,7 @@ import {
   prepareLegacyCharacterForEditing,
 } from '../src/lib/character-document.ts';
 import { computeFinalAbilityScores } from '../src/engine/ability-scores.ts';
+import { emptyCombatState } from '../shared/combat.ts';
 
 const snapshot: WizardSnapshot = {
   version: 2,
@@ -343,3 +344,47 @@ assert.equal(divineDocument._spells?.find(spell=>spell.spell_id==='aid')?.spellc
 assert.equal(divineDocument._spells?.find(spell=>spell.spell_id==='aid')?.casting_origin,'feature');
 assert.deepEqual(restoreCharacterDocument({...divineDocument, classes:divineDocument._classes ?? [], levelChoices:divineDocument._level_choices ?? [], ruleChoices:divineDocument._rule_choices ?? [], spells:divineDocument._spells ?? [], inventory:[]}).selectedSpells,['healing-word']);
 console.log('PASS Divine Magic bonus spell keeps class casting provenance outside the normal known-spell budget');
+
+for (const [subclassId, owner, key, defaultSpell, replacement] of [
+  ['aberrant-mind', 'aberrant-mind--psionic-spells--lvl1', 'psionic', 'sending', 'catnap'],
+  ['clockwork-soul', 'clockwork-soul--clockwork-magic--lvl1', 'clockwork', 'dispel-magic', 'counterspell'],
+] as const) {
+  const classes = [{ classId: 'sorcerer', subclassId, level: 5 }];
+  const choice = {
+    id: 'enemies-abound', choiceId: 'old-bonus-choice', ownerType: 'class_feature',
+    ownerId: owner, optionType: 'spell', level: 5, name_en: 'Enemies Abound',
+    name_zh: null, metadata_json: null,
+  };
+  const selectedSpells = ['hypnotic-pattern', defaultSpell];
+  const draft = { ...snapshot, classes, selectedSpells, featureChoices: { [choice.choiceId]: [choice] } };
+  const combat = emptyCombatState();
+  combat.classState.sorcerer[key] = {
+    level: 5, initialLevel: 1, highestLevel: 5, pending: [],
+    changes: [{ at: 5, slot: defaultSpell, from: defaultSpell, to: replacement }],
+  };
+  const existing = { combat_state_json: JSON.stringify(combat) };
+  const saved = buildCharacterDocument({
+    snapshot: draft,
+    computed: {
+      ...computed,
+      grantedSpells: [{
+        id: defaultSpell, prepared: false, spellcastingSource: 'sorcerer',
+        grantOwnerType: 'class_feature', grantOwnerId: owner,
+      }],
+    },
+    selectedSpells: [...selectedSpells, choice.id, replacement],
+    existing,
+  });
+  assert.deepEqual(saved._rule_choices, []);
+  assert.equal(saved._spells.find(spell => spell.spell_id === 'hypnotic-pattern')?.casting_origin, 'class');
+  assert.equal(saved._spells.find(spell => spell.spell_id === defaultSpell)?.grant_owner_id, null);
+  assert.equal(saved._spells.find(spell => spell.spell_id === replacement)?.grant_owner_id, owner);
+  assert.ok(!saved._spells.some(spell => spell.spell_id === choice.id));
+  const restored = restoreCharacterDocument({
+    ...saved, input_json: JSON.stringify(draft), classes: saved._classes,
+    levelChoices: [], ruleChoices: [], spells: saved._spells, inventory: [],
+  });
+  assert.deepEqual(restored.featureChoices, {});
+  assert.deepEqual(restored.selectedSpells, selectedSpells);
+}
+console.log('PASS wizard discards obsolete bonus choices and retains ordinary spells and confirmed subclass gifts');

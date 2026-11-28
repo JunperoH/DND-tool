@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Actual recurring Mirror Image before Polymorph; current body duplicate AC."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -31,7 +35,7 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def cycling(percentile):
  id=create(3,subclass_id='wild-magic',max_hp=30,current_hp=21,_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_spells=[{'spell_id':'misty-step','spellcasting_source':'sorcerer'}],_inventory=[])
@@ -41,13 +45,13 @@ def cycling(percentile):
  return id
 
 def click(page,button):
- with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+ with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
  assert response.value.status==200,response.value.text()
 
 def mirror_attack(page,key,roll,redirect=None,bypass='none'):
- panel=page.get_by_test_id('surge-mirror');panel.get_by_test_id('mirror-key').fill(key);panel.get_by_test_id('mirror-bypass').select_option(bypass)
- if redirect is not None:panel.get_by_test_id('mirror-redirect').fill(str(redirect))
- panel.get_by_test_id('mirror-attack').fill(str(roll));panel.get_by_test_id('mirror-bonus').fill('0');panel.get_by_test_id('mirror-confirm').check();click(page,panel.get_by_test_id('mirror-resolve'))
+ panel=page.get_by_test_id('surge-mirror');ready(panel.get_by_test_id('mirror-key')).fill(key);ready(panel.get_by_test_id('mirror-bypass')).select_option(bypass)
+ if redirect is not None:ready(panel.get_by_test_id('mirror-redirect')).fill(str(redirect))
+ ready(panel.get_by_test_id('mirror-attack')).fill(str(roll));ready(panel.get_by_test_id('mirror-bonus')).fill('0');ready(panel.get_by_test_id('mirror-confirm')).check();click(page,panel.get_by_test_id('mirror-resolve'))
 
 try:
  with sync_playwright() as p:
@@ -55,15 +59,15 @@ try:
   for percentile in [85,86]:
    for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
     id=cycling(percentile);page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);before=record(id)
-    mirror_attack(page,'sheep-hit',10,6);mirror=state(id)['classState']['sorcerer']['surge']['mirror'];assert mirror['duplicates']==2 and mirror['attacks'][0]['ac']==10;expect(page.get_by_test_id('mirror-result').first).to_contain_text('AC 10');expect(page.get_by_test_id('hp-current')).to_have_text('3')
+    mirror_attack(page,'sheep-hit',10,6);mirror=state(id)['classState']['sorcerer']['surge']['mirror'];assert mirror['duplicates']==2 and mirror['attacks'][0]['ac']==10;expect(ready(page.get_by_test_id('mirror-result').first, interact=False)).to_contain_text('AC 10');expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('3')
     mirror_attack(page,'truesight',20,bypass='true-sight');mirror=state(id)['classState']['sorcerer']['surge']['mirror'];assert mirror['duplicates']==2 and not mirror['attacks'][0]['redirected']
-    form=page.get_by_test_id('polymorph-record');form.get_by_test_id('polymorph-dispel-confirm').check();click(page,form.get_by_test_id('polymorph-dispel'));expect(page.get_by_test_id('hp-current')).to_have_text('21')
-    mirror_attack(page,'original-miss',10,8);mirror=state(id)['classState']['sorcerer']['surge']['mirror'];assert mirror['duplicates']==2 and mirror['attacks'][0]['ac']==12;expect(page.get_by_test_id('mirror-result').first).to_contain_text('AC 12')
+    form=page.get_by_test_id('polymorph-record');ready(form.get_by_test_id('polymorph-dispel-confirm')).check();click(page,form.get_by_test_id('polymorph-dispel'));expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('21')
+    mirror_attack(page,'original-miss',10,8);mirror=state(id)['classState']['sorcerer']['surge']['mirror'];assert mirror['duplicates']==2 and mirror['attacks'][0]['ac']==12;expect(ready(page.get_by_test_id('mirror-result').first, interact=False)).to_contain_text('AC 12')
     mirror_attack(page,'original-hit',12,8);assert state(id)['classState']['sorcerer']['surge']['mirror']['duplicates']==1
     click(page,page.get_by_test_id('mirror-time'));expect(page.get_by_test_id('mirror-resolve')).to_have_count(0);assert state(id)['classState']['sorcerer']['surge']['mirror']['seconds']==0
     after=record(id)
     for key in ['current_hp','feature_resources_json','spell_slots_used_json']:assert after[key]==before[key]
-    overflow(page);open_all(page,id,en);expect(page.get_by_test_id('mirror-result')).to_have_count(4);expect(page.get_by_test_id('hp-current')).to_have_text('21');expect(page.get_by_test_id('mirror-resolve')).to_have_count(0);overflow(page);page.close()
+    overflow(page);open_all(page,id,en);expect(page.get_by_test_id('mirror-result')).to_have_count(4);expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('21');expect(page.get_by_test_id('mirror-resolve')).to_have_count(0);overflow(page);page.close()
   browser.close()
  print('PASS Polymorph mirror UI: 8 bilingual desktop/mobile actual 85/86 before sheep, duplicate AC 10/12, attacker truesight bypass, reversion, expiry and reload')
 finally:

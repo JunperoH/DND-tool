@@ -15,7 +15,8 @@ process.env.CHARACTERS_DB_PATH = join(fixtureDir, 'characters.db');
 const { initDatabases, closeDatabases, queryOne, queryAll } = await import('../server/db.js');
 try {
 await initDatabases();
-const { createCharacterRecord, loadCharacterRecord, updateCharacterRecord, toPortablePayload } = await import('../server/character-store.js');
+const { loadCharacterRecord, updateCharacterRecord, toPortablePayload } = await import('../server/character-store.js');
+const { createTrackedCharacterRecord: createCharacterRecord } = await import('./tracked-fixture.js');
 const SQL = await initSqlJs();
 const db = new SQL.Database();
 db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));

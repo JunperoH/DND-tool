@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Longstrider and Levitate movement, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 def lift(id,location):
  action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id']
@@ -51,10 +55,10 @@ try:
   for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
    id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}]);lift(id,'Tower ledge');action(id,{'ability':'roll-initiative','newCombat':True,'surprised':True,'rolls':[10]});action(id,{'ability':'start-own-turn'})
    page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   aerial=page.get_by_test_id('aerial-result');expect(aerial.get_by_test_id('aerial-surprise')).to_be_visible();aerial.get_by_test_id('aerial-location').fill('Higher on wall');aerial.get_by_test_id('aerial-delta').fill('10');aerial.get_by_test_id('aerial-confirm').check();expect(aerial.get_by_test_id('aerial-move')).to_be_disabled()
-   aerial.locator('details summary').click();aerial.get_by_test_id('aerial-support-feet').fill('5');aerial.get_by_test_id('aerial-support-confirm').check();expect(aerial.get_by_test_id('aerial-support')).to_be_disabled();overflow(page);aerial.screenshot(path=str(artifacts/f'levitate-surprise-{en}-{width}.png'))
-   turn(id);page.reload(wait_until='networkidle');expect(aerial.get_by_test_id('aerial-surprise')).to_have_count(0);aerial.get_by_test_id('aerial-location').fill('Higher on wall');aerial.get_by_test_id('aerial-delta').fill('10');aerial.get_by_test_id('aerial-confirm').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:aerial.get_by_test_id('aerial-move').click()
+   aerial=page.get_by_test_id('aerial-result');expect(ready(aerial.get_by_test_id('aerial-surprise'), interact=False)).to_be_visible();ready(aerial.get_by_test_id('aerial-location')).fill('Higher on wall');ready(aerial.get_by_test_id('aerial-delta')).fill('10');ready(aerial.get_by_test_id('aerial-confirm')).check();expect(ready(aerial.get_by_test_id('aerial-move'), interact=False)).to_be_disabled()
+   ready(aerial.locator('details summary')).click();ready(aerial.get_by_test_id('aerial-support-feet')).fill('5');ready(aerial.get_by_test_id('aerial-support-confirm')).check();expect(ready(aerial.get_by_test_id('aerial-support'), interact=False)).to_be_disabled();overflow(page);aerial.screenshot(path=str(artifacts/f'levitate-surprise-{en}-{width}.png'))
+   turn(id);page.reload(wait_until='networkidle');expect(aerial.get_by_test_id('aerial-surprise')).to_have_count(0);ready(aerial.get_by_test_id('aerial-location')).fill('Higher on wall');ready(aerial.get_by_test_id('aerial-delta')).fill('10');ready(aerial.get_by_test_id('aerial-confirm')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(aerial.get_by_test_id('aerial-move')).click()
    assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==10;overflow(page);page.close()
   browser.close()
  print('PASS Levitate surprise UI: both movement controls disabled, explicit explanation and next-turn recovery, bilingual desktop/mobile')

@@ -6,6 +6,7 @@ import { readCombatState, type CombatState } from './combat.js';
 import { classLevel, hasCombatFeature, combatAbilityModifier, parseCombatJson } from './combat-character.js';
 import { cannotAct } from './conditions.js';
 import { formEquipmentMode } from './druid-equipment-state.js';
+import { equipmentEnhancement, readItemDetails } from './magic-equipment.js';
 import { inventoryItemKey, inventoryItemLabel } from './inventory-identity.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 import { INFUSE_ITEM, infuseItemSelectionSchema, type InfusionKind, type InfusedWeapon, type InfusionSplit } from './infusion-state.js';
@@ -74,6 +75,7 @@ export function advanceInfusionTime(combat: CombatState, seconds: number) {
   }
 }
 export function infusionItemEligible(item: CharacterRecord['inventory'][number], kind: InfusionKind) {
+  if (equipmentEnhancement(item.equipment_id) || readItemDetails(item.item_details_json).magical) return false;
   if (kind === WINDING_BOOTS || kind === HELM_AWARENESS) return item.quantity > 0 && !item.equipment_id && !!item.custom_name;
   if (!item.equipment_id || item.quantity < 1) return false;
   if (kind === 'mind-sharpener') return item.equipment_id === 'robes' || (item.category === 'armor' && item.equipment_id !== 'shield' && item.subcategory?.toLowerCase() !== 'shield');

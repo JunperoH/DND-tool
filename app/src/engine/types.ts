@@ -194,6 +194,8 @@ export interface SpellData {
 
 export interface EquipmentData {
   id: string;
+  base_equipment_id?: string;
+  enhancement_bonus?: number;
   name_en: string;
   name_zh: string | null;
   category: string;

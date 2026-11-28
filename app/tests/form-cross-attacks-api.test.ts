@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 import { readCombatState } from '../shared/combat.js';
@@ -7,7 +8,7 @@ const base = process.env.API_BASE;
 if (!base || /:3001(?:\/|$)/.test(base)) throw Error('Use the isolated test stack');
 const ids: number[] = [];
 async function req(path: string, method = 'GET', body?: unknown, revision?: number) {
-  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body)) });
 }
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const state = (r: { combat_state_json: string }) => readCombatState(r.combat_state_json);
@@ -24,9 +25,10 @@ async function create(level = 20, extra = {}) {
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, requestId: crypto.randomUUID(), expectedRevision: before.revision };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, `${selection.ability}: ${await response.clone().text()}`);
+  const responseBody = await response.text();
+  assert.equal(response.status, status, `${selection.ability}: ${responseBody}`);
   if (status !== 200) for (const field of ['revision', 'combat_state_json', 'current_hp', 'temp_hp', 'life_status', 'feature_resources_json', 'spell_slots_used_json', 'pact_slots_used', 'hit_dice_used']) assert.deepEqual((await read(id))[field], before[field], `rollback ${field}`);
-  return { record: await response.json(), command };
+  return { record: JSON.parse(responseBody), command };
 }
 async function runtime(id: number, body: unknown, status = 200) {
   const before = await read(id), response = await req(`/characters/${id}/actions`, 'POST', body);

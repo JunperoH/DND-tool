@@ -20,7 +20,7 @@ export function DruidBattleTraits({ character, zh, busy, onAction }: Props) {
   return <div className="space-y-3" data-testid="druid-battle-traits">
     {!!threshold && <p data-testid="druid-relentless"><strong>{l('坚韧', 'Relentless')}</strong> · {shape.relentlessUsed ? l('已用；短休或长休恢复', 'Spent; recharges after a short or long rest') : l('可用', 'Ready')}<br />{l(`单次实际受到不超过 ${threshold} 点伤害而将归零时，自动保留 1 点形态生命。临时生命不降低此伤害阈值。`, `If one damage event of ${threshold} or less would drop the form to 0, it automatically stays at 1 HP. Temporary HP does not lower the damage used for this threshold.`)}</p>}
     {formHasTrait(shape.form, 'Siege Monster') && <p>{l('攻城：对物件／建筑的伤害翻倍，包括固定加值；保留原始伤害骰。法术仍须符合其物件目标条件。', 'Siege Monster: damage against objects and structures doubles, including flat bonuses; the original dice are preserved. Spells must still allow the object as a target.')}</p>}
-    {formHasTrait(shape.form, 'Rampage') && <div className="space-y-2 rounded border border-[#c9c2b8] p-3" data-testid="druid-rampage">
+    {formHasTrait(shape.form, 'Rampage') && <div className="space-y-2 rounded border border-border p-3" data-testid="druid-rampage">
       <strong>{l('狂暴冲杀 · 附赠', 'Rampage · bonus')}</strong>
       <p>{l('本回合近战攻击将生物降至 0 后，可移动最多半速并啮咬一次。', 'After your melee attack reduces a creature to 0 on your turn, move up to half your speed and make one Bite.')}</p>
       {rampage && <p data-testid="rampage-status">{l('附赠动作已支付', 'Bonus action already spent')} · {rampage.movement}/{rampage.limit} ft · {rampage.used ? l('啮咬已开始或结束，可继续已记录命中的伤害。', 'Bite started or completed; finish any recorded hit damage.') : l('在下方选择目标并直接啮咬。', 'Choose a target below and use the available Bite.')}</p>}

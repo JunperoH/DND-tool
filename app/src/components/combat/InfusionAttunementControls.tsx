@@ -7,7 +7,10 @@ import { useCombatResolution } from './useCombatResolution';
 import { combatInput, combatButton, combatPrimary } from './styles';
 type Props = {character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean>};
 const openRest = () => {const node = document.getElementById('character-rest'); const details = node?.closest('details'); if (details) details.open = true; node?.scrollIntoView({block: 'center'});};
-export function InfusionAttunementControls({character, zh, busy, onAction, kind = WINDING_BOOTS}: Props & {kind?: typeof WINDING_BOOTS | typeof HELM_AWARENESS}) {
+export function InfusionAttunementControls({character, zh, busy, onAction, kind = WINDING_BOOTS, onOpenRest = openRest}: Props & {
+  kind?: typeof WINDING_BOOTS | typeof HELM_AWARENESS;
+  onOpenRest?: () => void;
+}) {
   const l = (cn: string, en: string) => zh ? cn : en, state = readCombatState(character.combat_state_json).classState.artificer.infusions, a = state.attunement;
   const item = state.items.find(i => i.kind === kind), attuned = item && a.bonds.some(b => b.infusionId === item.id), resolution = useCombatResolution(character, busy, onAction);
   const [otherItems, setOtherItems] = useState(a.otherItems.join('\n')), [focused, setFocused] = useState(false), [reason, setReason] = useState<'released' | 'distance' | 'other-creature'>('released'), [ended, setEnded] = useState(false);
@@ -19,7 +22,7 @@ export function InfusionAttunementControls({character, zh, busy, onAction, kind 
     <strong data-testid={`${prefix}-attunement-status`}>{attuned ? l('已调谐', 'Attuned') : l('尚未调谐', 'Not attuned')}</strong>
     <p>{l('已登记调谐名额', 'Recorded attunement slots')}: {a.bonds.length + a.otherItems.length}/{attunementCapacity(character)}</p>
     {a.otherItems.length > 0 && <p>{l('其他已登记物品：', 'Other recorded items: ')}{a.otherItems.join('、')}</p>}
-    {!rest && <button type="button" className={combatButton} onClick={openRest}>{kind === WINDING_BOOTS ? l('前往短休，专注于这双靴子', 'Open a short rest focused on these boots') : l('前往短休，专注于头盔', 'Open a short rest focused on the helmet')}</button>}
+    {!rest && <button type="button" className={combatButton} onClick={onOpenRest}>{kind === WINDING_BOOTS ? l('前往短休，专注于这双靴子', 'Open a short rest focused on these boots') : l('前往短休，专注于头盔', 'Open a short rest focused on the helmet')}</button>}
     {!attuned ? <>
       <label className="block">{l('其他已经调谐的物品（不含本页注法，每行一件）', 'Other already-attuned items (excluding tracked infusions, one per line)')}<textarea data-testid={`${prefix}-other-attuned`} className={combatInput} value={otherItems} onChange={e => setOtherItems(e.target.value)} disabled={busy}/></label>
       <label className="flex min-h-11 items-center gap-2"><input data-testid={`${prefix}-focus-rest`} type="checkbox" checked={focused} disabled={busy || !rest} onChange={e => setFocused(e.target.checked)}/>{l('本次完整短休专注并接触此物品，未用于辨识或调谐其他物品', 'This entire short rest focused on and touched this item, without identifying or attuning another item')}</label>

@@ -18,16 +18,21 @@ import {
   SorcererLearningError,
   loadCharacterRecord,
   normalizeArmor,
+  repairSorcererLearningRecord,
   makeExportDocument,
   toPortablePayload,
   updateCharacterRecord,
 } from '../character-store.js';
+import { sorcererLearningRepairSchema } from '../../shared/sorcerer-learning-state.js';
 import {
   characterExportDocumentSchema,
   characterActionSchema,
   characterPayloadSchema,
 } from '../../shared/character-schema.js';
-import type { CharacterPatchDocument } from '../../shared/character-document.js';
+import type { CharacterPatchDocument, CharacterRecord } from '../../shared/character-document.js';
+import { combatSlots } from '../../src/lib/combat-costs.js';
+import { characterLifeStatus } from '../../shared/character-runtime.js';
+import { pendingConcentrationCheck } from '../../shared/concentration-checks.js';
 import { withCharacterDerivation,SqlRuleDataProvider } from '../character-derivation.js';
 import {prepareReincarnationPlan} from '../reincarnation-plan.js';
 import {prepareReincarnationBasis} from '../reincarnation-basis.js';
@@ -42,8 +47,32 @@ import { wildShapeLimits, wildShapeFormIssues } from '../../shared/wild-shape-fo
 import { getInfusionReview, planInfusionRepair, InfusionReviewError } from '../infusion-review.js';
 import { infusionReviewSelectionSchema, infusionRepairSchema } from '../../shared/infusion-review.js';
 import { repairInfusionLearningRecord } from '../character-store.js';
+import { equipmentRule } from '../equipment-rules.js';
+import { equipmentSlot } from '../../shared/equipment-slot.js';
 
 const router = Router();
+
+// Read-only projection using the same derivation as a saved character.
+router.get('/:id/inventory/:itemId/preview', async (req, res) => {
+  const id = characterId(req.params.id), itemId = Number(req.params.itemId);
+  const character = id === null ? null : loadCharacterRecord(getCharactersDb(), id);
+  const item = character?.inventory.find(entry => entry.id === itemId);
+  if (!character || !item) { res.status(404).json({ error: 'Inventory item not found' }); return; }
+  const equipmentId = String(req.query.equipmentId ?? '');
+  const rule = equipmentId ? equipmentRule(getDnd5eDb(), equipmentId) : null;
+  if (equipmentId && !rule) { res.status(400).json({ error: 'Equipment not found' }); return; }
+  const slot = item.is_equipped ? equipmentSlot(rule) : null;
+  const removed = character.inventory.filter(entry => entry.id !== itemId && entry.is_equipped && slot && equipmentSlot(entry) === slot);
+  character.inventory = character.inventory.map(entry => entry.id === itemId ? {
+    ...entry, equipment_id: equipmentId || null, category: rule?.category, subcategory: rule?.subcategory,
+    armor_class: rule?.armor_class, dex_bonus_max: rule?.dex_bonus_max, str_minimum: rule?.str_minimum,
+    stealth_disadvantage: rule?.stealth_disadvantage,
+  } : removed.some(other => other.id === entry.id) ? { ...entry, is_equipped: 0 } : entry);
+  const projected = await withCharacterDerivation(character);
+  res.json({ revision: character.revision, armorClass: projected?.derived?.snapshot.armorClass ?? null,
+    automaticArmorClass: projected?.derived?.defaults.armorClass ?? null,
+    unequipped: removed.map(entry => ({ id: entry.id, name: entry.custom_name || entry.name_zh || entry.name_en || '' })) });
+});
 
 // Legacy relation endpoints must not alter the body while immediate return is unresolved.
 router.use('/:id',(req,res,next)=>{
@@ -109,6 +138,26 @@ function saveAndLoad(id: number) {
   return withCharacterDerivation(loadCharacterRecord(getCharactersDb(), id));
 }
 
+router.post('/:id/sorcerer-learning/repair', async (req, res) => {
+  const id = characterId(req.params.id);
+  if (id === null || !queryOne(getCharactersDb(), 'SELECT id FROM characters WHERE id=?', [id])) {
+    res.status(404).json({ error: 'Character not found' });
+    return;
+  }
+  const parsed = sorcererLearningRepairSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid Sorcerer learning repair' });
+    return;
+  }
+  try {
+    repairSorcererLearningRecord(getCharactersDb(), id, parsed.data);
+    res.json(await saveAndLoad(id));
+  } catch (error) {
+    res.status(error instanceof CharacterConflictError ? 409 : error instanceof CharacterActionError ? 400 : 500)
+      .json({ error: error instanceof Error ? error.message : 'Repair failed', ...infusionErrorDetails(error) });
+  }
+});
+
 router.get('/:id/dimension-door-migration/:castId',(req,res)=>{
  const id=characterId(req.params.id);if(id===null){res.status(400).json({error:'Invalid character'});return;}
  try{res.json(getDimensionDoorMigrationReview(getCharactersDb(),id,req.params.castId));}catch(error){res.status(400).json({error:error instanceof Error?error.message:'Migration review unavailable'});}
@@ -147,13 +196,55 @@ router.post('/:id/infusion-review/:operation', async (req, res) => {
 });
 
 // GET /api/characters — list all characters
-router.get('/', (_req, res) => {
+router.get('/', (req, res) => {
+  const includeStatus = req.query.view === 'status';
   const characters = queryAll(getCharactersDb(), `
     SELECT id, name, player_name, race_id, class_id, level,
            background_id, rule_version, data_version, created_at, updated_at
+           ${includeStatus ? `, max_hp, current_hp, temp_hp, life_status, death_save_failures,
+                             spell_slots_total_json, spell_slots_used_json, computed_snapshot_json,
+                             pact_slots_used, combat_state_json` : ''}
     FROM characters ORDER BY updated_at DESC
   `);
-  res.json(characters);
+  if (!includeStatus) {
+    res.json(characters);
+    return;
+  }
+  const ruleNames = (table: 'races' | 'classes') => new Map(
+    queryAll(getDnd5eDb(), `SELECT id, name_zh, name_en FROM ${table}`).map(row => [
+      String(row.id), { zh: String(row.name_zh ?? row.name_en ?? row.id), en: String(row.name_en ?? row.id) },
+    ]),
+  );
+  const races = ruleNames('races');
+  const classes = ruleNames('classes');
+  const classIds = new Map<number, string[]>();
+  for (const row of queryAll(getCharactersDb(), 'SELECT character_id, class_id FROM character_classes ORDER BY id')) {
+    const id = Number(row.character_id);
+    const ids = classIds.get(id) ?? [];
+    ids.push(String(row.class_id));
+    classIds.set(id, ids);
+  }
+  res.json(characters.map(row => {
+    const { max_hp, current_hp, temp_hp, life_status, death_save_failures, spell_slots_total_json,
+      spell_slots_used_json, computed_snapshot_json, pact_slots_used, combat_state_json, ...summary } =
+      row as unknown as CharacterRecord;
+    const combat = readCombatState(combat_state_json);
+    const form = life_status === 'dead' ? null : combat.classState.polymorph ?? combat.classState.druid.shape;
+    const maxHp = form?.form.maxHp ?? max_hp;
+    const hp = form?.currentHp ?? current_hp ?? maxHp ?? 0;
+    const savedClassIds = classIds.get(summary.id) ?? (summary.class_id ? [summary.class_id] : []);
+    return {
+      ...summary,
+      raceName: summary.race_id ? races.get(summary.race_id) : undefined,
+      classNames: [...new Set(savedClassIds)].map(id => classes.get(id) ?? { zh: id, en: id }),
+      status: {
+        hp, maxHp, tempHp: temp_hp,
+        life: characterLifeStatus(hp, form ? 0 : death_save_failures, form ? 'alive' : life_status),
+        concentrationDc: pendingConcentrationCheck(combat)?.dc ?? null,
+        slots: combatSlots({ spell_slots_total_json, spell_slots_used_json, computed_snapshot_json, pact_slots_used, combat_state_json }, 1, combat),
+      },
+    };
+  }));
 });
 
 // POST /api/characters/import — import a portable JSON document

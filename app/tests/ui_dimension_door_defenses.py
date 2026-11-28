@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Dimension Door failure defenses through both actual casting entries."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -31,7 +35,7 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 try:
  with sync_playwright() as p:
@@ -53,25 +57,25 @@ try:
      landing = page.get_by_test_id('dimension-door-landing')
      row = landing.locator('xpath=ancestor::*[.//*[@data-testid="quick-cast"]][1]')
      if advanced:
-      row.get_by_test_id('action-details').click(); button = page.get_by_test_id('cast-action')
+      ready(row.get_by_test_id('action-details')).click(); button = page.get_by_test_id('cast-action')
       section = button.locator('xpath=ancestor::section[1]'); landing = section.get_by_test_id('dimension-door-landing')
-      section.get_by_label('Choose spell slot' if en else '选择法术位',exact=True).select_option(index=1)
+      ready(section.get_by_label('Choose spell slot' if en else '选择法术位',exact=True)).select_option(index=1)
      else:
-      button = row.get_by_test_id('quick-cast'); row.get_by_test_id('quick-slot').select_option(index=1)
-     landing.get_by_test_id('dimension-to').fill('Occupied room'); landing.get_by_test_id('dimension-weight').fill('0')
-     landing.get_by_test_id('dimension-occupied').check()
-     landing.get_by_test_id('dimension-dice').fill('4 4 4 4' if mode == 'grave' else '6 6 6 6')
+      button = row.get_by_test_id('quick-cast'); ready(row.get_by_test_id('quick-slot')).select_option(index=1)
+     ready(landing.get_by_test_id('dimension-to')).fill('Occupied room'); ready(landing.get_by_test_id('dimension-weight')).fill('0')
+     ready(landing.get_by_test_id('dimension-occupied')).check()
+     ready(landing.get_by_test_id('dimension-dice')).fill('4 4 4 4' if mode == 'grave' else '6 6 6 6')
      if mode == 'bastion':
-      landing.get_by_test_id('dimension-bastion').select_option('2')
+      ready(landing.get_by_test_id('dimension-bastion')).select_option('2')
       dice = landing.get_by_test_id('dimension-bastion-dice')
-      dice.fill('8'); landing.get_by_test_id('dimension-confirm').check(); expect(button).to_be_disabled()
-      dice.press('End'); dice.press('Space'); dice.press('8'); expect(dice).to_have_value('8 8')
+      ready(dice).fill('8'); ready(landing.get_by_test_id('dimension-confirm')).check(); expect(ready(button, interact=False)).to_be_disabled()
+      dice.press('End'); dice.press('Space'); dice.press('8'); expect(ready(dice, interact=False)).to_have_value('8 8')
      else:
-      landing.get_by_test_id('strength-grave-enable').check()
-      landing.get_by_test_id('strength-grave-rolls').fill('20')
+      ready(landing.get_by_test_id('strength-grave-enable')).check()
+      ready(landing.get_by_test_id('strength-grave-rolls')).fill('20')
      expect(landing.get_by_test_id('dimension-confirm')).not_to_be_checked()
-     landing.get_by_test_id('dimension-confirm').check()
-     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: button.click()
+     ready(landing.get_by_test_id('dimension-confirm')).check()
+     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: ready(button).click()
      assert response.value.status == 200, response.value.text()
      c = state(id); receipt = c['classState']['spellCasts'][0]['dimensionDoor']; actual = 8 if mode == 'bastion' else 16
      assert receipt['selfDamage'] == actual and receipt['failed'] and not receipt['companionPending']
@@ -82,11 +86,11 @@ try:
       assert json.loads(record(id)['feature_resources_json'])['rule:sorcerer:font-of-magic']['used'] == 3
      else:
       assert c['classState']['sorcerer']['grave']['used']
-      expect(landing.get_by_test_id('strength-grave-result')).to_contain_text('21')
-     expect(landing.get_by_test_id('dimension-receipt')).to_contain_text(str(actual)); overflow(page)
+      expect(ready(landing.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('21')
+     expect(ready(landing.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text(str(actual)); overflow(page)
      landing.screenshot(path=str(artifacts/f'dimension-defense-{mode}-{en}-{width}-{advanced}.png'))
-     page.reload(wait_until='networkidle'); page.get_by_role('button',name='All' if en else '全部',exact=True).click()
-     expect(page.get_by_test_id('dimension-receipt')).to_contain_text(str(actual)); page.close()
+     page.reload(wait_until='networkidle'); ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click()
+     expect(ready(page.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text(str(actual)); page.close()
   browser.close()
  print('PASS Dimension Door defenses: Bastion physical dice, Grave survival, real costs/concentration, both casting entries, bilingual desktop/mobile and reload')
 finally:

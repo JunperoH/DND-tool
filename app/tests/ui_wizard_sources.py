@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Legal wizard 18 / sorcerer 2: support spell sources and a mastered attack preset."""
 import json
 import os
@@ -14,6 +16,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response:
         return json.load(response)
@@ -53,55 +56,59 @@ try:
             context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
             page = context.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             id = create(); page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-            page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
+            ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
             source = l('本次施法职业', 'Casting class for this spell')
             armor = page.get_by_test_id('combat-action-spell:mage-armor')
-            armor.get_by_test_id('quick-slot').select_option('regular:1')
-            expect(armor.get_by_test_id('quick-cast')).to_be_disabled()
-            armor.get_by_label(source, exact=True).select_option('wizard'); expect(armor.get_by_test_id('quick-cast')).to_be_disabled()
-            armor.get_by_label(source, exact=True).select_option('sorcerer'); armor.get_by_test_id('quick-cast').dblclick()
-            expect(armor.get_by_test_id('quick-cast')).to_be_enabled(); assert last(id)['castingClass'] == 'sorcerer'
+            ready(armor.get_by_test_id('quick-slot')).select_option('regular:1')
+            expect(ready(armor.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
+            ready(armor.get_by_label(source, exact=True)).select_option('wizard'); expect(ready(armor.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
+            ready(armor.get_by_label(source, exact=True)).select_option('sorcerer'); ready(armor.get_by_test_id('quick-cast')).dblclick()
+            expect(ready(armor.get_by_test_id('quick-cast'), interact=False)).to_be_disabled(); assert last(id)['castingClass'] == 'sorcerer'
             assert json.loads(record(id)['spell_slots_used_json'])[0] == 1
 
-            armor.get_by_test_id('action-details').click(); dialog = page.get_by_role('dialog')
-            dialog.get_by_label(l('选择法术位', 'Choose spell slot'), exact=True).select_option('regular:1')
-            expect(dialog.get_by_test_id('cast-action')).to_be_disabled()
-            dialog.get_by_label(source, exact=True).select_option('wizard'); expect(dialog.get_by_test_id('cast-action')).to_be_disabled()
-            dialog.get_by_label(source, exact=True).select_option('sorcerer'); dialog.get_by_test_id('cast-action').dblclick()
-            expect(dialog.get_by_test_id('cast-action')).to_have_text(l('本次已扣除法术位', 'Slot spent for this cast'))
+            action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
+            page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
+            ready(armor.get_by_test_id('action-details')).click(); dialog = page.get_by_role('dialog')
+            ready(dialog.get_by_label(l('选择法术位', 'Choose spell slot'), exact=True)).select_option('regular:1')
+            expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_be_disabled()
+            ready(dialog.get_by_label(source, exact=True)).select_option('wizard'); expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_be_disabled()
+            ready(dialog.get_by_label(source, exact=True)).select_option('sorcerer'); ready(dialog.get_by_test_id('cast-action')).dblclick()
+            expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_have_text(l('本次已扣除法术位', 'Slot spent for this cast'))
             assert last(id)['castingClass'] == 'sorcerer'; assert json.loads(record(id)['spell_slots_used_json'])[0] == 2
             page.keyboard.press('Escape')
 
             shield = page.get_by_test_id('combat-action-spell:shield')
-            shield.get_by_test_id('quick-slot').select_option('wizard:mastery')
-            expect(shield.get_by_label(source, exact=True)).to_have_value('wizard'); expect(shield.get_by_label(source, exact=True)).to_be_disabled()
-            before = record(id); shield.get_by_test_id('quick-cast').dblclick(); expect(shield.get_by_test_id('wizard-cast-receipt')).to_be_visible()
+            ready(shield.get_by_test_id('quick-slot')).select_option('wizard:mastery')
+            expect(ready(shield.get_by_label(source, exact=True), interact=False)).to_have_value('wizard'); expect(ready(shield.get_by_label(source, exact=True), interact=False)).to_be_disabled()
+            before = record(id); ready(shield.get_by_test_id('quick-cast')).dblclick(); expect(ready(shield.get_by_test_id('wizard-cast-receipt'), interact=False)).to_be_visible()
             assert record(id)['revision'] == before['revision'] + 1; assert record(id)['spell_slots_used_json'] == before['spell_slots_used_json']
-            assert last(id)['castingClass'] == 'wizard'; expect(shield.get_by_test_id('quick-cast')).to_be_disabled()
+            assert last(id)['castingClass'] == 'wizard'; expect(ready(shield.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
 
+            action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
+            page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
             row = page.get_by_test_id('combat-action-preset:mastered-ray')
-            row.get_by_test_id('quick-slot').select_option('wizard:mastery'); before = record(id)
-            row.get_by_test_id('quick-cast').dblclick(); expect(row.get_by_test_id('spell-roll-session')).to_be_visible()
+            ready(row.get_by_test_id('quick-slot')).select_option('wizard:mastery'); before = record(id)
+            ready(row.get_by_test_id('quick-cast')).dblclick(); expect(ready(row.get_by_test_id('spell-roll-session'), interact=False)).to_be_visible()
             assert record(id)['revision'] == before['revision'] + 1; assert record(id)['spell_slots_used_json'] == before['spell_slots_used_json']
             cast = last(id); assert cast['wizardCasting']['mode'] == 'mastery' and cast['preset']['id'] == 'mastered-ray'
-            expect(row.get_by_test_id('spell-roll-instance-2')).to_be_visible()
+            expect(ready(row.get_by_test_id('spell-roll-instance-2'), interact=False)).to_be_visible()
             first = row.get_by_test_id('spell-roll-instance-0')
-            first.get_by_label(l('录入实体骰', 'Enter physical dice'), exact=True).check()
-            first.get_by_role('textbox', name=l('攻击目标', 'Attack target'), exact=True).fill('Guard')
-            first.get_by_role('textbox', name=l('命中原始骰点', 'Raw attack dice'), exact=True).fill('20')
-            first.get_by_test_id('spell-roll-attack').click()
-            first.get_by_role('textbox', name=l('伤害原始骰点', 'Raw damage dice'), exact=True).fill('1,2,3,4')
-            first.get_by_role('textbox', name=l('预设原始骰点', 'Raw preset dice') + ' · Declared cold', exact=True).fill('2,3')
-            expect(first.get_by_test_id('spell-roll-damage')).to_be_disabled()
-            first.get_by_label(l('本次所选条件成立，独立资源已按规则处理', 'Selected conditions apply and separate resources have been handled'), exact=True).check()
-            first.get_by_test_id('spell-roll-damage').dblclick(); expect(first.get_by_test_id('spell-damage-total')).to_have_text('20')
-            first.get_by_test_id('spell-roll-applied').click(); expect(first.get_by_test_id('spell-roll-applied')).to_have_count(0)
-            page.reload(wait_until='networkidle'); page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
-            expect(first.get_by_test_id('spell-damage-total')).to_have_text('20')
+            ready(first.get_by_label(l('录入实体骰', 'Enter physical dice'), exact=True)).check()
+            ready(first.get_by_label(l('攻击目标', 'Attack target'),exact=True)).fill('Guard')
+            ready(first.get_by_role('textbox', name=l('命中原始骰点', 'Raw attack dice'), exact=True)).fill('20')
+            ready(first.get_by_test_id('spell-roll-attack')).click()
+            ready(first.get_by_role('textbox', name=l('伤害原始骰点', 'Raw damage dice'), exact=True)).fill('1,2,3,4')
+            ready(first.get_by_role('textbox', name=l('预设原始骰点', 'Raw preset dice') + ' · Declared cold', exact=True)).fill('2,3')
+            expect(ready(first.get_by_test_id('spell-roll-damage'), interact=False)).to_be_disabled()
+            ready(first.get_by_label(l('本次所选条件成立，独立资源已按规则处理', 'Selected conditions apply and separate resources have been handled'), exact=True)).check()
+            ready(first.get_by_test_id('spell-roll-damage')).dblclick(); expect(ready(first.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('20')
+            ready(first.get_by_test_id('spell-roll-applied')).click(); expect(first.get_by_test_id('spell-roll-applied')).to_have_count(0)
+            page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
+            expect(ready(first.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('20')
             saved = next(s for s in combat(id)['classState']['spellRolls'] if s['cast']['id'] == cast['id'])
             assert saved['instances'][0]['target'] == 'Guard' and saved['instances'][0]['damage']['applied']
             assert saved['cast']['preset']['parts'][0]['resolvedBonus'] == 5
-            first.scroll_into_view_if_needed(); assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'); assert not errors, errors
+            ready(first).scroll_into_view_if_needed(); assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'); assert not errors, errors
             page.screenshot(path=str(artifacts / f'wizard-sources-{lang}.png')); context.close()
         browser.close()
     print('PASS Wizard sources UI: non-damage quick/advanced source selection, wizard preparation isolation, free reaction source, mastered preset critical damage, target application, replay/reload, zh desktop/en mobile')

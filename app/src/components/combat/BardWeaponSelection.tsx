@@ -12,7 +12,7 @@ export function BardWeaponSelection({ character, zh, options, setOptions, target
 }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   if (!options.flourish && !options.psychic) return null;
-  return <div className="space-y-2 rounded-md border border-[#d6d0c7] p-3 text-sm" data-testid="bard-weapon-selection">
+  return <div className="space-y-2 rounded-md border border-border p-3 text-sm" data-testid="bard-weapon-selection">
     <label className="block space-y-1"><span>{l('学院附伤目标', 'College damage target')}</span><input className={combatInput} maxLength={100} value={target} onChange={(e) => setTarget(e.target.value)} /></label>
     {options.flourish && <><select className={combatInput} aria-label={l('剑舞方式', 'Flourish option')} value={options.flourish.kind} onChange={(e) => { setOptions({ ...options, flourish: { ...options.flourish!, kind: e.target.value as 'defensive' | 'slashing' | 'mobile' } }); setNearby(''); setMove(false); }}><option value="defensive">{l('防御剑舞 · AC 加值', 'Defensive · AC bonus')}</option><option value="slashing">{l('挥砍剑舞 · 附近目标', 'Slashing · nearby targets')}</option><option value="mobile">{l('机动剑舞 · 推离与移动', 'Mobile · push and move')}</option></select>
       {hasCombatFeature(character, 'bard', 14, MASTER_FLOURISH) && <label className="flex min-h-11 items-center gap-2"><input className="shrink-0" type="checkbox" checked={options.flourish.master} onChange={(e) => setOptions({ ...options, flourish: { ...options.flourish!, master: e.target.checked } })} /><span>{l('大师剑舞：使用 d6，不消耗激励', 'Master’s Flourish: d6 without inspiration cost')}</span></label>}

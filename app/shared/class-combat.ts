@@ -1,5 +1,6 @@
 import {resolveDimensionDoorScene} from './dimension-door-scene.js';
 import { manualActionState } from './manual-combat.js';
+import { manualEffectSelection, resolveManualEffect } from './manual-effects.js';
 import {dimensionDoorCompanionSelection,dimensionDoorSceneSelection,dimensionDoorMigrationSelection} from './dimension-door-state.js';
 import {prepareDimensionDoorCompanion} from './dimension-door-companion.js';
 import {planDimensionDoor} from './dimension-door.js';
@@ -124,6 +125,7 @@ import { MAGICAL_GUIDANCE, closeAbilityCheckWindows, checkFollowups, checkSelect
 import { spellRollFollowups, spellRollSelectionSchemas, isSpellRollSelection, resolveSpellRolls } from './spell-rolls.js';
 import { spellSaveFollowups, spellSaveSelectionSchemas, isSpellSaveSelection, resolveSpellSaves } from './spell-saves.js';
 import { resolveSpellCast, spellCastSelectionSchema } from './spell-casting.js';
+import { reconcileSpellTempHp, startHeroismTurn } from './spell-temp-hp.js';
 import { sorcererProfiles, sorcererSelectionSchemas, sorcererFeatureMatches, isSorcererSelection, resolveSorcerer } from './sorcerer-combat.js';
 import { spellPoolName } from './spell-slots.js';
 import { clericBattleProfiles, clericBattleSelectionSchemas, clericBattleFeatureMatches, clericBattleFollowups, isClericBattleSelection, resolveClericBattle } from './cleric-battle.js';
@@ -209,6 +211,7 @@ export const classCombatSelectionSchema = z.discriminatedUnion('ability', [
     pool: z.enum(['regular', 'pact', 'created']), slotLevel: z.number().int().min(1).max(9), undeadOrFiend: z.boolean() }),
   z.object({ ability: z.literal('rage'), end: z.boolean().default(false) }),
   z.object({ ability: z.literal('reckless-attack'), firstAttack: z.literal(true) }),
+  manualEffectSelection,
   z.object({ ability: z.literal('next-turn'), sustainedRage: z.boolean().default(false) }),
   z.object({ ability: z.literal('start-own-turn'), sameRound: z.boolean().default(false) }),
   receiveDamageSchema,
@@ -221,7 +224,7 @@ export const classCombatCommandSchema = z.object({
 export type ClassCombatCommand = z.input<typeof classCombatCommandSchema>;
 export class ClassCombatConflictError extends CharacterRuntimeError {}
 export type ClassCombatSelection = ClassCombatCommand['selection'];
-export type ClassCombatAbility = 'perfected-infiltrator' | 'initiative' | 'spell-mastery' | 'signature-spell' | 'arcane-recovery' | 'foe-slayer' | 'favored-enemy' | 'favored-foe' | 'font-of-magic' | 'sorcerous-restoration' | 'divine-strike' | Exclude<ClassCombatSelection['ability'], typeof alliedHealingSelections[number]['shape']['ability']['value'] | typeof healingSelections[number]['shape']['ability']['value'] | 'dimension-door-migrate' | 'dimension-door-scene' | 'dimension-door-companion' | 'ordinary-dash' | 'stand-up' | 'haste-receive' | 'haste-end' | 'haste-time' | 'haste-utility' | 'longstrider-receive' | 'longstrider-end' | 'longstrider-time' | 'ordinary-move' | 'custom-preset-attack' | 'custom-preset-result' | 'custom-preset-applied' | 'glimmer-decline-bonus' | 'glimmer-bonus-applied' | 'glimmer-actual-damage' | 'glimmer-external-attack' | 'glimmer-external-result' | 'glimmer-incoming' | 'guardian-pull' | 'guardian-strike' | 'close-guardian' | 'roll-initiative' | 'close-initiative-encounter' | 'attune-infusion' | 'end-infusion-attunement' | 'record-boots-position' | 'armor-thunder-applied' | 'wear-arcane-armor' | 'arcane-armor-helmet' | 'end-tinkering' | 'tap-tinkering' | 'infusion-dawn' | 'cavalcade-applied' | 'trance-minimum' | 'trance-incoming' | 'trance-time' | 'balance-roll' | 'balance-applied' | 'bastion-external' | 'implosion-save' | 'implosion-applied' | 'flesh-time' | 'flesh-escape' | 'flesh-move' | 'clockwork-manifestation' | 'clockwork-replace' | 'psionic-replace' | 'telepathic-speech-check' | 'telepathic-speech-time' | 'wild-surge-roll' | 'wild-surge-choose' | 'wild-surge-ignite' | 'wild-surge-levitate-support' | 'wild-surge-levitate-move' | 'wild-surge-glow-turn' | 'wild-surge-glow-sync' | 'wild-surge-veil-sync' | 'wild-surge-veil-ended' | 'wild-surge-polymorph-dispelled' | 'wild-surge-polymorph-resolve' | 'wild-surge-polymorph-save-spell' | 'wild-surge-flight-applied' | 'wild-surge-flight-dispelled' | 'wild-surge-flight-land' | 'wild-surge-aerial-dispelled' | 'wild-surge-aerial-settled' | 'wild-surge-astral-return' | 'wild-surge-flumph-count' | 'wild-surge-creature-departed' | 'wild-surge-area-ended' | 'wild-surge-appearance-end' | 'mirror-image-ended' | 'wild-surge-mirror-attack' | 'wild-surge-mirror-dismiss' | 'wild-surge-necrotic-self-record' | 'wild-surge-necrotic-self' | 'wild-surge-necrotic-target' | 'wild-surge-necrotic-heal' | 'wild-surge-piercing-applied' | 'wild-surge-poison-applied' | 'wild-surge-lightning-applied' | 'wild-surge-applied' | 'wild-surge-effect' | 'wild-surge-time' | 'wild-surge-teleport' | 'bend-luck-applied' | 'umbral-move' | 'umbral-position' | 'umbral-time' | 'hound-turn' | 'hound-position' | 'hound-move' | 'hound-hp' | 'hound-condition' | 'hound-target-zero' | 'hound-time' | 'hound-attack' | 'hound-bite-save' | 'hound-applied' | 'shadow-darkness-time' | 'wind-soul-time' | 'storm-fury-save' | 'storm-fury-applied' | 'tempestuous-after-cast' | 'presence-target' | 'presence-roll-save' | 'presence-save' | 'presence-end' | 'presence-time' | 'advance-affinity-time' | 'advance-infusion-time' | 'reroll-concentration-save' | 'roll-concentration-save' | 'favored-concentration-save' | 'genius-concentration-save' | 'end-concentration-check' | 'favored-by-gods-spell-attack' | 'roll-favored-death-save' | 'resolve-favored-death-save' | 'favored-weapon-attack' | 'favored-by-gods-save' | 'flash-of-genius-after' | 'consume-wizard-ritual-materials' | 'start-wizard-ritual' | 'finish-wizard-ritual' | 'cancel-wizard-ritual' | 'record-wizard-ritual-effect' | 'start-artificer-ritual' | 'finish-artificer-ritual' | 'advance-artificer-ritual' | 'cancel-artificer-ritual' | 'consume-artificer-ritual-materials' | 'record-artificer-ritual-effect' | 'learn-artificer-cantrips' | 'prepare-artificer-spells' | 'prepare-wizard-spells' | 'configure-wizard-spells' | 'wizard-new-day' | 'foe-slayer-after' | 'close-foe-slayer-roll' | 'configure-favored-enemy' | 'end-favored-foe' | TargetMarkCommand | typeof spellRollFollowups[number] | typeof checkFollowups[number] | typeof druidFollowups[number] | 'roll-hex-target-check' | 'roll-ability-check' | 'roll-saving-throw' | 'spell-grease-position' | 'spell-grease-identify-self' | 'spell-confusion-move' | 'spell-confusion-turn' | 'spell-confusion-applied' | 'spell-target-save' | 'spell-save-damage' | 'spell-save-applied' | 'spell-save-add-target' | 'close-spell-saves' | 'storm-save' | 'cleric-battle-receipt' | 'cleric-domain-damage' | 'grave-hit' | 'grave-external-damage' | 'end-grave' | 'channel-save' | 'channel-target-cr' | 'channel-target-end' | 'end-channel-area' | 'channel-healing-applied' | 'end-channel-healing' | 'intervention-ruling' | 'cleric-time' | 'start-attack-action' | 'finish-attack-action' | 'sequence-strike' | 'sequence-maneuver' | 'next-turn' | 'start-own-turn' | 'receive-damage' | 'cast-spell' | 'weapon-roll' | 'monk-strike' | 'monk-stun-save' | 'return-missile' | 'apply-self-effect' | 'end-self-effect' | 'use-inspiration' | 'inspiration-outcome' | 'end-inspiration' | 'inspiration-time' | 'end-countercharm' | 'countercharm-save' | 'swords-attack-action' | 'unsettling-save' | 'end-unsettling' | 'end-infectious' | 'use-whisper-shadow' | 'end-whisper-disguise' | 'whisper-disguise-check' | 'bard-social-save' | 'end-bard-influence' | 'bard-social-time' | 'glamour-move' | 'enthralling-save' | 'end-enthralling' | 'end-mantle-majesty' | 'majesty-command-save' | 'end-majesty-command' | 'unbreakable-attack' | 'unbreakable-save' | 'unbreakable-spell-save' | 'end-created-item' | 'command-dancing-item' | 'dancing-turn' | 'dancing-action' | 'dancing-attack' | 'dancing-damage' | 'dancing-hp' | 'dancing-condition' | 'dancing-speed' | 'mote-thunder-save' | 'end-mote-thunder'> | BardWeaponAbility;
+export type ClassCombatAbility = 'perfected-infiltrator' | 'initiative' | 'spell-mastery' | 'signature-spell' | 'arcane-recovery' | 'foe-slayer' | 'favored-enemy' | 'favored-foe' | 'font-of-magic' | 'sorcerous-restoration' | 'divine-strike' | Exclude<ClassCombatSelection['ability'], typeof alliedHealingSelections[number]['shape']['ability']['value'] | typeof healingSelections[number]['shape']['ability']['value'] | 'manual-effect' | 'dimension-door-migrate' | 'dimension-door-scene' | 'dimension-door-companion' | 'ordinary-dash' | 'stand-up' | 'haste-receive' | 'haste-end' | 'haste-time' | 'haste-utility' | 'longstrider-receive' | 'longstrider-end' | 'longstrider-time' | 'ordinary-move' | 'custom-preset-attack' | 'custom-preset-result' | 'custom-preset-applied' | 'glimmer-decline-bonus' | 'glimmer-bonus-applied' | 'glimmer-actual-damage' | 'glimmer-external-attack' | 'glimmer-external-result' | 'glimmer-incoming' | 'guardian-pull' | 'guardian-strike' | 'close-guardian' | 'roll-initiative' | 'close-initiative-encounter' | 'attune-infusion' | 'end-infusion-attunement' | 'record-boots-position' | 'armor-thunder-applied' | 'wear-arcane-armor' | 'arcane-armor-helmet' | 'end-tinkering' | 'tap-tinkering' | 'infusion-dawn' | 'cavalcade-applied' | 'trance-minimum' | 'trance-incoming' | 'trance-time' | 'balance-roll' | 'balance-applied' | 'bastion-external' | 'implosion-save' | 'implosion-applied' | 'flesh-time' | 'flesh-escape' | 'flesh-move' | 'clockwork-manifestation' | 'clockwork-replace' | 'psionic-replace' | 'telepathic-speech-check' | 'telepathic-speech-time' | 'wild-surge-roll' | 'wild-surge-choose' | 'wild-surge-ignite' | 'wild-surge-levitate-support' | 'wild-surge-levitate-move' | 'wild-surge-glow-turn' | 'wild-surge-glow-sync' | 'wild-surge-veil-sync' | 'wild-surge-veil-ended' | 'wild-surge-polymorph-dispelled' | 'wild-surge-polymorph-resolve' | 'wild-surge-polymorph-save-spell' | 'wild-surge-flight-applied' | 'wild-surge-flight-dispelled' | 'wild-surge-flight-land' | 'wild-surge-aerial-dispelled' | 'wild-surge-aerial-settled' | 'wild-surge-astral-return' | 'wild-surge-flumph-count' | 'wild-surge-creature-departed' | 'wild-surge-area-ended' | 'wild-surge-appearance-end' | 'mirror-image-ended' | 'wild-surge-mirror-attack' | 'wild-surge-mirror-dismiss' | 'wild-surge-necrotic-self-record' | 'wild-surge-necrotic-self' | 'wild-surge-necrotic-target' | 'wild-surge-necrotic-heal' | 'wild-surge-piercing-applied' | 'wild-surge-poison-applied' | 'wild-surge-lightning-applied' | 'wild-surge-applied' | 'wild-surge-effect' | 'wild-surge-time' | 'wild-surge-teleport' | 'bend-luck-applied' | 'umbral-move' | 'umbral-position' | 'umbral-time' | 'hound-turn' | 'hound-position' | 'hound-move' | 'hound-hp' | 'hound-condition' | 'hound-target-zero' | 'hound-time' | 'hound-attack' | 'hound-bite-save' | 'hound-applied' | 'shadow-darkness-time' | 'wind-soul-time' | 'storm-fury-save' | 'storm-fury-applied' | 'tempestuous-after-cast' | 'presence-target' | 'presence-roll-save' | 'presence-save' | 'presence-end' | 'presence-time' | 'advance-affinity-time' | 'advance-infusion-time' | 'reroll-concentration-save' | 'roll-concentration-save' | 'favored-concentration-save' | 'genius-concentration-save' | 'end-concentration-check' | 'favored-by-gods-spell-attack' | 'roll-favored-death-save' | 'resolve-favored-death-save' | 'favored-weapon-attack' | 'favored-by-gods-save' | 'flash-of-genius-after' | 'consume-wizard-ritual-materials' | 'start-wizard-ritual' | 'finish-wizard-ritual' | 'cancel-wizard-ritual' | 'record-wizard-ritual-effect' | 'start-artificer-ritual' | 'finish-artificer-ritual' | 'advance-artificer-ritual' | 'cancel-artificer-ritual' | 'consume-artificer-ritual-materials' | 'record-artificer-ritual-effect' | 'learn-artificer-cantrips' | 'prepare-artificer-spells' | 'prepare-wizard-spells' | 'configure-wizard-spells' | 'wizard-new-day' | 'foe-slayer-after' | 'close-foe-slayer-roll' | 'configure-favored-enemy' | 'end-favored-foe' | TargetMarkCommand | typeof spellRollFollowups[number] | typeof checkFollowups[number] | typeof druidFollowups[number] | 'roll-hex-target-check' | 'roll-ability-check' | 'roll-saving-throw' | 'spell-grease-position' | 'spell-grease-identify-self' | 'spell-confusion-move' | 'spell-confusion-turn' | 'spell-confusion-applied' | 'spell-target-save' | 'spell-save-damage' | 'spell-save-applied' | 'spell-save-add-target' | 'close-spell-saves' | 'storm-save' | 'cleric-battle-receipt' | 'cleric-domain-damage' | 'grave-hit' | 'grave-external-damage' | 'end-grave' | 'channel-save' | 'channel-target-cr' | 'channel-target-end' | 'end-channel-area' | 'channel-healing-applied' | 'end-channel-healing' | 'intervention-ruling' | 'cleric-time' | 'start-attack-action' | 'finish-attack-action' | 'sequence-strike' | 'sequence-maneuver' | 'next-turn' | 'start-own-turn' | 'receive-damage' | 'cast-spell' | 'weapon-roll' | 'monk-strike' | 'monk-stun-save' | 'return-missile' | 'apply-self-effect' | 'end-self-effect' | 'use-inspiration' | 'inspiration-outcome' | 'end-inspiration' | 'inspiration-time' | 'end-countercharm' | 'countercharm-save' | 'swords-attack-action' | 'unsettling-save' | 'end-unsettling' | 'end-infectious' | 'use-whisper-shadow' | 'end-whisper-disguise' | 'whisper-disguise-check' | 'bard-social-save' | 'end-bard-influence' | 'bard-social-time' | 'glamour-move' | 'enthralling-save' | 'end-enthralling' | 'end-mantle-majesty' | 'majesty-command-save' | 'end-majesty-command' | 'unbreakable-attack' | 'unbreakable-save' | 'unbreakable-spell-save' | 'end-created-item' | 'command-dancing-item' | 'dancing-turn' | 'dancing-action' | 'dancing-attack' | 'dancing-damage' | 'dancing-hp' | 'dancing-condition' | 'dancing-speed' | 'mote-thunder-save' | 'end-mote-thunder'> | BardWeaponAbility;
 type ClassProfile = { classId: string; level: number; category: 'action' | 'bonus' | 'reaction' | 'other'; name: string; nameEn: string };
 export const classCombatProfiles: Record<ClassCombatAbility, ClassProfile> = {
   'perfected-infiltrator': {classId: 'artificer', level: 15, category: 'other', name: '完美装甲：渗透者', nameEn: 'Perfected Armor: Infiltrator'},
@@ -293,6 +296,9 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   const reincarnation=combat.classState.sorcerer.surge?.reincarnation;
   if(reincarnation&&pendingReincarnation(reincarnation))throw new CharacterRuntimeError('Resolve immediate Reincarnate before continuing');
   if (command.expectedRevision !== character.revision) throw new ClassCombatConflictError('Character changed; refresh before resolving this action');
+  if (command.selection.ability === 'manual-effect') {
+    return { runtime: current, combat: resolveManualEffect(combat, command.selection, command.requestId), replay: false };
+  }
   if (combat.turnMode === 'manual' && ['next-turn', 'start-own-turn'].includes(command.selection.ability)) throw new CharacterRuntimeError('Enable turn tracking before advancing turns');
   combat = manualActionState(combat);
   character = { ...character, combat_state_json: JSON.stringify(combat) };
@@ -495,9 +501,14 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     infusionSplit = result.split; summary = result.summary; summaryEn = result.summaryEn;
   } else if (selection.ability === 'roll-initiative') {
     const result = rollInitiative(character, combat, selection, command.requestId, die);
-    eventName = '先攻与突袭'; eventNameEn = 'Initiative & Surprise';
-    summary = `先攻 ${result.total}；${result.encounter.surprise === 'active' ? '遭受突袭，首回合结束前不能行动、附赠动作或反应' : result.encounter.surprise === 'prevented' ? '规则保护阻止突袭' : '未遭突袭'}`;
-    summaryEn = `Initiative ${result.total}; ${result.encounter.surprise === 'active' ? 'surprised: no actions, bonus actions or reactions until first turn ends' : result.encounter.surprise === 'prevented' ? 'surprise prevented by a rule' : 'not surprised'}`;
+    if (!result.encounter) {
+      eventName = '先攻'; eventNameEn = 'Initiative';
+      summary = `先攻 ${result.total}`; summaryEn = `Initiative ${result.total}`;
+    } else {
+      eventName = '先攻与突袭'; eventNameEn = 'Initiative & Surprise';
+      summary = `先攻 ${result.total}；${result.encounter.surprise === 'active' ? '遭受突袭，首回合结束前不能行动、附赠动作或反应' : result.encounter.surprise === 'prevented' ? '规则保护阻止突袭' : '未遭突袭'}`;
+      summaryEn = `Initiative ${result.total}; ${result.encounter.surprise === 'active' ? 'surprised: no actions, bonus actions or reactions until first turn ends' : result.encounter.surprise === 'prevented' ? 'surprise prevented by a rule' : 'not surprised'}`;
+    }
   } else if (selection.ability === 'close-initiative-encounter') {
     closeInitiative(combat, selection); eventName = '战斗记录结束'; eventNameEn = 'Combat record closed'; summary = '结束本次先攻与突袭记录，不恢复职业资源'; summaryEn = 'Closed this initiative and surprise record; class resources are not restored';
   } else if (selection.ability === 'attune-infusion') {
@@ -561,7 +572,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     requireArtificerRitual(character, combat, selection.ritualId, rules);
     inventoryConsumption.push(...consumeArtificerRitualMaterials(character, combat, ritual, command.requestId));
     ritual.status = 'completed'; ritual.castId = command.requestId; setConcentration(combat, '');
-    const result = resolveSpellCast(character, runtime, combat, {ability: 'cast-spell', spellId: ritual.spellId, castingClass: 'artificer', slotLevel: ritual.level}, command.requestId, rules, {castingId: ritual.id, seconds: ritual.seconds, source: 'artificer'});
+    const result = resolveSpellCast(character, runtime, combat, {ability: 'cast-spell', spellId: ritual.spellId, castingClass: 'artificer', slotLevel: ritual.level}, command.requestId, die, rules, {castingId: ritual.id, seconds: ritual.seconds, source: 'artificer'});
     runtime = result.runtime;
     eventName = '完成奇械师仪式'; eventNameEn = 'Complete artificer ritual';
     summary = `${ritual.name}：补记 ${remaining} 秒，仪式完成，未消耗法术位；${ritual.consumedBy ? '材料已扣除，请勿重复扣除' : ritual.focus.materials ? '有价材料保留' : '法器保留，无额外材料消耗'}；请记录目标效果`;
@@ -596,7 +607,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     inventoryConsumption.push(...consumeRitualMaterials(character,combat,ritual,command.requestId,selection.materials));
     const seconds=Math.max(0,ritual.seconds-ritual.elapsed);advanceCombatTime(combat,seconds);runtime=advanceWildShapeLife(runtime,seconds);
     ritual.status='completed';ritual.castId=command.requestId;setConcentration(combat,'');
-    const result=resolveSpellCast(character,runtime,combat,{ability:'cast-spell',spellId:ritual.spellId,castingClass:'wizard',slotLevel:ritual.level},command.requestId,rules,{castingId:ritual.id,seconds:ritual.seconds,source:'wizard'});
+    const result=resolveSpellCast(character,runtime,combat,{ability:'cast-spell',spellId:ritual.spellId,castingClass:'wizard',slotLevel:ritual.level},command.requestId,die,rules,{castingId:ritual.id,seconds:ritual.seconds,source:'wizard'});
     runtime=result.runtime;eventName='完成仪式';eventNameEn='Complete ritual';summary=`${result.summary}；已确认持续专注和每回合施法动作，补记 ${seconds} 秒${ritual.materials?'；消耗材料已自动扣除':'；请按规则处理材料'}；请落实目标效果`;summaryEn=`${result.summary}; continuous concentration and casting actions confirmed, ${seconds} more seconds recorded${ritual.materials?'; consumed materials deducted from inventory':'; handle materials by the rules'}; resolve target effects`;
   } else if(selection.ability==='consume-wizard-ritual-materials'){
     const ritual=combat.classState.wizardRituals.find(entry=>entry.id===selection.ritualId);
@@ -679,8 +690,8 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     const result = ownSaveRoll(character, combat, selection.save, selection, command.requestId, die, eventName, eventNameEn, runtime);
     result.geniusSaveWindow = {save: selection.save, dc: selection.dc ?? null, open: true};
     combat.history = [result, ...combat.history].slice(0, 20);
-    summary = `${selection.context ? `${selection.context}；` : ''}${eventName} ${result.total}${selection.dc ? ` / DC ${selection.dc}：${result.total >= selection.dc ? '成功' : '失败'}` : '；请按效果 DC 判定'}`;
-    summaryEn = `${selection.context ? `${selection.context}; ` : ''}${eventNameEn} ${result.total}${selection.dc ? ` / DC ${selection.dc}: ${result.total >= selection.dc ? 'passed' : 'failed'}` : '; compare with the effect DC'}`;
+    summary = `${selection.context ? `${selection.context}；` : ''}${eventName} ${result.total}${selection.dc ? ` / DC ${selection.dc}：${result.total >= selection.dc ? '成功' : '失败'}` : ''}`;
+    summaryEn = `${selection.context ? `${selection.context}; ` : ''}${eventNameEn} ${result.total}${selection.dc ? ` / DC ${selection.dc}: ${result.total >= selection.dc ? 'passed' : 'failed'}` : ''}`;
   } else if (isDruidSelection(selection)) {
     const result = resolveDruid(character, runtime, combat, selection, command.requestId, die, rules?.form, inventorySource, rules?.equipment);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
@@ -833,6 +844,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     case 'reckless-attack':
       if (combat.classState.attackedThisTurn || combat.classState.effects.reckless) throw new CharacterRuntimeError('Choose Reckless Attack before the first attack of your turn');
       combat.classState.effects.reckless = true;
+      delete combat.classState.effects.recklessAttackEnded;
       summary = '本回合力量近战武器攻击具有优势；直到你的下一回合，攻击你具有优势';
       summaryEn = 'STR melee weapon attacks have advantage this turn; attacks against you have advantage until your next turn';
       break;
@@ -863,7 +875,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
       break;
     }
     case 'cast-spell': {
-      const result = resolveSpellCast(character, runtime, combat, selection, command.requestId, rules);
+      const result = resolveSpellCast(character, runtime, combat, selection, command.requestId, die, rules);
       inventoryConsumption.push(...(result.inventoryConsumption ?? []));
       runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
       if(selection.dimensionDoor){
@@ -1057,6 +1069,8 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
       if(regeneration&&regeneration.seconds>=(selection.sameRound?1:6)&&runtime.lifeStatus!=='dead')runtime=applyCharacterRuntimeAction(runtime,{type:'heal',amount:5});
       const regenerationHealing=runtime.currentHp-regenerationHp;
       if (!selection.sameRound) { advanceBardTime(combat, 6); runtime = advanceWildShapeLife(runtime, 6); }
+      const beforeHeroism = reconcileSpellTempHp(combat, runtime);
+      runtime = startHeroismTurn(combat, beforeHeroism);
       combat.classState.ownTurn = true;
       combat.classState.turn += 1;
       combat.classState.usedThisTurn = [];
@@ -1065,6 +1079,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
       combat.classState.reactionUsed = false;
       if (combat.classState.artificer.arcaneArmor.guardian) combat.classState.artificer.arcaneArmor.guardian.reactionSpent = false;
       combat.classState.effects.reckless = false;
+      delete combat.classState.effects.recklessAttackEnded;
       combat.classState.monk.bonusUsed = false;
       combat.classState.monk.dodge = false;
       combat.classState.monk.emptyBodyRounds = Math.max(0, combat.classState.monk.emptyBodyRounds - 1);
@@ -1073,6 +1088,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
       summary = '你的回合开始：重置回合内能力，结束鲁莽／闪避，并推进持续效果';
       summaryEn = 'Your turn starts: per-turn abilities reset, Reckless Attack and Dodge expire, and durations advance';
       if(regenerationHealing>0){summary+=`；浪涌恢复${regenerationHealing}生命`;summaryEn+=`; surge restored ${regenerationHealing} HP`;}
+      if (runtime !== beforeHeroism) { summary += `；英雄气概给予 ${runtime.tempHp} 点临时生命`; summaryEn += `; Heroism granted ${runtime.tempHp} temporary hit points`; }
       break;
     }
   }
@@ -1106,7 +1122,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   reconcileWizardRitualOwnership({...originalPolymorphCharacter(character), current_hp: runtime.currentHp, life_status: runtime.lifeStatus}, combat, rules);
   reconcileArtificerRitual({...originalPolymorphCharacter(character), current_hp: runtime.currentHp, life_status: runtime.lifeStatus}, combat, rules);
   if (profile?.category === 'bonus' && !combat.classState.usedThisTurn.includes(CLASS_BONUS_SPENT)) combat.classState.usedThisTurn.push(CLASS_BONUS_SPENT);
-  runtime = reconcileDefensiveField({...inventorySource, life_status: runtime.lifeStatus}, combat, runtime);
+  runtime = reconcileDefensiveField({...inventorySource, life_status: runtime.lifeStatus}, combat, reconcileSpellTempHp(combat, runtime));
   syncDefensiveField(combat, runtime);
   const brief = (text: string) => text.length <= 500 ? text : `${text.slice(0, 499).replace(/[\uD800-\uDBFF]$/, '')}…`;
   combat.classState.events = [{ id: command.requestId, name: eventName, nameEn: eventNameEn,

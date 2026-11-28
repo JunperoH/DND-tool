@@ -16,6 +16,7 @@ import type { AbilityKey } from '../src/engine/types.js';
 import type { ComputedCharacterSnapshot } from './computed-character';
 import { UNARMED_STRIKE, unarmedStrike } from './martial-arts';
 import { combatAbilityModifier, combatProficiency, hasCombatFeature } from './combat-character';
+import { equipmentSpellSaveDcBonus } from './equipment-spell-dc.js';
 
 export type CombatAction = {
   id: string; name: string; nameEn: string; sourceType: DicePreset['sourceType']; sourceId: string;
@@ -85,7 +86,9 @@ export function buildRollActions(character: CharacterRecord, spellLevels: Record
     return { id: `weapon:${weapon.equipmentId}`, name: weapon.name, nameEn: weapon.nameEn || weapon.name,
       sourceType: 'weapon', sourceId: weapon.equipmentId, category: 'action',
       range: weapon.range?.normal ? `${weapon.range.normal}${weapon.range.long ? `/${weapon.range.long}` : ''} feet` : '5 feet',
-      description: '', descriptionEn: '', attackBonus: weapon.attackBonus, parts, beams: 1, weapon: combatWeaponFromInventory(character, weapon.equipmentId) };
+      description: character.inventory.find(item => item.equipment_id === weapon.equipmentId)?.notes ?? '',
+      descriptionEn: character.inventory.find(item => item.equipment_id === weapon.equipmentId)?.notes ?? '',
+      attackBonus: weapon.attackBonus, parts, beams: 1, weapon: combatWeaponFromInventory(character, weapon.equipmentId) };
   });
   const combat = readCombatState(character.combat_state_json);
   // Untracked local dice do not spend a server-owned Tides use.
@@ -128,6 +131,7 @@ export function buildRollActions(character: CharacterRecord, spellLevels: Record
     'mind-sliver': { die: 6, type: 'psychic', save: 'int' },
   };
   const sessions = readCombatState(character.combat_state_json).classState;
+  const dcBonus = equipmentSpellSaveDcBonus(character);
   for (const spell of character.spells) {
     const unavailable = unavailableArtificerCantrip(character, spell);
     if (unavailable && ![...sessions.spellRolls, ...sessions.spellSaves, ...sessions.spellTwins].some(session => session.cast.spellId === spell.spell_id)) continue;
@@ -141,7 +145,7 @@ export function buildRollActions(character: CharacterRecord, spellLevels: Record
       nameEn: spell.name_en || spell.name_zh || spell.spell_id, sourceType: 'spell', sourceId: spell.spell_id, unavailable,
       category: actionCategory(spell.casting_time), range: spell.range || '', description: spell.desc_zh || spell.desc_en || '',
       descriptionEn: spell.desc_en || spell.desc_zh || '', beams: blast ? scale : 1, spell, parts,
-      ...(supported && ability ? supported.save ? { save: { ability: supported.save, dc: 8 + proficiency(character) + abilityModifier(character, ability) } }
+      ...(supported && ability ? supported.save ? { save: { ability: supported.save, dc: 8 + proficiency(character) + abilityModifier(character, ability) + dcBonus } }
         : { attackBonus: proficiency(character) + abilityModifier(character, ability) } : {}),
     });
   }

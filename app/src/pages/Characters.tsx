@@ -1,71 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, FileUp, PencilLine, ScrollText, Shield, Trash2, UserRoundPlus } from 'lucide-react'
+import { ArrowRight, FileUp, ScrollText, Search, Shield, UserRoundPlus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { CharacterListStatus } from '@/components/CharacterListStatus'
 import { api, RuleValidationError, type CharacterExportDocument } from '@/lib/api'
+import { loadCharacterList, type CharacterSummary } from '@/lib/character-list'
+import { matchesCharacterSearch } from '@/lib/character-search'
 
-interface CharacterSummary {
-  id: number
-  name: string
-  player_name: string | null
-  race_id: string | null
-  class_id: string | null
-  level: number
-  background_id: string | null
-  created_at: string
-  updated_at: string
-}
-
-function formatId(value: string | null): string {
-  if (!value) return '—'
-  return value.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+function readableId(value: string | null) {
+  return value?.replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 }
 
 export default function Characters() {
   const { t, i18n } = useTranslation()
+  const language = i18n.language.startsWith('zh') ? 'zh' : 'en'
   const navigate = useNavigate()
   const importInput = useRef<HTMLInputElement>(null)
+  const importing = useRef(false)
   const [characters, setCharacters] = useState<CharacterSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [importPending, setImportPending] = useState(false)
 
   useEffect(() => {
-    fetch('/api/characters')
-      .then((res) => res.json())
-      .then((data) => {
-        setCharacters(data)
-        setLoading(false)
-      })
-      .catch((err) => {
-        console.error('Failed to load characters:', err)
-        setError('charactersPage.loadError')
-        setLoading(false)
-      })
-  }, [t])
+    const controller = new AbortController()
+    loadCharacterList(controller.signal)
+      .then(data => { if (!controller.signal.aborted) setCharacters(data) })
+      .catch(() => { if (!controller.signal.aborted) setLoadFailed(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [attempt])
 
-  const handleDelete = async (id: number) => {
-    if (!confirm(t('charactersPage.deleteConfirm'))) return
-    try {
-      await fetch(`/api/characters/${id}`, { method: 'DELETE' })
-      setCharacters((prev) => prev.filter((c) => c.id !== id))
-    } catch (err) {
-      console.error('Failed to delete:', err)
-      setError('charactersPage.deleteError')
-    }
-  }
-
-  const handleCopy = async (id: number) => {
-    setError(null)
-    try {
-      const copy = await api.copyCharacter(id)
-      navigate(`/characters/${copy.id}`)
-    } catch (error) {
-      setError(error instanceof RuleValidationError ? error.message : 'charactersPage.copyError')
-    }
-  }
-
-  const handleImport = async (file: File | undefined) => {
-    if (!file) return
+  async function handleImport(file: File | undefined) {
+    if (!file || importing.current) return
+    importing.current = true
+    setImportPending(true)
     setError(null)
     try {
       const document = JSON.parse(await file.text()) as CharacterExportDocument
@@ -74,141 +46,80 @@ export default function Characters() {
     } catch (error) {
       setError(error instanceof RuleValidationError ? error.message : 'charactersPage.importError')
     } finally {
+      importing.current = false
+      setImportPending(false)
       if (importInput.current) importInput.current.value = ''
     }
   }
 
+  const visible = characters.filter(character => matchesCharacterSearch(query, character.name, character.player_name,
+    character.race_id, character.class_id, readableId(character.race_id), readableId(character.class_id),
+    character.raceName?.zh, character.raceName?.en, ...(character.classNames ?? []).flatMap(name => [name.zh, name.en])))
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <header className="relative overflow-hidden border border-black bg-[#1b1b1a] px-5 py-7 text-white shadow-[0_14px_34px_rgba(30,25,21,0.13)] sm:px-8 sm:py-9">
-        <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#d4bb90]">{t('charactersPage.eyebrow')}</p>
-          <h1 className="text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">{t('nav.characters')}</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-white/62 sm:text-base">
-            {t('charactersPage.description')}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            ref={importInput}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(event) => handleImport(event.target.files?.[0])}
-          />
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-white/35 bg-white/5 px-4 text-sm font-semibold text-white transition-[background-color,border-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-white/65 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black active:scale-[0.98]"
-            onClick={() => importInput.current?.click()}
-          >
-            <FileUp className="size-4" strokeWidth={1.8} />
+    <div className="tabletop-library mx-auto max-w-5xl space-y-5">
+      <header className="tabletop-heading flex flex-wrap items-center justify-between gap-4">
+        <h1 className="flex items-center gap-3 text-3xl font-bold"><ScrollText className="text-brass" size={23} aria-hidden="true" />{t('nav.characters')}</h1>
+        <div className="flex flex-wrap gap-2">
+          <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event => void handleImport(event.target.files?.[0])} />
+          <button type="button" className="forge-button px-4" aria-busy={importPending} disabled={importPending} onClick={() => importInput.current?.click()}>
+            <FileUp size={16} aria-hidden="true" />
             {t('charactersPage.importJson')}
           </button>
-          <Link
-            to="/characters/new"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[3px_3px_0_rgba(0,0,0,0.32)] transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-[4px_4px_0_rgba(0,0,0,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black active:scale-[0.98]"
-          >
-            <UserRoundPlus className="size-4" strokeWidth={1.8} />
+          <Link to="/characters/new" className="forge-button forge-button--primary px-4">
+            <UserRoundPlus size={16} aria-hidden="true" />
             {t('nav.create')}
           </Link>
         </div>
-        </div>
       </header>
 
-      {error && (
-        <p role="alert" className="rounded-sm border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive">
-          {error.startsWith('charactersPage.') ? t(error) : error}
-        </p>
-      )}
+      {error && <p role="alert" className="border border-danger-edge bg-danger-surface p-3 text-sm text-destructive">
+        {error.startsWith('charactersPage.') ? t(error) : error}
+      </p>}
 
       {loading ? (
-        <div className="space-y-3" aria-busy="true" aria-label={t('common.loading')}>
-          {[0, 1, 2].map((item) => (
-            <div key={item} className="h-44 animate-pulse rounded-sm border border-border bg-card" />
-          ))}
+        <p role="status" className="material-panel p-5 text-muted-foreground">{t('common.loading')}</p>
+      ) : loadFailed ? (
+        <div className="material-panel space-y-3 p-5">
+          <p role="alert" className="text-destructive">{t('charactersPage.loadError')}</p>
+          <button type="button" className="forge-button px-4" onClick={() => { setLoading(true); setLoadFailed(false); setAttempt(attempt + 1) }}>{t('charactersPage.retry')}</button>
         </div>
       ) : characters.length === 0 ? (
-        <section className="relative flex min-h-80 flex-col items-center justify-center overflow-hidden border border-dashed border-border bg-card px-6 py-12 text-center">
-          <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
-          <span className="flex size-12 items-center justify-center border border-[#b49259]/35 bg-[#eee5d5] text-[#6b5130]">
-            <ScrollText className="size-6" strokeWidth={1.7} />
-          </span>
-          <h2 className="mt-5 text-xl font-semibold">{t('charactersPage.emptyTitle')}</h2>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            {t('charactersPage.emptyDesc')}
-          </p>
-          <Link
-            to="/characters/new"
-            className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-sm bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-[3px_3px_0_rgba(33,27,24,0.2)] transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]"
-          >
-            <UserRoundPlus className="size-4" />
-            {t('home.newChar')}
-          </Link>
+        <section className="material-panel flex flex-col items-center justify-center px-6 py-12 text-center">
+          <span className="sigil" aria-hidden="true"><ScrollText size={21} /></span>
+          <h2 className="mt-3 text-xl font-bold">{t('charactersPage.emptyTitle')}</h2>
+          <p className="mt-2 max-w-md text-sm text-muted-foreground">{t('charactersPage.emptyDesc')}</p>
         </section>
       ) : (
-        <ul className="grid gap-4 lg:grid-cols-2">
-          {characters.map((char) => (
-            <li key={char.id}>
-              <article className="group relative flex h-full flex-col overflow-hidden border border-border bg-card transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-[0_14px_30px_rgba(40,31,24,0.09)]">
-                <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
-                <Link
-                  to={`/characters/${char.id}`}
-                  className="min-w-0 flex-1 p-5 pt-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <div className="flex items-start gap-4">
-                    <span className="relative flex size-14 shrink-0 items-center justify-center border border-[#b49259]/45 bg-[#eee5d5] text-[#6b5130]">
-                      <Shield className="size-8" strokeWidth={1.35} />
-                      <span className="absolute text-xs font-bold tabular-nums">{char.level}</span>
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">{t('character.level')} {char.level}</p>
-                      <h2 className="mt-1 truncate text-xl font-semibold tracking-[-0.02em] group-hover:text-primary">{char.name}</h2>
-                      <p className="mt-2 text-sm text-foreground/78">
-                        {formatId(char.race_id)} · {formatId(char.class_id)} · Lv.{char.level}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {char.player_name
-                          ? `${t('character.playerName')}: ${char.player_name}`
-                          : t('charactersPage.noPlayer')}
-                        {' · '}
-                        {t('charactersPage.updated')} {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(char.updated_at))}
-                      </p>
-                    </div>
+        <>
+          <label className="tabletop-search">
+            <Search size={17} aria-hidden="true" />
+            <input type="search" placeholder={t('charactersPage.search')} aria-label={t('charactersPage.search')}
+              value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          {visible.length === 0 && <p role="status" className="py-5 text-center text-muted-foreground">{t('charactersPage.noMatches')}</p>}
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {visible.map(character => {
+              const race = character.raceName?.[language] ?? readableId(character.race_id);
+              const classes = character.classNames?.map(name => name[language]).join(' / ') || readableId(character.class_id);
+              const detail = [race, classes, character.player_name].filter(Boolean).join(' · ');
+              return <li key={character.id} className="min-w-0">
+                <Link to={`/characters/${character.id}`} className="tabletop-character-link">
+                  <span className="sigil relative" aria-hidden="true">
+                    <Shield size={27} strokeWidth={1.1} />
+                    <span className="absolute text-xs font-semibold tabular-nums">{character.level}</span>
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h2 className="break-words text-lg font-bold">{character.name}</h2>
+                    <p className="text-sm text-muted-foreground">{detail || t('character.level') + ' ' + character.level}</p>
+                    <CharacterListStatus status={character.status} />
                   </div>
+                  <ArrowRight size={17} className="shrink-0 text-brass" aria-hidden="true" />
                 </Link>
-
-                <div className="flex flex-wrap gap-2 border-t border-border bg-muted/30 p-3 sm:justify-end">
-                  <Link
-                    to={`/characters/${char.id}/edit`}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
-                  >
-                    <PencilLine className="size-4" strokeWidth={1.8} />
-                    {t('charactersPage.edit')}
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(char.id)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
-                  >
-                    <Copy className="size-4" strokeWidth={1.8} />
-                    {t('charactersPage.copy')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(char.id)}
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-sm border border-destructive/30 bg-card px-3 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 active:bg-destructive/15"
-                    aria-label={`${t('actions.delete')} ${char.name}`}
-                  >
-                    <Trash2 className="size-4" strokeWidth={1.8} />
-                    <span className="sm:hidden lg:inline">{t('actions.delete')}</span>
-                  </button>
-                </div>
-              </article>
-            </li>
-          ))}
-        </ul>
+              </li>
+            })}
+          </ul>
+        </>
       )}
     </div>
   )

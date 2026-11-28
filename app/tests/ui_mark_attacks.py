@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -13,7 +14,10 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method,
                                      headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response:
@@ -65,46 +69,46 @@ try:
                 action(id, {'ability':'cast-spell','spellId':spell,'pool':'pact' if spell=='hex' else 'regular','slotLevel':5 if spell=='hex' else 1,
                     'targetMark':{'target':'Guard','eligibleCreature':True, **({'hexAbility':'wis'} if spell=='hex' else {})}})
                 page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-                page.get_by_role('button',name=l('全部','All'),exact=True).click()
+                ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
                 row=page.get_by_test_id('combat-action-weapon:rapier')
-                expect(row.get_by_test_id('quick-attack')).to_be_disabled()
-                row.get_by_role('button',name=l('选择标记目标','Choose marked target')+' · Guard',exact=True).click()
-                expect(row.get_by_label(l('本击目标','Attack target'),exact=True)).to_have_value('Guard')
+                expect(ready(row.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
+                ready(row.get_by_role('button',name=l('选择标记目标','Choose marked target')+' · Guard',exact=True)).click()
+                expect(ready(row.get_by_label(l('本击目标','Attack target'),exact=True), interact=False)).to_have_value('Guard')
                 # A server-recorded physical critical avoids random UI test outcomes.
                 action(id, {'ability':'weapon-roll','weaponId':'rapier','kind':'attack','options':{},'context':{'attackTarget':{'target':'Guard','creature':True}},'manual':[18]})
-                page.reload(wait_until='networkidle'); page.get_by_role('button',name=l('全部','All'),exact=True).click()
-                expect(row.get_by_label(l('本击目标','Attack target'),exact=True)).to_be_disabled()
-                row.get_by_label(l('命中情况','Attack outcome'),exact=True).select_option('critical')
-                expect(row).to_contain_text('2d6')
+                page.reload(wait_until='networkidle'); ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+                expect(ready(row.get_by_label(l('本击目标','Attack target'),exact=True), interact=False)).to_be_disabled()
+                ready(row.get_by_label(l('命中情况','Attack outcome'),exact=True)).select_option('critical')
+                expect(ready(row, interact=False)).to_contain_text('2d6')
                 before=record(id)
-                row.get_by_test_id('quick-damage').dblclick()
-                expect(row.get_by_test_id('weapon-mark-target')).to_contain_text(l('命中后自动附加','Automatically added on hit'))
+                ready(row.get_by_test_id('quick-damage')).dblclick()
+                expect(ready(row.get_by_test_id('weapon-mark-target'), interact=False)).to_contain_text(l('命中后自动附加','Automatically added on hit'))
                 state=combat(id); result=state['history'][0]
                 assert result['kind']=='damage' and len(result['rows'])==2 and len(result['rows'][1]['dice'])==2, result
                 assert result['markAttack']['mark']['spellId']==spell and result['target']=='Guard'
                 assert record(id)['revision']==before['revision']+1, 'double click resolves once'
                 assert record(id)['pact_slots_used']==before['pact_slots_used']
-                row.scroll_into_view_if_needed()
+                ready(row).scroll_into_view_if_needed()
                 page.screenshot(path=str(artifacts/f'mark-weapon-{spell}-{lang}.png'))
                 if spell=='hex':
                     beam=page.get_by_test_id('combat-action-spell:eldritch-blast')
                     assert beam.get_by_test_id('quick-attack').count()==0, 'built-in spell must use its paid cast record'
-                    beam.get_by_test_id('quick-cast-cantrip').click()
+                    ready(beam.get_by_test_id('quick-cast-cantrip')).click()
                     instance=beam.get_by_test_id('spell-roll-instance-0')
-                    instance.get_by_label(l('录入实体骰','Enter physical dice'),exact=True).check()
-                    instance.get_by_role('textbox',name=l('攻击目标','Attack target'),exact=True).fill('Guard')
-                    instance.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True).fill('20')
-                    instance.get_by_test_id('spell-roll-attack').click()
-                    expect(instance.get_by_test_id('spell-mark-damage')).to_contain_text('2d6')
-                    page.reload(wait_until='networkidle'); page.get_by_role('button',name=l('全部','All'),exact=True).click()
-                    expect(instance.get_by_test_id('spell-mark-damage')).to_contain_text('Guard')
-                    instance.get_by_label(l('录入实体骰','Enter physical dice'),exact=True).check()
-                    instance.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True).fill('2,3')
-                    instance.get_by_role('textbox',name=l('诅咒原始骰点','Raw Hex dice'),exact=True).fill('4,5')
-                    instance.get_by_test_id('spell-roll-damage').dblclick()
-                    expect(instance.get_by_test_id('spell-damage-total')).to_have_text('14')
+                    ready(instance.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+                    ready(instance.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Guard')
+                    ready(instance.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True)).fill('20')
+                    ready(instance.get_by_test_id('spell-roll-attack')).click()
+                    expect(ready(instance.get_by_test_id('spell-mark-damage'), interact=False)).to_contain_text('2d6')
+                    page.reload(wait_until='networkidle'); ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+                    expect(ready(instance.get_by_test_id('spell-mark-damage'), interact=False)).to_contain_text('Guard')
+                    ready(instance.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+                    ready(instance.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True)).fill('2,3')
+                    ready(instance.get_by_role('textbox',name=l('诅咒原始骰点','Raw Hex dice'),exact=True)).fill('4,5')
+                    ready(instance.get_by_test_id('spell-roll-damage')).dblclick()
+                    expect(ready(instance.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('14')
                     assert combat(id)['history'][0]['rows'][1]['damageType']=='necrotic'
-                    instance.scroll_into_view_if_needed(); page.screenshot(path=str(artifacts/f'mark-spell-{lang}.png'))
+                    ready(instance).scroll_into_view_if_needed(); page.screenshot(path=str(artifacts/f'mark-spell-{lang}.png'))
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'no horizontal overflow'
                 assert page.get_by_role('dialog').count()==0
             assert not errors, errors

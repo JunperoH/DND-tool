@@ -19,7 +19,8 @@ const { initDatabases, closeDatabases, queryOne, queryAll } = await import('../s
 const {getWildShapeForm}=await import('../server/wild-shape-catalog.js');
 try {
 await initDatabases();
-const { createCharacterRecord, loadCharacterRecord, updateCharacterRecord, toPortablePayload, applyCharacterAction } = await import('../server/character-store.js');
+const { loadCharacterRecord, updateCharacterRecord, toPortablePayload, applyCharacterAction } = await import('../server/character-store.js');
+const { createTrackedCharacterRecord: createCharacterRecord } = await import('./tracked-fixture.js');
 const SQL = await initSqlJs();
 const db = new SQL.Database();
 db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));

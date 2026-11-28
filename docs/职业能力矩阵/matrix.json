@@ -31490,7 +31490,7 @@
     },
     {
       "key": "feature:dragon-ancestor-black---acid-damage",
-      "source_hash": "96118289dcadefd4994aa93e6a12cbe6ba1e83d6b92f8c30a8445e43872210dc",
+      "source_hash": "5110705a0492d7b8d27b34f84ad289746672f94963ade95d41be91bcff0cf42d",
       "source": {
         "id": "dragon-ancestor-black---acid-damage",
         "index_key": "dragon-ancestor-black---acid-damage",
@@ -31503,8 +31503,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-black---acid-damage"
       },
       "status": null,
@@ -31512,7 +31512,7 @@
     },
     {
       "key": "feature:dragon-ancestor-blue---lightning-damage",
-      "source_hash": "857039db99867171ae9baa3a53e647426d2fb9388ff0eeb7a13649995de841d7",
+      "source_hash": "b73d731a4164d55f1269fab9f44d63b340200d083755782aa89f0653867a97d6",
       "source": {
         "id": "dragon-ancestor-blue---lightning-damage",
         "index_key": "dragon-ancestor-blue---lightning-damage",
@@ -31525,8 +31525,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-blue---lightning-damage"
       },
       "status": null,
@@ -31534,7 +31534,7 @@
     },
     {
       "key": "feature:dragon-ancestor-brass---fire-damage",
-      "source_hash": "b83e7a8506fce4530289bf15b3e91a10b3ddacd3c42a395b4904829d5d596ee5",
+      "source_hash": "8eacc25df81ec97d72295216018d80ec19e1a75609387e86ece71232c99a43fc",
       "source": {
         "id": "dragon-ancestor-brass---fire-damage",
         "index_key": "dragon-ancestor-brass---fire-damage",
@@ -31547,8 +31547,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-brass---fire-damage"
       },
       "status": null,
@@ -31556,7 +31556,7 @@
     },
     {
       "key": "feature:dragon-ancestor-bronze---lightning-damage",
-      "source_hash": "89b4f85be99c5b366fa276f9d510d4a5cbb29cb3a1420b8cd36952ce2a5102e4",
+      "source_hash": "214a59d66985a1ad7edf446c07bb01092cecec6eddf550cce947dcc27e67f7b6",
       "source": {
         "id": "dragon-ancestor-bronze---lightning-damage",
         "index_key": "dragon-ancestor-bronze---lightning-damage",
@@ -31569,8 +31569,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-bronze---lightning-damage"
       },
       "status": null,
@@ -31578,7 +31578,7 @@
     },
     {
       "key": "feature:dragon-ancestor-copper---acid-damage",
-      "source_hash": "27bd813ad876c132e3354b4d5f3b5aa5fcd68d9c21d34bc0caa5ea66b5233874",
+      "source_hash": "3c8dc3e52fa4ef1fe1dbd0f6caab570035f1e1a36e56fa49bf3906d5fe72b615",
       "source": {
         "id": "dragon-ancestor-copper---acid-damage",
         "index_key": "dragon-ancestor-copper---acid-damage",
@@ -31591,8 +31591,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-copper---acid-damage"
       },
       "status": null,
@@ -31600,7 +31600,7 @@
     },
     {
       "key": "feature:dragon-ancestor-gold---fire-damage",
-      "source_hash": "3897e003af50666f5c5465c2b5ad411ad70b82e00ebcf638323ad5d7efb70882",
+      "source_hash": "c7d33414fe7c412462f5f42e0612c6dd95318849721fa360587135c0b48cf5cc",
       "source": {
         "id": "dragon-ancestor-gold---fire-damage",
         "index_key": "dragon-ancestor-gold---fire-damage",
@@ -31613,8 +31613,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-gold---fire-damage"
       },
       "status": null,
@@ -31622,7 +31622,7 @@
     },
     {
       "key": "feature:dragon-ancestor-green---poison-damage",
-      "source_hash": "d49f1838918c4c24d34d10aea4e49ad2ddfa147ad4bb56fb0296ad02abe3689d",
+      "source_hash": "f6490e848401fb7e6c2de1f353ed02ddd07c6d9c2231f40eb8e6914d9f48af02",
       "source": {
         "id": "dragon-ancestor-green---poison-damage",
         "index_key": "dragon-ancestor-green---poison-damage",
@@ -31635,8 +31635,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-green---poison-damage"
       },
       "status": null,
@@ -31644,7 +31644,7 @@
     },
     {
       "key": "feature:dragon-ancestor-red---fire-damage",
-      "source_hash": "0dcd5024cd9a2422d4f3f279139a3d78a8785301c62c74671dee0a860f044bdb",
+      "source_hash": "8ff9aab24dca93e9937078c09a2a4a4e6b4c556897be6925989a8101ea87537b",
       "source": {
         "id": "dragon-ancestor-red---fire-damage",
         "index_key": "dragon-ancestor-red---fire-damage",
@@ -31657,8 +31657,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-red---fire-damage"
       },
       "status": null,
@@ -31666,7 +31666,7 @@
     },
     {
       "key": "feature:dragon-ancestor-silver---cold-damage",
-      "source_hash": "5dfbddf24b951129094b7b59767f493e519a4ff94cae3e19adca492510401296",
+      "source_hash": "8e9eabce4bf1ea82c0f50b5d039baf7b19a18fd4cf59ed194f929aa42a3ef098",
       "source": {
         "id": "dragon-ancestor-silver---cold-damage",
         "index_key": "dragon-ancestor-silver---cold-damage",
@@ -31679,8 +31679,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-silver---cold-damage"
       },
       "status": null,
@@ -31688,7 +31688,7 @@
     },
     {
       "key": "feature:dragon-ancestor-white---cold-damage",
-      "source_hash": "22b4dda0892c360440610781314114d9a50c6c3cbc660ee065c65648378d60cf",
+      "source_hash": "c8dc1684ef6ee552225771c210611b909372333d7b5de6e77642f79e71415231",
       "source": {
         "id": "dragon-ancestor-white---cold-damage",
         "index_key": "dragon-ancestor-white---cold-damage",
@@ -31701,8 +31701,8 @@
         "description_en": "At 1st level, you choose one type of dragon as your ancestor. The damage type associated with each dragon is used by features you gain later.\n\nYou can speak, read, and write Draconic. Additionally, whenever you make a Charisma check when interacting with dragons, your proficiency bonus is doubled if it applies to the check.",
         "description_zh": "你可以选择你的龙族先祖的龙种类型，这决定了你血统带来的伤害类型。\n\n你的选择在1级、6级、14级和18级赋予你特性。",
         "choices_json": null,
-        "is_optional": 0,
-        "feature_type": "subclass",
+        "is_optional": 1,
+        "feature_type": "subclass_option",
         "url": "/api/2014/features/dragon-ancestor-white---cold-damage"
       },
       "status": null,
@@ -31732,7 +31732,7 @@
     },
     {
       "key": "feature:dragon-wings",
-      "source_hash": "8b43dc57017961dedd5d6598e16631ad5d5450d1dd1e35eb1d0891a1e3d3bac1",
+      "source_hash": "0322e1d49b065eebcb8eb21ed8fd38c28edce8560e3cb975c4e528265d84ccfa",
       "source": {
         "id": "dragon-wings",
         "index_key": "dragon-wings",
@@ -31743,7 +31743,7 @@
         "name_zh": "龙翼",
         "level": 14,
         "description_en": "At 14th level, you gain the ability to sprout a pair of dragon wings from your back, gaining a flying speed equal to your current speed. You can create these wings as a bonus action on your turn. They last until you dismiss them as a bonus action on your turn.\n\nYou can’t manifest your wings while wearing armor unless the armor is made to accommodate them, and clothing not made to accommodate your wings might be destroyed when you manifest them.",
-        "description_zh": "在14级时，你获得从你的背部生出龙翼的能力，获得等于你当前速度的飞行速度。你可以在任何时候以一个附赠动作生出这些翅膀，它们持续到你再次以一个附赠动作收回它们或你死亡。\n\n你不能在穿戴护甲时生出翅膀，如果你已经生出翅膀则护甲必须适应翅膀。",
+        "description_zh": "从14级起，你可以在自己的回合以一个附赠动作从背部生出一对龙翼，获得等于你当前速度的飞行速度。龙翼持续存在，直到你在自己的回合以一个附赠动作将其收起。\n\n穿戴护甲时，你不能展开龙翼，除非该护甲专门适配龙翼。展开龙翼时，未适配龙翼的衣物可能被毁坏。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -31754,7 +31754,7 @@
     },
     {
       "key": "feature:draconic-presence",
-      "source_hash": "2d78959cc7c4bfc4d0082e8ba0962f4dddf08746bbdae4580e31c50238c799bd",
+      "source_hash": "0ad8433498fc76115b20ae9f19e2309578c251c8dc75249e0ca040615b2adb40",
       "source": {
         "id": "draconic-presence",
         "index_key": "draconic-presence",
@@ -31765,7 +31765,7 @@
         "name_zh": "龙族存在",
         "level": 18,
         "description_en": "Beginning at 18th level, you can channel the dread presence of your dragon ancestor, causing those around you to become awestruck or frightened. As an action, you can spend 5 sorcery points to draw on this power and exude an aura of awe or fear (your choice) to a distance of 60 feet. For 1 minute or until you lose your concentration (as if you were casting a concentration spell), each hostile creature that starts its turn in this aura must succeed on a Wisdom saving throw or be charmed (if you chose awe) or frightened (if you chose fear) until the aura ends. A creature that succeeds on this saving throw is immune to your aura for 24 hours.",
-        "description_zh": "从18级开始，你可以以一个动作散发恐惧或魅力的灵光。选择其中一种，灵光在你10尺范围内持续，直到你失能、你以一个附赠动作结束它、或你死亡。灵光中的每个敌对生物在开始其回合时必须进行感知豁免，失败则被魅惑（魅力灵光）或恐吓（恐惧灵光）直到灵光结束。豁免成功的生物在24小时内免疫此灵光。",
+        "description_zh": "从18级起，你可以引导龙族先祖令人敬畏的威势。你可以使用一个动作并消耗5术法点，散发半径60尺的敬畏或恐惧灵光（由你选择）。灵光持续1分钟，或直到你失去专注，如同维持一个需要专注的法术。\n\n在此灵光内开始其回合的每个敌对生物必须进行一次感知豁免。失败者被你魅惑（敬畏灵光）或因你而恐慌（恐惧灵光），直到灵光结束。豁免成功的生物在24小时内免疫你的灵光。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -31820,7 +31820,7 @@
     },
     {
       "key": "feature:shadow-magic--hound-of-ill-omen--lvl6",
-      "source_hash": "446c48465a21db368b754ad5f610b86550185ee9e04fd0a3e4d12c2b8501fe9e",
+      "source_hash": "7c25c74fbc5cffe68825d61688700d25a8af30cc5d2f006e8f1c5f10ae822cb5",
       "source": {
         "id": "shadow-magic--hound-of-ill-omen--lvl6",
         "index_key": "hound-of-ill-omen",
@@ -31831,7 +31831,7 @@
         "name_zh": "凶兆猎犬",
         "level": 6,
         "description_en": "At 6th level, you gain the ability to call forth a howling creature of darkness to harass your foes. As a bonus action, you can spend 3 sorcery points to magically summon a hound of ill omen to target one creature you can see within 120 feet of you. The hound uses the dire wolf’s statistics (see the Monster Manual or appendix C in the Player’s Handbook ), with the following changes: The hound is size Medium, not Large, and it counts as a monstrosity, not a beast.\n\nIt appears with a number of temporary hit points equal to half your sorcerer level. \n It can move through other creatures and objects as if they were difficult terrain. The hound takes 5 force damage if it ends its turn inside an object. \n At the start of its turn, the hound automatically knows its target's location. If the target was hidden, it is no longer hidden from the hound.\n\nThe hound appears in an unoccupied space of your choice within 30 feet of the target. Roll initiative for the hound. On its turn, it can move only toward its target by the most direct route, and it can use its action only to attack its target. The hound can make opportunity attacks, but only against its target. Additionally, while the hound is within 5 feet of the target, the target has disadvantage on saving throws against any spell you cast. The hound disappears if it is reduced to 0 hit points, if its target is reduced to 0 hit points, or after 5 minutes.",
-        "description_zh": "6级时，你获得一种能力，你能够驱使嚎叫的幽暗生物来折磨你的敌人的。你可以以一个附赠动作消耗3点术法点选择一个120尺内你可见的生物作为目标，用魔法召唤一头凶兆猎犬的猎犬去猎杀它。凶兆猎犬用恐狼 Dire Wolf的模板但有以下变化：\n• 猎犬的体型由大体型变为中等体型，猎犬视作怪兽而不是野兽。\n• 当猎犬被召唤时获得等同于你术士等级一半的临时生命值。\n• 猎犬可以像穿越困难地形一样穿过其他生物或物体。如果当猎犬的回合结束时处于某个物体内则会受到5点的力场伤害。\n• 当猎犬的回合开始时，自动知晓猎物的所在。如果目标处于躲藏状态，它对猎犬来说不再处于该状态。\n猎犬被召唤时出现在目标30尺内一个由你选择的空间。为猎犬投掷先攻。当猎犬行动时，它只能以最短路径冲向目标猎物，以及只能在攻击目标猎物时执行动作。猎犬可以使用借机攻击，但对象只能是目标猎物。此外，当凶兆猎犬在目标猎物5尺内时，目标对你所释放的任何法术的豁免上都承受劣势。凶兆猎犬会在它自己降为0血、猎物降为0血或5分钟后消失。",
+        "description_zh": "6级时，你获得一种能力，你能够驱使嚎叫的幽暗生物来折磨你的敌人的。你可以以一个附赠动作消耗3点术法点选择一个120尺内你可见的生物作为目标，用魔法召唤一头凶兆猎犬的猎犬去猎杀它。凶兆猎犬用恐狼 Dire Wolf的模板但有以下变化：\n• 猎犬的体型由大体型变为中等体型，猎犬视作怪兽而不是野兽。\n• 当猎犬被召唤时获得等同于你术士等级一半的临时生命值。\n• 猎犬可以像穿越困难地形一样穿过其他生物或物体。如果当猎犬的回合结束时处于某个物体内则会受到5点的力场伤害。\n• 当猎犬的回合开始时，自动知晓猎物的所在。如果目标处于躲藏状态，它对猎犬来说不再处于该状态。\n猎犬被召唤时出现在目标30尺内一个由你选择的未被占据的空间。为猎犬投掷先攻。当猎犬行动时，它只能以最短路径冲向目标猎物，以及只能在攻击目标猎物时执行动作。猎犬可以使用借机攻击，但对象只能是目标猎物。此外，当凶兆猎犬在目标猎物5尺内时，目标对你所释放的任何法术的豁免上都承受劣势。凶兆猎犬会在它自己降为0血、猎物降为0血或5分钟后消失。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -31886,7 +31886,7 @@
     },
     {
       "key": "feature:storm-sorcery--tempestuous-magic--lvl1",
-      "source_hash": "c0657602802131edbd7b2cd33ed1b433dc3ab3caf966d9440eee3ea60ff28473",
+      "source_hash": "ac0fa2234ef4684583006d19ca455008622b31c6730769c96f9a2ee1312507eb",
       "source": {
         "id": "storm-sorcery--tempestuous-magic--lvl1",
         "index_key": "tempestuous-magic",
@@ -31897,7 +31897,7 @@
         "name_zh": "暴风魔法",
         "level": 1,
         "description_en": "Starting at 1st level, you can use a bonus action on your turn to cause whirling gusts of elemental air to briefly surround you, immediately before or after you cast a spell of 1st level or higher. Doing so allows you to fly up to 10 feet without provoking opportunity attacks.",
-        "description_zh": "从1级起，你与风元素魔法紧密联系起来。每当你在你自己的行动轮内施展一个并非戏法的法术时，你可以用附赠动作导致旋转的风元素飙风围绕着你。此时你可以飞行10尺，而不引起借机攻击。",
+        "description_zh": "从1级起，你可以在自己的回合中，紧接施放一个1环或更高环阶法术之前或之后，使用一个附赠动作使旋转的元素气流短暂环绕你。你可以因此飞行至多10尺，且不引发借机攻击。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -31952,7 +31952,7 @@
     },
     {
       "key": "feature:storm-sorcery--storm-guide--lvl6",
-      "source_hash": "a48882baf0b5ab5051537f9d2f2387dbd52965439367a08e98f9f85d3cd5c474",
+      "source_hash": "ee1cb2ad03e0adcd4735415695d80ed3224f2c9be2cc6a0a0367358737620206",
       "source": {
         "id": "storm-sorcery--storm-guide--lvl6",
         "index_key": "storm-guide",
@@ -31963,7 +31963,7 @@
         "name_zh": "风暴导向",
         "level": 6,
         "description_en": "At 6th level, you gain the ability to subtly control the weather around you.\n\nIf it is raining, you can use an action to cause the rain to stop falling in a 20-foot-radius sphere centered on you. You can end this effect as a bonus action.\n\nIf it is windy, you can use a bonus action each round to choose the direction that the wind blows in a 100-foot-radius sphere centered on you. The wind blows in that direction until the end of your next turn. This feature doesn't alter the speed of the wind.",
-        "description_zh": "从6级起，你获得对你周边气象的微妙掌控。\n如果正在下雨，你可以用一个动作，使你身边20尺半径的范围停止下雨。你可以以一个附赠动作终止这一效果。\n如果正在刮风，你可以每轮以一个附赠动作掌控你身边一百尺半径范围的风向。风会保持吹往你指定的方向，直到你的下一个行动轮。你无法改变风速。",
+        "description_zh": "从6级起，你获得对你周边气象的微妙掌控。\n如果正在下雨，你可以用一个动作，使你身边20尺半径的范围停止下雨。你可以以一个附赠动作终止这一效果。\n如果正在刮风，你可以每轮以一个附赠动作掌控你身边一百尺半径范围的风向。风会保持吹往你指定的方向，直到你的下一个回合结束。你无法改变风速。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -31974,7 +31974,7 @@
     },
     {
       "key": "feature:storm-sorcery--storm-fury--lvl14",
-      "source_hash": "cdd8ab514d77ba3e7ecd103cb666136d94f7759a5ef61a67dee5f929f9b7b759",
+      "source_hash": "bda4302930fc5d6f8b39c33e50f6da38c2bfac9951b9f8869c4cf0be49d3fbf4",
       "source": {
         "id": "storm-sorcery--storm-fury--lvl14",
         "index_key": "storm-fury",
@@ -31985,7 +31985,7 @@
         "name_zh": "暴风狂怒",
         "level": 14,
         "description_en": "Starting at 14th level, when you are hit by a melee attack, you can use your reaction to deal lightning damage to the attacker. The damage equals your sorcerer level. The attacker must also make a Strength saving throw against your sorcerer spell save DC. On a failed save, the attacker is pushed in a straight line up to 20 feet away from you.",
-        "description_zh": "14级起，每当你在一次近战攻击中被命中，你可以用你的反应动作对攻击者造成等于你术士等级的闪电伤害。此外，攻击者必须进行一次力量豁免，DC等于你的术士法术豁免。一旦豁免失败，攻击者将被直线推开20尺。",
+        "description_zh": "14级起，每当你在一次近战攻击中被命中，你可以用你的反应动作对攻击者造成等于你术士等级的闪电伤害。此外，攻击者必须进行一次力量豁免，DC等于你的术士法术豁免。豁免失败时，攻击者沿直线远离你被推开至多20尺。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",

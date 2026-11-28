@@ -7,7 +7,7 @@ import { useCombatResolution } from './useCombatResolution';
 import { combatInput,combatButton,combatPrimary } from './styles';
 export function ArcaneRecoveryChoiceControls({draft,zh,disabled}:{draft:ReturnType<typeof useArcaneRecoveryDraft>;zh:boolean;disabled:boolean}){
  const l=(cn:string,en:string)=>zh?cn:en;if(!draft.available)return null;
- return <fieldset disabled={disabled||draft.used} className="min-w-0 space-y-2 rounded border border-[#c2d2c9] p-3 text-sm" data-testid="arcane-recovery-choice"><legend>{l('奥术回想','Arcane Recovery')} · {l(`第 ${draft.day} 游戏日`,`Game day ${draft.day}`)}</legend>
+ return <fieldset disabled={disabled||draft.used} className="min-w-0 space-y-2 rounded border border-success-edge p-3 text-sm" data-testid="arcane-recovery-choice"><legend>{l('奥术回想','Arcane Recovery')} · {l(`第 ${draft.day} 游戏日`,`Game day ${draft.day}`)}</legend>
  <p>{draft.used?l('本游戏日已使用。长休不会切换游戏日。','Used this game day. A long rest does not change the game day.'):l(`本日未使用；最多恢复 ${draft.budget} 环级，每个法术位不高于五环。`,`Available today; recover up to ${draft.budget} combined slot levels, each no higher than level 5.`)}</p>
  {!draft.used&&<><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={e=>draft.setEnabled(e.target.checked)}/>{l('本次短休使用奥术回想','Use Arcane Recovery at this short rest')}</label>
  {draft.enabled&&<><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.studied} onChange={e=>draft.setStudied(e.target.checked)}/>{l('我在本次短休研读了法术书','I studied my spellbook during this short rest')}</label>

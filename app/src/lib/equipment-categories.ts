@@ -25,6 +25,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   'medium-armor': '中甲',
   mount: '坐骑与载具',
   'mounts-and-vehicles': '坐骑与载具',
+  'mounts-and-other-animals': '坐骑与其他动物',
   'musical-instrument': '乐器',
   'musical-instruments': '乐器',
   'other-tools': '其他工具',
@@ -33,8 +34,11 @@ const CATEGORY_LABELS: Record<string, string> = {
   'simple-melee-weapons': '简易近战武器',
   'simple-ranged-weapons': '简易远程武器',
   'simple-weapons': '简易武器',
+  'standard-gear': '常规装备',
+  'tack-harness-and-drawn-vehicles': '鞍具、挽具与畜力车辆',
   tools: '工具',
   vehicle: '坐骑与载具',
+  'waterborne-vehicles': '水上载具',
   weapon: '武器',
 };
 

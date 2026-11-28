@@ -1,0 +1,12 @@
+{
+  "bag-of-holding": {"weight": 15, "description": "袋内空间可容纳最多 500 磅或 64 立方尺，袋本身重 15 磅。取出物品需要一个动作。超载、刺穿或撕裂会毁坏袋子，内容物散入星界。放入同类异次元容器可能开启通往星界的裂隙。"},
+  "boots-of-elvenkind": {"description": "穿上时脚步无声。依赖安静移动的敏捷（隐匿）检定具有优势。"},
+  "cloak-of-protection": {"description": "需同调。穿戴时护甲等级和豁免检定均获得 +1。"},
+  "flame-tongue": {"description": "需同调。用附赠动作说出口令点燃刀刃。燃烧时命中额外造成 2d6 火焰伤害，发出 40 尺明亮光照及再往外 40 尺的微光。"},
+  "goggles-of-night": {"description": "佩戴时获得 60 尺黑暗视觉。已经具有黑暗视觉时，范围再延长 60 尺。"},
+  "ring-of-protection": {"description": "需同调。佩戴时护甲等级和豁免检定均获得 +1。"},
+  "wand-of-magic-missiles": {"description": "魔杖有 7 充能。持握时可用动作消耗一或多次充能施放魔法飞弹，消耗次数决定施法环级。每天黎明恢复 1d6 + 1 次。耗尽时掷 d20，掷出 1 则魔杖被毁。"},
+  "potion-of-healing-greater": {"description": "饮用或喂给另一角色需要一个动作，恢复 4d4 + 4 点生命值。"},
+  "potion-of-healing-superior": {"description": "饮用或喂给另一角色需要一个动作，恢复 8d4 + 8 点生命值。"},
+  "potion-of-healing-supreme": {"description": "饮用或喂给另一角色需要一个动作，恢复 10d4 + 20 点生命值。"}
+}

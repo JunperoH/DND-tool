@@ -8,14 +8,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATABASE = ROOT / "data/generated/dnd5e.db"
-DECISIONS = ROOT / "data/coverage/combat-decisions.json"
-OUTPUT = ROOT / "docs/职业能力矩阵"
+DATABASE = Path(os.environ.get("DND5E_DB_PATH") or ROOT / "data/generated/dnd5e.db")
+DECISIONS = Path(os.environ.get("DND5E_COVERAGE_DECISIONS") or ROOT / "data/coverage/combat-decisions.json")
+OUTPUT = Path(os.environ.get("DND5E_COVERAGE_OUTPUT") or ROOT / "docs/职业能力矩阵")
 STAGES = ("action", "resolution", "resources", "effects", "history")
 AXES = ("levels", "multiclass", "exhaustion", "rollback", "replay", "reload", "rest", "zh", "en", "mobile")
 LABELS = {None: "待核对", "complete": "已完成", "partial": "部分完成", "missing": "未实现", "not_applicable": "不适用"}

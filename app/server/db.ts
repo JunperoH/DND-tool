@@ -1,5 +1,6 @@
 import initSqlJs, { type Database } from 'sql.js';
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
+import { acquireCharacterFile, writeCharacterFile } from './character-file.js';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -9,6 +10,8 @@ const APP_DIR = resolve(__dirname, '..');
 let dnd5eDb: Database;
 let charactersDb: Database;
 let SQL: Awaited<ReturnType<typeof initSqlJs>>;
+let releaseCharacterFile: (() => void) | undefined;
+let saveFailure: Error | undefined;
 
 const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['revision', 'INTEGER NOT NULL DEFAULT 1'],
@@ -55,6 +58,9 @@ function migrateCharactersSchema() {
       .map((column) => String(column.name)),
   );
   const inventoryColumns = queryAll(charactersDb, 'PRAGMA table_info(character_inventory)');
+  if (!inventoryColumns.some((column) => column.name === 'item_details_json')) {
+    charactersDb.run('ALTER TABLE character_inventory ADD COLUMN item_details_json TEXT');
+  }
   if (!inventoryColumns.some((column) => column.name === 'custom_weight')) {
     charactersDb.run('ALTER TABLE character_inventory ADD COLUMN custom_weight REAL');
   }
@@ -71,10 +77,16 @@ function migrateCharactersSchema() {
 const CHARACTERS_DB_PATH = process.env.CHARACTERS_DB_PATH
   ? resolve(process.env.CHARACTERS_DB_PATH)
   : resolve(APP_DIR, 'data', 'characters.db');
-const DND5E_DB_PATH = resolve(APP_DIR, '..', 'data', 'generated', 'dnd5e.db');
+const DND5E_DB_PATH = process.env.DND5E_DB_PATH
+  ? resolve(process.env.DND5E_DB_PATH)
+  : resolve(APP_DIR, '..', 'data', 'generated', 'dnd5e.db');
 
 export async function initDatabases() {
+  if (releaseCharacterFile) throw new Error('Character database is already open');
   SQL = await initSqlJs();
+  releaseCharacterFile = acquireCharacterFile(CHARACTERS_DB_PATH);
+  saveFailure = undefined;
+  try {
 
   // Load dnd5e.db (read-only rule data)
   if (!existsSync(DND5E_DB_PATH)) {
@@ -106,6 +118,11 @@ export async function initDatabases() {
   console.log(`[DB] Characters schema initialized`);
 
   return { dnd5eDb, charactersDb };
+  } catch (error) {
+    releaseCharacterFile?.();
+    releaseCharacterFile = undefined;
+    throw error;
+  }
 }
 
 export function getDnd5eDb(): Database {
@@ -113,21 +130,34 @@ export function getDnd5eDb(): Database {
 }
 
 export function getCharactersDb(): Database {
+  if (saveFailure) throw saveFailure;
   return charactersDb;
 }
 
 export function saveCharactersDb() {
-  const data = charactersDb.export();
-  const buffer = Buffer.from(data);
-  writeFileSync(CHARACTERS_DB_PATH, buffer);
+  if (saveFailure) throw saveFailure;
+  try {
+    let data: Uint8Array;
+    try { data = charactersDb.export(); }
+    finally {
+      // sql.js export reopens the connection and resets connection PRAGMAs.
+      charactersDb.run('PRAGMA foreign_keys = ON');
+    }
+    if (queryOne(charactersDb, 'PRAGMA foreign_keys')?.foreign_keys !== 1) throw new Error('Foreign key protection could not be restored');
+    writeCharacterFile(CHARACTERS_DB_PATH, data);
+  } catch (cause) {
+    console.error('[DB] Character file persistence failed:', cause);
+    saveFailure = new Error('Character save failed. The last saved file is preserved. Restart the service before retrying.', { cause });
+    throw saveFailure;
+  }
 }
 
 export function closeDatabases() {
-  if (dnd5eDb) dnd5eDb.close();
-  if (charactersDb) {
-    saveCharactersDb();
-    charactersDb.close();
-  }
+  if (!releaseCharacterFile) return;
+  try {
+    if (dnd5eDb) dnd5eDb.close();
+    if (charactersDb) charactersDb.close(); // Successful writes are already durable; never retry a failed save here.
+  } finally { releaseCharacterFile(); releaseCharacterFile = undefined; }
 }
 
 /**

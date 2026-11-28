@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { isLocalOrigin, localAccess } from './local-access.js';
 import { initDatabases, closeDatabases } from './db.js';
 import racesRouter from './routes/races.js';
 import classesRouter from './routes/classes.js';
@@ -15,7 +16,8 @@ import rulesRouter from './routes/rules.js';
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
 
-app.use(cors());
+app.use(localAccess);
+app.use(cors({ origin: (origin, done) => done(null, origin !== undefined && isLocalOrigin(origin)) }));
 app.use(express.json({ limit: '2mb' }));
 
 // ---- API Routes ----
@@ -46,9 +48,10 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 async function main() {
   try {
     await initDatabases();
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, '127.0.0.1', () => {
       console.log(`\n  ⚔  D&D 5e API server running on http://localhost:${PORT}\n`);
     });
+    server.on('error', (error) => { console.error(error.message); closeDatabases(); process.exit(1); });
   } catch (err) {
     console.error('Failed to start server:', err);
     process.exit(1);

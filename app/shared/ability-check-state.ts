@@ -31,6 +31,7 @@ export const abilityCheckSchema = z.object({
   outcome: z.enum(['pending', 'passed', 'failed']).default('pending'),
   opportunity: z.boolean().default(true),
 });
-export const abilityChecksSchema = z.array(abilityCheckSchema).max(40).default([]);
+export const MAX_ABILITY_CHECKS = 40;
+export const abilityChecksSchema = z.array(abilityCheckSchema).max(MAX_ABILITY_CHECKS).default([]);
 export type AbilityCheck = z.infer<typeof abilityCheckSchema>;
 export const currentAbilityCheckResult = (check: AbilityCheck) => check.geniusResult ?? check.guidance ?? check.original;

@@ -1,8 +1,9 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import {newPreset,makePart} from '../shared/combat-rolls.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
-const ids:number[]=[];const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const read=async(id:number)=>(await req(`/characters/${id}`)).json();
+const ids:number[]=[];const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};const r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200){for(const k of ['revision','combat_state_json','feature_resources_json'])assert.equal(after[k],before[k],k);}return {after,command};}
 async function create(war=false){const r=await req('/characters','POST',{name:'Favored weapon API',race_id:'human',class_id:'sorcerer',subclass_id:'divine-soul',level:war?3:1,max_hp:30,current_hp:30,_classes:[{class_id:'sorcerer',subclass_id:'divine-soul',level:1},...(war?[{class_id:'cleric',subclass_id:'war',level:2}]:[])],_features:['divine-soul--favored-by-the-gods--lvl1',...(war?['channel-divinity','war--channel-divinity-guided-strike--lvl2']:[])].map(feature_id=>({feature_id,name:feature_id})),_inventory:[{equipment_id:'dagger',quantity:1,is_equipped:1}]});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}

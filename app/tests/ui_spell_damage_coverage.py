@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Selected Metamagic travels with a real cast; only isolated characters are used."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -16,7 +17,10 @@ for i, option in enumerate(options):
     level = 3 if i < 2 else 10 if i == 2 else 17
     picks.append({'choice_id': f'choice--core--metamagic--{level}', 'option_type': 'class_feature', 'option_id': feature(option), 'owner_type': 'class_feature', 'owner_id': 'metamagic-'+str(1 if i < 2 else 2 if i == 2 else 3), 'class_id': 'sorcerer', 'level': level})
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API+path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response: return json.load(response)
 
@@ -35,12 +39,12 @@ def runtime(id, body): return api(f'/characters/{id}/actions', 'POST', body)
 def action(id, selection): return runtime(id, {'type': 'resolveClassAction', 'requestId': str(uuid.uuid4()), 'expectedRevision': record(id)['revision'], 'selection': selection})
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id):
-    page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); page.get_by_role('button', name='全部', exact=True).click()
+    page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
 def row(page, id): return page.get_by_test_id('combat-action-spell:'+id)
 def no_overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def choose(row, option, slot=None):
-    row.get_by_test_id('cast-metamagic').select_option(option)
-    if slot: row.get_by_test_id('quick-slot').select_option(slot)
+    ready(row.get_by_test_id('cast-metamagic')).select_option(option)
+    if slot: ready(row.get_by_test_id('quick-slot')).select_option(slot)
 
 def update(id, body):
     request=urllib.request.Request(API+f'/characters/{id}',data=json.dumps(body).encode(),method='PUT',headers={'Content-Type':'application/json','If-Match':str(record(id)['revision'])})
@@ -65,77 +69,79 @@ try:
         browser=pw.chromium.launch(headless=True,executable_path=exe)
         page=browser.new_page(viewport={'width':1440,'height':1000}); errors=[]; page.on('pageerror',lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.setItem('dnd-language','zh')")
-        open_all(page,id); hadar=row(page,'arms-of-hadar'); hadar.get_by_test_id('quick-slot').select_option('pact')
-        hadar.get_by_test_id('quick-cast').dblclick(); expect(hadar.get_by_test_id('spell-save-summary')).to_contain_text('力量')
-        expect(hadar.get_by_test_id('spell-save-summary')).to_contain_text('成功伤害减半'); expect(hadar).to_contain_text('不能执行反应')
-        instance=hadar.get_by_test_id('spell-roll-instance-0'); expect(instance).to_contain_text('4d6')
-        instance.get_by_label('录入实体骰',exact=True).check(); instance.get_by_label('伤害原始骰点',exact=True).fill('3,4,5,6')
-        instance.get_by_test_id('spell-roll-damage').dblclick(); expect(instance.get_by_test_id('spell-damage-total')).to_have_text('18')
+        open_all(page,id); hadar=row(page,'arms-of-hadar'); ready(hadar.get_by_test_id('quick-slot')).select_option('pact')
+        ready(hadar.get_by_test_id('quick-cast')).dblclick(); expect(ready(hadar.get_by_test_id('spell-save-summary'), interact=False)).to_contain_text('力量')
+        expect(ready(hadar.get_by_test_id('spell-save-summary'), interact=False)).to_contain_text('成功伤害减半'); expect(ready(hadar, interact=False)).to_contain_text('不能执行反应')
+        instance=hadar.get_by_test_id('spell-roll-instance-0'); expect(ready(instance, interact=False)).to_contain_text('4d6')
+        ready(instance.get_by_label('录入实体骰',exact=True)).check(); ready(instance.get_by_label('伤害原始骰点',exact=True)).fill('3,4,5,6')
+        ready(instance.get_by_test_id('spell-roll-damage')).dblclick(); expect(ready(instance.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('18')
         assert record(id)['pact_slots_used']==1 and rolls(id)['instances'][0]['damage']['total']==18
-        entry=hadar.get_by_test_id('spell-roll-target-entry'); entry.get_by_label('伤害目标 1',exact=True).fill('成功目标')
-        entry.get_by_role('button',name='添加伤害目标',exact=True).click(); entry.get_by_label('伤害目标 2',exact=True).fill('失败目标')
-        entry.get_by_label('这些目标在效果范围内，需要进行本次豁免',exact=True).check(); entry.get_by_test_id('spell-roll-open-targets').dblclick()
-        expect(hadar.get_by_test_id('spell-save-session')).to_be_visible()
+        entry=hadar.get_by_test_id('spell-roll-target-entry'); ready(entry.get_by_label('伤害目标 1',exact=True)).fill('成功目标')
+        ready(entry.get_by_role('button',name='添加伤害目标',exact=True)).click(); ready(entry.get_by_label('伤害目标 2',exact=True)).fill('失败目标')
+        ready(entry.get_by_label('这些目标在效果范围内，需要进行本次豁免',exact=True)).check(); ready(entry.get_by_test_id('spell-roll-open-targets')).dblclick()
+        expect(ready(hadar.get_by_test_id('spell-save-session'), interact=False)).to_be_visible()
         for index,raw,total in [(0,'20',9),(1,'1',18)]:
             target=hadar.get_by_test_id(f'spell-save-target-{index}')
-            target.get_by_label('录入实体骰',exact=True).check(); target.get_by_label('1 颗 d20 原始点数',exact=True).fill(raw)
-            target.get_by_test_id('spell-save-submit').click(); target.get_by_test_id('spell-save-open-damage').click()
-            form=target.get_by_test_id('spell-save-damage-input'); form.get_by_role('combobox',name='伤害来源',exact=True).select_option(rolls(id)['instances'][0]['damage']['id'])
-            form.get_by_label('确认伤害属于本次豁免，输入方式符合目标规则',exact=True).check(); form.get_by_test_id('spell-save-record-damage').click()
-            expect(target.get_by_test_id('spell-target-damage')).to_contain_text(str(total))
+            ready(target.get_by_label('录入实体骰',exact=True)).check(); ready(target.get_by_label('1 颗 d20 原始点数',exact=True)).fill(raw)
+            ready(target.get_by_test_id('spell-save-submit')).click(); ready(target.get_by_test_id('spell-save-open-damage')).click()
+            form=target.get_by_test_id('spell-save-damage-input'); ready(form.get_by_role('combobox',name='伤害来源',exact=True)).select_option(rolls(id)['instances'][0]['damage']['id'])
+            ready(form.get_by_label('确认伤害属于本次豁免，输入方式符合目标规则',exact=True)).check(); ready(form.get_by_test_id('spell-save-record-damage')).click()
+            expect(ready(target.get_by_test_id('spell-target-damage'), interact=False)).to_contain_text(str(total))
         assert record(id)['pact_slots_used']==1 and record(id)['current_hp']==100
-        hadar.get_by_test_id('spell-roll-session').scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'spell-damage-hadar-desktop.png'))
+        ready(hadar.get_by_test_id('spell-roll-session')).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'spell-damage-hadar-desktop.png'))
         frozen=rolls(id); open_all(page,id); assert rolls(id)==frozen
 
         # Each stage of Hunger of Hadar has its own typed record, without another slot payment.
         turn(id); open_all(page,id)
-        hunger=row(page,'hunger-of-hadar'); hunger.get_by_test_id('quick-slot').select_option('pact'); hunger.get_by_test_id('quick-cast').click()
-        manual=hunger.get_by_test_id('spell-manual-instance-0'); manual.get_by_label('目标与触发效果',exact=True).fill('敌人甲 · 回合开始')
-        manual.get_by_label('记录伤害类型 1',exact=True).select_option('cold'); manual.get_by_label('记录伤害合计 1',exact=True).fill('7')
-        expect(manual.get_by_test_id('spell-manual-save')).to_be_disabled()
-        manual.get_by_label('该效果已触发，填写的是减免前伤害',exact=True).check(); manual.get_by_test_id('spell-manual-save').dblclick()
-        expect(manual.get_by_test_id('spell-manual-result')).to_contain_text('7'); hunger.get_by_test_id('spell-manual-next').click()
-        next=hunger.get_by_test_id('spell-manual-instance-1'); next.get_by_label('目标与触发效果',exact=True).fill('敌人甲 · 回合结束')
-        next.get_by_label('记录伤害类型 1',exact=True).select_option('acid'); next.get_by_label('记录伤害合计 1',exact=True).fill('5')
-        next.get_by_label('该效果已触发，填写的是减免前伤害',exact=True).check(); next.get_by_test_id('spell-manual-save').click()
-        expect(next.get_by_test_id('spell-manual-result')).to_contain_text('5'); assert record(id)['pact_slots_used']==2
+        hunger=row(page,'hunger-of-hadar'); ready(hunger.get_by_test_id('quick-slot')).select_option('pact'); ready(hunger.get_by_test_id('quick-cast')).click()
+        manual=hunger.get_by_test_id('spell-manual-instance-0'); ready(manual.get_by_label('目标与触发效果',exact=True)).fill('敌人甲 · 回合开始')
+        ready(manual.get_by_label('记录伤害类型 1',exact=True)).select_option('cold'); ready(manual.get_by_label('记录伤害合计 1',exact=True)).fill('7')
+        expect(ready(manual.get_by_test_id('spell-manual-save'), interact=False)).to_be_disabled()
+        ready(manual.get_by_label('该效果已触发，填写的是减免前伤害',exact=True)).check(); ready(manual.get_by_test_id('spell-manual-save')).dblclick()
+        expect(ready(manual.get_by_test_id('spell-manual-result'), interact=False)).to_contain_text('7'); ready(hunger.get_by_test_id('spell-manual-next')).click()
+        next=hunger.get_by_test_id('spell-manual-instance-1'); ready(next.get_by_label('目标与触发效果',exact=True)).fill('敌人甲 · 回合结束')
+        ready(next.get_by_label('记录伤害类型 1',exact=True)).select_option('acid'); ready(next.get_by_label('记录伤害合计 1',exact=True)).fill('5')
+        ready(next.get_by_label('该效果已触发，填写的是减免前伤害',exact=True)).check(); ready(next.get_by_test_id('spell-manual-save')).click()
+        expect(ready(next.get_by_test_id('spell-manual-result'), interact=False)).to_contain_text('5'); assert record(id)['pact_slots_used']==2
 
         # The visible recovery action uses the old cast level and does not charge another pact slot.
-        open_all(page,legacy); restored=row(page,'arms-of-hadar'); expect(restored.get_by_test_id('resume-spell-rolls')).to_be_visible()
-        restored.get_by_test_id('resume-spell-rolls').dblclick(); expect(restored.get_by_test_id('spell-roll-instance-0')).to_contain_text('4d6')
+        open_all(page,legacy); restored=row(page,'arms-of-hadar'); expect(ready(restored.get_by_test_id('resume-spell-rolls'), interact=False)).to_be_visible()
+        ready(restored.get_by_test_id('resume-spell-rolls')).dblclick(); expect(ready(restored.get_by_test_id('spell-roll-instance-0'), interact=False)).to_contain_text('4d6')
         assert record(legacy)['pact_slots_used']==1
-        restored.get_by_role('button',name='关闭本次掷骰记录',exact=True).click(); expect(restored.get_by_test_id('resume-spell-rolls')).to_have_count(0)
+        ready(restored.get_by_role('button',name='关闭本次掷骰记录',exact=True)).click(); expect(restored.get_by_test_id('resume-spell-rolls')).to_have_count(0)
 
         # English mobile: a druid uses the same flow, with separate cold and bludgeoning dice.
         page.add_init_script("localStorage.setItem('dnd-language','en')"); page.set_viewport_size({'width':390,'height':844})
-        page.goto(f'{UI}/characters/{mobile}',wait_until='networkidle'); page.get_by_role('button',name='All',exact=True).click()
-        storm=row(page,'ice-storm'); storm.get_by_test_id('quick-slot').select_option('regular:5'); storm.get_by_test_id('quick-cast').click()
-        view=storm.get_by_test_id('spell-roll-instance-0'); view.get_by_label('Enter physical dice',exact=True).check()
-        view.get_by_label('Raw damage dice',exact=True).fill('1,2,3'); view.get_by_label('Raw damage dice · Cold',exact=True).fill('1,2,3,4')
-        view.get_by_test_id('spell-roll-damage').click(); expect(view.get_by_test_id('spell-damage-total')).to_have_text('16')
+        page.goto(f'{UI}/characters/{mobile}',wait_until='networkidle'); ready(page.get_by_role('button',name='All',exact=True)).click()
+        storm=row(page,'ice-storm'); ready(storm.get_by_test_id('quick-slot')).select_option('regular:5'); ready(storm.get_by_test_id('quick-cast')).click()
+        view=storm.get_by_test_id('spell-roll-instance-0'); ready(view.get_by_label('Enter physical dice',exact=True)).check()
+        ready(view.get_by_label('Raw damage dice',exact=True)).fill('1,2,3'); ready(view.get_by_label('Raw damage dice · Cold',exact=True)).fill('1,2,3,4')
+        ready(view.get_by_test_id('spell-roll-damage')).click(); expect(ready(view.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('16')
         assert [p['type'] for p in rolls(mobile)['instances'][0]['damage']['parts']]==['bludgeoning','cold']
-        view.scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'spell-damage-mixed-mobile.png'))
-        turn(mobile); page.goto(f'{UI}/characters/{mobile}',wait_until='networkidle'); page.get_by_role('button',name='All',exact=True).click()
-        moon=row(page,'moonbeam'); moon.get_by_test_id('quick-slot').select_option('regular:2'); moon.get_by_test_id('quick-cast').click()
+        ready(view).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'spell-damage-mixed-mobile.png'))
+        turn(mobile); page.goto(f'{UI}/characters/{mobile}',wait_until='networkidle'); ready(page.get_by_role('button',name='All',exact=True)).click()
+        moon=row(page,'moonbeam'); ready(moon.get_by_test_id('quick-slot')).select_option('regular:2'); ready(moon.get_by_test_id('quick-cast')).click()
         long_effect=('Enemy enters the beam; ' * 12)[:200]
-        view=moon.get_by_test_id('spell-manual-instance-0'); view.get_by_label('Target and triggered effect',exact=True).fill(long_effect)
-        view.get_by_label('Recorded damage type 1',exact=True).select_option('radiant'); view.get_by_label('Recorded damage total 1',exact=True).fill('11')
-        view.get_by_label('The effect triggered; these are damage totals before reductions',exact=True).check(); view.get_by_test_id('spell-manual-save').click()
-        expect(view.get_by_test_id('spell-manual-result')).to_contain_text('11'); expect(view.get_by_test_id('spell-manual-result')).to_contain_text(long_effect)
-        view.scroll_into_view_if_needed(); no_overflow(page)
+        view=moon.get_by_test_id('spell-manual-instance-0'); ready(view.get_by_label('Target and triggered effect',exact=True)).fill(long_effect)
+        ready(view.get_by_label('Recorded damage type 1',exact=True)).select_option('radiant'); ready(view.get_by_label('Recorded damage total 1',exact=True)).fill('11')
+        ready(view.get_by_label('The effect triggered; these are damage totals before reductions',exact=True)).check(); ready(view.get_by_test_id('spell-manual-save')).click()
+        expect(ready(view.get_by_test_id('spell-manual-result'), interact=False)).to_contain_text('11'); expect(ready(view.get_by_test_id('spell-manual-result'), interact=False)).to_contain_text(long_effect)
+        ready(view).scroll_into_view_if_needed(); no_overflow(page)
         page.screenshot(path=str(artifacts/'spell-damage-manual-mobile.png'))
-        page.goto(f'{UI}/characters/{ranger}',wait_until='networkidle'); page.get_by_role('button',name='All',exact=True).click()
-        barrage=row(page,'conjure-barrage'); barrage.get_by_test_id('quick-slot').select_option('regular:3'); barrage.get_by_test_id('quick-cast').click()
-        view=barrage.get_by_test_id('spell-roll-instance-0'); expect(view.get_by_test_id('spell-roll-damage')).to_be_disabled()
-        view.get_by_label('Damage type for this spell',exact=True).select_option('slashing')
-        view.get_by_label('Enter physical dice',exact=True).check(); view.get_by_label('Raw damage dice',exact=True).fill('3,4,5')
-        view.get_by_test_id('spell-roll-damage').click(); expect(view.get_by_test_id('spell-damage-total')).to_have_text('12')
+        page.goto(f'{UI}/characters/{ranger}',wait_until='networkidle'); ready(page.get_by_role('button',name='All',exact=True)).click()
+        barrage=row(page,'conjure-barrage'); ready(barrage.get_by_test_id('quick-slot')).select_option('regular:3'); ready(barrage.get_by_test_id('quick-cast')).click()
+        view=barrage.get_by_test_id('spell-roll-instance-0'); expect(ready(view.get_by_test_id('spell-roll-damage'), interact=False)).to_be_disabled()
+        ready(view.get_by_label('Damage type for this spell',exact=True)).select_option('slashing')
+        ready(view.get_by_label('Enter physical dice',exact=True)).check(); ready(view.get_by_label('Raw damage dice',exact=True)).fill('3,4,5')
+        ready(view.get_by_test_id('spell-roll-damage')).click(); expect(ready(view.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('12')
         assert rolls(ranger)['instances'][0]['damage']['parts'][0]['type']=='slashing'
-        page.goto(f'{UI}/characters/{lure}',wait_until='networkidle'); page.get_by_role('button',name='All',exact=True).click()
-        lash=row(page,'lightning-lure'); lash.get_by_test_id('quick-cast-cantrip').click()
-        view=lash.get_by_test_id('spell-roll-instance-0'); expect(view.get_by_test_id('spell-roll-damage')).to_be_disabled()
-        view.get_by_test_id('spell-damage-trigger').check(); view.get_by_test_id('spell-roll-damage').click()
-        expect(view.get_by_test_id('spell-damage-result')).to_be_visible(); assert len(rolls(lure)['instances'][0]['damage']['parts'][0]['dice'])==2
+        page.goto(f'{UI}/characters/{lure}',wait_until='networkidle'); ready(page.get_by_role('button',name='All',exact=True)).click()
+        lash=row(page,'lightning-lure'); ready(lash.get_by_test_id('quick-cast-cantrip')).click()
+        view=lash.get_by_test_id('spell-roll-instance-0'); expect(ready(view.get_by_test_id('spell-roll-damage'), interact=False)).to_be_disabled()
+        # Physical-dice preference persists across characters; supply both cantrip dice.
+        ready(view.get_by_label('Raw damage dice', exact=True)).fill('3,4')
+        ready(view.get_by_test_id('spell-damage-trigger')).check(); ready(view.get_by_test_id('spell-roll-damage')).click()
+        expect(ready(view.get_by_test_id('spell-damage-result'), interact=False)).to_be_visible(); assert len(rolls(lure)['instances'][0]['damage']['parts'][0]['dice'])==2
         assert not errors,errors; browser.close()
     print('Spell damage UI: Hadar pact dice/history/STR saves/half damage, direct normal targets, staged typed records, paid legacy recovery, mixed druid damage and bilingual 390px passed')
 finally:

@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -56,17 +60,17 @@ try:
     page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     panel=page.get_by_test_id(panel_id);button=panel.get_by_test_id(button_id)
     if origin=='aberrant-mind':
-     panel.get_by_test_id('implosion-from').fill('Bridge');panel.get_by_test_id('implosion-to').fill('Balcony');panel.get_by_test_id('implosion-dice').fill('3 5 7');panel.get_by_test_id('implosion-confirm').check()
+     ready(panel.get_by_test_id('implosion-from')).fill('Bridge');ready(panel.get_by_test_id('implosion-to')).fill('Balcony');ready(panel.get_by_test_id('implosion-dice')).fill('3 5 7');ready(panel.get_by_test_id('implosion-confirm')).check()
     elif origin=='clockwork-soul':
-     panel.get_by_test_id('cavalcade-cube').fill('East from my square');panel.get_by_test_id('cavalcade-confirm').check()
-    expect(button).to_be_disabled();panel.get_by_test_id('feature-wild-action').select_option(grant);expect(button).to_be_enabled()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):button.click()
-    expect(button).to_be_disabled();cs=state(id)['classState'];receipt=cs['sorcerer']['surge']['actions'][0]['used'];assert receipt['kind']=='other'
+     ready(panel.get_by_test_id('cavalcade-cube')).fill('East from my square');ready(panel.get_by_test_id('cavalcade-confirm')).check()
+    expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('feature-wild-action')).select_option(grant);expect(ready(button, interact=False)).to_be_enabled()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(button).click()
+    expect(ready(button, interact=False)).to_be_disabled();cs=state(id)['classState'];receipt=cs['sorcerer']['surge']['actions'][0]['used'];assert receipt['kind']=='other'
     assert cs['ownTurn']==False and cs['attacks']['normalUsed']==True and cs['attacks']['surgeAvailable']==True
     assert used(id)==cost
-    open_all(page,id,en);expect(panel.get_by_test_id('feature-wild-action')).to_have_count(0);expect(button).to_be_disabled()
+    open_all(page,id,en);expect(panel.get_by_test_id('feature-wild-action')).to_have_count(0);expect(ready(button, interact=False)).to_be_disabled()
     assert state(id)['classState']['sorcerer']['surge']['actions'][0]['used']==receipt
-    panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('surge-feature-'+origin+('-en' if en else '-zh')+'.png')))
+    ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('surge-feature-'+origin+('-en' if en else '-zh')+'.png')))
     assert not errors,errors;page.close()
   for en in [False,True]:
    grant=str(uuid.uuid4());saved=state(seed);cs=saved['classState'];cs['ownTurn']=False
@@ -74,10 +78,10 @@ try:
    id=create(18,combat_state_json=json.dumps(saved))
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050})
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   page.get_by_test_id('combat-action-spell:fire-bolt').get_by_test_id('action-details').click()
-   dialog=page.get_by_role('dialog');dialog.get_by_test_id('spell-wild-action').select_option(grant)
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):dialog.get_by_test_id('cast-action').click()
-   expect(dialog.get_by_test_id('cast-action')).to_be_disabled();cs=state(id)['classState']
+   ready(page.get_by_test_id('combat-action-spell:fire-bolt').get_by_test_id('action-details')).click()
+   dialog=page.get_by_role('dialog');ready(dialog.get_by_test_id('spell-wild-action')).select_option(grant)
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(dialog.get_by_test_id('cast-action')).click()
+   expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_be_disabled();cs=state(id)['classState']
    assert cs['spellCasts'][0]['wildActionId']==grant and cs['sorcerer']['surge']['actions'][0]['used']['kind']=='spell'
    assert cs['ownTurn']==False
    overflow(page);page.screenshot(path=str(artifacts/('surge-advanced-'+('en' if en else 'zh')+'.png')))

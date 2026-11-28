@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import { FOE_SLAYER as FS,type FoeSlayerChoice } from '../shared/foe-slayer-state.js';
 import { FAVORED_ENEMY_FEATURES as FEATURES } from '../shared/ranger-feature-choice.js';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ const base = process.env.API_BASE!;
 if (!base || /:3001(?:\/|$)/.test(base)) throw Error('Use the isolated test stack');
 const ids: number[] = [];
 async function req(path: string, method = 'GET', body?: unknown, revision?: number) {
-  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body)) });
 }
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const combat = (record: { combat_state_json: string }) => readCombatState(record.combat_state_json);

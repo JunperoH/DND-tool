@@ -31,7 +31,7 @@ try:
         for query in ['Silvery Barbs','silvery','锐言术']:
             search.fill(query)
             expect(page.get_by_test_id('creation-spell-silvery-barbs')).to_be_visible()
-        expect(page.get_by_test_id('creation-spell-silvery-barbs')).to_contain_text('斯翠海文')
+        expect(page.get_by_test_id('creation-spell-silvery-barbs').locator('xpath=..')).to_contain_text('斯翠海文')
         page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
         page.get_by_role('button',name='反应',exact=True).click()
         page.get_by_test_id('open-spell-spell:silvery-barbs').click()

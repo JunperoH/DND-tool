@@ -2785,6 +2785,11 @@ def backfill_character_creation_choices(
         SELECT id, name_en, name_zh, language_count
         FROM backgrounds
         WHERE language_count > 0 AND source='phb2014'
+          AND NOT EXISTS (
+            SELECT 1 FROM entity_provenance p
+            WHERE p.entity_type='background' AND p.entity_id=backgrounds.id
+              AND p.source_document_id='official-basic-rules-2014'
+          )
         ORDER BY id
         """
     ).fetchall():

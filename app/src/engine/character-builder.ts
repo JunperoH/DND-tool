@@ -241,6 +241,7 @@ export async function buildCharacter(
   }> = [];
   const equippedWeapons: EquipmentData[] = [];
   let hasShield = false;
+  let shieldEnhancement = 0;
   let equippedArmor: EquipmentData | null = null;
   let isBarbarianUnarmored = false;
   let isMonkUnarmored = false;
@@ -260,7 +261,8 @@ export async function buildCharacter(
     for (const entry of input.inventory) {
       if (!entry.equipmentId || entry.quantity <= 0) continue;
       try {
-        const equip = await provider.getEquipment(entry.equipmentId);
+        const rule = await provider.getEquipment(entry.equipmentId);
+        const equip = entry.customName ? { ...rule, name_zh: entry.customName, name_en: entry.customName } : rule;
         equipmentMap.set(equip.id, equip);
         if (equip.category === 'weapon') {
           inventoryWeapons.push({ equipment: equip, isEquipped: entry.isEquipped });
@@ -270,6 +272,7 @@ export async function buildCharacter(
           || equip.subcategory?.toLowerCase() === 'shield';
         if (isShield) {
           hasShield = true;
+          shieldEnhancement = equip.enhancement_bonus ?? 0;
         } else if (equip.category === 'armor') {
           equippedArmor = equip;
         } else if (equip.category === 'weapon') {
@@ -336,7 +339,7 @@ export async function buildCharacter(
     // Alternative unarmored formulas replace base AC; an equipped shield still adds its bonus.
     armorClass = Math.max(armorClass, statNumeric('ac:calculation') + (hasShield ? 2 : 0));
   }
-  armorClass += statNumeric('ac:misc');
+  armorClass += statNumeric('ac:misc') + shieldEnhancement;
 
   const interpretedBaseSpeed = statNumeric('innate speed') || race.speed;
   const speed = calculateSpeed(

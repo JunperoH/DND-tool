@@ -7,9 +7,11 @@ import { resolveChoiceOptions } from '../server/choice-resolver.js';
 import { queryAll } from '../server/db.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const databasePath = resolve(here, '../../data/generated/dnd5e.db');
+const databasePath = process.env.DND5E_DB_PATH ?? resolve(here, '../../data/generated/dnd5e.db');
 const SQL = await initSqlJs();
 const db = new SQL.Database(readFileSync(databasePath));
+const companionChoice = 'choice--class-feature--beast-master-ranger-companion-lvl3--3--1';
+const hasCatalog = queryAll(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='monsters'").length > 0;
 
 let passed = 0;
 let failed = 0;
@@ -65,7 +67,7 @@ await test('all core-book unexpanded dynamic choices remain classified', () => {
   assert.deepEqual(unresolved, []);
   assert.deepEqual(
     missingData,
-    ['choice--class-feature--beast-master-ranger-companion-lvl3--3--1'],
+    hasCatalog ? [] : [companionChoice],
   );
 });
 
@@ -257,13 +259,24 @@ await test('already-selected options can be excluded', () => {
   assert.ok(!result.options.some((option) => option.option_id === excludedId));
 });
 
-await test('Beast Master companion reports the missing beast dataset', () => {
-  const result = resolveChoice(
-    'choice--class-feature--beast-master-ranger-companion-lvl3--3--1',
-  );
+await test('Beast Master still supports the legacy database without a beast catalog', () => {
+  const legacy = new SQL.Database(db.export());
+  legacy.run('DROP TABLE IF EXISTS monsters');
+  const result = resolveChoiceOptions(legacy, companionChoice);
+  legacy.close();
+  assert.ok(result);
   assert.equal(result.resolution.status, 'missing_data');
   assert.equal(result.options.length, 0);
   assert.ok(result.resolution.warnings[0].includes('野兽属性表'));
+});
+
+if (hasCatalog) await test('Beast Master candidates include wolf and exclude large beasts and swarms', () => {
+  const result = resolveChoice(companionChoice);
+  const ids = result.options.map(option => option.option_id);
+  assert.equal(result.resolution.status, 'resolved');
+  assert.ok(ids.includes('wolf'));
+  assert.ok(!ids.includes('brown-bear') && !ids.includes('swarm-of-rats'));
+  assert.ok(result.options.every(option => option.option_type === 'companion'));
 });
 
 await test('static Battle Master choices remain static and complete', () => {

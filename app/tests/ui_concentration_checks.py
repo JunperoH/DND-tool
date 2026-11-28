@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Actual damage -> persisted CON save -> Genius rescue / end, in both layouts."""
 import json
 import os
@@ -13,6 +15,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -43,38 +46,38 @@ try:
             action(id, {'ability': 'cast-spell', 'spellId': 'hex', 'castingClass': 'warlock', 'pool': 'pact', 'slotLevel': 1, 'targetMark': {'target': 'Guard', 'eligibleCreature': True, 'hexAbility': 'wis'}})
             cast_id = combat(id)['concentrationCastId']
             page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-            page.get_by_test_id('hp-amount').fill('30')
-            page.get_by_test_id('take-damage').click()
+            ready(page.get_by_test_id('hp-amount')).fill('30')
+            ready(page.get_by_test_id('take-damage')).click()
             panel = page.get_by_test_id('concentration-check')
-            expect(panel).to_contain_text('DC 15')
-            expect(page.get_by_test_id('hp-current')).to_have_text('100')
+            expect(ready(panel, interact=False)).to_contain_text('DC 15')
+            expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('100')
             page.reload(wait_until='networkidle')
-            panel.get_by_test_id('concentration-manual').check()
-            panel.get_by_test_id('concentration-dice').fill('5 20')
-            expect(panel.get_by_test_id('roll-concentration-save')).to_be_disabled()
-            panel.get_by_test_id('concentration-dice').fill('5')
-            panel.get_by_test_id('roll-concentration-save').click()
-            expect(panel).to_contain_text(l('失败，待处理', 'Failed, awaiting decision'))
-            expect(panel.get_by_test_id('concentration-result')).to_contain_text('11')
+            ready(panel.get_by_test_id('concentration-manual')).check()
+            ready(panel.get_by_test_id('concentration-dice')).fill('5 20')
+            expect(ready(panel.get_by_test_id('roll-concentration-save'), interact=False)).to_be_disabled()
+            ready(panel.get_by_test_id('concentration-dice')).fill('5')
+            ready(panel.get_by_test_id('roll-concentration-save')).click()
+            expect(ready(panel, interact=False)).to_contain_text(l('失败，待处理', 'Failed, awaiting decision'))
+            expect(ready(panel.get_by_test_id('concentration-result'), interact=False)).to_contain_text('11')
             assert combat(id)['classState']['targetMark']['state'] == 'active'
-            expect(panel.get_by_test_id('concentration-assist')).to_be_disabled()
-            panel.get_by_test_id('concentration-assist-confirm').check()
+            expect(ready(panel.get_by_test_id('concentration-assist'), interact=False)).to_be_disabled()
+            ready(panel.get_by_test_id('concentration-assist-confirm')).check()
             assert panel.get_by_test_id('concentration-assist').bounding_box()['height'] >= 44
-            panel.get_by_test_id('concentration-assist').dblclick()
-            expect(panel).to_contain_text(l('专注保持', 'Concentration maintained'))
+            ready(panel.get_by_test_id('concentration-assist')).dblclick()
+            expect(ready(panel, interact=False)).to_contain_text(l('专注保持', 'Concentration maintained'))
             assert combat(id)['classState']['artificer']['geniusUsed'] == 1
             assert combat(id)['concentrationCastId'] == cast_id
             page.reload(wait_until='networkidle')
-            expect(panel.get_by_test_id('concentration-result')).to_contain_text('15')
-            panel.scroll_into_view_if_needed()
+            expect(ready(panel.get_by_test_id('concentration-result'), interact=False)).to_contain_text('15')
+            ready(panel).scroll_into_view_if_needed()
             assert not errors, errors
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(artifacts / f'concentration-checks-{lang}.png'))
-            page.get_by_test_id('hp-amount').fill('30'); page.get_by_test_id('take-damage').click()
-            expect(panel.get_by_test_id('concentration-genius-before')).to_be_disabled()
-            panel.get_by_test_id('concentration-end-confirm').check()
-            panel.get_by_test_id('concentration-end').click()
-            expect(panel).to_contain_text(l('专注已结束', 'Concentration ended'))
+            ready(page.get_by_test_id('hp-amount')).fill('30'); ready(page.get_by_test_id('take-damage')).click()
+            expect(ready(panel.get_by_test_id('concentration-genius-before'), interact=False)).to_be_disabled()
+            ready(panel.get_by_test_id('concentration-end-confirm')).check()
+            ready(panel.get_by_test_id('concentration-end')).click()
+            expect(ready(panel, interact=False)).to_contain_text(l('专注已结束', 'Concentration ended'))
             assert combat(id)['classState']['targetMark']['state'] == 'ended'
             assert record(id)['pact_slots_used'] == 1
             context.close()

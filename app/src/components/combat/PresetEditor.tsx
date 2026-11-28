@@ -37,12 +37,12 @@ export function PresetEditor({ initial, source, character, zh, busy, onSave, onD
       setError(''); void onSave(parsed.data).then((saved) => { if (saved) onClose(); else setError(l('未保存，请重试；若角色已在其他页面更新，请关闭并重新打开。', 'Not saved. Retry, or reopen if the character changed elsewhere.')); });
     }}>
       <label className="block space-y-2 text-sm font-semibold">{l('预设名称', 'Preset name')}<input autoFocus required maxLength={120} data-testid="preset-name" className={combatInput} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-      {source && <div className="space-y-2 rounded-md bg-[#f0ede7] p-3 text-sm">
+      {source && <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
         <p className="font-semibold">{l('来源', 'Source')} · {zh ? source.name : source.nameEn}</p>
-        <p className="text-[#615c54]">{l('基础命中与伤害随角色属性和来源更新。下方添加额外骰组。', 'Base attack and damage follow the character and source. Add extra groups below.')}</p>
+        <p className="text-muted-foreground">{l('基础命中与伤害随角色属性和来源更新。下方添加额外骰组。', 'Base attack and damage follow the character and source. Add extra groups below.')}</p>
         {trackedSpell && <p>{l('修改只用于之后施放；已施放的记录保留当时公式，额外组在每次伤害时选择。治疗不随攻击暴击翻倍。', 'Changes apply to future casts. Existing casts keep their formulas; choose extra groups for each damage event. Healing is not doubled by an attack critical.')}</p>}
         <div data-testid="preset-source-preview">{sourceParts.map((part) => <p key={part.id}>{zh ? part.name : part.nameEn || part.name} · {partFormula(part, character)} · {damageLabels[part.damageType][zh ? 0 : 1]}</p>)}</div>
-        {draft.weaponOptions && <p className="text-[#615c54]">{l('职业附伤沿用行动行的设置；命中条件和剩余资源在每次结算时检查。', 'Class damage uses the row’s settings; hit conditions and resources are checked on each resolution.')}</p>}
+        {draft.weaponOptions && <p className="text-muted-foreground">{l('职业附伤沿用行动行的设置；命中条件和剩余资源在每次结算时检查。', 'Class damage uses the row’s settings; hit conditions and resources are checked on each resolution.')}</p>}
         {draft.weaponOptions?.stunning && <p>{l('包含震慑拳：命中后随伤害消耗 1 气；目标与豁免每击单独选择。', 'Includes Stunning Strike: spends 1 ki with damage on a hit; choose the target and save per strike.')}</p>}
         {source.parts.filter((part) => part.optional).map((part) => <label key={part.id} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.enabledParts.includes(part.id)} onChange={(e) => setDraft({ ...draft, enabledParts: e.target.checked ? [...draft.enabledParts, part.id] : draft.enabledParts.filter((id) => id !== part.id) })} />{l('默认勾选', 'Selected by default')} · {zh ? part.name : part.nameEn || part.name}</label>)}
       </div>}
@@ -56,7 +56,7 @@ export function PresetEditor({ initial, source, character, zh, busy, onSave, onD
         </div>}
       </div>}
       <div className="flex items-center justify-between"><h3 className="font-semibold">{l('伤害骰组', 'Damage groups')}</h3><button type="button" className={combatButton} disabled={draft.parts.length >= 12} onClick={() => setDraft({ ...draft, parts: [...draft.parts, makePart({ name: l('伤害', 'Damage'), optional: Boolean(source) })] })}><Plus className="size-4" />{l('添加骰组', 'Add group')}</button></div>
-      {draft.parts.map((part, index) => <fieldset key={part.id} className="space-y-3 rounded-lg border border-[#d6d0c7] bg-[#f8f6f1] p-4">
+      {draft.parts.map((part, index) => <fieldset key={part.id} className="space-y-3 rounded-lg border border-border bg-card p-4">
         <legend className="px-1 text-sm font-semibold">{l('骰组', 'Group')} {index + 1}</legend>
         <div className="flex items-center gap-2"><input aria-label={l('骰组名称', 'Group name')} required maxLength={120} className={combatInput} value={part.name} onChange={(e) => updatePart(part.id, { name: e.target.value, nameEn: undefined })} /><button type="button" aria-label={l('移除骰组', 'Remove group')} className={combatButton} onClick={() => setDraft({ ...draft, parts: draft.parts.filter((p) => p.id !== part.id) })}><Trash2 className="size-4" /></button></div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -73,9 +73,9 @@ export function PresetEditor({ initial, source, character, zh, busy, onSave, onD
         </div>
         <label className="block space-y-1 text-sm">{l('触发条件／次数说明', 'Trigger / frequency')}<input maxLength={300} className={combatInput} value={part.condition} onChange={(e) => updatePart(part.id, { condition: e.target.value, conditionEn: undefined })} placeholder={l('例如：每回合一次，命中后使用', 'e.g. once per turn, after a hit')} /></label>
       </fieldset>)}
-      {error && <p role="alert" className="text-sm text-[#a81f2b]">{error}</p>}
-      <div className="flex flex-wrap items-center gap-2 border-t border-[#d6d0c7] pt-4"><button disabled={busy} className={combatPrimary} type="submit" data-testid="save-dice-preset">{busy ? l('正在保存…', 'Saving…') : l('保存预设', 'Save preset')}</button><button type="button" className={combatButton} disabled={busy} onClick={onClose}>{l('取消', 'Cancel')}</button>
-        {onDelete && <button type="button" className={`${combatButton} ml-auto text-[#a81f2b]`} disabled={busy} onClick={() => { if (!deleteConfirm) setDeleteConfirm(true); else void onDelete().then((saved) => { if (saved) onClose(); }); }}>{deleteConfirm ? l('确认删除预设', 'Confirm delete') : l('删除预设', 'Delete preset')}</button>}
+      {error && <p role="alert" className="text-sm text-primary">{error}</p>}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4"><button disabled={busy} className={combatPrimary} type="submit" data-testid="save-dice-preset">{busy ? l('正在保存…', 'Saving…') : l('保存预设', 'Save preset')}</button><button type="button" className={combatButton} disabled={busy} onClick={onClose}>{l('取消', 'Cancel')}</button>
+        {onDelete && <button type="button" className={`${combatButton} ml-auto text-primary`} disabled={busy} onClick={() => { if (!deleteConfirm) setDeleteConfirm(true); else void onDelete().then((saved) => { if (saved) onClose(); }); }}>{deleteConfirm ? l('确认删除预设', 'Confirm delete') : l('删除预设', 'Delete preset')}</button>}
       </div>
     </form>
   </CombatDialog>;

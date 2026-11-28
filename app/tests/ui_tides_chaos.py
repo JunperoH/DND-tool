@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -47,9 +51,9 @@ try:
    id=create(1,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':1}],_features=[{'feature_id':'wild-magic--tides-of-chaos--lvl1','name':'Tides of Chaos'}],_spells=[],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('tides-controls');panel.get_by_test_id('tides-kind').select_option('check');panel.get_by_test_id('tides-arm').click();expect(panel.get_by_test_id('tides-status')).to_contain_text('Ability check' if en else '属性检定');panel.get_by_test_id('tides-cancel').click();expect(panel.get_by_test_id('tides-status')).to_contain_text('Available' if en else '可使用');panel.get_by_test_id('tides-arm').click()
-   action(id,{'ability':'roll-ability-check','attribute':'str','rolls':[3,17]});open_all(page,id,en);expect(panel.get_by_test_id('tides-status')).to_contain_text('Spent' if en else '已使用');expect(panel.get_by_test_id('tides-arm')).to_be_disabled();panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('tides-en.png' if en else 'tides-zh.png')))
-   runtime(id,{'type':'longRest'});open_all(page,id,en);expect(panel.get_by_test_id('tides-status')).to_contain_text('Available' if en else '可使用');expect(panel.get_by_test_id('tides-arm')).to_be_enabled();assert not errors,errors;page.close()
+   panel=page.get_by_test_id('tides-controls');ready(panel.get_by_test_id('tides-kind')).select_option('check');ready(panel.get_by_test_id('tides-arm')).click();expect(ready(panel.get_by_test_id('tides-status'), interact=False)).to_contain_text('Ability check' if en else '属性检定');ready(panel.get_by_test_id('tides-cancel')).click();expect(ready(panel.get_by_test_id('tides-status'), interact=False)).to_contain_text('Available' if en else '可使用');ready(panel.get_by_test_id('tides-arm')).click()
+   action(id,{'ability':'roll-ability-check','attribute':'str','rolls':[3,17]});open_all(page,id,en);expect(ready(panel.get_by_test_id('tides-status'), interact=False)).to_contain_text('Spent' if en else '已使用');expect(ready(panel.get_by_test_id('tides-arm'), interact=False)).to_be_disabled();ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('tides-en.png' if en else 'tides-zh.png')))
+   runtime(id,{'type':'longRest'});open_all(page,id,en);expect(ready(panel.get_by_test_id('tides-status'), interact=False)).to_contain_text('Available' if en else '可使用');expect(ready(panel.get_by_test_id('tides-arm'), interact=False)).to_be_enabled();assert not errors,errors;page.close()
   browser.close()
  print('PASS Tides UI: zh/en desktop/mobile select/cancel, real check consumption, refresh and long-rest recovery')
 finally:

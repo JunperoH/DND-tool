@@ -17,10 +17,10 @@ export function GeniusControls({ character, zh, busy, onAction }: { character: C
   const [mode, setMode] = useState('normal'), [target, setTarget] = useState(''), [distance, setDistance] = useState('30');
   const [modifier, setModifier] = useState('0'), [dc, setDc] = useState(''), [context, setContext] = useState('');
   const [visible, setVisible] = useState(false), [confirmed, setConfirmed] = useState(false);
-  const [manual, setManual] = useState(false), [raw, setRaw] = useState('');
+
   const [fear, setFear] = useState(false), [sight, setSight] = useState(false), [hearing, setHearing] = useState(false);
   const resolution = useCombatResolution(character, busy, onAction);
-  const common = { dc: dc.trim() ? Number(dc) : undefined, context, rolls: manual ? raw.trim().split(/[\s,，]+/).map(Number) : undefined };
+  const common = { dc: dc.trim() ? Number(dc) : undefined, context };
   const roll = subject === 'other' ? { ...common, ability: 'external-check-or-save', kind, target, distance: distance.trim() ? Number(distance) : NaN, visible, modifier: modifier.trim() ? Number(modifier) : NaN, mode, canRoll: confirmed }
     : kind === 'check' ? { ...common, ability: 'roll-ability-check', attribute, skill: skill || undefined, mode, fearSourceVisible: fear, sightOnly: sight, hearingOnly: hearing }
       : { ...common, ability: 'roll-saving-throw', save: attribute, saveMode: mode, visibleEffect: visible };
@@ -50,8 +50,7 @@ export function GeniusControls({ character, zh, busy, onAction }: { character: C
     <label className="block">{l('检定说明', 'Roll context')}<input data-testid="genius-context" className={combatInput} value={context} maxLength={200} disabled={busy} onChange={e => setContext(e.target.value)}/></label>
     <label className="block">{l('其他优势／劣势', 'Other advantage/disadvantage')}<select data-testid="genius-mode" className={combatInput} value={mode} disabled={busy} onChange={e => setMode(e.target.value)}>{(['normal', 'advantage', 'disadvantage'] as const).map((id, i) => <option key={id} value={id}>{zh ? ['无', '优势', '劣势'][i] : id}</option>)}</select></label>
     <label className="block">DC {l('（可选）', '(optional)')}<input data-testid="genius-dc" className={combatInput} value={dc} type="number" min="1" max="1000" disabled={busy} onChange={e => setDc(e.target.value)}/></label>
-    <label className="flex min-h-11 items-center gap-2"><input data-testid="genius-manual" type="checkbox" checked={manual} disabled={busy} onChange={e => setManual(e.target.checked)}/>{l('录入实体骰', 'Enter physical dice')}</label>
-    {manual && <label className="block">{l('原始 d20（优势／劣势输入两颗）', 'Raw d20 (two for advantage/disadvantage)')}<input data-testid="genius-dice" className={combatInput} value={raw} disabled={busy} onChange={e => setRaw(e.target.value)}/></label>}
+
     <label className="flex min-h-11 items-center gap-2"><input data-testid="genius-confirm" type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)}/>{l('目标正在进行可掷骰的检定或豁免，本次使用灵光一闪', 'The target is making a rollable check or save; use Flash of Genius now')}</label>
     <button data-testid="genius-roll" className={combatPrimary} disabled={busy || !selection.success || !!geniusIssue(character, combat)} onClick={e => { if (e.detail < 2 && selection.success) void resolution.run(selection.data); }}>{l('使用反应并结算', 'Use reaction and resolve')}</button>
     {!!geniusIssue(character, combat) && <p>{l('当前不可使用：请检查职业资格、意识、反应或剩余次数。', 'Unavailable: check feature eligibility, consciousness, reaction or remaining uses.')}</p>}

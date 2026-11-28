@@ -35,7 +35,10 @@ export function initiativePlan(c: CharacterRecord, combat: CombatState, input: z
 }
 export function rollInitiative(c: CharacterRecord, combat: CombatState, input: z.input<typeof rollInitiativeSelectionSchema>, id: string, die: (sides: number) => number) {
   const {choice, helm, bonus, mode, protects, floor, tides} = initiativePlan(c, combat, input);
-  if (currentInitiative(combat)) throw new CharacterRuntimeError('Finish the current combat record before starting another initiative roll');
+  if (choice.tabletopOnly && (combat.turnMode !== 'manual' || choice.surprised || choice.otherProtection)) {
+    throw new CharacterRuntimeError('Quick initiative is for manual tabletop play without tracking surprise');
+  }
+  if (!choice.tabletopOnly && currentInitiative(combat)) throw new CharacterRuntimeError('Finish the current combat record before starting another initiative roll');
   if (cannotMakeCheck(c, combat)) throw new CharacterRuntimeError('A conscious character is required for this initiative check');
   if (choice.extraBonus && !choice.extraReason) throw new CharacterRuntimeError('Explain the additional initiative modifier');
   const dice = choice.rolls ?? Array.from({length: mode === 'normal' ? 1 : 2}, () => die(20));
@@ -45,12 +48,13 @@ export function rollInitiative(c: CharacterRecord, combat: CombatState, input: z
     context: helm ? `Helm of Awareness: ${helm.id}` : 'Initiative', extraReason: choice.extraReason,
     original: {id, dice, total, manual: !!choice.rolls}});
   recordAbilityCheckHistory(combat, check, check.original);
+  consumeTides(c,combat,'check',id);
+  if (choice.tabletopOnly) return { encounter: null, total };
   const state = combat.initiative ??= initiativeStateSchema.parse({});
   const encounter = {id, checkId: id,...(tides?{tidesOfChaos:true}:{}), result: {dice: [...dice], total, bonus, mode,...(floor>1?{d20Minimum:floor}:{})}, originalResult: {dice: [...dice], total, bonus, mode,...(floor>1?{d20Minimum:floor}:{})}, at: new Date().toISOString(), closedAt: null, firstTurnStarted: false, reactionWasUsed: combat.classState.reactionUsed,
     surprise: choice.surprised ? protects || choice.otherProtection ? 'prevented' as const : 'active' as const : 'none' as const, surpriseEndedAt: null,
     helm: helm ? {infusionId: helm.id, itemKey: helm.itemKey, name: helm.name, nameEn: helm.nameEn, preventsSurprise: protects} : null, otherProtection: choice.otherProtection};
   state.active = id; state.encounters = [encounter, ...state.encounters].slice(0, 40);
-  consumeTides(c,combat,'check',id);
   combat.classState.ownTurn = false;
   if (encounter.surprise === 'active') combat.classState.reactionUsed = true;
   return {encounter, total};

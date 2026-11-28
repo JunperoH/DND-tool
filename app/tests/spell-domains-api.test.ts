@@ -1,10 +1,11 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
 import { newPreset, makePart } from '../shared/combat-rolls.js';
 const base = process.env.API_BASE!; assert.ok(base && !base.includes(':3001'));
 const ids: number[] = [];
-const req = (path: string, method = 'GET', body?: unknown) => fetch(base + path, {method, headers: {'Content-Type':'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+const req = (path: string, method = 'GET', body?: unknown) => fetch(base + path, {method, headers: {'Content-Type':'application/json'}, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body))});
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state_json);
 const session = (c: {combat_state_json: string}) => state(c).classState.spellRolls.at(-1)!;
@@ -13,9 +14,10 @@ const used = (c: {feature_resources_json: string}) => JSON.parse(c.feature_resou
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), r = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(r.status, expected, await r.clone().text());
+  const responseBody = await r.text();
+  assert.equal(r.status, expected, responseBody);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before, 'failed transaction preserves all fields');
-  return r.json();
+  return JSON.parse(responseBody);
 }
 async function action(id: number, selection: unknown, expected = 200) {
   const body = {type:'resolveClassAction',requestId:randomUUID(),expectedRevision:(await read(id)).revision,selection};

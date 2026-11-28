@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -57,16 +61,16 @@ try:
     page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     panel=page.get_by_test_id('surge-mirror');button=panel.get_by_test_id('mirror-dismiss')
-    expect(button).to_be_disabled();panel.get_by_test_id('mirror-dismiss-confirm').check()
-    if source!='normal':expect(button).to_be_disabled()
-    if source=='surge':panel.get_by_test_id('mirror-dismiss-source').select_option('surge')
-    if source=='wild':panel.get_by_test_id('feature-wild-action').select_option(grant)
-    expect(button).to_be_enabled();button.scroll_into_view_if_needed();overflow(page)
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):button.click()
+    expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('mirror-dismiss-confirm')).check()
+    if source!='normal':expect(ready(button, interact=False)).to_be_disabled()
+    if source=='surge':ready(panel.get_by_test_id('mirror-dismiss-source')).select_option('surge')
+    if source=='wild':ready(panel.get_by_test_id('feature-wild-action')).select_option(grant)
+    expect(ready(button, interact=False)).to_be_enabled();ready(button).scroll_into_view_if_needed();overflow(page)
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(button).click()
     expect(button).to_have_count(0);cs=state(id)['classState'];assert cs['sorcerer']['surge']['mirror']['ended']=='dismissed'
     assert cs['attacks']['normalUsed'] and not cs['attacks']['surgeAvailable']
     if source=='wild':assert not cs['ownTurn'] and cs['sorcerer']['surge']['actions'][0]['used']['kind']=='other'
-    open_all(page,id,en);expect(button).to_have_count(0);panel.scroll_into_view_if_needed();overflow(page);assert not errors,errors
+    open_all(page,id,en);expect(button).to_have_count(0);ready(panel).scroll_into_view_if_needed();overflow(page);assert not errors,errors
     page.screenshot(path=str(artifacts/('mirror-dismiss-'+source+('-en.png' if en else '-zh.png'))));page.close()
   browser.close()
  print('PASS mirror dismissal UI: normal, Action Surge, immediate wild grant; bilingual, refresh, costs and mobile layout')

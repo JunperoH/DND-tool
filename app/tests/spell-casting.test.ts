@@ -6,7 +6,8 @@ import { SORCERER_FEATURES as F, SORCERY_POINTS } from '../shared/sorcerer-comba
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
-import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { loadCharacterRecord } from '../server/character-store.js';
+import { createTrackedCharacterRecord as createCharacterRecord } from './tracked-fixture.js';
 import { queryOne, queryAll } from '../server/db.js';
 import { classCombatCommandSchema, resolveClassCombat, type ClassCombatSelection, type CombatRules } from '../shared/class-combat.js';
 import { combatStateSchema, readCombatState } from '../shared/combat.js';

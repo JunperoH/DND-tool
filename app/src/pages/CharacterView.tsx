@@ -1,3 +1,4 @@
+import { checkSkillInfo } from '../../shared/ability-checks'
 import {bastionDice} from '../../shared/bastion-law-state';
 import type {ReincarnationAction} from '../../shared/reincarnation-action';
 import {surgeFlightSpeed} from '../../shared/surge-flight';
@@ -15,41 +16,48 @@ import { ArtificerCantripControls } from '../components/combat/ArtificerCantripC
 import { knowsArtificerCantrip } from '../../shared/artificer-cantrips';
 import { ArtificerPreparationControls } from '../components/combat/ArtificerPreparationControls';
 import { artificerAlwaysPrepared, isArtificerPrepared } from '../../shared/artificer-preparation';
-import { ConcentrationControls } from '@/components/combat/ConcentrationControls'
-import { SpellSlotSpendingNotice } from '@/components/combat/SpellSlotSpendingNotice'
 import { WizardRitualControls } from '../components/combat/WizardRitualControls';
-import { castingSources } from '../../shared/spell-source';
+import { castingSources, unavailableArtificerCantrip } from '../../shared/spell-source';
 import { WizardPreparationControls } from '../components/combat/WizardPreparationControls';
-import { isSignatureSpell, isWizardPrepared, wizardCastOptions } from '../../shared/wizard-spells';
+import { isSignatureSpell, isWizardPrepared, wizardBookSpell, wizardCastOptions } from '../../shared/wizard-spells';
+import type { PreparationShortcut } from '@/components/combat/usePreparationShortcut'
 import { projectDruidCharacter } from '../../shared/druid-view';
+import { polymorphFormFor } from '../../shared/polymorph-view-state';
 import { combatSaveBonus } from '../../shared/combat-character';
-import { CreatedSpellSlots } from '../components/combat/SorcererControls';
+import { equipmentSpellSaveDcBonus } from '../../shared/equipment-spell-dc';
+import { spellAbilityStatistics } from '../../shared/spell-save-rules';
 import { divineFlightSpeed,dragonFlightSpeed } from '../../shared/sorcerer-movement';
 import { bardCombatStats } from '../../shared/bard-weapons';
 import { readCombatState as readCombatForStats } from '../../shared/combat';
 import { ruleLabel, type RuleLabel } from '@/lib/rule-labels'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { ConfirmAction } from '@/components/ConfirmAction'
+import { QuickInitiative } from '@/components/combat/QuickInitiative'
 import { CombatOverview } from '../components/combat/CombatOverview'
+import { rememberOpenedCharacter } from '@/lib/character-list'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Backpack,
-  BedDouble,
   BookOpen,
   Camera,
   ChevronDown,
   Copy,
+  Dices,
   Download,
   HeartPulse,
+  Minus,
+  Moon,
   Pencil,
+  Plus,
   Shield,
   SlidersHorizontal,
   Sparkles,
   Swords,
   Trash2,
   UserRound,
+  X,
 } from 'lucide-react'
 import {
   api,
@@ -57,7 +65,6 @@ import {
   type CharacterComputedSnapshot,
   type CharacterRecord,
 } from '@/lib/api'
-import type { CharacterResourceState } from '../../shared/character-runtime'
 import { characterLifeStatus } from '../../shared/character-runtime'
 import type { CharacterOverrideKey } from '../../shared/character-action'
 import { calculateTotalWeight } from '@/engine/equipment'
@@ -71,13 +78,20 @@ import {
   localizeSpellRange,
   type SpellCastingMethod,
 } from '@/lib/spell-presentation'
-import { parseFeatureDescription } from '@/lib/feature-description'
+import { FeatureDescriptionContent } from '@/components/combat/FeatureRules'
 import { DamageModifiers, type DamageOptions } from '@/components/combat/DamageModifiers'
-import { CombatBoard } from '@/components/combat/CombatBoard'
+import { CombatBoard, type CombatNavigationTarget } from '@/components/combat/CombatBoard'
 import { InfusionReviewControls } from '@/components/InfusionReviewControls'
 import type { CombatState } from '../../shared/combat'
 import { CharacterRestControls } from '@/components/CharacterRestControls'
 import { CharacterInventoryControls, CharacterCurrencyControls } from '@/components/CharacterInventoryControls'
+import { CharacterFilters } from '@/components/CharacterFilters'
+import { ProfileAbilityScores } from '@/components/ProfileAbilityScores'
+import { RulesLookup } from '@/components/combat/RulesLookup'
+import { SavingThrowStrip } from '@/components/combat/SavingThrowStrip'
+import { featureSourceGroup, matchesCharacterSearch } from '@/lib/character-search'
+import { combatSlotAvailability, combatSlotLabel, combatSpellMethods } from '@/lib/combat-costs'
+import './character-console.css'
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 const OVERRIDE_KEYS: CharacterOverrideKey[] = [
@@ -91,13 +105,7 @@ const CLASS_TRANSLATION_KEYS: Record<string, string> = {
   rogue: 'wizard.classRogue', sorcerer: 'wizard.classSorcerer',
   warlock: 'wizard.classWarlock', wizard: 'wizard.classWizard',
 }
-const SKILL_LABELS: Record<string, string> = {
-  acrobatics: '杂技', 'animal-handling': '驯兽', arcana: '奥秘',
-  athletics: '运动', deception: '欺瞒', history: '历史', insight: '洞察',
-  intimidation: '威吓', investigation: '调查', medicine: '医疗', nature: '自然',
-  perception: '察觉', performance: '表演', persuasion: '说服', religion: '宗教',
-  'sleight-of-hand': '巧手', stealth: '隐匿', survival: '求生',
-}
+const SKILL_LABELS: Record<string, string> = Object.fromEntries(Object.entries(checkSkillInfo).map(([id, entry]) => [id, entry[1]]))
 const SKILL_ABILITIES: Record<string, AbilityKey> = {
   acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str',
   deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha',
@@ -106,67 +114,20 @@ const SKILL_ABILITIES: Record<string, AbilityKey> = {
   stealth: 'dex', survival: 'wis',
 }
 type CharacterTab = 'combat' | 'abilities' | 'features' | 'spells' | 'equipment'
+const tabHashes: Record<CharacterTab, string> = { combat: 'combat', spells: 'spells', equipment: 'inv', features: 'feats', abilities: 'abilities' }
+
+function tabFromLocation(hash: string, search: string): CharacterTab {
+  const tab = new URLSearchParams(hash.slice(1)).get('tab') ?? new URLSearchParams(search).get('tab')
+  if (tab === 'equipment') return 'equipment'
+  if (tab === 'features') return 'features'
+  return (Object.keys(tabHashes) as CharacterTab[]).find(key => tabHashes[key] === tab) ?? 'combat'
+}
 
 const PORTRAIT_MAX_SOURCE_BYTES = 5 * 1024 * 1024
 const PORTRAIT_OUTPUT_SIZE = 512
 
 function formatId(id: string): string {
   return id.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
-}
-
-function modifier(score: number): string {
-  const value = Math.floor((score - 10) / 2)
-  return value >= 0 ? `+${value}` : String(value)
-}
-
-function FeatureDescriptionContent({
-  description,
-  featureId,
-  locale,
-  caption,
-}: {
-  description: string
-  featureId: string
-  locale: 'zh' | 'en'
-  caption: string
-}) {
-  const blocks = parseFeatureDescription(description, featureId, locale)
-  return (
-    <div className="space-y-3 text-sm leading-6 text-muted-foreground">
-      {blocks.map((block, blockIndex) => {
-        if (block.kind === 'paragraph') {
-          return <p key={`paragraph-${blockIndex}`}>{block.text}</p>
-        }
-        return (
-          <div key={`table-${blockIndex}`} className="overflow-x-auto border border-border bg-background/45">
-            <table data-testid="feature-rules-table" className={block.headers.length > 3 ? 'min-w-[40rem] w-full border-collapse text-left' : 'w-full border-collapse text-left'}>
-              <caption className="sr-only">{caption}</caption>
-              <thead className="bg-foreground/[0.04] text-foreground">
-                <tr>
-                  {block.headers.map((header, headerIndex) => (
-                    <th key={`${header}-${headerIndex}`} scope="col" className="border-b border-border px-3 py-2 text-xs font-semibold">
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {block.rows.map((row, rowIndex) => (
-                  <tr key={`row-${rowIndex}`} className="border-b border-border last:border-b-0">
-                    {row.map((cell, cellIndex) => (
-                      <td key={`cell-${cellIndex}`} className={cellIndex === 0 ? 'whitespace-nowrap px-3 py-2 align-top font-semibold text-foreground' : 'px-3 py-2 align-top'}>
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      })}
-    </div>
-  )
 }
 
 function signed(value: number): string {
@@ -226,9 +187,14 @@ async function makePortraitDataUrl(file: File): Promise<string> {
 }
 
 export default function CharacterView() {
-  const { t, i18n } = useTranslation()
   const { id } = useParams<{ id: string }>()
+  return <CharacterConsole key={id} id={id} />
+}
+
+function CharacterConsole({ id }: { id: string | undefined }) {
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const numericId = Number(id)
   const validId = Number.isInteger(numericId) && numericId > 0
   const [character, setCharacter] = useState<CharacterRecord | null>(null)
@@ -236,16 +202,75 @@ export default function CharacterView() {
   const [pending, setPending] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [hpAmount, setHpAmount] = useState('1')
+  const [tempHpAmount, setTempHpAmount] = useState('')
   const [damageOptions, setDamageOptions] = useState<DamageOptions>({})
   const [criticalDamage, setCriticalDamage] = useState(false)
   const [replaceTempHp, setReplaceTempHp] = useState(false)
-  const [resourceName, setResourceName] = useState('')
-  const [resourceMax, setResourceMax] = useState('1')
-  const [resourceReset, setResourceReset] = useState<'short' | 'long'>('short')
-  const [editingResource, setEditingResource] = useState<string | null>(null)
-  const [resourceAmounts, setResourceAmounts] = useState<Record<string, string>>({})
-  const [profileExpanded, setProfileExpanded] = useState(false)
-  const [activeTab, setActiveTab] = useState<CharacterTab>('combat')
+  const activeTab = tabFromLocation(location.hash, location.search)
+  const [visited, setVisited] = useState<CharacterTab[]>([activeTab])
+  if (!visited.includes(activeTab)) setVisited([...visited, activeTab])
+  const [combatNavigation, setCombatNavigation] = useState<CombatNavigationTarget | null>(null)
+  const [lookup, setLookup] = useState(false)
+  const [initiativeOpen, setInitiativeOpen] = useState(false)
+  const [spellQuery, setSpellQuery] = useState('')
+  const [spellFilter, setSpellFilter] = useState('all')
+  const [spellManagementOpen, setSpellManagementOpen] = useState(false)
+  const [prepShortcut, setPrepShortcut] = useState<PreparationShortcut & { source: 'wizard' | 'artificer' }>()
+  const [featureQuery, setFeatureQuery] = useState('')
+  const [featureFilter, setFeatureFilter] = useState('all')
+  const tabScroll = useRef<Partial<Record<CharacterTab, number>>>({})
+  const combatHeaderRef = useRef<HTMLDivElement>(null)
+  function switchTab(tab: CharacterTab) {
+    const current = tabFromLocation(window.location.hash, window.location.search)
+    if (tab === current) return
+    tabScroll.current[current] = window.scrollY
+    const params = new URLSearchParams(location.search)
+    params.delete('tab')
+    void navigate({ pathname: location.pathname, search: params.toString(), hash: `#tab=${tabHashes[tab]}` }, { flushSync: true })
+    window.scrollTo({ top: tabScroll.current[tab] ?? 0, behavior: 'instant' })
+  }
+  function openCombatPanel(target: string, options: Pick<CombatNavigationTarget, 'check' | 'actionId'> = {}) {
+    switchTab('combat')
+    setCombatNavigation(previous => ({ id: target, ...options, sequence: (previous?.sequence ?? 0) + 1 }))
+  }
+  function openSpellManagement() {
+    setSpellManagementOpen(true)
+    switchTab('spells')
+    requestAnimationFrame(() => {
+      const management = document.querySelector<HTMLElement>('#spell-management > summary')
+      management?.scrollIntoView({ block: 'nearest' })
+      management?.focus({ preventScroll: true })
+    })
+  }
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!character || lookup || event.defaultPrevented || event.repeat || event.altKey || event.isComposing ||
+          document.querySelector('dialog[open]')) return
+      const command = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'
+      if (!command && (event.key !== '/' || event.ctrlKey || event.metaKey ||
+          (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')))) return
+      event.preventDefault()
+      setLookup(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [character, lookup])
+  useEffect(() => {
+    const header = combatHeaderRef.current
+    if (!header) return
+    const update = () => {
+      const sticky = getComputedStyle(header).position === 'sticky'
+      header.parentElement?.style.setProperty('--combat-dock-top', `${88 + (sticky ? header.offsetHeight : 0)}px`)
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(header)
+    update()
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [loading, numericId])
   const actionInFlight = useRef(false)
   const portraitInputRef = useRef<HTMLInputElement>(null)
   const [overrideValues, setOverrideValues] = useState<Record<CharacterOverrideKey, string>>({
@@ -270,6 +295,11 @@ export default function CharacterView() {
     return () => { cancelled = true }
   }, [numericId, validId])
 
+  const loadedCharacterId = character?.id
+  useEffect(() => {
+    if (loadedCharacterId !== undefined) rememberOpenedCharacter(loadedCharacterId)
+  }, [loadedCharacterId])
+
   const snapshot = useMemo(
     () => character?.derived?.snapshot ?? parseJson<CharacterComputedSnapshot | null>(
       character?.computed_snapshot_json ?? null,
@@ -278,23 +308,32 @@ export default function CharacterView() {
     [character?.computed_snapshot_json, character?.derived],
   )
 
-  const runAction = async (action: CharacterAction) => {
-    if (!character || actionInFlight.current) return false
+  const applyAction = async (action: CharacterAction) => {
+    if (!character || actionInFlight.current) return null
     actionInFlight.current = true
     setActionError(null)
     setPending(action.type)
     try {
       const updated = await api.applyCharacterAction(character.id, action)
       setCharacter(updated)
-      return true
+      return updated
     } catch (error) {
-      setActionError((action.type === 'longRest' || action.type === 'shortRest') && error instanceof Error ? error.message : 'charView.actionFailed')
-      return false
+      if (action.type === 'resolveClassAction' && action.selection.ability === 'cast-spell') {
+        // A failed response can still correspond to a committed cast.
+        const latest = await api.getCharacter(character.id).catch(() => null)
+        if (latest && readCombatForStats(latest.combat_state_json).classState.requests.includes(action.requestId)) {
+          setCharacter(latest)
+          return latest
+        }
+      }
+      setActionError(error instanceof Error ? error.message : 'charView.actionFailed')
+      return null
     } finally {
       actionInFlight.current = false
       setPending(null)
     }
   }
+  const runAction = async (action: CharacterAction) => Boolean(await applyAction(action))
 
   const runReincarnation = async (action: ReincarnationAction) => {
     if (!character || actionInFlight.current) return false
@@ -322,21 +361,25 @@ export default function CharacterView() {
     }
   }
 
-  if (loading) return <div className="py-8 text-center text-muted-foreground">{t('charView.loading')}</div>
+  if (loading) return <p role="status" className="material-panel py-12 text-center text-muted-foreground">{t('charView.loading')}</p>
   if (!character) {
     return (
-      <div className="py-8 text-center">
-        <p className="mb-4 text-muted-foreground">{t('charView.notFound')}</p>
-        <Link to="/characters" className="text-primary hover:underline">{t('charView.backToList')}</Link>
-      </div>
+      <section className="material-panel engraved-frame p-8 text-center">
+        <h1 className="mb-5 text-2xl font-bold">{t('charView.notFound')}</h1>
+        <Link to="/characters" className="forge-button px-4"><ArrowLeft size={16} aria-hidden="true" />{t('charView.backToList')}</Link>
+      </section>
     )
   }
 
   const activeCharacter = projectDruidCharacter(character)
   const activeSnapshot = activeCharacter.derived?.snapshot ?? parseJson<CharacterComputedSnapshot | null>(activeCharacter.computed_snapshot_json, null)
   const activeShape = readCombatForStats(character.combat_state_json).classState.druid.shape
-  const abilities = activeSnapshot?.abilityScores
-    ?? parseJson<Record<string, number>>(character.ability_scores_json, {})
+  const abilities = activeCharacter.derived?.snapshot.abilityScores ?? {
+    ...(activeSnapshot?.abilityScores ?? parseJson<Partial<Record<AbilityKey, number>>>(activeCharacter.ability_scores_json, {})),
+    ...parseJson<Partial<Record<AbilityKey, number>>>(activeCharacter.custom_ability_scores_json, {}),
+  }
+  const abilityForm = polymorphFormFor(activeCharacter) ? 'polymorph'
+    : activeShape && activeCharacter !== character ? 'wild-shape' : undefined
   const skills = activeSnapshot?.skillProficiencies
     ?? parseJson<string[]>(character.skill_prof_json, [])
   const savingThrows = activeSnapshot?.savingThrowProficiencies
@@ -358,10 +401,6 @@ export default function CharacterView() {
     snapshot?.spellSlots ?? [],
   )
   const spellSlotsUsed = parseJson<number[]>(character.spell_slots_used_json, [])
-  const resources = parseJson<Record<string, CharacterResourceState>>(
-    character.feature_resources_json,
-    {},
-  )
   const overrides = parseJson<Partial<Record<CharacterOverrideKey, number>>>(
     character.custom_overrides_json,
     {},
@@ -376,6 +415,19 @@ export default function CharacterView() {
   const visions = shadowVisions(activeCharacter, activeSnapshot?.visions ?? ruleTraits.visions ?? [])
   const capabilities = snapshot?.capabilities ?? ruleTraits.capabilities ?? []
   const isZh = i18n.resolvedLanguage?.startsWith('zh') ?? true
+  const spellDcBonus = equipmentSpellSaveDcBonus(activeCharacter)
+  const spellAbilities = new Set([
+    ...(activeCharacter.derived?.snapshot.spellcastingStats ?? []).map(stat => stat.ability),
+    ...[...activeCharacter.classes.map(entry => entry.spellcasting_ability), activeSnapshot?.spellcastingAbility]
+      .filter((key): key is AbilityKey => ABILITY_KEYS.includes(key as AbilityKey)),
+  ])
+  const spellStats = (testId: string) => [...spellAbilities].map(key => {
+    const { attackBonus, dc } = spellAbilityStatistics(activeCharacter, key, spellDcBonus)
+    return <span key={key} data-testid={`${testId}-${key}`}>
+      {t(`character.${key}`)} · {isZh ? '法术攻击' : 'Spell attack'} {signed(attackBonus)} · {isZh ? '法术豁免 DC' : 'Spell save DC'} {dc}
+      {spellDcBonus > 0 && <small className="ml-1 text-muted-foreground">{isZh ? `（装备 +${spellDcBonus}）` : `(equipment +${spellDcBonus})`}</small>}
+    </span>
+  })
   const classes: CharacterRecord['classes'] = character.classes.length > 0 ? character.classes : [{
     class_id: character.class_id ?? '',
     subclass_id: character.subclass_id,
@@ -383,6 +435,12 @@ export default function CharacterView() {
     hit_die_rolls: '[]',
     spellcasting_ability: null,
   }]
+  function className(id: string) {
+    const entry = classes.find(item => item.class_id === id)
+    const enrichedName = isZh ? entry?.class_name_zh || entry?.class_name_en : entry?.class_name_en || entry?.class_name_zh
+    const key = CLASS_TRANSLATION_KEYS[id]
+    return enrichedName || (key ? t(key) : formatId(id))
+  }
   const classLabel = classes
     .filter((entry) => entry.class_id)
     .map((entry) => {
@@ -392,12 +450,7 @@ export default function CharacterView() {
       const subclass = entry.subclass_id
         ? ` / ${subclassName || formatId(entry.subclass_id)}`
         : ''
-      const key = CLASS_TRANSLATION_KEYS[entry.class_id]
-      const enrichedName = isZh
-        ? entry.class_name_zh || entry.class_name_en
-        : entry.class_name_en || entry.class_name_zh
-      const name = enrichedName || (key ? t(key) : formatId(entry.class_id))
-      return `${name}${subclass} Lv.${entry.level}`
+      return `${className(entry.class_id)}${subclass} Lv.${entry.level}`
     })
     .join(' · ') || '—'
   const spellsByLevel = new Map<number, typeof character.spells>()
@@ -406,10 +459,28 @@ export default function CharacterView() {
     spellsByLevel.set(level, [...(spellsByLevel.get(level) ?? []), spell])
   }
   const hpValue = asPositiveInteger(hpAmount)
+  const tempHpValue = asPositiveInteger(tempHpAmount)
   const damageBastion = damageOptions.bastion
   const damageWard = readCombatForStats(character.combat_state_json).classState.sorcerer.bastion
   const invalidDamageBastion = !!damageBastion && (!bastionDice.safeParse(damageBastion).success || !damageWard || damageWard.target !== 'self' || damageWard.id !== damageBastion.wardId || damageWard.remaining < damageBastion.count || (damageBastion.rolls !== undefined && damageBastion.rolls.length !== damageBastion.count))
   const lifeStatus = characterLifeStatus(activeCharacter.current_hp ?? activeCharacter.max_hp ?? 0, activeCharacter.death_save_failures, activeCharacter.life_status)
+  const deathSaveDisabled = lifeStatus !== 'dying' || Boolean(pending) ||
+    readCombatForStats(character.combat_state_json).classState.sorcerer.deathSave?.status === 'pending'
+  const hpUnavailable = Boolean(pending) || lifeStatus === 'dead'
+  const hpActionDisabled = !hpValue || hpUnavailable
+  const relentlessRoll = damageOptions.relentlessRoll
+  const damageDisabled = hpActionDisabled || invalidDamageBastion ||
+    (relentlessRoll !== undefined && (!Number.isInteger(relentlessRoll) || relentlessRoll < 1 || relentlessRoll > 20))
+  const takeDamage = async () => {
+    if (!hpValue || damageDisabled) return
+    const ok = await runAction({
+      type: 'resolveClassAction',
+      requestId: crypto.randomUUID(),
+      expectedRevision: character.revision!,
+      selection: { ...damageOptions, ability: 'receive-damage', amount: hpValue, critical: criticalDamage, relentless: damageOptions.relentless ?? true },
+    })
+    if (ok) setDamageOptions(previous => ({ ...previous, bastion: undefined }))
+  }
   const pactSlotsTotal = snapshot?.pactSlots ?? 0
   const raceLabel = isZh
     ? character.race_name_zh || character.race_name_en
@@ -482,12 +553,18 @@ export default function CharacterView() {
   }
 
   const handleCopy = async () => {
+    if (actionInFlight.current) return
+    actionInFlight.current = true
+    setPending('copy')
     setActionError(null)
     try {
       const copy = await api.copyCharacter(character.id)
       navigate(`/characters/${copy.id}`)
     } catch {
       setActionError('charView.copyFailed')
+    } finally {
+      actionInFlight.current = false
+      setPending(null)
     }
   }
 
@@ -508,7 +585,6 @@ export default function CharacterView() {
   }
 
   const handleDelete = async () => {
-    if (!window.confirm(t('charView.deleteConfirm', { name: character.name }))) return
     setActionError(null)
     try {
       await api.deleteCharacter(character.id)
@@ -516,20 +592,6 @@ export default function CharacterView() {
     } catch {
       setActionError('charView.deleteFailed')
     }
-  }
-
-  const addResource = () => {
-    const max = asPositiveInteger(resourceMax)
-    if (!resourceName.trim() || max === null) return
-    const resourceId = editingResource ?? `custom-${crypto.randomUUID()}`
-    void runAction({
-      type: 'configureResource', resourceId, name: resourceName.trim(), max, reset: resourceReset,
-    }).then((saved) => {
-      if (!saved) return
-      setResourceName('')
-      setResourceMax('1')
-      setEditingResource(null)
-    })
   }
 
   const saveOverride = (key: CharacterOverrideKey) => {
@@ -569,16 +631,22 @@ export default function CharacterView() {
 
   const tabs: Array<{ id: CharacterTab; label: string; icon: React.ReactNode }> = [
     { id: 'combat', label: t('charView.tabs.combat'), icon: <Swords aria-hidden="true" /> },
-    { id: 'abilities', label: t('charView.tabs.abilities'), icon: <Shield aria-hidden="true" /> },
-    { id: 'features', label: t('charView.tabs.features'), icon: <BookOpen aria-hidden="true" /> },
+    { id: 'abilities', label: isZh ? '角色档案' : 'Profile', icon: <UserRound aria-hidden="true" /> },
     { id: 'spells', label: t('charView.tabs.spells'), icon: <Sparkles aria-hidden="true" /> },
-    { id: 'equipment', label: t('charView.tabs.equipment'), icon: <Backpack aria-hidden="true" /> },
+    { id: 'equipment', label: isZh ? '背包' : 'Inventory', icon: <Backpack aria-hidden="true" /> },
+    { id: 'features', label: t('charView.tabs.features'), icon: <BookOpen aria-hidden="true" /> },
   ]
+  const tabCounts = { combat: undefined, spells: character.spells.length, equipment: character.inventory.length, features: character.features.length, abilities: undefined }
   const featureSourceLabel = (source: string | null): string => {
     if (!source) return t('charView.rules')
     if (source === 'feat') return t('charView.featureSource.feat')
     if (source.includes('background')) return t('charView.featureSource.background')
     const [sourceType, sourceId] = source.split(':')
+    if (!sourceId) {
+      if (sourceType === 'class') return isZh ? '职业' : 'Class'
+      if (sourceType === 'subclass') return isZh ? '子职业' : 'Subclass'
+      return formatId(source)
+    }
     if (sourceType === 'class') {
       const cls = classes.find((entry) => entry.class_id === sourceId)
       const name = isZh ? cls?.class_name_zh || cls?.class_name_en : cls?.class_name_en || cls?.class_name_zh
@@ -598,15 +666,108 @@ export default function CharacterView() {
       : feature.description_en || feature.description || feature.description_zh || ''
   }
   const pactMagicFeature = character.features.find((feature) => feature.feature_id === 'pact-magic')
+  const searchSpells = character.spells.filter(spell => matchesCharacterSearch(spellQuery, spell.name_zh, spell.name_en, spell.spell_id, spell.desc_zh, spell.desc_en))
+  const isPrepared = (spell: CharacterRecord['spells'][number]) => {
+    const sources = castingSources(character, spell)
+    return !!spell.is_always_prepared || ((spell.level ?? 0) > 0 && (
+      (sources.includes('wizard') && isWizardPrepared(character, spell.spell_id)) ||
+      (sources.includes('artificer') && isArtificerPrepared(character, spell.spell_id)) ||
+      ((!sources.length || sources.some(source => source !== 'wizard' && source !== 'artificer')) && !!spell.is_prepared)
+    ))
+  }
+  const matchesSpellFilter = (spell: CharacterRecord['spells'][number], filter: string) =>
+    filter === 'all' || (filter === 'prepared' ? isPrepared(spell) : (spell.level ?? 0).toString() === filter)
+  const levelLabels = [...spellsByLevel.keys()].sort((a, b) => a - b)
+    .map(level => [String(level), level === 0 ? t('charView.cantrips') : t('charView.spellLevel', { level })])
+  const spellOptions = [['all', isZh ? '全部' : 'All'], ['prepared', t('charView.prepared')], ...levelLabels]
+    .map(([id, label]) => ({ id, label, count: searchSpells.filter(spell => matchesSpellFilter(spell, id)).length }))
+  const visibleSpells = new Set(searchSpells.filter(spell => matchesSpellFilter(spell, spellFilter)))
+  const searchFeatures = character.features.filter(feature => matchesCharacterSearch(featureQuery, feature.name, feature.name_zh, feature.name_en,
+    feature.description, feature.description_zh, feature.description_en, featureSourceLabel(feature.source_type)))
+  const featureOptions = ['all', 'class', 'subclass', 'background', 'feat', 'other'].map((id, index) => ({
+    id, label: (isZh ? ['全部', '职业', '子职业', '背景', '专长', '其他'] : ['All', 'Class', 'Subclass', 'Background', 'Feat', 'Other'])[index],
+    count: searchFeatures.filter(feature => id === 'all' || featureSourceGroup(feature.source_type) === id).length,
+  }))
+  const visibleFeatures = new Set(searchFeatures.filter(feature => featureFilter === 'all' || featureSourceGroup(feature.source_type) === featureFilter))
 
   return (
-    <div className="mx-auto max-w-[90rem] space-y-4 pb-12">
-      <div data-testid="character-sheet-header" className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><Link to="/characters" aria-label={t('charView.backToList')} className="flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-card hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft className="size-5" /></Link><div className="min-w-0"><h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">{character.name}</h1><p className="mt-1 text-sm text-muted-foreground">{classLabel}</p></div></div><button className="min-h-11 rounded-md border border-border bg-card px-3 text-sm font-semibold hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-expanded={profileExpanded} onClick={() => setProfileExpanded(!profileExpanded)}>{profileExpanded ? (isZh ? '收起角色档案' : 'Hide profile') : (isZh ? '角色档案与管理' : 'Profile & management')}</button></div>
+    <div className="character-console-v3" data-combat-sheet={activeTab === 'combat' || undefined}>
+      <header data-testid="character-sheet-header" className="v3-sheet-heading">
+        <Link to="/characters" aria-label={t('charView.backToList')} className="v3-small-button v3-back"><ArrowLeft size={19} /></Link>
+        <div className="v3-avatar" aria-hidden="true">{character.portrait_data_url ? <img src={character.portrait_data_url} alt="" /> : characterInitials(character.name)}</div>
+        <div className="v3-identity"><h1>{character.name}</h1><p>{classLabel}</p></div>
+        <button type="button" className="v3-small-button v3-rest-shortcut"
+          onClick={() => openCombatPanel('combat-rest')}><Moon size={15} aria-hidden="true" />{isZh ? '休息' : 'Rest'}</button>
+      </header>
 
-      <header data-testid="character-profile" hidden={!profileExpanded} className="relative overflow-hidden border border-[#171715] bg-[#1c1d1b] text-white shadow-[0_18px_46px_rgba(29,25,20,0.16)]">
-        <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
-        <div className="grid gap-6 p-5 pt-7 md:grid-cols-[10.5rem_minmax(0,1fr)] md:p-7 md:pt-8 xl:grid-cols-[11.5rem_minmax(0,1fr)_auto]">
-          <div className="group relative aspect-square w-full max-w-[11.5rem] overflow-hidden border border-white/20 bg-[#302f2b] shadow-[5px_5px_0_rgba(0,0,0,0.28)]">
+      {actionError && <p role="alert" className="border border-danger-edge bg-danger-surface p-3 text-sm text-destructive">{t(actionError)}</p>}
+
+      {activeShape && <p role="status" data-testid="form-banner" className="rounded border border-border bg-recess px-4 py-3 text-sm"><strong>{isZh ? activeShape.form.name : activeShape.form.nameEn}</strong> · {isZh ? '正在显示形态数值；本体生命' : 'Showing active form statistics; original HP'} {character.current_hp}/{character.max_hp}</p>}
+
+      <div ref={combatHeaderRef} className="v3-console-header sticky top-[4.375rem] z-20">
+      <nav className="v3-tabbar" aria-label={t('charView.sheetNavigation')}>
+        <div role="tablist">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              id={`character-tab-${tab.id}`}
+              data-testid={`character-tab-${tab.id}`}
+              role="tab"
+              type="button"
+              aria-selected={activeTab === tab.id}
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              aria-controls={`character-panel-${tab.id}`}
+              className="v3-tab"
+              onClick={() => switchTab(tab.id)}
+              onKeyDown={(event) => {
+                const index = tabs.findIndex((item) => item.id === tab.id)
+                const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+                  : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+                    : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null
+                if (next === null) return
+                event.preventDefault()
+                switchTab(tabs[next].id)
+                document.getElementById(`character-tab-${tabs[next].id}`)?.focus()
+              }}
+            >
+              <span className="v3-tab-icon" aria-hidden="true">{tab.icon}</span>
+              {tab.label}
+              {tabCounts[tab.id] !== undefined && <small>{tabCounts[tab.id]}</small>}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="v3-lookup-trigger" data-testid="open-rule-lookup" aria-keyshortcuts="/ Control+k Meta+k"
+          onClick={() => setLookup(true)}><BookOpen size={17} aria-hidden="true" />{isZh ? '规则速查' : 'Rules lookup'}<kbd>/</kbd></button>
+      </nav>
+      <div className="v3-status">
+        <CombatOverview character={activeCharacter} state={readCombatForStats(character.combat_state_json)} zh={isZh}
+          vitals={{ hp: activeCharacter.current_hp ?? 0, maxHp: effectiveStats.maxHp, tempHp: character.temp_hp, armorClass: effectiveStats.armorClass, initiative: effectiveStats.initiative, speed: effectiveStats.speed, speedDetail: [...(divineFlight === null ? [] : [`${isZh ? '飞行' : 'Fly'} ${divineFlight} ft`]), ...(fleshSwim === null ? [] : [`${isZh ? '游泳' : 'Swim'} ${fleshSwim} ft`])].join(' · '), lifeStatus: t(`charView.life.${lifeStatus}`) }}
+          onNavigate={openCombatPanel} onInitiative={() => setInitiativeOpen(true)}
+          healthActions={activeTab === 'combat' && <div className="v3-hp-actions" role="group" aria-label={t('charView.hitPoints')}>
+            <input data-testid="hp-amount" type="number" min={1} inputMode="numeric" value={hpAmount}
+              onChange={event => setHpAmount(event.target.value)} disabled={Boolean(pending)} aria-label={t('charView.amount')} />
+            <button type="button" data-testid="take-damage" className="v3-hp-damage" aria-label={t('charView.takeDamage')}
+              disabled={damageDisabled} onClick={() => void takeDamage()}><Minus size={16} aria-hidden="true" />{isZh ? '伤害' : 'Damage'}</button>
+            <button type="button" data-testid="heal" className="v3-hp-heal" disabled={hpActionDisabled}
+              onClick={() => hpValue && void runAction({ type: 'heal', amount: hpValue })}><Plus size={16} aria-hidden="true" />{t('charView.heal')}</button>
+          </div>}
+          tempHpActions={<>
+            <input data-testid="temp-hp-amount" type="number" min={1} inputMode="numeric" value={tempHpAmount}
+              onChange={event => setTempHpAmount(event.target.value)} disabled={hpUnavailable}
+              aria-label={isZh ? '新增临时生命值' : 'Temporary HP to gain'} placeholder="0" />
+            <button type="button" data-testid="gain-temp-hp" disabled={!tempHpValue || hpUnavailable}
+              aria-label={t('charView.gainTempHp')} title={t('charView.gainTempHp')}
+              onClick={() => tempHpValue && void runAction({ type: 'gainTempHp', amount: tempHpValue, replace: replaceTempHp })}><Plus size={16} aria-hidden="true" /></button>
+            <button type="button" data-testid="clear-temp-hp" disabled={Boolean(pending) || character.temp_hp === 0}
+              aria-label={t('charView.clearTempHp')} title={t('charView.clearTempHp')}
+              onClick={() => void runAction({ type: 'clearTempHp' })}><X size={15} aria-hidden="true" /></button>
+          </>}
+          saves={<SavingThrowStrip character={activeCharacter} busy={Boolean(pending)} zh={isZh} active={activeTab === 'combat'} onAction={runAction} onMore={() => openCombatPanel('combat-saves')} />} />
+      </div>
+      </div>
+      <header data-testid="character-profile" hidden={activeTab !== 'abilities'} className="v3-profile material-panel p-3 sm:p-4">
+        <div className="grid grid-cols-[minmax(5.5rem,8rem)_minmax(0,1fr)] gap-3 sm:gap-5 lg:grid-cols-[8rem_minmax(0,1fr)_auto]">
+          <div className="group relative aspect-square w-full self-start overflow-hidden border border-frame bg-raised">
             {character.portrait_data_url ? (
               <img
                 data-testid="character-portrait"
@@ -615,8 +776,7 @@ export default function CharacterView() {
                 className="size-full object-cover"
               />
             ) : (
-              <div className="flex size-full flex-col items-center justify-center bg-[linear-gradient(145deg,#373630,#252522)] text-[#dbc69e]">
-                <UserRound className="mb-2 size-9 opacity-55" aria-hidden="true" />
+              <div className="flex size-full items-center justify-center bg-raised pb-9 text-brass">
                 <span className="text-4xl font-semibold tracking-[-0.08em]">{characterInitials(character.name)}</span>
               </div>
             )}
@@ -624,11 +784,12 @@ export default function CharacterView() {
               data-testid="portrait-upload"
               type="button"
               disabled={Boolean(pending)}
-              className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-2 bg-black/78 px-3 text-xs font-semibold text-white transition-colors hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white disabled:opacity-50"
+              className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-1 bg-recess/95 px-1 text-xs font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
+              aria-label={t('charView.customizePortrait')}
               onClick={() => portraitInputRef.current?.click()}
             >
               <Camera className="size-4" aria-hidden="true" />
-              {pending === 'portrait' ? t('charView.portraitSaving') : t('charView.customizePortrait')}
+              {pending === 'portrait' ? t('charView.portraitSaving') : (isZh ? '换头像' : 'Portrait')}
             </button>
             <input
               ref={portraitInputRef}
@@ -641,23 +802,17 @@ export default function CharacterView() {
           </div>
 
           <div className="min-w-0 self-center">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#d8bd8c]">{t('charView.sheetEyebrow', { level: character.level })}</p>
-            <h2 className="truncate text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{character.name}</h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-white/72">
+            <p className="text-base font-medium text-secondary-foreground">
               {raceLabel || (character.race_id ? formatId(character.race_id) : '—')}
               {subraceLabel && ` / ${subraceLabel}`} · {classLabel}
               {character.background_id && ` · ${shownBackground || formatId(character.background_id)}`}
             </p>
-            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-white/48">
-              {character.player_name && <span>{t('charView.player')}: {character.player_name}</span>}
-              <span>{t('charView.ruleset')} {character.rule_version}</span>
-              <span>{t('charView.dataVersion')} {character.data_version}</span>
-            </div>
+            {character.player_name && <p className="mt-1 text-sm text-muted-foreground">{t('charView.player')}: {character.player_name}</p>}
             {character.portrait_data_url && (
               <button
                 type="button"
                 disabled={Boolean(pending)}
-                className="mt-4 min-h-11 text-xs font-semibold text-white/58 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="mt-1 min-h-11 text-xs font-semibold text-muted-foreground underline decoration-frame underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => void savePortrait(null)}
               >
                 {t('charView.removePortrait')}
@@ -665,190 +820,91 @@ export default function CharacterView() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-start gap-2 text-sm md:col-span-2 xl:col-span-1 xl:max-w-[18rem] xl:justify-end">
-            <Link className="inline-flex min-h-11 items-center gap-2 rounded-sm bg-primary px-4 font-semibold text-primary-foreground shadow-[3px_3px_0_rgba(0,0,0,0.35)] transition-[background-color,transform] hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98]" to={`/characters/${character.id}/edit`}><Pencil className="size-4" aria-hidden="true" />{t('charView.editLevel')}</Link>
-            <button className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-white/28 bg-white/5 px-3 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" onClick={handleCopy}><Copy className="size-4" aria-hidden="true" />{t('charView.copy')}</button>
-            <button className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-white/28 bg-white/5 px-3 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" onClick={handleExport}><Download className="size-4" aria-hidden="true" />{t('charView.export')}</button>
-            <button className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-[#b92d3b]/70 px-3 text-[#f3b2b8] transition-colors hover:bg-[#b92d3b]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f3b2b8]" onClick={handleDelete}><Trash2 className="size-4" aria-hidden="true" />{t('charView.delete')}</button>
+          <div className="col-span-full min-w-0 space-y-2 lg:col-span-1">
+            <Link className="forge-button forge-button--primary px-4" to={`/characters/${character.id}/edit?step=class`}><Pencil className="size-4" aria-hidden="true" />{t('charView.editLevel')}</Link>
+            <details>
+              <summary className="v3-disclosure">{isZh ? '角色管理' : 'Manage character'}</summary>
+              <div className="flex flex-wrap gap-2 text-sm">
+                <button className="forge-button px-3" disabled={Boolean(pending)} onClick={handleCopy}><Copy className="size-4" aria-hidden="true" />{t('charView.copy')}</button>
+                <button className="forge-button px-3" disabled={Boolean(pending)} onClick={handleExport}><Download className="size-4" aria-hidden="true" />{t('charView.export')}</button>
+                <ConfirmAction
+                  trigger={<button type="button" disabled={Boolean(pending)} className="forge-button forge-button--danger px-3"><Trash2 className="size-4" aria-hidden="true" />{t('actions.delete')}</button>}
+                  title={character.name}
+                  description={t('charView.deleteConfirm', { name: character.name })}
+                  actionLabel={t('actions.delete')}
+                  onConfirm={handleDelete}
+                />
+              </div>
+            </details>
           </div>
         </div>
       </header>
 
-      {actionError && <p role="alert" className="border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{t(actionError)}</p>}
-
-      {activeShape && <p role="status" data-testid="form-banner" className="rounded border border-[#c9c2b8] bg-[#f3f1ec] px-4 py-3 text-sm"><strong>{isZh ? activeShape.form.name : activeShape.form.nameEn}</strong> · {isZh ? '正在显示形态数值；本体生命' : 'Showing active form statistics; original HP'} {character.current_hp}/{character.max_hp}</p>}
-
-      <nav className="sticky top-[4.5rem] z-20 overflow-x-auto border border-border bg-card shadow-[0_8px_24px_rgba(39,31,25,0.08)]" aria-label={t('charView.sheetNavigation')}>
-        <div role="tablist" className="grid grid-cols-5">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              id={`character-tab-${tab.id}`}
-              data-testid={`character-tab-${tab.id}`}
-              role="tab"
-              type="button"
-              aria-selected={activeTab === tab.id}
-              tabIndex={activeTab === tab.id ? 0 : -1}
-              aria-controls={`character-panel-${tab.id}`}
-              className={`relative flex min-h-12 items-center justify-center gap-1 border-r border-border px-1 text-sm sm:gap-2 sm:px-3 font-semibold transition-colors last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${activeTab === tab.id ? 'bg-[#252522] text-white' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}
-              onClick={() => setActiveTab(tab.id)}
-              onKeyDown={(event) => {
-                const index = tabs.findIndex((item) => item.id === tab.id)
-                const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
-                  : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
-                    : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null
-                if (next === null) return
-                event.preventDefault()
-                setActiveTab(tabs[next].id)
-                document.getElementById(`character-tab-${tabs[next].id}`)?.focus()
-              }}
-            >
-              <span className="hidden sm:inline [&>svg]:size-4" aria-hidden="true">{tab.icon}</span>
-              {tab.label}
-              {activeTab === tab.id && <span className="absolute inset-x-0 bottom-0 h-1 bg-primary" />}
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      <CombatOverview character={activeCharacter} state={readCombatForStats(character.combat_state_json)} zh={isZh}
-        vitals={{ hp: activeCharacter.current_hp ?? 0, maxHp: effectiveStats.maxHp, tempHp: character.temp_hp, armorClass: effectiveStats.armorClass, initiative: effectiveStats.initiative, speed: effectiveStats.speed, speedDetail: [...(divineFlight === null ? [] : [`${isZh ? '飞行' : 'Fly'} ${divineFlight} ft`]), ...(fleshSwim === null ? [] : [`${isZh ? '游泳' : 'Swim'} ${fleshSwim} ft`])].join(' · '), proficiencyBonus: effectiveStats.proficiencyBonus, weight: `${automaticTotalWeight} / ${automaticCarryingCapacity ?? '?'} lb`, lifeStatus: t(`charView.life.${lifeStatus}`) }}
-        onNavigate={(target) => {
-          flushSync(() => setActiveTab('combat'))
-          const panel = document.getElementById(target)
-          panel?.focus({ preventScroll: true })
-          panel?.scrollIntoView({ block: 'start' })
-        }}
-      />
+      {initiativeOpen && <QuickInitiative character={activeCharacter} zh={isZh} busy={Boolean(pending)} onAction={runAction}
+        onClose={() => setInitiativeOpen(false)} onOpenRest={() => {
+          setInitiativeOpen(false)
+          openCombatPanel('combat-rest')
+        }} />}
+      {lookup && <RulesLookup zh={isZh} onClose={() => setLookup(false)} />}
 
       <InfusionReviewControls character={character} zh={isZh} busy={Boolean(pending)} onBusy={value => setPending(value ? 'infusion-repair' : null)} onSaved={setCharacter}/>
 
       {activeTab === 'abilities' && <Section title={t('charView.abilityScores')} panelId="character-panel-abilities">
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-          {ABILITY_KEYS.map((key) => {
-            const score = abilities[key] ?? 10
-            return (
-              <div key={key} className="relative border border-border bg-[#faf7f1] p-3 text-center shadow-[inset_0_3px_0_var(--color-primary)]">
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{t(`character.${key}`)}</div>
-                <div className="mt-1 text-3xl font-bold tracking-tight">{score}</div>
-                <div className="mt-1 text-base font-bold text-primary">{modifier(score)}</div>
-              </div>
-            )
-          })}
-        </div>
+        <ProfileAbilityScores key={character.id} character={character} scores={abilities} form={abilityForm}
+          zh={isZh} abilityName={key => t(`character.${key}`)} className={className} />
+        {spellAbilities.size > 0 && <div className="mt-3 flex flex-wrap gap-3 text-sm">{spellStats('ability-spell-stats')}</div>}
       </Section>}
 
-      {activeTab === 'combat' && <CombatBoard key={character.id} onReincarnation={runReincarnation} character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} onSave={saveCombatState}
+      {visited.includes('combat') && <div hidden={activeTab !== 'combat'}>
+      <CombatBoard key={character.id} active={activeTab === 'combat'} navigationTarget={combatNavigation}
+        onInitiative={() => setInitiativeOpen(true)} onReincarnation={runReincarnation} character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} onSave={saveCombatState} actionError={actionError ? t(actionError) : undefined}
 
-        health={<Section title={t('charView.hitPoints')} icon={<HeartPulse />}>
-          <p data-testid="life-status" aria-live="polite" className="text-sm font-semibold">{t(`charView.life.${lifeStatus}`)}</p>
-        <div className="grid gap-3 rounded border border-border bg-muted/20 p-3">
-          <div className="flex flex-wrap gap-5 text-sm">
-            <span>{t('charView.currentHp')}: <strong data-testid="hp-current">{activeCharacter.current_hp ?? 0}</strong></span>
-            <span>{t('charView.maxHp')}: <strong>{effectiveStats.maxHp ?? '—'}</strong></span>
-            <span>{t('charView.tempHp')}: <strong data-testid="hp-temp">{character.temp_hp}</strong></span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <input data-testid="hp-amount" className="w-20 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={hpAmount} onChange={(event) => setHpAmount(event.target.value)} aria-label={t('charView.amount')} />
-            <ActionButton testId="take-damage" disabled={!hpValue || invalidDamageBastion || Boolean(pending) || lifeStatus === 'dead' || (damageOptions.relentlessRoll !== undefined && (!Number.isInteger(damageOptions.relentlessRoll) || damageOptions.relentlessRoll < 1 || damageOptions.relentlessRoll > 20))} onClick={() => hpValue && void runAction({ type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: character.revision!, selection: { ...damageOptions, ability: 'receive-damage', amount: hpValue, critical: criticalDamage, relentless: damageOptions.relentless ?? true } }).then(ok => { if (ok) setDamageOptions(previous => ({ ...previous, bastion: undefined })) })}>{t('charView.takeDamage')}</ActionButton>
-            <ActionButton testId="heal" disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'heal', amount: hpValue })}>{t('charView.heal')}</ActionButton>
-            <ActionButton disabled={!hpValue || Boolean(pending) || lifeStatus === 'dead'} onClick={() => hpValue && void runAction({ type: 'gainTempHp', amount: hpValue, replace: replaceTempHp })}>{t('charView.gainTempHp')}</ActionButton>
-            <ActionButton disabled={Boolean(pending) || character.temp_hp === 0} onClick={() => void runAction({ type: 'clearTempHp' })}>{t('charView.clearTempHp')}</ActionButton>
-          </div>
+        damageSettings={<div className="rounded border border-border bg-muted/20 px-3 pb-3">
           <DamageModifiers character={activeCharacter} zh={isZh} options={damageOptions} onChange={setDamageOptions} />
-          <ConcentrationControls character={activeCharacter} zh={isZh} busy={Boolean(pending)} onAction={runAction} />
           <div className="flex flex-wrap gap-4 text-sm">
             <label><input data-testid="critical-damage" type="checkbox" checked={criticalDamage} onChange={(event) => setCriticalDamage(event.target.checked)} /> {t('charView.criticalDamage')}</label>
             <label><input type="checkbox" checked={replaceTempHp} onChange={(event) => setReplaceTempHp(event.target.checked)} /> {t('charView.replaceTempHp')}</label>
           </div>
-        </div>
-        <details open={lifeStatus !== 'alive'} className="rounded border border-border p-3">
-          <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{t('charView.deathSaves')}</summary>
-          <FavoredDeathControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
-          <div className="space-y-2">
-
+        </div>}
+        deathSaves={lifeStatus !== 'alive' && <section className="v3-dock-card space-y-2" data-testid="death-saves" aria-labelledby="death-saves-title">
+          <header>
+            <h2 id="death-saves-title"><HeartPulse size={16} aria-hidden="true" />{t('charView.deathSaves')}</h2>
+            <span className="text-sm font-semibold">{t(`charView.life.${lifeStatus}`)}</span>
+          </header>
+          {lifeStatus === 'dead' ? <div className="flex flex-wrap items-center gap-2">
+            <input className="min-h-11 w-24 rounded border border-border bg-background px-2 text-sm" type="number" min={1}
+              inputMode="numeric" value={hpAmount} onChange={event => setHpAmount(event.target.value)}
+              disabled={Boolean(pending)} aria-label={isZh ? '复活时的生命值' : 'Revival HP'} />
+            <ConfirmAction
+              trigger={<button type="button" data-testid="revive" className="forge-button forge-button--primary px-3"
+                disabled={!hpValue || hpValue > (character.max_hp ?? 0) || Boolean(pending)}>{t('charView.revive')}</button>}
+              title={t('charView.revive')}
+              description={t('charView.reviveConfirm')}
+              actionLabel={t('charView.revive')}
+              tone="default"
+              onConfirm={async () => { if (hpValue) await runAction({ type: 'revive', hitPoints: hpValue }) }}
+            />
+          </div> : <>
+            <FavoredDeathControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} />
             <p className="mb-2 text-sm text-muted-foreground">
               {t('charView.successes')}: {character.death_save_successes}/3 · {t('charView.failures')}: {character.death_save_failures}/3
             </p>
             <div className="flex flex-wrap gap-2">
-              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending) || readCombatForStats(character.combat_state_json).classState.sorcerer.deathSave?.status === 'pending'} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'success' })}>{t('charView.saveSuccess')}</ActionButton>
-              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending) || readCombatForStats(character.combat_state_json).classState.sorcerer.deathSave?.status === 'pending'} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'failure' })}>{t('charView.saveFailure')}</ActionButton>
-              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending) || readCombatForStats(character.combat_state_json).classState.sorcerer.deathSave?.status === 'pending'} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalSuccess' })}>{t('charView.criticalSuccess')}</ActionButton>
-              <ActionButton disabled={lifeStatus !== 'dying' || Boolean(pending) || readCombatForStats(character.combat_state_json).classState.sorcerer.deathSave?.status === 'pending'} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalFailure' })}>{t('charView.criticalFailure')}</ActionButton>
-              <ActionButton disabled={lifeStatus === 'dead' || Boolean(pending)} onClick={() => void runAction({ type: 'resetDeathSaves' })}>{t('charView.reset')}</ActionButton>
+              <ActionButton disabled={deathSaveDisabled} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'success' })}>{t('charView.saveSuccess')}</ActionButton>
+              <ActionButton disabled={deathSaveDisabled} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'failure' })}>{t('charView.saveFailure')}</ActionButton>
+              <ActionButton disabled={deathSaveDisabled} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalSuccess' })}>{t('charView.criticalSuccess')}</ActionButton>
+              <ActionButton disabled={deathSaveDisabled} onClick={() => void runAction({ type: 'recordDeathSave', outcome: 'criticalFailure' })}>{t('charView.criticalFailure')}</ActionButton>
+              <ActionButton disabled={Boolean(pending)} onClick={() => void runAction({ type: 'resetDeathSaves' })}>{t('charView.reset')}</ActionButton>
               <ActionButton testId="stabilize" disabled={lifeStatus !== 'dying' || Boolean(pending)} onClick={() => void runAction({ type: 'stabilize' })}>{t('charView.stabilize')}</ActionButton>
-              {lifeStatus === 'dead' && <ActionButton testId="revive" disabled={!hpValue || hpValue > (character.max_hp ?? 0) || Boolean(pending)} onClick={() => {
-                if (hpValue && window.confirm(t('charView.reviveConfirm'))) void runAction({ type: 'revive', hitPoints: hpValue })
-              }}>{t('charView.revive')}</ActionButton>}
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">{t('charView.lifeHint')}</p>
-          </div>
-        </details>
-      </Section>}
-        resources={<>
-          <Section title={t('charView.spellSlots')} icon={<Sparkles />}>
-        <div className="mb-3 flex flex-wrap gap-3 text-sm">{[...new Set((character.derived?.snapshot.spellcastingStats ?? []).map((entry) => entry.ability).concat([...classes.map((entry) => entry.spellcasting_ability), snapshot?.spellcastingAbility].filter((key): key is AbilityKey => ABILITY_KEYS.includes(key as AbilityKey))))].map((key) => <span key={key} data-testid={`spell-stats-${key}`}>{t(`character.${key}`)} · {isZh ? '法术攻击' : 'Spell attack'} {signed(computedAbilityModifiers[key] + (effectiveStats.proficiencyBonus ?? 0))} · DC {8 + computedAbilityModifiers[key] + (effectiveStats.proficiencyBonus ?? 0)}</span>)}</div>
-        <div className="grid gap-2">
-          {spellSlots.map((total, index) => total > 0 && (
-            <div key={index} className="flex flex-wrap gap-2 items-center justify-between rounded border border-border px-3 py-2 text-sm">
-              <span>{t('charView.levelSlot', { level: index + 1 })}<SlotPips total={total} used={spellSlotsUsed[index] ?? 0} /></span>
-              <span className="flex items-center gap-2">
-                <strong data-testid={`regular-remaining-${index + 1}`}>{Math.max(0, total - (spellSlotsUsed[index] ?? 0))} / {total}</strong>
-                <ActionButton testId={`spend-regular-${index + 1}`} disabled={(spellSlotsUsed[index] ?? 0) >= total || Boolean(pending)} onClick={() => void runAction({ type: 'spendSpellSlot', pool: 'regular', level: index + 1 })}>{t('charView.use')}</ActionButton>
-                <ActionButton testId={`return-regular-${index + 1}`} disabled={!(spellSlotsUsed[index] ?? 0) || Boolean(pending) || lifeStatus === 'dead'} onClick={() => void runAction({ type: 'returnSpellSlot', pool: 'regular', level: index + 1 })}>{isZh ? '返还' : 'Return'}</ActionButton>
-              </span>
-            </div>
-          ))}
-          {pactSlotsTotal > 0 && (
-            <div className="flex flex-wrap gap-2 items-center justify-between rounded border border-primary/50 px-3 py-2 text-sm">
-              <span>{t('charView.pactSlot', { level: snapshot?.pactLevel ?? 0 })}<SlotPips total={pactSlotsTotal} used={character.pact_slots_used} pact /></span>
-              <span className="flex items-center gap-2">
-                <strong data-testid="pact-remaining">{pactSlotsRemaining} / {pactSlotsTotal}</strong>
-                <ActionButton testId="spend-pact" disabled={pactSlotsRemaining === 0 || Boolean(pending)} onClick={() => void runAction({ type: 'spendSpellSlot', pool: 'pact' })}>{t('charView.use')}</ActionButton>
-                <ActionButton testId="return-pact" disabled={!character.pact_slots_used || Boolean(pending) || lifeStatus === 'dead'} onClick={() => void runAction({ type: 'returnSpellSlot', pool: 'pact' })}>{isZh ? '返还' : 'Return'}</ActionButton>
-              </span>
-            </div>
-          )}
-          <SpellSlotSpendingNotice regular={spellSlots} used={spellSlotsUsed} pactTotal={pactSlotsTotal} pactUsed={character.pact_slots_used} zh={isZh}/>
-          <CreatedSpellSlots character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} />
-          {!spellSlots.some((count) => count > 0) && pactSlotsTotal === 0 && !readCombatForStats(character.combat_state_json).classState.sorcerer.createdSlots.some((slot) => slot.total) && <span className="text-sm text-muted-foreground">{t('charView.none')}</span>}
-        </div>
-      </Section>
-          <Section title={t('charView.resources')} icon={<BedDouble />}>
-        <div className="grid gap-2">
-          {Object.entries(resources).map(([resourceId, resource]) => (
-            <div key={resourceId} data-testid={`resource-${resourceId}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-3 py-2 text-sm">
-              <span>{(!isZh && resource.sourceId ? resource.nameEn : resource.name) || formatId(resourceId)} · {Math.max(0, resource.max - resource.used)} / {resource.max} · {resource.reset === 'short' ? t('charView.shortRest') : t('charView.longRest')} · {resource.sourceId ? (isZh ? '规则资源' : 'Rule resource') : (isZh ? '自定义' : 'Custom')}{resource.inactive ? (isZh ? ' · 当前不可用，保留已用次数' : ' · Unavailable; spending retained') : ''}{resource.used > resource.max ? (isZh ? ` · 已用 ${resource.used}，上限变更不返还` : ` · ${resource.used} spent; capacity changes do not refund uses`) : ''}</span>
-              <span className="flex flex-wrap gap-2">
-                <input className="w-16 rounded border border-border bg-background px-2" type="number" min="1" value={resourceAmounts[resourceId] ?? '1'} onChange={(e) => setResourceAmounts({ ...resourceAmounts, [resourceId]: e.target.value })} aria-label={isZh ? '资源数量' : 'Resource amount'} />
-                <ActionButton disabled={Boolean(pending) || lifeStatus === 'dead' || !asPositiveInteger(resourceAmounts[resourceId] ?? '1') || Number(resourceAmounts[resourceId] ?? '1') > Math.max(0, resource.max - resource.used)} onClick={() => void runAction({ type: 'useFeatureResource', resourceId, amount: Number(resourceAmounts[resourceId] ?? '1') })}>{t('charView.use')}</ActionButton>
-                <ActionButton disabled={Boolean(pending) || lifeStatus === 'dead' || !asPositiveInteger(resourceAmounts[resourceId] ?? '1') || Number(resourceAmounts[resourceId] ?? '1') > resource.used} onClick={() => void runAction({ type: 'returnFeatureResource', resourceId, amount: Number(resourceAmounts[resourceId] ?? '1') })}>{isZh ? '返还' : 'Return'}</ActionButton>
-                {!resource.sourceId && <>
-                  <ActionButton disabled={Boolean(pending)} onClick={() => { setEditingResource(resourceId); setResourceName(resource.name ?? resourceId); setResourceMax(String(resource.max)); setResourceReset(resource.reset) }}>{isZh ? '修改' : 'Edit'}</ActionButton>
-                  <ActionButton disabled={Boolean(pending)} onClick={() => void runAction({ type: 'removeResource', resourceId })}>{t('charView.remove')}</ActionButton>
-                </>}
-              </span>
-            </div>
-          ))}
-        </div>
-        {Object.keys(resources).length === 0 && <p className="text-sm text-muted-foreground">{t('charView.noResources')}</p>}
-        <details open={Boolean(editingResource)} className="border-t border-border pt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{isZh ? '管理资源' : 'Manage resources'}</summary>
-        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-          <input className="min-w-40 rounded border border-border bg-background px-2 py-1 text-sm" aria-label={t('charView.resourceName')} value={resourceName} onChange={(event) => setResourceName(event.target.value)} placeholder={t('charView.resourceName')} />
-          <input className="w-24 rounded border border-border bg-background px-2 py-1 text-sm" type="number" min="1" value={resourceMax} onChange={(event) => setResourceMax(event.target.value)} aria-label={t('charView.maxUses')} />
-          <select className="rounded border border-border bg-background px-2 py-1 text-sm" value={resourceReset} onChange={(event) => setResourceReset(event.target.value as 'short' | 'long')}>
-            <option value="short">{t('charView.shortRest')}</option>
-            <option value="long">{t('charView.longRest')}</option>
-          </select>
-          <ActionButton disabled={Boolean(pending) || !resourceName.trim() || !asPositiveInteger(resourceMax)} onClick={addResource}>{editingResource ? (isZh ? '保存修改' : 'Save changes') : t('charView.addResource')}</ActionButton>
-          {editingResource && <ActionButton disabled={Boolean(pending)} onClick={() => { setEditingResource(null); setResourceName(''); setResourceMax('1') }}>{isZh ? '取消' : 'Cancel'}</ActionButton>}
-        </div></details>
-      </Section>
-        </>}
-        rest={<details data-testid="rest-controls" className="rounded-lg border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{isZh ? '休息与生命骰' : 'Rest & Hit Dice'}</summary><div className="mt-3 space-y-3"><CharacterRestControls character={character} busy={Boolean(pending)} onAction={runAction} error={actionError ? t(actionError) : undefined} /><p className="text-sm text-muted-foreground">{t('charView.restEligibility')}</p></div></details>}
-      />}
-
-
+          </>}
+          <p className="mt-2 text-xs text-muted-foreground">{t('charView.lifeHint')}</p>
+        </section>}
+        rest={<CharacterRestControls character={character} busy={Boolean(pending)} applyAction={applyAction} error={actionError ? t(actionError) : undefined}
+          onPrepare={character.spells.some(spell => (spell.level ?? 0) > 0 && !spell.is_always_prepared &&
+            (wizardBookSpell(character, spell.spell_id) || castingSources(character, spell).includes('artificer'))) ? openSpellManagement : undefined} />}
+      />
+      </div>}
 
       {activeTab === 'abilities' && <Section title={t('charView.proficiencies')} icon={<Shield />}>
         {skillBonusEntries.length > 0 && (
@@ -862,21 +918,28 @@ export default function CharacterView() {
                     ? t('charView.proficiencyState.half')
                     : t('charView.proficiencyState.none')
               const ability = SKILL_ABILITIES[skillId]
+              const standardSkill = skillId in checkSkillInfo ? skillId as keyof typeof checkSkillInfo : null
+              const label = isZh ? SKILL_LABELS[skillId] ?? formatId(skillId) : formatId(skillId)
+              const Row = standardSkill ? 'button' : 'div'
               return (
-                <div
+                <Row
                   key={skillId}
                   data-testid={`skill-${skillId}`}
-                  className="flex items-center justify-between rounded border border-border px-2.5 py-1.5 text-sm"
+                  className="flex min-h-11 items-center justify-between rounded border border-border px-2.5 py-1.5 text-start text-sm hover:border-frame hover:bg-accent"
+                  type={standardSkill ? 'button' : undefined}
+                  aria-label={standardSkill ? (isZh ? `掷${label}检定` : `Roll ${label} check`) : undefined}
+                  onClick={standardSkill ? () => openCombatPanel('ability-checks', { check: standardSkill }) : undefined}
                 >
                   <span>
-                    {isZh ? SKILL_LABELS[skillId] ?? formatId(skillId) : formatId(skillId)}
+                    {label}
                     {ability && <small className="ml-1.5 text-[11px] font-semibold text-muted-foreground">({t(`character.${ability}`)})</small>}
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">{state}</span>
                     <strong className="font-mono">{signed(bonus)}</strong>
+                    {standardSkill && <Dices className="size-3.5 shrink-0 text-brass" aria-hidden="true" />}
                   </span>
-                </div>
+                </Row>
               )
             })}
           </div>
@@ -912,7 +975,9 @@ export default function CharacterView() {
 
 
 
-      {activeTab === 'features' && <Section title={t('charView.featuresCount', { count: character.features.length })} icon={<BookOpen />} panelId="character-panel-features">
+      {visited.includes('features') && <div hidden={activeTab !== 'features'}><Section title={t('charView.featuresCount', { count: character.features.length })} icon={<BookOpen />} panelId="character-panel-features">
+        <CharacterFilters label={isZh ? '搜索特性' : 'Search features'} query={featureQuery} onQuery={setFeatureQuery} options={featureOptions}
+          selected={featureFilter} onSelect={setFeatureFilter} />
         {character.features.length > 0 ? (
           <div className="grid items-start gap-3 md:grid-cols-2">
             {character.features.map((feature, index) => {
@@ -923,7 +988,7 @@ export default function CharacterView() {
                 ? feature.description_zh || feature.description
                 : feature.description_en || feature.description
               return (
-              <details key={`${feature.feature_id}-${index}`} className="group border border-border bg-[#faf8f3] shadow-[inset_3px_0_0_var(--color-primary)]">
+              <details key={`${feature.feature_id}-${index}`} hidden={!visibleFeatures.has(feature)} className="v3-sheet-card group border border-border bg-card">
                 <summary className="flex min-h-16 cursor-pointer list-none items-start justify-between gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                   <div>
                     <h3 className="font-semibold leading-6">{featureName || formatId(feature.feature_id ?? t('charView.unknown'))}</h3>
@@ -948,13 +1013,16 @@ export default function CharacterView() {
               )
             })}
           </div>
-        ) : <p className="text-sm text-muted-foreground">{t('charView.noFeatures')}</p>}
-      </Section>}
+        ) : <p className="v3-empty">{t('charView.noFeatures')}</p>}
+        {character.features.length > 0 && !visibleFeatures.size && <p className="v3-empty">{isZh ? '没有匹配的特性。' : 'No matching features.'}</p>}
+      </Section></div>}
 
-      {activeTab === 'spells' && (
+      {visited.includes('spells') && <div hidden={activeTab !== 'spells'}>
         <Section title={t('charView.spellsCount', { count: character.spells.length })} icon={<Sparkles />} panelId="character-panel-spells">
+          <CharacterFilters label={isZh ? '搜索法术' : 'Search spells'} query={spellQuery} onQuery={setSpellQuery} options={spellOptions}
+            selected={spellFilter} onSelect={setSpellFilter} />
           {(pactSlotsTotal > 0 || specialCastingNotices.length > 0) && (
-            <details data-testid="spellcasting-overview" className="group mb-5 border border-border bg-[#f3f0e9]" open>
+            <details data-testid="spellcasting-overview" className="group mb-5 border border-border bg-recess">
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-background">
                 <h3 className="font-semibold">{t('charView.castingMethods')}</h3>
                 <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -1012,18 +1080,23 @@ export default function CharacterView() {
               </div>
             </details>
           )}
-          <div className="space-y-5">
+          <details id="spell-management" open={spellManagementOpen} onToggle={event => setSpellManagementOpen(event.currentTarget.open)} className="v3-spell-management">
+            <summary className="v3-disclosure">{isZh ? '准备、学习与仪式' : 'Preparation, learning & rituals'}</summary>
+            <div className="v3-spell-management-body space-y-3">
             <ArtificerCantripControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
             <PsionicLearningControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
             <PsionicLearningControls clockwork character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
-            <SorcererLearningPanel character={character} zh={isZh}/>
-            <ArtificerPreparationControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
-            <WizardPreparationControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
+            <SorcererLearningPanel character={character} zh={isZh} busy={Boolean(pending)} onBusy={value => setPending(value ? 'sorcerer-learning-repair' : null)} onSaved={setCharacter}/>
+            <ArtificerPreparationControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} shortcut={prepShortcut?.source === 'artificer' ? prepShortcut : undefined}/>
+            <WizardPreparationControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction} shortcut={prepShortcut?.source === 'wizard' ? prepShortcut : undefined}/>
             <ArtificerRitualControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
             <WizardRitualControls character={character} zh={isZh} busy={Boolean(pending)} onAction={runAction}/>
+            </div>
+          </details>
+          <div className="space-y-5">
             {[...spellsByLevel.entries()].sort(([a], [b]) => a - b).map(([level, spells]) => (
-              <div key={level}>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{level === 0 ? t('charView.cantrips') : t('charView.spellLevel', { level })}</p>
+              <div key={level} hidden={!spells.some(spell => visibleSpells.has(spell))}>
+                <h3 className="v3-level-heading">{level === 0 ? t('charView.cantrips') : t('charView.spellLevel', { level })} <small>{spells.filter(spell => visibleSpells.has(spell)).length}</small></h3>
                 <div className="grid items-start gap-2 md:grid-cols-2">
                   {spells.map((spell) => {
                     const castingMethods = getSpellCastingMethods({
@@ -1046,9 +1119,19 @@ export default function CharacterView() {
                       : spell.spellcasting_source === 'artificer' ? artificerAlwaysPrepared(character).includes(spell.spell_id) ? t('charView.alwaysPrepared') : isArtificerPrepared(character,spell.spell_id) ? t('charView.prepared') : (isZh ? '未准备' : 'Not prepared')
                       : spell.is_always_prepared === 1 ? t('charView.alwaysPrepared') : spell.is_prepared === 1 ? t('charView.prepared') : t('charView.openDetails')
                     const preparedLabel = spell.level === 0 && spell.spellcasting_source === 'artificer' ? (knowsArtificerCantrip(character,spell.spell_id) ? (isZh ? '奇械师已知戏法' : 'Known artificer cantrip') : (isZh ? '当前未掌握此奇械师戏法' : 'Not currently known as an artificer')) : (spell.level ?? 0) > 0 && castingSources(character,spell).includes('artificer') ? `${isZh ? '奇械师' : 'Artificer'}：${artificerAlwaysPrepared(character).includes(spell.spell_id) ? t('charView.alwaysPrepared') : isArtificerPrepared(character,spell.spell_id) ? t('charView.prepared') : (isZh ? '未准备' : 'Not prepared')}${wizardSource ? ` · ${isZh ? '法师' : 'Wizard'}：${basePreparedLabel}` : ''}` : basePreparedLabel
-                    const methodLabels=[...castingMethods.map(spellMethodLabel),...wizardCastOptions(character,spell.spell_id).map(option=>option.mode==='mastery'?(isZh?'法术精通（免位）':'Spell Mastery (no slot)'):(isZh?'招牌法术（免位）':'Signature Spells (no slot)'))]
+                    const specialMethods = combatSpellMethods(character, spell.spell_id, level)
+                      .filter(slot => slot.created || slot.psionicSorcery || slot.shadowDarkness)
+                      .filter(slot => level > 0 && (slot.psionicSorcery || slot.shadowDarkness || castingMethods.some(method => method.kind === 'regular')))
+                    const methodLabels=[...castingMethods.map(spellMethodLabel),
+                      ...specialMethods.map(slot => `${combatSlotLabel(slot, isZh)}${slot.created ? (isZh ? ` ${slot.level}环` : ` L${slot.level}`) : ''} ${combatSlotAvailability(slot, isZh)}`),
+                      ...wizardCastOptions(character,spell.spell_id).map(option=>option.mode==='mastery'?(isZh?'法术精通（免位）':'Spell Mastery (no slot)'):(isZh?'招牌法术（免位）':'Signature Spells (no slot)'))]
+                    const prepSources = [
+                      ...(wizardSource && !spell.is_always_prepared && !isSignatureSpell(character, spell.spell_id) && wizardBookSpell(character, spell.spell_id) ? ['wizard' as const] : []),
+                      ...(level > 0 && castingSources(character, spell).includes('artificer') && !artificerAlwaysPrepared(character).includes(spell.spell_id) ? ['artificer' as const] : []),
+                    ]
                     return (
-                    <details key={spell.spell_id} className="group border border-border bg-[#faf8f3] open:shadow-[inset_3px_0_0_var(--color-primary)]">
+                    <article key={spell.spell_id} hidden={!visibleSpells.has(spell)} className="v3-sheet-card border border-border bg-card">
+                    <details className="group">
                       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                         <span className="min-w-0" title={spell.name_en}>
                           <span className="block font-semibold">
@@ -1075,26 +1158,48 @@ export default function CharacterView() {
                         {(spell.desc_zh || spell.desc_en) && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted-foreground">{isZh ? spell.desc_zh || spell.desc_en : spell.desc_en || spell.desc_zh}</p>}
                       </div>
                     </details>
+                    <div className="flex flex-wrap gap-2 border-t border-border px-3 py-2">
+                      {!unavailableArtificerCantrip(character, spell) && <button type="button" className="v3-small-button v3-primary"
+                        data-testid={`spellbook-use-${spell.spell_id}`} disabled={Boolean(pending)}
+                        onClick={() => openCombatPanel('combat-inspector', { actionId: `spell:${spell.spell_id}` })}>
+                        {isPrepared(spell) ? (isZh ? '施放' : 'Cast') : (isZh ? '施放选项' : 'Cast options')}
+                      </button>}
+                      {prepSources.map(source => <button type="button" key={source} className="v3-small-button" disabled={Boolean(pending)}
+                        onClick={() => {
+                          openSpellManagement()
+                          setPrepShortcut(previous => ({ spellId: spell.spell_id, source, sequence: (previous?.sequence ?? 0) + 1 }))
+                        }}>
+                        {source === 'wizard' ? (isZh ? '调整法师准备' : 'Adjust wizard prep') : (isZh ? '调整奇械师准备' : 'Adjust artificer prep')}
+                      </button>)}
+                    </div>
+                    </article>
                     )
                   })}
                 </div>
               </div>
             ))}
           </div>
-          {character.spells.length === 0 && <p className="text-sm text-muted-foreground">{t('charView.noSpells')}</p>}
+          {character.spells.length === 0 && <p className="v3-empty">{t('charView.noSpells')}</p>}
+          {character.spells.length > 0 && !visibleSpells.size && <p className="v3-empty">{isZh ? '没有匹配的法术。' : 'No matching spells.'}</p>}
         </Section>
-      )}
+      </div>}
 
-      {activeTab === 'equipment' && <Section title={t('charView.equipmentCount', { count: character.inventory.length })} icon={<Backpack />} panelId="character-panel-equipment">
-        <CharacterInventoryControls character={character} busy={Boolean(pending)} onAction={runAction} />
-        <p data-testid="inventory-weight-summary" className="text-sm">{automaticTotalWeight} / {automaticCarryingCapacity ?? '?'} lb {automaticCarryingCapacity !== null && automaticTotalWeight > automaticCarryingCapacity ? (isZh ? '· 超出承载能力' : '· Over carrying capacity') : ''}</p>
-      </Section>}
-      {activeTab === 'equipment' && <Section title={t('charView.currency')}>
+      {visited.includes('equipment') && <div hidden={activeTab !== 'equipment'} className="space-y-4"><Section title={`${isZh ? '背包' : 'Inventory'} (${character.inventory.length})`} icon={<Backpack />} panelId="character-panel-equipment">
+        <div className="v3-weight" data-overload={automaticCarryingCapacity !== null && automaticTotalWeight > automaticCarryingCapacity || undefined}>
+          <p data-testid="inventory-weight-summary"><strong>{isZh ? '负重' : 'Carrying weight'}</strong> {automaticTotalWeight} / {automaticCarryingCapacity ?? '?'} lb
+            {automaticCarryingCapacity !== null && automaticTotalWeight > automaticCarryingCapacity && (isZh ? ' · 超出承载能力' : ' · Over carrying capacity')}</p>
+          {automaticCarryingCapacity !== null && automaticCarryingCapacity > 0 && <meter aria-label={isZh ? '负重比例' : 'Carrying capacity used'}
+            value={Math.min(automaticTotalWeight, automaticCarryingCapacity)} max={automaticCarryingCapacity} />}
+        </div>
+        <CharacterInventoryControls key={character.id} character={character} busy={Boolean(pending)} onAction={runAction} />
+      </Section>
+      <Section title={t('charView.currency')}>
         <CharacterCurrencyControls character={character} busy={Boolean(pending)} onAction={runAction} />
-      </Section>}
+      </Section></div>}
 
-      {activeTab === 'abilities' && <Section title={t('charView.customOverrides')} icon={<SlidersHorizontal />}>
-        <div className="grid gap-3 sm:grid-cols-2">
+      {activeTab === 'abilities' && <details className="material-panel px-4 py-2" data-testid="character-overrides">
+        <summary className="v3-disclosure"><SlidersHorizontal size={16} aria-hidden="true" />{t('charView.customOverrides')}</summary>
+        <div className="grid gap-3 pb-2 sm:grid-cols-2">
           {OVERRIDE_KEYS.map((key) => (
             <div key={key} className="rounded border border-border p-3 text-sm" data-testid={`override-panel-${key}`}>
               <p className="mb-2 font-medium">{activeShape && (isZh ? "编辑本体 · " : "Edit original form · ")}{t(`charView.override.${key}`)} · {isZh ? '规则默认' : 'Rule default'}: {defaultStats[key] ?? '—'} · {isZh ? '有效值' : 'Effective'}: {effectiveStats[key] ?? '—'} {(key in overrides || (key === 'proficiencyBonus' && character.custom_proficiency_bonus != null)) ? (isZh ? '· 自定义' : '· Custom') : ''}</p>
@@ -1106,13 +1211,13 @@ export default function CharacterView() {
             </div>
           ))}
         </div>
-      </Section>}
+      </details>}
 
       {activeTab === 'abilities' && character.notes && <Section title={t('charView.notes')}><p className="whitespace-pre-wrap text-sm text-muted-foreground">{character.notes}</p></Section>}
-      {character.derived_error && <p role="alert" className="text-sm text-amber-600">{isZh ? '规则计算暂不可用，当前显示已保存的数值。请刷新重试。' : 'Rules are temporarily unavailable. Showing saved values; refresh to retry.'}</p>}
+      {character.derived_error && <p role="alert" className="text-sm text-warning">{isZh ? '规则计算暂不可用，当前显示已保存的数值。请刷新重试。' : 'Rules are temporarily unavailable. Showing saved values; refresh to retry.'}</p>}
 
       {activeTab === 'abilities' && snapshot && (snapshot.warnings ?? []).length > 0 && (
-        <Section title={t('charView.ruleDiagnostics')}><ul className="list-disc space-y-1 pl-5 text-sm text-amber-600">{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></Section>
+        <Section title={t('charView.ruleDiagnostics')}><ul className="list-disc space-y-1 pl-5 text-sm text-warning">{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></Section>
       )}
     </div>
   )
@@ -1213,8 +1318,4 @@ function Section({
       {children}
     </section>
   )
-}
-
-function SlotPips({ total, used, pact = false }: { total: number; used: number; pact?: boolean }) {
-  return <span aria-hidden="true" className="mt-2 flex gap-1.5">{Array.from({ length: Math.min(total, 12) }, (_, i) => <span key={i} className={`size-3 rounded-full border ${i < total - used ? pact ? 'border-[#355a50] bg-[#355a50]' : 'border-[#8b691f] bg-[#8b691f]' : 'border-[#9a9488] bg-transparent'}`} />)}</span>
 }

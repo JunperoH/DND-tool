@@ -35,6 +35,7 @@ export const SPELL_EQUIPMENT_MESSAGES: Record<string, string> = {
   '正在加载职业法术列表…': 'Loading class spells…', '职业法术列表加载失败，请重新加载': 'Could not load class spells. Retry to continue.',
   '职业法术列表加载失败：': 'Could not load class spells. ', '加载法术列表中...': 'Loading spells…',
   '请按额度选满戏法与已知/准备法术': 'Select your full allowance of cantrips and known or prepared spells',
+  '有职业的法术名额超额，请切到「已选」调整。': 'A class exceeds its allowance. Switch to Selected to adjust your choices.',
   '重新加载': 'Retry', '全部': 'All', '全部分类': 'All categories', '全部工具': 'All tools',
   '装备包': 'Equipment package', '自由选购': 'Buy equipment', '固定装备': 'Fixed equipment', '固定': 'Fixed',
   '该职业没有起始装备数据': 'No starting equipment is available for this class',

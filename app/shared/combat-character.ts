@@ -26,12 +26,25 @@ export function combatProficiency(character: CharacterRecord) {
   return parseCombatJson<Record<string, number>>(character.custom_overrides_json, {}).proficiencyBonus
     ?? character.custom_proficiency_bonus ?? character.derived?.snapshot.proficiencyBonus ?? character.proficiency_bonus ?? (2 + Math.floor((character.level - 1) / 4));
 }
-export function combatSaveBonus(character: CharacterRecord, key: AbilityKey) {
-  const polymorph=polymorphFormFor(character);if(polymorph)return polymorph.proficiencies[`saving-throw-${key}`]??combatAbilityModifier(character,key);
+export function combatSaveBreakdown(character: CharacterRecord, key: AbilityKey) {
+  const modifier = combatAbilityModifier(character, key);
+  const polymorph = polymorphFormFor(character);
+  if (polymorph) {
+    const formBonus = polymorph.proficiencies[`saving-throw-${key}`];
+    const proficiency = formBonus === undefined ? null : polymorph.proficiencyBonus;
+    const total = formBonus ?? modifier;
+    return { modifier, proficiency, formAdjustment: total - modifier - (proficiency ?? 0), total };
+  }
   const proficient = hasCombatFeature(character, 'monk', 14, 'diamond-soul')
     || (character.derived?.snapshot.savingThrowProficiencies ?? parseCombatJson<string[]>(character.saving_throw_prof_json, [])).includes(key);
   const shapeBonus = readCombatState(character.combat_state_json).classState.druid.shape?.form.proficiencies[`saving-throw-${key}`];
-  return Math.max(combatAbilityModifier(character, key) + (proficient || shapeBonus !== undefined ? combatProficiency(character) : 0), shapeBonus ?? -Infinity);
+  const proficiency = proficient || shapeBonus !== undefined ? combatProficiency(character) : null;
+  const normal = modifier + (proficiency ?? 0);
+  const total = Math.max(normal, shapeBonus ?? -Infinity);
+  return { modifier, proficiency, formAdjustment: total - normal, total };
+}
+export function combatSaveBonus(character: CharacterRecord, key: AbilityKey) {
+  return combatSaveBreakdown(character, key).total;
 }
 export function isRaging(character: CharacterRecord, combat = readCombatState(character.combat_state_json)) {
   return combat.classState.effects.rage !== null && (character.current_hp ?? character.max_hp ?? 0) > 0

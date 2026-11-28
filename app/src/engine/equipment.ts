@@ -10,6 +10,7 @@ import type {
 } from './types.js';
 import { parseJson } from './types.js';
 import { isMonkWeapon, martialArtsDamage } from '../../shared/martial-arts.js';
+import { baseEquipmentId, equipmentEnhancement } from '../../shared/magic-equipment.js';
 
 function normalized(value: string): string {
   return value.toLowerCase().replace(/[_\s]+/g, '-');
@@ -20,7 +21,7 @@ function weaponIsProficient(
   proficiencies: string[],
 ): boolean {
   const known = new Set(proficiencies.map(normalized));
-  if (known.has(normalized(weapon.id))) return true;
+  if (known.has(normalized(baseEquipmentId(weapon.id)))) return true;
 
   const category = normalized(weapon.subcategory ?? '');
   if (category.includes('simple')) {
@@ -57,6 +58,7 @@ export function calculateWeaponAttackProfile(
   const proficient = weaponIsProficient(weapon, weaponProficiencies);
   const abilityBonus = abilityModifiers[ability];
   const range = parseJson<WeaponRange | null>(weapon.weapon_range_json, null);
+  const enhancement = equipmentEnhancement(weapon.id)?.bonus ?? 0;
 
   return {
     equipmentId: weapon.id,
@@ -65,9 +67,9 @@ export function calculateWeaponAttackProfile(
     nameEn: weapon.name_en,
     ability,
     proficient,
-    attackBonus: abilityBonus + (proficient ? proficiencyBonus : 0),
+    attackBonus: abilityBonus + (proficient ? proficiencyBonus : 0) + enhancement,
     damageDice: martialArtsDamage(weapon.damage_dice || '1', martial ? monkDie : 0),
-    damageBonus: abilityBonus + styleDamageBonus,
+    damageBonus: abilityBonus + styleDamageBonus + enhancement,
     damageType: weapon.damage_type_id,
     properties,
     range,

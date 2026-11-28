@@ -54,16 +54,16 @@ export function GlimmerDamageReceipt({ character, zh, busy, onAction, record: r 
 }
 function ExternalAttack({ character, zh, busy, onAction, record: r, incoming }: Props & {record: GlimmerRecord; incoming: boolean}) {
   const l = (cn: string, en: string) => zh ? cn : en, resolution = useCombatResolution(character, busy, onAction);
-  const [attacker, setAttacker] = useState(''), [modifier, setModifier] = useState('0'), [raw, setRaw] = useState(''), [confirmed, setConfirmed] = useState(false);
+  const [attacker, setAttacker] = useState(''), [modifier, setModifier] = useState('0'), [confirmed, setConfirmed] = useState(false);
   const [other, setOther] = useState<'normal' | 'advantage' | 'disadvantage' | 'both'>('normal');
-  const mode = glimmerExternalMode(other, incoming, !!activeTrance(character,readCombatState(character.combat_state_json))), count = mode === 'normal' ? 1 : 2, dice = numbers(raw);
+  const mode = glimmerExternalMode(other, incoming, !!activeTrance(character,readCombatState(character.combat_state_json))), count = mode === 'normal' ? 1 : 2, dice = numbers('');
   return <div data-testid={incoming ? 'glimmer-incoming' : 'glimmer-external'} className="space-y-2 border-t border-border pt-3">
     <p className="font-medium">{incoming ? l('发光目标攻击本人', 'Glimmer target attacks you') : l('记录其他生物的下一次攻击', 'Record another creature’s next attack')}</p>
     {!incoming && <label className="block">{l('攻击者', 'Attacker')}<input data-testid="glimmer-attacker" className={combatInput} maxLength={100} value={attacker} onChange={e => setAttacker(e.target.value)}/></label>}
     <label className="block">{l('命中加值', 'Attack modifier')}<input data-testid="glimmer-modifier" className={combatInput} type="number" value={modifier} onChange={e => setModifier(e.target.value)}/></label>
     <label className="block">{l('其他优势／劣势来源', 'Other advantage / disadvantage sources')}<select data-testid="glimmer-other-mode" className={combatInput} value={other} onChange={e => setOther(e.target.value as typeof other)}>{(['normal', 'advantage', 'disadvantage', 'both'] as const).map((value, i) => <option key={value} value={value}>{(zh ? ['无', '优势', '劣势', '两者都有'] : ['None', 'Advantage', 'Disadvantage', 'Both'])[i]}</option>)}</select></label>
     <p>{count}d20 · {mode === 'normal' ? l('普通', 'Normal') : mode === 'advantage' ? l('取高', 'Keep highest') : l('取低', 'Keep lowest')}</p>
-    <label className="block">{l('原始d20点数（留空自动）', 'Raw d20 results (blank to roll)')}<input data-testid="glimmer-attack-raw" className={combatInput} value={raw} onChange={e => setRaw(e.target.value)}/></label>
+
     <label className="flex min-h-11 items-center gap-2"><input data-testid="glimmer-attack-confirm" type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>{incoming ? l('此目标正在攻击护甲持有者', 'This target is attacking the armor owner') : l('这是对该目标的下一次攻击，尚未在其他入口记录', 'This is the next attack against this target, not already recorded elsewhere')}</label>
     <button data-testid="glimmer-roll-attack" className={combatPrimary} disabled={busy || !confirmed || !incoming && !attacker.trim() || !modifier.trim() || !Number.isInteger(Number(modifier)) || Math.abs(Number(modifier)) > 1000 || !validDice(dice, count, 20)} onClick={e => {
       if (e.detail >= 2) return;
@@ -75,11 +75,11 @@ function ExternalAttack({ character, zh, busy, onAction, record: r, incoming }: 
 }
 function ExternalResult({character, zh, busy, onAction, record: r}: Props & {record: GlimmerRecord}) {
   const l = (cn: string, en: string) => zh ? cn : en, resolution = useCombatResolution(character, busy, onAction);
-  const [outcome, setOutcome] = useState<'hit' | 'miss' | 'critical'>(r.claim?.natural === 20 ? 'critical' : 'hit'), [raw, setRaw] = useState('');
-  const count = outcome === 'miss' ? 0 : outcome === 'critical' ? 2 : 1, dice = outcome === 'miss' ? [] : numbers(raw);
+  const [outcome, setOutcome] = useState<'hit' | 'miss' | 'critical'>(r.claim?.natural === 20 ? 'critical' : 'hit');
+  const count = outcome === 'miss' ? 0 : outcome === 'critical' ? 2 : 1, dice = outcome === 'miss' ? [] : numbers('');
   return <div className="space-y-2" data-testid="glimmer-external-result">
     <label className="block">{l('攻击结果', 'Attack outcome')}<select data-testid="glimmer-outcome" className={combatInput} value={outcome} disabled={busy || r.claim?.natural === 20} onChange={e => setOutcome(e.target.value as typeof outcome)}>{(['hit', 'miss', 'critical'] as const).map((v, i) => <option key={v} value={v}>{(zh ? ['命中', '未命中', '暴击'] : ['Hit', 'Miss', 'Critical hit'])[i]}</option>)}</select></label>
-    {count > 0 && <label className="block">{l('闪电附伤原始骰点（留空自动）', 'Raw extra lightning dice (blank to roll)')} · {count}d6<input data-testid="glimmer-damage-raw" className={combatInput} value={raw} onChange={e => setRaw(e.target.value)}/></label>}
+
     <button data-testid="glimmer-resolve-damage" className={combatPrimary} disabled={busy || !validDice(dice, count, 6)} onClick={e => {if (e.detail < 2) void resolution.run({ability: 'glimmer-external-result', effectId: r.id, attackId: r.claim!.attackId, outcome, rolls: dice});}}>{l('记录结果与附伤', 'Record outcome and bonus damage')}</button>
     <p>{l('这里只结算发光附伤；在目标卡合并本次攻击伤害并应用减免。', 'This resolves the glimmer bonus only. Combine it with this attack’s damage and apply reductions on the target sheet.')}</p>
     {resolution.error && <p role="alert">{l('未保存，请核对原始攻击与暴击骰数。', 'Not saved; check the original attack and critical dice count.')}</p>}

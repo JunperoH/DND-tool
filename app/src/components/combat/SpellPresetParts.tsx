@@ -11,14 +11,13 @@ import { combatButton, combatInput } from './styles';
 export function SpellPresetParts({ draft, zh }: { draft: ReturnType<typeof useSpellPresetRoll>; zh: boolean }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   if (!draft.cast.preset?.parts.length) return null;
-  return <div className="min-w-0 space-y-2 rounded border border-[#c2d2c9] p-3" data-testid="spell-preset-parts">
+  return <div className="min-w-0 space-y-2 rounded border border-success-edge p-3" data-testid="spell-preset-parts">
     <p className="font-semibold">{l('本次预设', 'Preset for this cast')} · {draft.cast.preset.name}</p>
     <p>{l('以下骰组使用施法时保存的公式。自定义条件与独立资源由玩家确认；治疗单独记录。', 'These groups use the formula saved when casting. Confirm custom conditions and separate resources; healing is recorded separately.')}</p>
     {draft.cast.preset.parts.map(part => { const included = draft.parts.some(value => value.id === part.id), name = zh ? part.name : part.nameEn || part.name;
       return <div key={part.id} className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={!part.optional} checked={included} onChange={e => draft.toggle(part.id, e.target.checked)} />{name} · {presetDiceCount(part, draft.critical)}d{part.die} {part.resolvedBonus >= 0 ? '+' : ''}{part.resolvedBonus} · {damageLabels[part.damageType][zh ? 0 : 1]}</label>
         {(part.condition || part.conditionEn) && <p>{zh ? part.condition : part.conditionEn || part.condition}</p>}
-        {draft.physical && !draft.maximized(part) && included && presetDiceCount(part, draft.critical) > 0 && <label className="block">{l('预设原始骰点', 'Raw preset dice')} · {name}<input className={combatInput} value={draft.raw[part.id] ?? ''} onChange={e => draft.setRaw({ ...draft.raw, [part.id]: e.target.value })} /></label>}
       </div>;
     })}
     {draft.needsConfirmation && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.confirmed} onChange={e => draft.setConfirmed(e.target.checked)} />{l('本次所选条件成立，独立资源已按规则处理', 'Selected conditions apply and separate resources have been handled')}</label>}

@@ -18,7 +18,7 @@ import { applyCharacterRuntimeAction, CharacterRuntimeError, type CharacterRunti
 import { combatAbilityModifier, combatProficiency, hasCombatFeature, isRaging, wearsHeavyArmor, parseCombatJson } from './combat-character.js';
 import { activeConditions } from './conditions.js';
 import { SORCERY_POINTS } from './sorcerer-combat.js';
-import { currentAbilityCheckResult, abilityCheckSchema, markSearchSchema, CHECK_ABILITIES, CHECK_SKILLS, checkDiceSchema, checkModeSchema, type AbilityCheck } from './ability-check-state.js';
+import { currentAbilityCheckResult, abilityCheckSchema, markSearchSchema, CHECK_ABILITIES, CHECK_SKILLS, MAX_ABILITY_CHECKS, checkDiceSchema, checkModeSchema, type AbilityCheck } from './ability-check-state.js';
 
 export const MAGICAL_GUIDANCE = 'tcoe2020--sorcerer-magical-guidance';
 export const hasMagicalGuidance = (c: CharacterRecord) => hasCombatFeature(c, 'sorcerer', 5, MAGICAL_GUIDANCE) && hasCombatFeature(c, 'sorcerer', 2, 'font-of-magic');
@@ -96,11 +96,17 @@ export function closeAbilityCheckWindows(combat: CombatState) {
   combat.classState.abilityChecks.forEach(check => { check.opportunity = false; check.geniusOpen = false; });
 }
 export function rememberAbilityCheck(combat: CombatState, values: z.input<typeof abilityCheckSchema>) {
-  if (combat.classState.abilityChecks.length >= 40) fail('Close older ability check records first');
   closeAbilityCheckWindows(combat);
+  const checks = combat.classState.abilityChecks;
+  if (checks.length >= MAX_ABILITY_CHECKS) {
+    // Keep the active encounter's check available for its initiative result.
+    const activeInitiative = combat.initiative?.encounters.find(encounter => encounter.id === combat.initiative?.active);
+    const oldest = checks.findIndex(check => check.id !== activeInitiative?.checkId);
+    if (oldest !== -1) checks.splice(oldest, 1);
+  }
   const entry = abilityCheckSchema.parse({...values, geniusOpen: true});
   if (entry.dc !== null) entry.outcome = entry.original.total >= entry.dc ? 'passed' : 'failed';
-  combat.classState.abilityChecks.push(entry);
+  checks.push(entry);
   return entry;
 }
 export function recordAbilityCheckHistory(combat: CombatState, check: AbilityCheck, result: AbilityCheck['original'], adjustment: false | 'guidance' | 'genius' = false, adjustmentOf?: string) {

@@ -1,4 +1,5 @@
 import type { CharacterRecord } from '../../../shared/character-document';
+import type { SpellCastRecord } from '../../../shared/spell-cast-state';
 import { artificerFocusOptions } from '../../../shared/artificer-focus';
 import { inventoryItemKey, inventoryItemLabel } from '../../../shared/inventory-identity';
 import { formEquipmentMode } from '../../../shared/druid-equipment-state';
@@ -22,9 +23,7 @@ export function ArtificerFocusControls({character, draft, zh, busy, ritual = fal
   </div>;
 }
 
-export function ArtificerCastReceipt({character, spellId, zh}: {character: CharacterRecord; spellId: string; zh: boolean}) {
-  const cast = readCombatState(character.combat_state_json).classState.spellCasts.find(c => c.spellId === spellId);
-  const focus = cast?.artificerFocus;
+export function ArtificerCastReceipt({focus, zh}: {focus: SpellCastRecord['artificerFocus']; zh: boolean}) {
   if (!focus) return null;
   return <div data-testid="artificer-focus-receipt" className="min-w-0 space-y-1 rounded border border-border p-2 text-sm">
     <p className="break-words">{focus.kind === 'arcane-armor' ? zh ? '本次穿戴法器' : 'Focus worn for this cast' : zh ? '本次手持法器' : 'Focus held for this cast'} · {zh ? focus.name : focus.nameEn}</p>

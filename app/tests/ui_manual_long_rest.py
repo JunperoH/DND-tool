@@ -24,7 +24,7 @@ try:
         browser=pw.chromium.launch(headless=True,executable_path=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe')
         page=browser.new_page(viewport={'width':390,'height':844})
         page.goto(f'{UI}/characters/{c["id"]}',wait_until='networkidle')
-        page.get_by_test_id('long-rest').locator('xpath=ancestor::details[1]').locator('summary').first.click()
+        page.get_by_test_id('character-sheet-header').get_by_role('button', name='休息', exact=True).click()
         page.get_by_test_id('long-rest').dblclick()
         expect(page.get_by_test_id('rest-success')).to_be_visible()
         after=api(f'/characters/{c["id"]}')
@@ -41,7 +41,8 @@ try:
         assert all(r['used']==0 for r in json.loads(after['feature_resources_json']).values())
         page.reload(wait_until='networkidle')
         assert api(f'/characters/{c["id"]}')['current_hp']==25
-        page.get_by_test_id('long-rest').locator('xpath=ancestor::details[1]').locator('summary').first.click()
+        page.get_by_test_id('character-sheet-header').get_by_role('button', name='休息', exact=True).click()
+        page.get_by_text('生命骰与休息选项', exact=True).click()
         page.get_by_test_id('long-rest-options').click()
         expect(page.get_by_test_id('rest-preview')).to_be_visible()
         assert api(f'/characters/{c["id"]}')['revision']==after['revision']

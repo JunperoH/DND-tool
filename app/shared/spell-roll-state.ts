@@ -16,11 +16,17 @@ export const spellDamagePartSchema = z.object({
   critical: z.boolean().optional(),
   id: z.string(), count: z.number().int().min(0).max(50), sides: z.number().int().min(2).max(100),
   bonus: z.number().int(), type: z.enum(SPELL_DAMAGE_TYPES),
+  divisor: z.number().int().min(2).max(2).optional(), repeat: z.number().int().min(2).max(11).optional(),
 });
 const healingPartSchema = spellDamagePartSchema.omit({ type: true }).extend({
   type: z.literal('healing'), dice: z.array(z.object({ original: z.number().int().min(1), value: z.number().int().min(1), rerolled: z.boolean() })).max(100), total: z.number().int().nonnegative(),
 });
 const damageSchema = z.object({
+  stage: z.object({ id: z.string(), name: z.string(), nameEn: z.string(), target: z.string().max(100).optional(), group: z.string().optional(),
+    typeGroup: z.string().optional(), choice: z.enum(SPELL_DAMAGE_TYPES).optional(),
+    save: z.object({ ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), success: z.enum(['half', 'none', 'full']), outcome: z.enum(['passed', 'failed']).optional(), timing: z.enum(['first', 'later']).optional() }).optional(),
+    result: z.literal('temporary-hp').optional(), chaos: z.boolean().optional(), typeChosen: z.boolean().optional(),
+  }).optional(),
   rolledTurn:z.number().int().optional(), bombardment:z.object({id:z.string().uuid(),part:z.number().int(),die:z.number().int(),sides:z.number().int(),source:z.number().int(),value:z.number().int(),turn:z.number().int()}).optional(),
   destructiveWrath: z.boolean().optional(), grave: spellGraveDamageSchema.optional(),
   foeSlayer: foeSlayerEvidenceSchema.optional(),
@@ -46,6 +52,7 @@ export const spellRollSessionSchema = z.object({
   affinitySource:affinitySourceSchema.optional(),affinityUsed:affinityUseSchema.optional(),
   cast: spellCastRecordSchema,
   profile: z.object({ delivery: z.enum(['melee', 'ranged']).nullable().optional(), kind: z.enum(['attack', 'save', 'manual']), attackBonus: z.number().int(),
+    stagedCaster: z.object({ level: z.number().int().min(1).max(20), modifier: z.number().int() }).optional(),
     parts: z.array(spellDamagePartSchema).min(0).max(12),
     savingThrow: spellSaveProfileSchema.nullable().default(null),
     recovered: z.boolean().default(false), trigger: z.object({ name: z.string(), nameEn: z.string() }).nullable().default(null),
@@ -71,5 +78,12 @@ export const spellRollSessionSchema = z.object({
 export const spellRollSessionsSchema = z.array(spellRollSessionSchema).max(40).default([]);
 export type SpellRollSession = z.infer<typeof spellRollSessionSchema>;
 export type SpellDamageRoll = z.infer<typeof damageSchema>;
+
+export function spellDamageMatchesSave(roll: SpellDamageRoll, ability: string, target: string, result: string, number: number) {
+  const { stage } = roll;
+  return !stage || (stage.save?.ability === ability && (!stage.save.outcome || stage.save.outcome === result) &&
+    (!stage.save.timing || (stage.save.timing === 'first') === (number === 1)) &&
+    (!stage.target || stage.target.toLowerCase() === target.toLowerCase()));
+}
 
 export function spellAttackD20(attack:{mode:string;dice:number[];d20Minimum?:number}){return Math.max(attack.d20Minimum??1,attack.mode==='disadvantage'?Math.min(...attack.dice):Math.max(...attack.dice));}

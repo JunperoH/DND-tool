@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Levitated movement through special passages and Confusion, in an isolated store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  origin=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
@@ -61,24 +65,24 @@ try:
     action(id,{'ability':'roll-initiative','newCombat':True,'surprised':True,'rolls':[10]});action(id,{'ability':'start-own-turn'});page.reload(wait_until='networkidle')
     panel=page.get_by_test_id('sorcerer-umbral-form' if shadow else 'flesh-controls')
     if shadow:
-     panel.get_by_test_id('umbral-route').fill('Through wall along fixed support');panel.get_by_test_id('umbral-available').check();button=panel.get_by_test_id('umbral-move')
+     ready(panel.get_by_test_id('umbral-route')).fill('Through wall along fixed support');ready(panel.get_by_test_id('umbral-available')).check();button=panel.get_by_test_id('umbral-move')
     else:
-     panel.get_by_label('Route' if en else '路径',exact=True).fill('Through gap along fixed support');panel.get_by_test_id('flesh-movement').check();button=panel.get_by_role('button',name='Record movement through gap' if en else '记录穿过狭缝',exact=True)
-    expect(button).to_be_disabled();panel.get_by_test_id('passage-support').check();expect(button).to_be_disabled()
+     ready(panel.get_by_label('Route' if en else '路径',exact=True)).fill('Through gap along fixed support');ready(panel.get_by_test_id('flesh-movement')).check();button=panel.get_by_role('button',name='Record movement through gap' if en else '记录穿过狭缝',exact=True)
+    expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('passage-support')).check();expect(ready(button, interact=False)).to_be_disabled()
     turn(id);page.reload(wait_until='networkidle')
     if shadow:
-     panel.get_by_test_id('umbral-route').fill('Through wall along fixed support');panel.get_by_test_id('umbral-available').check()
+     ready(panel.get_by_test_id('umbral-route')).fill('Through wall along fixed support');ready(panel.get_by_test_id('umbral-available')).check()
     else:
-     panel.get_by_label('Route' if en else '路径',exact=True).fill('Through gap along fixed support');panel.get_by_test_id('flesh-movement').check()
-    panel.get_by_test_id('passage-support').check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+     ready(panel.get_by_label('Route' if en else '路径',exact=True)).fill('Through gap along fixed support');ready(panel.get_by_test_id('flesh-movement')).check()
+    ready(panel.get_by_test_id('passage-support')).check()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
     assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==(15 if shadow else 10)
     overflow(page);panel.screenshot(path=str(artifacts/f'levitate-passage-{shadow}-{en}-{width}.png'));page.close()
    id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[],combat_state_json=confused)
    page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('confusion-movement')
-   for field,value in [('feet','15'),('cost','30'),('route','North along wall'),('basis','Climbing against fixed support')]:panel.get_by_test_id('confusion-move-'+field).fill(value)
-   panel.get_by_test_id('confusion-move-confirm').check();expect(panel.get_by_test_id('confusion-move-save')).to_be_disabled();panel.get_by_test_id('confusion-move-locomotion').select_option('climb');expect(panel.get_by_test_id('confusion-move-save')).to_be_disabled();panel.get_by_test_id('confusion-fixed-support').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('confusion-move-save').click()
+   for field,value in [('feet','15'),('cost','30'),('route','North along wall'),('basis','Climbing against fixed support')]:ready(panel.get_by_test_id('confusion-move-'+field)).fill(value)
+   ready(panel.get_by_test_id('confusion-move-confirm')).check();expect(ready(panel.get_by_test_id('confusion-move-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('confusion-move-locomotion')).select_option('climb');expect(ready(panel.get_by_test_id('confusion-move-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('confusion-fixed-support')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('confusion-move-save')).click()
    assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==30;overflow(page);panel.screenshot(path=str(artifacts/f'levitate-confusion-{en}-{width}.png'));page.close()
   browser.close()
  print('PASS levitated passages UI: fixed-support gates and costs, selected scenarios, bilingual desktop/mobile')

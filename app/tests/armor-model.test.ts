@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
-import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { loadCharacterRecord } from '../server/character-store.js';
+import { createTrackedCharacterRecord as createCharacterRecord } from './tracked-fixture.js';
 import { queryOne } from '../server/db.js';
 import { emptyCombatState, readCombatState } from '../shared/combat.js';
 import { createArcaneArmor } from '../shared/arcane-armor.js';
@@ -21,6 +22,7 @@ let c = loadCharacterRecord(db, createCharacterRecord(db, {name: 'Armor Model ru
 for (const item of c.inventory) Object.assign(item, queryOne(rules, 'SELECT category,subcategory,name_zh,name_en,stealth_disadvantage FROM equipment WHERE id=?', [item.equipment_id]));
 const key = c.inventory[0].instance_id!, toolKey = c.inventory[1].instance_id!;
 let combat = emptyCombatState();
+combat.turnMode = 'tracked';
 let runtime: CharacterRuntimeState = {maxHp: 40, currentHp: 40, tempHp: 0, lifeStatus: 'alive', deathSaveSuccesses: 0, deathSaveFailures: 0, hitDiceTotal: 5, hitDiceUsed: 0, spellSlotsTotal: [], spellSlotsUsed: [], pactSlotsTotal: 0, pactSlotsUsed: 0, featureResources: {}};
 const armor = createArcaneArmor(c, combat, key, toolKey, crypto.randomUUID());
 const select = {armorId: armor.id, model: 'guardian' as const, launcher: 'chest' as const, toolKey};

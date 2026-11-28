@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Psionic Spells level-up replacement in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -48,13 +52,13 @@ try:
    api(f'/characters/{id}','PUT',{'level':2,'_classes':[{'class_id':'sorcerer','subclass_id':'clockwork-soul','level':2}]})
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'))
-   page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('tab',name='Spells' if en else '法术',exact=True).click()
-   panel=page.get_by_test_id('clockwork-learning');panel.locator('summary').click();panel.get_by_test_id('clockwork-manifest-choice').select_option('6')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('clockwork-manifest-save').click()
-   panel.get_by_test_id('psionic-slot').select_option('alarm');panel.get_by_test_id('psionic-new').select_option('shield')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('psionic-replace').click()
+   page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('tab',name='Spells' if en else '法术',exact=True)).click()
+   panel=page.get_by_test_id('clockwork-learning');ready(panel.locator('summary')).click();ready(panel.get_by_test_id('clockwork-manifest-choice')).select_option('6')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('clockwork-manifest-save')).click()
+   ready(panel.get_by_test_id('psionic-slot')).select_option('alarm');ready(panel.get_by_test_id('psionic-new')).select_option('shield')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('psionic-replace')).click()
    assert state(id)['classState']['sorcerer']['clockwork']['changes'][0]['to']=='shield';assert state(id)['classState']['sorcerer']['clockworkManifest']==6
-   page.reload(wait_until='networkidle');page.get_by_role('tab',name='Spells' if en else '法术',exact=True).click();panel.locator('summary').click();expect(panel).to_contain_text('No unused' if en else '当前没有');expect(panel).to_contain_text(next(s['name_en'] if en else s['name_zh'] for s in record(id)['spells'] if s['spell_id']=='shield'));overflow(page);panel.scroll_into_view_if_needed();page.screenshot(path=str(artifacts/('clockwork-en.png' if en else 'clockwork-zh.png')))
+   page.reload(wait_until='networkidle');ready(page.get_by_role('tab',name='Spells' if en else '法术',exact=True)).click();ready(panel.locator('summary')).click();expect(ready(panel, interact=False)).to_contain_text('No unused' if en else '当前没有');expect(ready(panel, interact=False)).to_contain_text(next(s['name_en'] if en else s['name_zh'] for s in record(id)['spells'] if s['spell_id']=='shield'));overflow(page);ready(panel).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/('clockwork-en.png' if en else 'clockwork-zh.png')))
    assert not errors,errors;page.close()
   browser.close()
  print('PASS Clockwork Magic UI: zh/en desktop/mobile level-up replacement, refresh and spent opportunity')

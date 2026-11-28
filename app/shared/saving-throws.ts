@@ -15,8 +15,10 @@ import { CharacterRuntimeError } from './character-runtime.js';
 
 export const saveContextShape = { mentalEffect:z.enum(['charmed','frightened']).optional(), saveMode: checkModeSchema.default('normal'), visibleEffect: z.boolean().default(false) };
 export const saveRerollShape = { ...saveContextShape, sourceRollId: z.string().uuid().optional(), dieIndex: z.number().int().min(0).max(1).optional(), retainedRoll: z.number().int().min(1).max(20).optional() };
+export const saveModifierLimit = 100;
 export const savingThrowSchema = z.object({ ability: z.literal('roll-saving-throw'), restoreBalance:z.object({visible:z.literal(true)}).optional(), save: z.enum(CHECK_ABILITIES), ...saveContextShape,
   context: z.string().trim().max(200).default(''), dc: z.number().int().min(1).max(1000).optional(),
+  otherModifier: z.number().int().min(-saveModifierLimit).max(saveModifierLimit).optional(),
   rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2).optional() });
 type Mode = 'normal' | 'advantage' | 'disadvantage';
 export function savingThrowMode(c: CharacterRecord, combat: CombatState, save: string, input: Mode = 'normal', visible = false, additionalAdvantage = false, mentalEffect?:MentalEffect, additionalDisadvantage=false) {
@@ -29,7 +31,7 @@ export function savingThrowMode(c: CharacterRecord, combat: CombatState, save: s
   const disadvantage = additionalDisadvantage || input === 'disadvantage' || armorDisadvantage(c, save) || (save === 'dex' && conditions.has('restrained'));
   return advantage === disadvantage ? 'normal' : advantage ? 'advantage' : 'disadvantage';
 }
-export function ownSaveRoll(c: CharacterRecord, combat: CombatState, save: typeof CHECK_ABILITIES[number], input: { restoreBalance?:{visible:true}; mentalEffect?:MentalEffect; saveMode?: Mode; visibleEffect?: boolean; rolls?: number[]; additionalAdvantage?: boolean; additionalDisadvantage?:boolean },
+export function ownSaveRoll(c: CharacterRecord, combat: CombatState, save: typeof CHECK_ABILITIES[number], input: { restoreBalance?:{visible:true}; mentalEffect?:MentalEffect; saveMode?: Mode; visibleEffect?: boolean; rolls?: number[]; additionalAdvantage?: boolean; additionalDisadvantage?:boolean; otherModifier?: number },
   requestId: string, die: (sides: number) => number, name: string, nameEn: string, runtime?:CharacterRuntimeState): RollRecord {
   if (automaticallyFailsSave(c, save, combat)) throw new CharacterRuntimeError('This saving throw automatically fails; no d20 is rolled');
   const originalMode = savingThrowMode(c, combat, save, input.saveMode, input.visibleEffect, input.additionalAdvantage,input.mentalEffect,input.additionalDisadvantage);
@@ -40,7 +42,8 @@ export function ownSaveRoll(c: CharacterRecord, combat: CombatState, save: typeo
   const mode=input.restoreBalance?'normal':originalMode;
   const count = mode === 'normal' ? 1 : 2, dice = input.rolls ?? Array.from({ length: count }, () => die(20));
   if (dice.length !== count || dice.some(n => !Number.isInteger(n) || n < 1 || n > 20)) throw new CharacterRuntimeError('Enter the correct number of raw d20 results for this saving throw');
-  const minimum=tranceMinimum(c,combat), bonus = combatSaveBonus(c, save), total = Math.max(minimum,mode === 'disadvantage' ? Math.min(...dice) : Math.max(...dice)) + bonus;
+  const minimum = tranceMinimum(c, combat), bonus = combatSaveBonus(c, save) + (input.otherModifier ?? 0);
+  const total = Math.max(minimum, mode === 'disadvantage' ? Math.min(...dice) : Math.max(...dice)) + bonus;
   if(input.restoreBalance){const record=combat.classState.sorcerer.balance!.records.find(r=>r.id===requestId)!;record.roll=dice[0];record.manual=!!input.rolls;record.applied=true;record.linkedSaveId=requestId;}
   consumeTides(c,combat,'save',requestId);
   return { d20Minimum:minimum>1?minimum:undefined, restoreBalanceId:input.restoreBalance?requestId:undefined, psychicDefense:psychicSaveAdvantage(c,input.mentalEffect)?input.mentalEffect:undefined, id: requestId, name, nameEn, at: new Date().toISOString(), kind: 'damage', purpose: 'save', mode, critical: false, manual: !!input.rolls,

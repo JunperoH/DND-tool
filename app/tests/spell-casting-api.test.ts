@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 import { readCombatState } from '../shared/combat.js';
@@ -14,7 +15,7 @@ const picks = options.map((option, i) => { const level = i < 2 ? 3 : i === 2 ? 1
 const latest = (record: { combat_state_json: string }) => combat(record).classState.spellCasts[0];
 const cast = (spellId: string, metamagic?: CastMetamagic, slotLevel?: number, pool: 'regular' | 'pact' | 'created' = 'regular'): ClassCombatSelection => ({ ability: 'cast-spell', spellId, metamagic, ...(slotLevel ? { slotLevel, pool } : {}) });
 async function req(path: string, method = 'GET', body?: unknown, revision?: number) {
-  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body)) });
 }
 async function read(id: number) { return (await req(`/characters/${id}`)).json(); }
 const combat = (record: { combat_state_json: string }) => readCombatState(record.combat_state_json);
@@ -23,12 +24,13 @@ const points = (record: { feature_resources_json: string }) => JSON.parse(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  const text = await response.text();
+  assert.equal(response.status, status, text);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'temp_hp', 'feature_resources_json', 'spell_slots_used_json']) assert.equal(after[field], before[field], `rollback ${field}`);
   }
-  return { record: await response.json(), command };
+  return { record: text ? JSON.parse(text) : null, command };
 }
 async function runtime(id: number, body: unknown) {
   const response = await req(`/characters/${id}/actions`, 'POST', body);

@@ -616,6 +616,16 @@ function resolveDynamicOptions(
       options = resolveArchetypeFeatureChoice(db, choice, filter);
       break;
     case 'Companion':
+      if (choice.owner_id === 'beast-master--ranger-companion--lvl3'
+          && queryOne(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='monsters'")) {
+        options = queryAll(db, `SELECT id, name_en, name_zh, size, cr
+            FROM monsters WHERE creature_type='beast' AND swarm=0
+            AND size IN ('Tiny','Small','Medium') AND cr<=0.25 ORDER BY name_en, id`)
+          .map((row, index) => toOption(String(choice.id), 'companion', row, index, {
+            size: row.size, cr: row.cr, catalog: 'srd2014',
+          }));
+        break;
+      }
       return {
         options: [],
         status: 'missing_data',
@@ -716,7 +726,7 @@ function filterOptionsBySource(
     if (!ids) {
       ids = new Set(
         queryAll(db, `SELECT id, source FROM ${table}`)
-          .filter((row) => enabled.has(String(row.source)))
+          .filter((row) => enabled.has(String(row.source)) || (table === 'spells' && row.id === 'silvery-barbs'))
           .map((row) => String(row.id)),
       );
       idsByTable.set(table, ids);

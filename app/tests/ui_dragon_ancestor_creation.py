@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Actual wizard ancestry selection and persisted canonical choice, bilingual."""
 import os,json
 from pathlib import Path
@@ -9,18 +10,24 @@ choice='choice--class-feature--dragon-ancestor--1--1'
 colors=['black','blue','brass','bronze','copper','gold','green','red','silver','white']
 ids=[]
 def select_features(page,case):
- content=m.current_content(page);content.locator('select').first.select_option('draconic')
+ content=m.current_content(page);ready(content.locator('select').first).select_option('draconic')
  group=page.get_by_test_id('feature-choice-'+choice)
- expect(group).to_be_visible();expect(group.locator('button[data-testid^="feature-option-"]')).to_have_count(10)
+ expect(ready(group, interact=False)).to_be_visible();expect(group.locator('button[data-testid^="feature-option-"]')).to_have_count(10)
  for color in colors:
   button=group.get_by_test_id('feature-option-draconic--option--'+color+'-dragon')
-  button.click();expect(button).to_have_attribute('aria-pressed','true')
+  ready(button).click();expect(button).to_have_attribute('aria-pressed','true')
   expect(group.locator('button[aria-pressed="true"]')).to_have_count(1)
-  button.click();expect(group.locator('button[aria-pressed="true"]')).to_have_count(0)
- group.get_by_test_id('feature-option-draconic--option--red-dragon').click()
- m.complete_until_next(page,('button.rounded-lg.text-left.transition-colors:not([disabled])',))
+  ready(button).click();expect(group.locator('button[aria-pressed="true"]')).to_have_count(0)
+ ready(group.get_by_test_id('feature-option-draconic--option--red-dragon')).click()
+ m.complete_until_next(page,('button[data-testid^="feature-option-"][aria-pressed="false"]:not([disabled])',))
  expect(group.get_by_test_id('feature-option-draconic--option--red-dragon')).to_have_attribute('aria-pressed','true')
- group.scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ filters = content.get_by_role('group', name='Filter by selection' if m.UI_LANGUAGE == 'en' else '按选择状态筛选')
+ filters.get_by_role('button', name='Selected' if m.UI_LANGUAGE == 'en' else '已选', exact=True).click()
+ expect(group.locator('button[data-testid^="feature-option-"]')).to_have_count(1)
+ expect(group.get_by_test_id('feature-option-draconic--option--red-dragon')).to_be_visible()
+ filters.get_by_role('button', name='All' if m.UI_LANGUAGE == 'en' else '全部', exact=True).click()
+ expect(group.locator('button[data-testid^="feature-option-"]')).to_have_count(10)
+ ready(group).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
  page.screenshot(path=str(artifacts/('dragon-ancestor-create-'+m.UI_LANGUAGE+'.png')))
 m.select_features=select_features
 try:

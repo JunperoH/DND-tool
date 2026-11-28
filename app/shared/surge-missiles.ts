@@ -4,26 +4,30 @@ import {requireBombardmentAvailable} from './spell-bombardment.js';
 import {z} from 'zod';
 import type {SpellRollSession} from './spell-roll-state.js';
 import {CharacterRuntimeError} from './character-runtime.js';
-const target=z.object({name:z.string().trim().min(1).max(100),darts:z.number().int().min(1).max(7)});
+const target=z.object({name:z.string().trim().min(1).max(100),darts:z.number().int().min(1).max(11)});
 export const surgeMissileSelections=[
  z.object({ability:z.literal('surge-missile-bombardment'),castId:z.string().uuid(),damageId:z.string().uuid(),expectedDamageRevision:z.number().int().min(1),roll:z.number().int().min(1).max(4).optional()}),
- z.object({ability:z.literal('surge-missile-roll'),castId:z.string().uuid(),targets:z.array(target).min(1).max(7),targetsVisibleInRange:z.literal(true),roll:z.number().int().min(1).max(4).optional()}),
- z.object({ability:z.literal('surge-missile-applied'),expectedDamageRevision:z.number().int().min(1).default(1),castId:z.string().uuid(),damageId:z.string().uuid(),index:z.number().int().min(0).max(6),finalDamage:z.number().int().min(0).max(100000),targetRulesConfirmed:z.literal(true)}),
+ z.object({ability:z.literal('surge-missile-roll'),castId:z.string().uuid(),targets:z.array(target).min(1).max(11),targetsVisibleInRange:z.literal(true),roll:z.number().int().min(1).max(4).optional()}),
+ z.object({ability:z.literal('surge-missile-applied'),expectedDamageRevision:z.number().int().min(1).default(1),castId:z.string().uuid(),damageId:z.string().uuid(),index:z.number().int().min(0).max(10),finalDamage:z.number().int().min(0).max(100000),targetRulesConfirmed:z.literal(true)}),
 ] as const;
-export const surgeMissileState=z.object({revision:z.number().int().min(1).default(1),rolledTurn:z.number().int().optional(),bombardment:z.object({id:z.string().uuid(),roll:z.number().int().min(1).max(4)}).optional(),id:z.string().uuid(),at:z.string().datetime(),roll:z.number().int().min(1).max(4),maximized:z.boolean(),manual:z.boolean(),perDart:z.number().int().min(2),targets:z.array(target.extend({base:z.number().int().min(0),finalDamage:z.number().int().min(0).nullable(),applied:z.boolean()})).min(1).max(7)});
+export const surgeMissileState=z.object({revision:z.number().int().min(1).default(1),rolledTurn:z.number().int().optional(),bombardment:z.object({id:z.string().uuid(),roll:z.number().int().min(1).max(4)}).optional(),id:z.string().uuid(),at:z.string().datetime(),roll:z.number().int().min(1).max(4),maximized:z.boolean(),manual:z.boolean(),perDart:z.number().int().min(2),targets:z.array(target.extend({base:z.number().int().min(0),finalDamage:z.number().int().min(0).nullable(),applied:z.boolean()})).min(1).max(11)});
 export type SurgeMissileSelection=z.input<typeof surgeMissileSelections[number]>;
 export const isSurgeMissile=(session:SpellRollSession)=>session.cast.spellId==='magic-missile'&&!!session.cast.surgeCasting;
+export const magicMissileDarts=(session:SpellRollSession)=>session.cast.castLevel+2;
+export const hasMissileAllocation=(session:SpellRollSession)=>session.cast.spellId==='magic-missile' &&
+ (isSurgeMissile(session) || !!session.surgeMissiles || (!session.cast.preset && !session.instances.some(instance=>instance.damage)));
 export function resolveSurgeMissiles(c:CharacterRecord,combat:CombatState,session:SpellRollSession,input:SurgeMissileSelection,id:string,die:(n:number)=>number){
- if(!isSurgeMissile(session)||session.cast.castLevel!==5)throw new CharacterRuntimeError('This is not the five-level Wild Magic Missile casting');
+ if(!hasMissileAllocation(session)||session.cast.castLevel<1||(isSurgeMissile(session)&&session.cast.castLevel!==5))throw new CharacterRuntimeError('Missile allocation is unavailable for this casting');
  if(input.ability==='surge-missile-roll'){
   if(session.surgeMissiles||session.instances.some(i=>i.damage))throw new CharacterRuntimeError('The missiles for this casting were already resolved');
-  if(input.targets.reduce((n,t)=>n+t.darts,0)!==7)throw new CharacterRuntimeError('Allocate exactly seven missiles before rolling');
+  const darts = magicMissileDarts(session);
+  if(input.targets.reduce((n,t)=>n+t.darts,0)!==darts)throw new CharacterRuntimeError(`Allocate exactly ${darts===7?'seven':darts} missiles before rolling`);
   if(new Set(input.targets.map(t=>t.name.toLowerCase())).size!==input.targets.length)throw new CharacterRuntimeError('Combine missiles aimed at the same target');
   const maximized=!!session.cast.surgeDamageId;
   if(maximized&&input.roll!==undefined)throw new CharacterRuntimeError('Maximized missiles do not roll a damage die');
   const roll=maximized?4:input.roll??die(4),perDart=roll+1;
   session.surgeMissiles={revision:1,rolledTurn:combat.classState.turn,id,at:new Date().toISOString(),roll,perDart,maximized,manual:input.roll!==undefined,targets:input.targets.map(t=>({...t,base:t.darts*perDart,finalDamage:null,applied:false}))};
-  return {summary:`七枚魔法飞弹：每枚${perDart}力场伤害；按目标分配结算`,summaryEn:`Seven Magic Missiles: ${perDart} force damage per dart; resolve each allocated target`};
+  return {summary:`${darts} 枚魔法飞弹：每枚 ${perDart} 力场伤害`,summaryEn:`${darts} Magic Missiles: ${perDart} force damage per dart`};
  }
  const result=session.surgeMissiles;
  if(!result||result.id!==input.damageId||result.revision!==input.expectedDamageRevision)throw new CharacterRuntimeError('Refresh the current missile damage result');

@@ -1,8 +1,10 @@
 import type {AdeptLearning} from '../../shared/adept-advancement';
+import type { SorcererBonusLearning } from '@/lib/sorcerer-bonus-spells';
 // ============================================================
 // Character Creation Wizard — Zustand Store
 // ============================================================
 import { create } from 'zustand';
+import { hitPointMethod, type HitPointMethod } from '@/lib/wizard-hit-points';
 import type {
   AbilityKey,
   AbilityScores,
@@ -16,6 +18,7 @@ import {
 } from '@/lib/custom-background';
 import {
   EXPANSION_RULE_SOURCES,
+  DEFAULT_EXPANSION_RULE_SOURCES,
   type ExpansionRuleSource,
 } from '@/lib/source-labels';
 
@@ -28,6 +31,7 @@ export interface WizardClass {
   level: number;
   subclassId?: string;
   hitDieRolls?: number[];
+  hitPointMethods?: HitPointMethod[];
 }
 
 export interface StepValidation {
@@ -49,6 +53,7 @@ export interface FeatureChoice {
 }
 
 export interface WizardInventoryItem {
+  itemDetailsJson?: string | null;
   instanceId?: string;
   equipmentId: string;
   customName?: string;
@@ -90,6 +95,8 @@ export interface WizardSnapshot {
 export interface WizardState {
   editingBuildRevision: number | null;
   editingAdept: {learning:NonNullable<AdeptLearning>;active:boolean}|null;
+  editingSorcererBonuses: SorcererBonusLearning | null;
+  editingSpellSources: Record<string, string>;
   // Navigation
   currentStep: number;
   totalSteps: number;
@@ -156,6 +163,8 @@ export interface WizardState {
   addClass: (classId: string) => void;
   removeClass: (index: number) => void;
   setClassLevel: (index: number, level: number) => void;
+  setClassHitPointMethod: (index: number, level: number, method: HitPointMethod) => void;
+  setClassHitDieRoll: (index: number, level: number, value: number) => void;
   setSubclass: (index: number, subclassId: string) => void;
   setBackground: (id: string) => void;
   setCustomBackground: (background: CustomBackgroundDefinition) => void;
@@ -217,12 +226,13 @@ function normalizeWizardSnapshot(snapshot: WizardSnapshot): WizardSnapshot {
   return {
     version: 2,
     enabledExpansionSources: EXPANSION_RULE_SOURCES.filter((source) =>
-      (snapshot.enabledExpansionSources ?? EXPANSION_RULE_SOURCES).includes(source)),
+      (snapshot.enabledExpansionSources ?? DEFAULT_EXPANSION_RULE_SOURCES).some(enabled => enabled === source)),
     raceId: snapshot.raceId,
     subraceId: snapshot.subraceId,
     classes: snapshot.classes.map((item) => ({
       ...item,
       hitDieRolls: item.hitDieRolls ? [...item.hitDieRolls] : undefined,
+      hitPointMethods: item.hitPointMethods ? [...item.hitPointMethods] : undefined,
     })),
     backgroundId: snapshot.backgroundId,
     customBackground: normalizeCustomBackground(snapshot.customBackground),
@@ -357,11 +367,13 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   currentStep: 0,
   editingBuildRevision: null,
   editingAdept: null,
+  editingSorcererBonuses: null,
+  editingSpellSources: {},
   totalSteps: 11,
   furthestStep: 0,
   stepValidation: {},
   baselineFingerprint: null,
-  enabledExpansionSources: [...EXPANSION_RULE_SOURCES],
+  enabledExpansionSources: [...DEFAULT_EXPANSION_RULE_SOURCES],
 
   // Defaults
   raceId: '',
@@ -490,6 +502,27 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       ...invalidateAfter(s, 2),
     };
   }),
+  setClassHitPointMethod: (index, level, method) => set((s) => ({
+    classes: s.classes.map((cls, i) => {
+      if (i !== index || level < 1 || level > cls.level || (i === 0 && level === 1)) return cls;
+      const length = Math.max(level, cls.hitDieRolls?.length ?? 0, cls.hitPointMethods?.length ?? 0);
+      const hitDieRolls = Array.from({ length }, (_, lv) => cls.hitDieRolls?.[lv] ?? 0);
+      const hitPointMethods = Array.from({ length }, (_, lv) => hitPointMethod(cls, lv + 1));
+      hitPointMethods[level - 1] = method;
+      if (method === 'fixed') hitDieRolls[level - 1] = 0;
+      return { ...cls, hitDieRolls, hitPointMethods };
+    }),
+  })),
+  setClassHitDieRoll: (index, level, value) => set((s) => ({
+    classes: s.classes.map((cls, i) => {
+      if (i !== index || level < 1 || level > cls.level || (i === 0 && level === 1)) return cls;
+      const hitDieRolls = Array.from(
+        { length: Math.max(level, cls.hitDieRolls?.length ?? 0) },
+        (_, lv) => lv === level - 1 ? value : cls.hitDieRolls?.[lv] ?? 0,
+      );
+      return { ...cls, hitDieRolls };
+    }),
+  })),
   setSubclass: (index, subclassId) => set((s) => ({
     classes: s.classes.map((c, i) => i === index ? { ...c, subclassId } : c),
     ...invalidateAfter(s, 6),
@@ -748,7 +781,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
     ),
     baselineFingerprint: JSON.stringify(normalized),
     enabledExpansionSources: normalized.enabledExpansionSources
-      ?? [...EXPANSION_RULE_SOURCES],
+      ?? [...DEFAULT_EXPANSION_RULE_SOURCES],
     raceId: normalized.raceId,
     subraceId: normalized.subraceId,
     classes: normalized.classes,
@@ -795,6 +828,8 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   reset: () => set((s) => ({
     editingBuildRevision: null,
     editingAdept: null,
+    editingSorcererBonuses: null,
+    editingSpellSources: {},
     currentStep: 0,
     furthestStep: 0,
     stepValidation: {},

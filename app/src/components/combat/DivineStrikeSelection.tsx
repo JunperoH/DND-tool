@@ -14,7 +14,7 @@ export function DivineStrikeSelection({ character, combat, options, setOptions, 
   const domain = domains.find((entry) => entry.featureId === selected?.featureId) ?? domains[0];
   if (!domain && !selected) return null;
   const ready = divineStrikeReady(combat);
-  return <div className="space-y-2 rounded-md border border-[#d6d0c7] bg-[#faf7f0] p-3 text-sm" data-testid="divine-strike-selection">
+  return <div className="space-y-2 rounded-md border border-border bg-card p-3 text-sm" data-testid="divine-strike-selection">
     <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0" checked={!!selected} disabled={disabled || (!selected && (!ready || !domain))} onChange={(e) => {
       setOptions({ ...options, divineStrike: e.target.checked && domain ? { featureId: domain.featureId, damageType: domain.types[0] } : undefined }); confirmCreature(false);
     }} /><span>{l('加入神圣打击', 'Add Divine Strike')} · {divineStrikeDice(character)}d8</span></label>

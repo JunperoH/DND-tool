@@ -105,10 +105,10 @@ def select_expansion_subclasses(page) -> None:
     hexblade_select.select_option("hexblade")
     complete_until_next(
         page,
-        ("button.rounded-lg.text-left.transition-colors:not([disabled])",),
+        ('button[data-testid^="feature-option-"][aria-pressed="false"]:not([disabled])',),
     )
-    expect(content.get_by_text("灵能法术", exact=True)).to_be_visible()
-    expect(content.get_by_text("传心谈话", exact=True)).to_be_visible()
+    expect(content.get_by_role("button", name=re.compile("^灵能法术"))).to_be_visible()
+    expect(content.get_by_role("button", name=re.compile("^传心谈话"))).to_be_visible()
     expect(content.get_by_text("Psionic Spells", exact=True)).to_have_count(0)
     expect(content.get_by_text("Telepathic Speech", exact=True)).to_have_count(0)
 
@@ -135,8 +135,47 @@ def run_combo(page) -> int:
     content = current_content(page)
     search = content.get_by_role("searchbox", name="搜索法术")
     expect(search).to_be_visible(timeout=15_000)
+    sorcerer_budget = content.get_by_test_id("wizard-spell-budget-sorcerer")
+    warlock_budget = content.get_by_test_id("wizard-spell-budget-warlock")
+    expect(sorcerer_budget).to_contain_text("最高可选 1环")
+    first_two = [content.get_by_test_id(f"creation-spell-{spell}") for spell in ("mage-armor", "magic-missile")]
+    for spell in first_two:
+        spell.click()
+    expect(sorcerer_budget).to_contain_text("已知 2/2")
+    expect(warlock_budget).to_contain_text("已知 0/2")
+    search.fill("Feather Fall")
+    expect(content.get_by_test_id("creation-spell-feather-fall")).to_be_disabled()
+    expect(content.get_by_test_id("wizard-choice-detail")).to_contain_text("术士的法术名额已满")
+    class_filter = content.get_by_role("combobox", name="按职业筛选普通法术")
+    class_filter.select_option("warlock")
+    expect(content.get_by_test_id("creation-spell-feather-fall")).to_have_count(0)
+    search.fill("Hex")
+    expect(content.get_by_test_id("creation-spell-hex")).to_be_enabled()
+    class_filter.select_option("")
+    search.clear()
+    for spell in first_two:
+        spell.click()
     search.fill("Mind Sliver")
-    expect(content.get_by_text("Mind Sliver", exact=True).first).to_be_visible()
+    expect(content.get_by_text(re.compile(r"找到 0 / \d+ 个法术"))).to_be_visible()
+    search.fill("Shield")
+    expect(content.get_by_text("Shield", exact=True)).to_be_visible()
+    filters = content.get_by_role("group", name="按选择状态筛选")
+    selected_filter = filters.get_by_role("button", name="已选", exact=True)
+    all_filter = filters.get_by_role("button", name="全部", exact=True)
+    selected_filter.click()
+    expect(content.get_by_text("没有匹配的已选法术。")).to_be_visible()
+    all_filter.click()
+    shield = content.get_by_test_id("creation-spell-shield")
+    shield.click()
+    selected_filter.click()
+    expect(shield).to_have_attribute("aria-pressed", "true")
+    search.fill("Fire Bolt")
+    expect(content.get_by_text("没有匹配的已选法术。")).to_be_visible()
+    search.clear()
+    expect(content.locator('button[data-testid^="creation-spell-"]')).to_have_count(1)
+    shield.click()
+    expect(content.get_by_text("尚未选择法术。")).to_be_visible()
+    all_filter.click()
     search.press("Escape")
     select_spells(page)
     go_next(page, "装备")
@@ -159,6 +198,7 @@ def run_combo(page) -> int:
         "sorcerer": (1, "aberrant-mind"),
         "warlock": (1, "hexblade"),
     }
+    assert sum(spell["spell_id"] == "mind-sliver" for spell in character["spells"]) == 1
     return character_id
 
 

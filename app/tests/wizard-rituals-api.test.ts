@@ -1,10 +1,11 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 import { readCombatState } from '../shared/combat.js';
 const base=process.env.API_BASE!;
 if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use the isolated test stack');
 const ids:number[]=[];
-const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(path, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(record:{combat_state_json:string})=>readCombatState(record.combat_state_json);
 const rituals=(record:{combat_state_json:string})=>combat(record).classState.wizardRituals;

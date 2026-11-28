@@ -77,7 +77,7 @@ def catalog(source: Path = SOURCE) -> list[dict]:
         "5e-SRD-Monsters.json": {"path": "src/2014/en/5e-SRD-Monsters.json", "sha256": HASH},
         "LICENSE.md": {"path": "LICENSE.md", "sha256": LICENSE_HASH},
     }
-    if provenance["files"] != expected_files:
+    if any(provenance["files"].get(name) != info for name, info in expected_files.items()):
         raise ValueError("Source paths and license must match the pinned snapshot")
     for name, info in provenance["files"].items():
         if Path(name).name != name:

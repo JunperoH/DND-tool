@@ -10,7 +10,7 @@ export const initiativeStateSchema = z.object({
     otherProtection: z.string().max(200).default(''),
   })).max(40).default([]),
 });
-export const rollInitiativeSelectionSchema = z.object({ability: z.literal('roll-initiative'), newCombat: z.literal(true),
+export const rollInitiativeSelectionSchema = z.object({ability: z.literal('roll-initiative'), newCombat: z.literal(true), tabletopOnly: z.literal(true).optional(),
   surprised: z.boolean(), otherProtection: z.string().trim().max(200).default(''),
   otherMode: z.enum(['normal', 'advantage', 'disadvantage', 'both']).default('normal'), fearSourceVisible: z.boolean().default(false),
   extraBonus: z.number().int().min(-1000).max(1000).default(0), extraReason: z.string().trim().max(200).default(''),

@@ -1,4 +1,5 @@
 import {polymorphFormFor} from './polymorph-view-state.js';
+import { equipmentEnhancement } from './magic-equipment.js';
 import {projectPolymorphCharacter} from './polymorph-view.js';
 import {ownsSorcererOriginFeature} from './sorcerer-origin.js';
 import { druidEquipmentInventory } from './druid-equipment.js';
@@ -54,7 +55,8 @@ export function projectDruidCharacter(source: CharacterRecord, lookup?: (id: str
     hasCombatFeature(source, 'barbarian', 1, 'barbarian-unarmored-defense'), hasCombatFeature(source, 'monk', 1, 'monk-unarmored-defense'))];
   if (form.armorClassType === 'natural' || !armor) armorChoices.push(form.armorClass + (shield ? 2 : 0));
   if (!armor && ownsSorcererOriginFeature(source, 'draconic', 1, 'draconic-resilience')) armorChoices.push(13 + abilityModifiers.dex + (shield ? 2 : 0));
-  const armorClass = Math.max(...armorChoices) + infusionArmorBonus(source);
+  const shieldBonus = worn.find(item => item.equipment_id === 'shield' || item.subcategory?.toLowerCase() === 'shield');
+  const armorClass = Math.max(...armorChoices) + infusionArmorBonus(source) + (equipmentEnhancement(shieldBonus?.equipment_id)?.bonus ?? 0);
   const speeds = druidMovement(source, lookup)!;
   const equippedView = { ...source, inventory };
   const monkDie = martialArtsAvailable(equippedView, lookup) ? martialArtsDie(classLevel(source, 'monk')) : 0;

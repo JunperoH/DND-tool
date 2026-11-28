@@ -24,7 +24,7 @@ export function NaturalClassControls({character,form,action,zh,disabled,creature
   if(!action.damage.length || (!smite&&!stun&&!psychic&&!flourish&&!domains.length&&!unknown&&!ownsFavoredFoe(character)))return null;
   const slots=combatSlots(character,1),slotId=options.smite?(options.smite.pool==='pact'?'pact':`${options.smite.pool}:${options.smite.level}`):'';
   const domain=domains.find(d=>d.featureId===options.divineStrike?.featureId);
-  return <fieldset disabled={disabled} className="min-w-0 space-y-2 rounded-md border border-[#d6d0c7] bg-[#fffdfa] p-3 text-sm [overflow-wrap:anywhere]" data-testid="natural-class-options">
+  return <fieldset disabled={disabled} className="min-w-0 space-y-2 rounded-md border border-border bg-card p-3 text-sm [overflow-wrap:anywhere]" data-testid="natural-class-options">
     <legend className="px-1 font-medium">{l('随此击结算','Resolve with this hit')}</legend>
     <FavoredFoeChoiceControl character={character} value={options.favoredFoe} onChange={value=>onChange(naturalClassOptionsSchema.parse({...options,favoredFoe:value}))} zh={zh} disabled={disabled} creature={creature} />
     {unknown&&onStrength&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={!!strength} onChange={e=>onStrength(e.target.checked)}/>{l('DM 已确认此天然攻击使用力量（原条目有特殊加值）','DM confirms this natural attack uses Strength (the stat block has exceptional modifiers)')}</label>}
@@ -40,6 +40,6 @@ export function NaturalClassControls({character,form,action,zh,disabled,creature
       {options.flourish.kind==='mobile'&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={bard.move} onChange={e=>onBard({...bard,move:e.target.checked})}/>{l('立即消耗反应，按当前步行速度移至目标 5 尺内的空位','Spend reaction now to move up to walking speed to an unoccupied space within 5 ft of target')}</label>}
       <p>{l('暴击附伤与效果分骰；AC、推离距离和其他目标伤害使用第一颗剑舞骰。','Critical damage has a separate die; AC, push distance and nearby damage use the first Flourish die.')}</p>
     </>}
-    <p className="text-[#615c54]">{l('确认命中后随伤害一起扣费；实体骰按下面列出的骰组顺序录入。','Costs are paid with hit damage; enter physical dice in the group order shown below.')}</p>
+    <p className="text-muted-foreground">{l('确认命中后随伤害一起扣费。','Costs are paid with hit damage.')}</p>
   </fieldset>;
 }

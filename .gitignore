@@ -19,15 +19,33 @@ __pycache__/
 # Node dependencies and build output
 app/node_modules/
 app/dist/
+v4-app/dist/
+/release/
 
 # Local runtime data
 app/data/*.db
+app/data/*.db.lock
+app/data/*.db.*.tmp
 *.log
+/app/data/
 
 # Reproducible caches and intermediate extraction output
 data/cache/
 spell_descs_extract.json
 data/generated/missing_*.csv
+/.tmp-verify/
+/app/.playwright-cli/
+/app/.tmp/
+/app/output/
+/app/dnd-combat-lookup/
+/app/dnd-sheet-portrait.png
+/app/dnd5e-vite-cache-*/
+/app/node-compile-cache/
+/app/tsx-*/
+/app/package-lock.npm-backup-*.json
+/dnd-v3-audit/
+/templates/v3-screens/
+/v2-ui/
 
 # Generated database backups (keep the current databases and import report)
 data/generated/*.backup-*

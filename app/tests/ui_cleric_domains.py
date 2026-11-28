@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Domain interactions on isolated characters: direct rows, reload, duplicate clicks and 390px."""
 import json, os, re, uuid, urllib.request
 from pathlib import Path
@@ -8,7 +9,10 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 F = {'guided': 'war--channel-divinity-guided-strike--lvl2', 'blessing': 'war--channel-divinity-war-god-blessing--lvl6', 'tempest': 'tempest--channel-divinity-destructive-wrath--lvl2', 'grave': 'grave--channel-divinity-path-to-the-grave--lvl2'}
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as result:
         return json.load(result)
 def create(domain, features):
@@ -26,7 +30,7 @@ def action(id, selection):
     return api(f'/characters/{id}/actions', 'POST', {'type': 'resolveClassAction', 'requestId': str(uuid.uuid4()), 'expectedRevision': record['revision'], 'selection': selection})
 def open_all(page, id, english=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if english else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if english else '全部', exact=True)).click()
 def no_overflow(page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 try:
@@ -37,94 +41,95 @@ try:
         page = browser.new_page(viewport={'width': 1440, 'height': 1000}); errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
         open_all(page, war)
         weapon = page.get_by_test_id('combat-action-weapon:rapier')
-        weapon.get_by_role('button', name=re.compile(r'^命中')).first.click()
-        expect(weapon.get_by_test_id('quick-result')).to_be_visible()
+        ready(weapon.get_by_role('button', name=re.compile(r'^命中')).first).click()
+        expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_be_visible()
         attack = combat(war)['history'][0]
-        weapon.get_by_role('button', name='DM 判定前：导引打击 +10', exact=True).dblclick()
-        expect(weapon.get_by_test_id('guided-inline')).to_contain_text(f"+ 10 = {attack['total'] + 10}")
+        ready(weapon.get_by_role('button', name='DM 判定前：导引打击 +10', exact=True)).dblclick()
+        expect(ready(weapon.get_by_test_id('guided-inline'), interact=False)).to_contain_text(f"+ 10 = {attack['total'] + 10}")
         assert used(war) == 1
-        page.reload(wait_until='networkidle'); page.get_by_role('button', name='全部', exact=True).click()
-        expect(weapon.get_by_test_id('guided-inline')).to_contain_text(f"+ 10 = {attack['total'] + 10}")
+        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
+        expect(ready(weapon.get_by_test_id('guided-inline'), interact=False)).to_contain_text(f"+ 10 = {attack['total'] + 10}")
         bless = page.get_by_test_id('domain-war-god-blessing')
-        bless.get_by_label('祝福攻击者', exact=True).fill('队友战士'); bless.get_by_label('原命中合计', exact=True).fill('7')
-        bless.get_by_label('自然骰点（可选）', exact=True).fill('1'); bless.get_by_label(re.compile('已看到命中骰')).check()
-        bless.get_by_test_id('resolve-war').dblclick(); expect(bless).to_contain_text('7 + 10 = 17'); expect(bless).to_contain_text('自然 1 仍未命中')
+        ready(bless.get_by_label('祝福攻击者', exact=True)).fill('队友战士'); ready(bless.get_by_label('原命中合计', exact=True)).fill('7')
+        ready(bless.get_by_label('自然骰点（可选）', exact=True)).fill('1'); ready(bless.get_by_label(re.compile('已看到命中骰'))).check()
+        ready(bless.get_by_test_id('resolve-war')).dblclick(); expect(ready(bless, interact=False)).to_contain_text('7 + 10 = 17'); expect(ready(bless, interact=False)).to_contain_text('自然 1 仍未命中')
         assert used(war) == 2 and combat(war)['classState']['reactionUsed']
         open_all(page, tempest)
         storm = page.get_by_test_id('domain-destructive-wrath')
         thunder = page.get_by_test_id('combat-action-spell:thunderwave')
-        thunder.get_by_test_id('quick-slot').select_option('regular:3'); thunder.get_by_test_id('quick-cast').click()
+        ready(thunder.get_by_test_id('quick-slot')).select_option('regular:3'); ready(thunder.get_by_test_id('quick-cast')).click()
         damage = thunder.get_by_test_id('spell-roll-instance-0')
-        damage.get_by_label(re.compile('毁灭狂怒：雷鸣')).check(); damage.get_by_test_id('spell-roll-damage').dblclick()
-        expect(damage.get_by_test_id('spell-damage-total')).to_have_text('32')
+        ready(damage.get_by_label(re.compile('毁灭狂怒：雷鸣'))).check(); ready(damage.get_by_test_id('spell-roll-damage')).dblclick()
+        expect(ready(damage.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('32')
         assert used(tempest) == 1 and combat(tempest)['history'][0]['total'] == 32
-        page.reload(wait_until='networkidle'); page.get_by_role('button', name='全部', exact=True).click()
-        expect(damage.get_by_test_id('spell-wrath-receipt')).to_be_visible()
-        expect(damage.get_by_test_id('spell-damage-total')).to_have_text('32')
-        damage.scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'cleric-domain-desktop.png'))
+        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
+        expect(ready(damage.get_by_test_id('spell-wrath-receipt'), interact=False)).to_be_visible()
+        expect(ready(damage.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('32')
+        ready(damage).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'cleric-domain-desktop.png'))
         action(tempest, {'ability':'next-turn'}); action(tempest, {'ability':'start-own-turn'})
-        page.reload(wait_until='networkidle'); page.get_by_role('button', name='全部', exact=True).click()
-        thunder.get_by_test_id('quick-slot').select_option('regular:1'); thunder.get_by_test_id('quick-cast').click()
-        damage = thunder.get_by_test_id('spell-roll-session').last.get_by_test_id('spell-roll-instance-0')
+        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
+        ready(thunder.get_by_test_id('quick-slot')).select_option('regular:1'); ready(thunder.get_by_test_id('quick-cast')).click()
+        expect(thunder.get_by_test_id('spell-roll-session')).to_have_count(2)
+        damage = thunder.get_by_test_id('spell-roll-session').first.get_by_test_id('spell-roll-instance-0')
         slots_before = json.loads(api(f'/characters/{tempest}')['spell_slots_used_json'])
-        damage.get_by_label(re.compile('毁灭狂怒：雷鸣')).check(); damage.get_by_test_id('spell-roll-damage').dblclick()
-        expect(damage.get_by_test_id('spell-damage-total')).to_have_text('16')
+        ready(damage.get_by_label(re.compile('毁灭狂怒：雷鸣'))).check(); ready(damage.get_by_test_id('spell-roll-damage')).dblclick()
+        expect(ready(damage.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('16')
         assert used(tempest) == 2 and json.loads(api(f'/characters/{tempest}')['spell_slots_used_json']) == slots_before
 
         open_all(page, spell_grave)
         spell_curse = page.get_by_test_id('domain-path-to-grave')
-        spell_curse.get_by_label('诅咒目标', exact=True).fill('法术目标'); spell_curse.get_by_label('目标在 30 尺内且我能看见它', exact=True).check()
-        spell_curse.get_by_test_id('resolve-grave').click(); expect(spell_curse.get_by_test_id('grave-result')).to_be_visible()
+        ready(spell_curse.get_by_label('诅咒目标', exact=True)).fill('法术目标'); ready(spell_curse.get_by_label('目标在 30 尺内且我能看见它', exact=True)).check()
+        ready(spell_curse.get_by_test_id('resolve-grave')).click(); expect(ready(spell_curse.get_by_test_id('grave-result'), interact=False)).to_be_visible()
         action(spell_grave, {'ability': 'next-turn'}); action(spell_grave, {'ability': 'start-own-turn'})
-        page.reload(wait_until='networkidle'); page.get_by_role('button', name='全部', exact=True).click()
+        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
         spell = page.get_by_test_id('combat-action-spell:inflict-wounds')
-        spell.get_by_test_id('quick-slot').select_option('regular:1'); spell.get_by_test_id('quick-cast').click()
-        expect(spell).to_contain_text('已施放')
+        ready(spell.get_by_test_id('quick-slot')).select_option('regular:1'); ready(spell.get_by_test_id('quick-cast')).click()
+        expect(ready(spell, interact=False)).to_contain_text('已施放')
         hit = spell.get_by_test_id('spell-roll-instance-0')
-        hit.get_by_label('录入实体骰', exact=True).check(); hit.get_by_label('攻击目标', exact=True).fill('法术目标')
-        hit.get_by_label('命中原始骰点', exact=True).fill('12'); hit.get_by_test_id('spell-roll-attack').click()
-        hit.get_by_test_id('spell-grave-claim-target').select_option(combat(spell_grave)['classState']['cleric']['domains']['graves'][0]['id'])
-        hit.get_by_test_id('spell-grave-first-hit').check(); hit.get_by_test_id('spell-grave-claim').click()
-        hit.get_by_label('伤害原始骰点', exact=True).fill('3 4 5'); hit.get_by_test_id('spell-roll-damage').click()
-        hit.get_by_test_id('spell-grave-resolve').dblclick(); expect(hit.get_by_test_id('spell-grave-final')).to_contain_text('24')
+        ready(hit.get_by_label('录入实体骰', exact=True)).check(); ready(hit.get_by_label('攻击目标', exact=True)).fill('法术目标')
+        ready(hit.get_by_label('命中原始骰点', exact=True)).fill('12'); ready(hit.get_by_test_id('spell-roll-attack')).click()
+        ready(hit.get_by_test_id('spell-grave-claim-target')).select_option(combat(spell_grave)['classState']['cleric']['domains']['graves'][0]['id'])
+        ready(hit.get_by_test_id('spell-grave-first-hit')).check(); ready(hit.get_by_test_id('spell-grave-claim')).click()
+        ready(hit.get_by_label('伤害原始骰点', exact=True)).fill('3 4 5'); ready(hit.get_by_test_id('spell-roll-damage')).click()
+        ready(hit.get_by_test_id('spell-grave-resolve')).dblclick(); expect(ready(hit.get_by_test_id('spell-grave-final'), interact=False)).to_contain_text('24')
         assert combat(spell_grave)['history'][0]['total'] == combat(spell_grave)['history'][0]['targetDamage']['base'] * 2
         assert used(spell_grave) == 1 and json.loads(api(f'/characters/{spell_grave}')['spell_slots_used_json'])[0] == 1
 
         open_all(page, own)
-        curse = page.get_by_test_id('domain-path-to-grave'); curse.get_by_label('诅咒目标', exact=True).fill('武器目标')
-        curse.get_by_label('目标在 30 尺内且我能看见它', exact=True).check(); curse.get_by_test_id('resolve-grave').click()
-        expect(curse.get_by_test_id('grave-result')).to_be_visible()
+        curse = page.get_by_test_id('domain-path-to-grave'); ready(curse.get_by_label('诅咒目标', exact=True)).fill('武器目标')
+        ready(curse.get_by_label('目标在 30 尺内且我能看见它', exact=True)).check(); ready(curse.get_by_test_id('resolve-grave')).click()
+        expect(ready(curse.get_by_test_id('grave-result'), interact=False)).to_be_visible()
         weapon = page.get_by_test_id('combat-action-weapon:rapier')
         # Claim a physical hit in the existing weapon workflow, then apply the curse in the same row.
-        weapon.get_by_label('往墓之途目标', exact=True).select_option(combat(own)['classState']['cleric']['domains']['graves'][0]['id'])
-        weapon.get_by_label('本击是诅咒后你或盟友对该目标的首次命中', exact=True).check()
-        weapon.get_by_test_id('quick-damage').click()
-        weapon.get_by_test_id('quick-result').locator('summary').click()
-        expect(weapon.get_by_test_id('grave-final-damage')).to_be_visible()
+        ready(weapon.get_by_label('往墓之途目标', exact=True)).select_option(combat(own)['classState']['cleric']['domains']['graves'][0]['id'])
+        ready(weapon.get_by_label('本击是诅咒后你或盟友对该目标的首次命中', exact=True)).check()
+        ready(weapon.get_by_test_id('quick-damage')).click()
+        ready(weapon.get_by_test_id('quick-result').locator('summary')).click()
+        expect(ready(weapon.get_by_test_id('grave-final-damage'), interact=False)).to_be_visible()
         final = combat(own)['history'][0]; assert final['total'] == final['targetDamage']['base'] * 2 and used(own) == 1
         assert page.get_by_role('dialog').count() == 0
 
-        page.get_by_role('button', name='Switch to English', exact=True).click()
+        ready(page.get_by_role('button', name='Switch to English', exact=True)).click()
         page.set_viewport_size({'width': 390, 'height': 844})
         open_all(page, grave, True)
-        curse = page.get_by_test_id('domain-path-to-grave'); curse.get_by_label('Curse target', exact=True).fill('Ogre captain')
-        curse.get_by_label('I can see this creature within 30 ft', exact=True).check(); curse.get_by_test_id('resolve-grave').dblclick()
-        target = curse.get_by_test_id('grave-result'); expect(target).to_be_visible(); assert used(grave) == 1
-        target.get_by_label('Ally who hit', exact=True).fill('Paladin')
-        target.get_by_label('This is the next attack hit on the cursed target by you or an ally', exact=True).check()
-        target.get_by_test_id('grave-claim-hit').click(); expect(target).to_contain_text('Hit recorded; damage pending')
+        curse = page.get_by_test_id('domain-path-to-grave'); ready(curse.get_by_label('Curse target', exact=True)).fill('Ogre captain')
+        ready(curse.get_by_label('I can see this creature within 30 ft', exact=True)).check(); ready(curse.get_by_test_id('resolve-grave')).dblclick()
+        target = curse.get_by_test_id('grave-result'); expect(ready(target, interact=False)).to_be_visible(); assert used(grave) == 1
+        ready(target.get_by_label('Ally who hit', exact=True)).fill('Paladin')
+        ready(target.get_by_label('This is the next attack hit on the cursed target by you or an ally', exact=True)).check()
+        ready(target.get_by_test_id('grave-claim-hit')).click(); expect(ready(target, interact=False)).to_contain_text('Hit recorded; damage pending')
         action(grave, {'ability': 'cleric-time', 'minutes': 1})
-        page.reload(wait_until='networkidle'); page.get_by_role('button', name='All', exact=True).click()
-        target.get_by_label('Damage total 1', exact=True).fill('11'); target.get_by_label('Damage modifier 1', exact=True).select_option('resistant')
-        target.get_by_role('button', name='Add damage type', exact=True).click()
-        target.get_by_label('Damage type 2', exact=True).select_option('radiant'); target.get_by_label('Damage total 2', exact=True).fill('7')
-        target.get_by_test_id('grave-resolve-damage').dblclick(); expect(target.get_by_test_id('grave-final-damage')).to_contain_text('24')
+        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='All', exact=True)).click()
+        ready(target.get_by_label('Damage total 1', exact=True)).fill('11'); ready(target.get_by_label('Damage modifier 1', exact=True)).select_option('resistant')
+        ready(target.get_by_role('button', name='Add damage type', exact=True)).click()
+        ready(target.get_by_label('Damage type 2', exact=True)).select_option('radiant'); ready(target.get_by_label('Damage total 2', exact=True)).fill('7')
+        ready(target.get_by_test_id('grave-resolve-damage')).dblclick(); expect(ready(target.get_by_test_id('grave-final-damage'), interact=False)).to_contain_text('24')
         assert combat(grave)['history'][0]['total'] == 24 and used(grave) == 1
-        target.get_by_test_id('grave-final-damage').scroll_into_view_if_needed(); no_overflow(page)
+        ready(target.get_by_test_id('grave-final-damage')).scroll_into_view_if_needed(); no_overflow(page)
         assert target.get_by_test_id('roll-total').evaluate("el => el.getBoundingClientRect().height < 60 && getComputedStyle(el).whiteSpace === 'nowrap'")
         page.screenshot(path=str(artifacts/'cleric-grave-mobile.png'))
-        page.reload(wait_until='networkidle'); page.get_by_role('button', name='All', exact=True).click()
-        expect(target.get_by_test_id('grave-final-damage')).to_contain_text('24')
+        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='All', exact=True)).click()
+        expect(ready(target.get_by_test_id('grave-final-damage'), interact=False)).to_contain_text('24')
         assert not errors, errors
         browser.close()
     print('Cleric domain UI: inline +10/reaction, maximized upcast damage, weapon curse, ally receipts, reload, duplicate clicks, Chinese desktop and English 390px passed')

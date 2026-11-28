@@ -1,4 +1,5 @@
 import {migrateDimensionDoorRecord} from './dimension-door-migration.js';
+import { equipmentRule } from './equipment-rules.js';
 import {preserveDimensionDoorEvidence} from '../shared/dimension-door-companion.js';
 import {captureReincarnationDeath,pendingReincarnation,chooseReincarnationBody,finishReincarnation} from '../shared/reincarnation.js';
 import type {ReincarnationAction} from '../shared/reincarnation-action.js';
@@ -29,6 +30,7 @@ import { closeInitiative, currentInitiative, isSurprised } from '../shared/initi
 import { WINDING_PATH } from '../shared/winding-path.js';
 import { openInfusionAttunementRest } from '../shared/infusion-attunement.js';
 import { CLASS_BONUS_SPENT, DEFENSIVE_FIELD, syncDefensiveField, reconcileDefensiveField } from '../shared/defensive-field.js';
+import { advanceSpellTempHp, reconcileSpellTempHp } from '../shared/spell-temp-hp.js';
 import { expireArmorThunder } from '../shared/armor-model.js';
 import { reconcileArcaneArmor } from '../shared/arcane-armor.js';
 import { activeRitual } from '../shared/ritual-progress.js';
@@ -64,7 +66,8 @@ import { loadDruidRuntime, syncDruidRuntime, reconcileDruidLife, recordDruidRunt
 import {originalBodyRuntime} from '../shared/polymorph-storage.js';
 import { getWildShapeForm } from './wild-shape-catalog.js';
 import { resolveSorcererRest } from '../shared/sorcerer-combat.js';
-import { reconcileSorcererLearning } from './sorcerer-learning.js';
+import { planSorcererLearningRepair, reconcileSorcererLearning, sorcererSpellReview } from './sorcerer-learning.js';
+import type { SorcererLearningRepair } from '../shared/sorcerer-learning-state.js';
 import { closeAttackWindow } from '../shared/cleric-domain-effects.js';
 import { advanceClericTime } from '../shared/cleric-state.js';
 import { emptyAttackState } from '../shared/attack-state.js';
@@ -90,7 +93,8 @@ import { reconcileFeatureResources } from '../shared/character-resources.js';
 import { resolveClassCombat, ClassCombatConflictError } from '../shared/class-combat.js';
 import { emptyMonkCombatState, readCombatState, combatStateSchema } from '../shared/combat.js';
 import { randomInt, randomUUID } from 'node:crypto';
-import type { EquipmentData, SpellData } from '../src/engine/types.js';
+import { equipmentSlot } from '../shared/equipment-slot.js';
+import type { SpellData } from '../src/engine/types.js';
 import { isExpansionRuleSource } from '../src/lib/source-labels.js';
 import {
   applyCharacterRuntimeAction,
@@ -165,11 +169,11 @@ function insertRelations(db: Database, characterId: number, payload: CharacterPa
       db.run(`
         INSERT INTO character_inventory (
           character_id, equipment_id, custom_name, quantity,
-          is_equipped, notes, custom_weight, instance_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          is_equipped, notes, custom_weight, instance_id, item_details_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         characterId, item.equipment_id ?? null, item.custom_name ?? null,
-        item.quantity ?? 1, item.is_equipped ?? 0, item.notes ?? null, item.custom_weight ?? null, key,
+        item.quantity ?? 1, item.is_equipped ?? 0, item.notes ?? null, item.custom_weight ?? null, key, item.item_details_json ?? null,
       ]);
     }
   }
@@ -288,7 +292,7 @@ export class InfusionLearningError extends CharacterActionError {
   }
 }
 
-function persistSorcererLearning(db: Database, id: number, rules: Database | undefined = getDnd5eDb(), previous?: CharacterRecord | null) {
+function persistSorcererLearning(db: Database, id: number, rules: Database | undefined = getDnd5eDb(), previous?: CharacterRecord | null, repairing = false) {
   if (!rules) return;
   const character = loadCharacterRecord(db,id,false);
   if (!character) return;
@@ -306,7 +310,7 @@ function persistSorcererLearning(db: Database, id: number, rules: Database | und
    combat.classState.sorcerer.clockwork=advancePsionicLearning(old,classLevel(character,'sorcerer'));
   }else if(combat.classState.sorcerer.clockwork)combat.classState.sorcerer.clockwork.pending=[];
   combat.classState.sorcerer.adeptLearning=advanceAdeptLearning(character,previous,combat.classState.sorcerer.adeptLearning);
-  combat.classState.sorcerer.learning = reconcileSorcererLearning(character,previous,rules); }
+  combat.classState.sorcerer.learning = reconcileSorcererLearning(character,previous,rules,repairing); }
   catch (error) { if (error instanceof CharacterRuntimeError) throw new SorcererLearningError(error.message); throw error; }
   db.run('UPDATE characters SET combat_state_json=? WHERE id=?',[JSON.stringify(combat),id]);
 }
@@ -367,14 +371,14 @@ function persistEquipmentAvailability(db: Database, characterId: number) {
 
 function armorSlot(equipmentId: unknown): string | null {
   if (!equipmentId || !getDnd5eDb()) return null;
-  const rule = queryOne(getDnd5eDb(), 'SELECT category, subcategory FROM equipment WHERE id = ?', [equipmentId]);
-  if (!rule || rule.category !== 'armor') return null;
-  return equipmentId === 'shield' || rule.subcategory === 'shield' ? 'shield' : 'armor';
+  const rule = equipmentRule(getDnd5eDb(), String(equipmentId));
+  return equipmentSlot(rule);
 }
 
-export function normalizeArmor(db: Database, characterId: number) {
+export function normalizeArmor(db: Database, characterId: number, preferredItemId?: number) {
   const occupied = new Map<string, number>();
-  for (const item of queryAll(db, 'SELECT id, equipment_id FROM character_inventory WHERE character_id = ? AND is_equipped = 1 ORDER BY id', [characterId])) {
+  db.run('UPDATE character_inventory SET is_equipped=0 WHERE character_id=? AND quantity<=0', [characterId]);
+  for (const item of queryAll(db, 'SELECT id, equipment_id FROM character_inventory WHERE character_id = ? AND is_equipped = 1 ORDER BY CASE WHEN id=? THEN 1 ELSE 0 END, id', [characterId, preferredItemId ?? -1])) {
     const slot = armorSlot(item.equipment_id);
     if (!slot) continue;
     const previous = occupied.get(slot);
@@ -571,26 +575,39 @@ function applyNonRuntimeAction(
       return;
     case 'addInventory':
       if (action.equipmentId) {
-        const equipment = queryOne(getDnd5eDb(), 'SELECT source FROM equipment WHERE id = ?', [action.equipmentId]);
+        const equipment = equipmentRule(getDnd5eDb(), action.equipmentId);
         if (!equipment) throw new CharacterActionError('Equipment not found');
         const settings = parseJson<{ enabledExpansionSources?: string[] }>(character.input_json, {});
         if (isExpansionRuleSource(String(equipment.source)) && !settings.enabledExpansionSources?.includes(String(equipment.source))) throw new CharacterActionError('Equipment source is not enabled');
       }
       db.run(`
         INSERT INTO character_inventory (
-          character_id, equipment_id, custom_name, quantity, is_equipped, notes, custom_weight, instance_id
-        ) VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+          character_id, equipment_id, custom_name, quantity, is_equipped, notes, custom_weight, instance_id, item_details_json
+        ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)
       `, [
         character.id, action.equipmentId ?? null, action.customName ?? null,
-        action.quantity, action.notes ?? null, action.customWeight ?? null, randomUUID(),
+        action.quantity, action.notes ?? null, action.customWeight ?? null, randomUUID(), action.itemDetails ? JSON.stringify(action.itemDetails) : null,
       ]);
       return;
     case 'updateInventory': {
       const item = requireInventoryItem(db, character.id, action.itemId);
       const assignments: string[] = [];
       const values: unknown[] = [];
+      if (action.equipmentId !== undefined) {
+        if (!action.equipmentId && !(action.customName ?? item.custom_name)) throw new CharacterActionError('A custom item needs a name');
+        if (action.equipmentId) {
+          const rule = equipmentRule(getDnd5eDb(), action.equipmentId);
+          if (!rule) throw new CharacterActionError('Equipment not found');
+          const settings = parseJson<{ enabledExpansionSources?: string[] }>(character.input_json, {});
+          if (isExpansionRuleSource(rule.source) && !settings.enabledExpansionSources?.includes(rule.source!)) throw new CharacterActionError('Equipment source is not enabled');
+        }
+        assignments.push('equipment_id = ?'); values.push(action.equipmentId);
+      }
+      if (action.itemDetails !== undefined) {
+        assignments.push('item_details_json = ?'); values.push(action.itemDetails ? JSON.stringify(action.itemDetails) : null);
+      }
       if (action.customName !== undefined) {
-        if (!action.customName && !item.equipment_id) throw new CharacterActionError('A custom item needs a name');
+        if (!action.customName && !(action.equipmentId === undefined ? item.equipment_id : action.equipmentId)) throw new CharacterActionError('A custom item needs a name');
         assignments.push('custom_name = ?'); values.push(action.customName);
       }
       if (action.customWeight !== undefined) {
@@ -600,16 +617,10 @@ function applyNonRuntimeAction(
         assignments.push('quantity = ?');
         values.push(action.quantity);
       }
-      if (action.isEquipped !== undefined) {
+      if (action.isEquipped !== undefined || (action.equipmentId !== undefined && action.equipmentId !== item.equipment_id)) {
         if (druidEquipmentMode(character, inventoryItemKey(item)) !== 'retained') throw new CharacterActionError('Retrieve this item before changing its equipped state');
-        const slot = action.isEquipped ? armorSlot(item.equipment_id) : null;
-        if (slot) {
-          for (const other of character.inventory) {
-            if (other.id !== action.itemId && other.is_equipped && armorSlot(other.equipment_id) === slot) {
-              db.run('UPDATE character_inventory SET is_equipped = 0 WHERE id = ? AND character_id = ?', [other.id, character.id]);
-            }
-          }
-        }
+      }
+      if (action.isEquipped !== undefined) {
         assignments.push('is_equipped = ?');
         values.push(action.isEquipped ? 1 : 0);
       }
@@ -623,6 +634,7 @@ function applyNonRuntimeAction(
         UPDATE character_inventory SET ${assignments.join(', ')}
         WHERE id = ? AND character_id = ?
       `, values);
+      if (action.isEquipped !== undefined || action.equipmentId !== undefined || action.quantity !== undefined) normalizeArmor(db, character.id, action.itemId);
       return;
     }
     case 'removeInventory':
@@ -697,7 +709,10 @@ export function applyCharacterAction(
       throw new CharacterActionError('Resolve immediate Reincarnate before continuing');
     }
     if(action.type!=='resolveClassAction'&&readCombatState(character.combat_state_json).classState.sorcerer.surge?.polymorphs?.some(r=>r.outcome==='pending-save'))throw new CharacterActionError('Resolve the pending Polymorph saving throw before continuing');
-    if(action.type==='updateInventory'&&action.isEquipped!==undefined&&readCombatState(character.combat_state_json).classState.polymorph)throw new CharacterActionError('Equipment is merged into the Polymorph form; it cannot be equipped or removed');
+    if(action.type==='updateInventory'&&readCombatState(character.combat_state_json).classState.polymorph){
+      const item = requireInventoryItem(db, character.id!, action.itemId);
+      if(action.isEquipped!==undefined||(action.equipmentId!==undefined&&action.equipmentId!==item.equipment_id))throw new CharacterActionError('Equipment is merged into the Polymorph form; it cannot be equipped or removed');
+    }
     if((action.type==='shortRest'||action.type==='longRest'||action.type==='spendHitDie')&&(action.requestId||action.expectedRevision!==undefined||(action.type==='shortRest'&&action.arcaneRecovery))){
       if(!action.requestId||action.expectedRevision===undefined)throw new CharacterActionError('A request ID and expected revision are required');
       const combat=readCombatState(character.combat_state_json);
@@ -729,7 +744,7 @@ export function applyCharacterAction(
       const doorCaster=doorSelection?loadCharacterRecord(db,doorSelection.casterId,false):null;
       if(doorSelection&&!doorCaster)throw new CharacterActionError('The Dimension Door caster is unavailable');
       const result = resolveClassCombat(character, runtimeStateFromRecord(character), action, (sides) => randomInt(1, sides + 1),
-        { dimensionDoorCaster:doorCaster??undefined, form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM equipment WHERE id = ?', [id]) as unknown as EquipmentData | null,
+        { dimensionDoorCaster:doorCaster??undefined, form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => equipmentRule(getDnd5eDb(), id),
           spell: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
           spellClasses: (id) => queryAll(getDnd5eDb(), 'SELECT class_id FROM spell_classes WHERE spell_id = ?', [id]).map((row) => String(row.class_id)) });
       if (result.replay) { db.run('COMMIT'); return; }
@@ -768,8 +783,8 @@ export function applyCharacterAction(
         const item = character.inventory.find((entry, index) => inventoryItemKey(entry, index) === split.itemKey);
         if (!item?.id || item.quantity < 2) throw new CharacterActionError('The inventory stack changed before binding magic');
         db.run('UPDATE character_inventory SET quantity = quantity - 1, is_equipped = 0 WHERE id = ? AND character_id = ?', [item.id, characterId]);
-        db.run('INSERT INTO character_inventory (character_id, instance_id, equipment_id, custom_name, custom_weight, quantity, is_equipped, notes) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
-          [characterId, split.instanceId, item.equipment_id, item.custom_name ?? null, item.custom_weight ?? null, item.is_equipped, item.notes ?? null]);
+        db.run('INSERT INTO character_inventory (character_id, instance_id, equipment_id, custom_name, custom_weight, quantity, is_equipped, notes, item_details_json) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)',
+          [characterId, split.instanceId, item.equipment_id, item.custom_name ?? null, item.custom_weight ?? null, item.is_equipped, item.notes ?? null, item.item_details_json ?? null]);
       }
       for (const item of character.inventory) {
         if (result.unequipInventoryKeys?.includes(inventoryItemKey(item))) db.run('UPDATE character_inventory SET is_equipped = 0 WHERE id = ? AND character_id = ?', [item.id, characterId]);
@@ -865,6 +880,8 @@ export function applyCharacterAction(
           advanceUmbralTime(combat,action.type==='shortRest'?3600:28800);
           advanceHoundTime(combat,action.type==='shortRest'?3600:28800);
           advanceTargetMarkTime(combat, action.type === 'shortRest' ? 3600 : 28800);
+          advanceSpellTempHp(combat, action.type === 'shortRest' ? 3600 : 28800);
+          if (combat.spellTempHp?.some(entry => entry.castId === combat.concentrationCastId && entry.seconds === 0)) setConcentration(combat, '');
           advanceCreationTime(combat, action.type === 'shortRest' ? 3600 : 28800);
           advanceClericTime(combat, action.type === 'shortRest' ? 3600 : 28800);
           if (action.type === 'longRest') combat.classState.cleric.intervention.waitForRest = false;
@@ -876,6 +893,7 @@ export function applyCharacterAction(
           combat.classState.bard = { ...emptyBardState(), social, creation, hitDiceHealed: combat.classState.bard.hitDiceHealed };
           combat.selfEffects = combat.selfEffects.filter((effect) => !effect.expiry);
         }
+        state = reconcileSpellTempHp(combat, state);
         syncDefensiveField(combat, state, action.type === 'longRest' ? 'long-rest' : undefined);
         state = resolveBardRest(character, before, state, combat, action, (sides) => randomInt(1, sides + 1));
         if (action.type === 'shortRest') state = resolveSorcererRest(character, state, combat);
@@ -962,7 +980,7 @@ export function updateCharacterRecord(
   db: Database,
   characterId: number,
   payload: CharacterPayload,
-  expected: { revision?: number; buildRevision?: number } = {},
+  expected: { revision?: number; buildRevision?: number; repairSorcererLearning?: boolean } = {},
 ) {
   const assignments: string[] = [];
   const values: unknown[] = [];
@@ -1049,6 +1067,7 @@ export function updateCharacterRecord(
       edited.classState.sorcerer.deathSave=structuredClone(before.classState.sorcerer.deathSave);
       preserveCustomAttacks(before, edited);
       if (before.tempHpSource) edited.tempHpSource = {...before.tempHpSource}; else delete edited.tempHpSource;
+      edited.spellTempHp = structuredClone(before.spellTempHp);
       edited.classState.wizardRituals=structuredClone(before.classState.wizardRituals);
       edited.classState.wizard=structuredClone(before.classState.wizard);
       edited.classState.wizardSpells=structuredClone(before.classState.wizardSpells);
@@ -1066,8 +1085,12 @@ export function updateCharacterRecord(
       edited.classState.rangerEnemies = structuredClone(before.classState.rangerEnemies);
       edited.classState.favoredFoe = structuredClone(before.classState.favoredFoe);
       if (before.initiative) edited.initiative = structuredClone(before.initiative); else delete edited.initiative;
+      const encounter = currentInitiative(edited);
+      if (before.turnMode === 'tracked' && edited.turnMode === 'manual' && encounter) {
+        closeInitiative(edited, { ability: 'close-initiative-encounter', encounterId: encounter.id, combatEnded: true });
+      }
       if (before.classState.artificer.arcaneArmor.guardian?.reactionSpent) edited.classState.reactionUsed = true;
-      if (isSurprised(before)) edited.classState.reactionUsed = true;
+      if (isSurprised(edited)) edited.classState.reactionUsed = true;
       edited.classState.usedThisTurn = [...edited.classState.usedThisTurn.filter(id => ![FAVORED_FOE,FOE_SLAYER,DEFENSIVE_FIELD,CLASS_BONUS_SPENT,WINDING_PATH].includes(id)), ...before.classState.usedThisTurn.filter(id => [FAVORED_FOE,FOE_SLAYER,DEFENSIVE_FIELD,CLASS_BONUS_SPENT,WINDING_PATH].includes(id))];
       for (const record of edited.history) record.favoredFoe = structuredClone(before.history.find(original => original.id === record.id)?.favoredFoe);
       if ([DEFENSIVE_FIELD, WINDING_PATH].some(id => before.classState.usedThisTurn.includes(id))) edited.classState.attacks.bonusUsed = true;
@@ -1091,8 +1114,8 @@ export function updateCharacterRecord(
       db.run('UPDATE characters SET combat_state_json = ? WHERE id = ?', [JSON.stringify(edited), characterId]);
     }
     replaceRelations(db, characterId, payload);
-    persistSorcererLearning(db, characterId, getDnd5eDb(), previousCharacter);
-    if (['input_json', '_classes', '_features', '_rule_choices', 'class_id', 'level'].some(field => Object.hasOwn(payload, field))) persistInfusionLearning(db, characterId, getDnd5eDb(), previousCharacter);
+    persistSorcererLearning(db, characterId, getDnd5eDb(), previousCharacter, expected.repairSorcererLearning);
+    if (!expected.repairSorcererLearning && ['input_json', '_classes', '_features', '_rule_choices', 'class_id', 'level'].some(field => Object.hasOwn(payload, field))) persistInfusionLearning(db, characterId, getDnd5eDb(), previousCharacter);
     const ritualCharacter=loadCharacterRecord(db,characterId);
     if (ritualCharacter) {
       const ritualCombat = readCombatState(ritualCharacter.combat_state_json);
@@ -1102,10 +1125,10 @@ export function updateCharacterRecord(
       const hpBefore = runtimeStateFromRecord(ritualCharacter);
       // A changed manual amount is a new source; full-sheet saves of an unchanged amount preserve provenance.
       if (Object.hasOwn(payload, 'temp_hp') && payload.temp_hp !== previousCharacter?.temp_hp) {delete hpBefore.tempHpSource; syncDefensiveField(ritualCombat, hpBefore, 'manual-edit');}
-      const hpAfter = reconcileDefensiveField(ritualCharacter, ritualCombat, hpBefore);
+      reconcileConcentrationLife(projectDruidCharacter(ritualCharacter), ritualCombat);
+      const hpAfter = reconcileDefensiveField(ritualCharacter, ritualCombat, reconcileSpellTempHp(ritualCombat, hpBefore));
       if (hpAfter.tempHp !== ritualCharacter.temp_hp) persistRuntimeState(db, characterId, hpAfter);
       const hadRitual = !!activeRitual(ritualCombat);
-      reconcileConcentrationLife(projectDruidCharacter(ritualCharacter), ritualCombat);
       if (hadRitual) {reconcileWizardRitualOwnership(ritualCharacter, ritualCombat, artificerRitualRules()); reconcileArtificerRitual(ritualCharacter, ritualCombat, artificerRitualRules());}
       const changesRollContext = ['level', 'class_id', '_classes', '_features', '_rule_choices', 'ability_scores_json', 'custom_ability_scores_json', 'current_hp', 'life_status', 'skill_prof_json', 'saving_throw_prof_json'].some(field => Object.hasOwn(payload, field));
       if (changesRollContext) {
@@ -1125,6 +1148,29 @@ export function updateCharacterRecord(
     db.run('ROLLBACK');
     throw error;
   }
+}
+
+export function repairSorcererLearningRecord(db: Database, characterId: number, repair: SorcererLearningRepair) {
+  const character = loadCharacterRecord(db, characterId, false);
+  const rules = getDnd5eDb();
+  if (!character || !rules) throw new CharacterActionError('Character or rules unavailable');
+  if (character.revision !== repair.expectedRevision) throw new CharacterConflictError('Character changed; review again');
+  if (!readCombatState(character.combat_state_json).classState.sorcerer.learning?.review.length) {
+    throw new SorcererLearningError('角色当前没有可修复的术士记录 / This character has no Sorcerer record to repair');
+  }
+  const payload: CharacterPayload = {};
+  try {
+    payload._spells = planSorcererLearningRepair(character, rules, repair.selections);
+  } catch (error) {
+    if (error instanceof CharacterRuntimeError) throw new SorcererLearningError(error.message);
+    throw error;
+  }
+  const input = parseJson<{ selectedSpells?: string[] } | null>(character.input_json, null);
+  if (input && Array.isArray(input.selectedSpells)) {
+    const retained = input.selectedSpells.filter(id => !Object.hasOwn(repair.selections, id) || repair.selections[id] !== null);
+    if (retained.length !== input.selectedSpells.length) payload.input_json = JSON.stringify({ ...input, selectedSpells: retained });
+  }
+  updateCharacterRecord(db, characterId, payload, { revision: repair.expectedRevision, repairSorcererLearning: true });
 }
 
 export function repairInfusionLearningRecord(db: Database, characterId: number, repair: InfusionRepair) {
@@ -1279,19 +1325,22 @@ export function loadCharacterRecord(
   for (const feature of character.features) {
     if (!feature.feature_id || feature.is_custom === 1) continue;
     const rule = queryOne(ruleDb, `
-      SELECT name_en, name_zh, description_en, description_zh
+      SELECT name_en, name_zh, description_en, description_zh, source
       FROM class_features WHERE id = ?
       UNION ALL
-      SELECT name_en, name_zh, description_en, description_zh
+      SELECT name_en, name_zh, description_en, description_zh, source
       FROM feats WHERE id = ?
       LIMIT 1
     `, [feature.feature_id, feature.feature_id]);
     if (rule) Object.assign(feature, rule);
   }
+  if (readCombatState(character.combat_state_json).classState.sorcerer.learning?.review.length) {
+    for (const { spell, sources } of sorcererSpellReview(character, ruleDb)) spell.sorcerer_review_sources = sources;
+  }
   for (const spell of character.spells) {
     const rule = queryOne(ruleDb, `
-      SELECT name_en, name_zh, level, school_id, casting_time, range,
-             components, material, duration, concentration, ritual, desc_zh, desc_en, dc_json, damage_json
+      SELECT name_en, name_zh, source, level, school_id, casting_time, range,
+             components, material, duration, concentration, ritual, desc_zh, desc_en, higher_level_zh, higher_level_en, dc_json, damage_json
       FROM spells WHERE id = ?
     `, [spell.spell_id]);
     if (rule) Object.assign(spell, rule);
@@ -1299,13 +1348,8 @@ export function loadCharacterRecord(
   }
   for (const item of character.inventory) {
     if (!item.equipment_id) continue;
-    const rule = queryOne(ruleDb, `
-      SELECT name_en, name_zh, category, subcategory, weight, cost_cp,
-             damage_dice, damage_type_id, properties_json, armor_class,
-             weapon_range_json, dex_bonus_max, stealth_disadvantage, str_minimum
-      FROM equipment WHERE id = ?
-    `, [item.equipment_id]);
-    if (rule) Object.assign(item, rule);
+    const rule = equipmentRule(ruleDb, item.equipment_id);
+    if (rule) Object.assign(item, Object.fromEntries(Object.entries(rule).filter(([key]) => key !== 'id')));
   }
   const foeCombat = readCombatState(character.combat_state_json);
   if (foeCombat.classState.favoredFoe) { reconcileFavoredFoe(character, foeCombat); character.combat_state_json = JSON.stringify(foeCombat); }
@@ -1366,6 +1410,7 @@ export function toPortablePayload(character: CharacterRecord): CharacterPayload 
     equipment_id: row.equipment_id,
     custom_name: row.custom_name,
     custom_weight: row.custom_weight,
+    item_details_json: row.item_details_json,
     quantity: row.quantity,
     is_equipped: row.is_equipped,
     notes: row.notes,

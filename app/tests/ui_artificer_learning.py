@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Real rules API and edit wizard reflect the corrected infusion milestone."""
 import json
 import os
@@ -11,6 +13,7 @@ ids = []
 
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -39,12 +42,12 @@ try:
                 id = saved['id']; ids.append(id)
                 page.goto(f'{UI}/characters/{id}/edit', wait_until='networkidle')
                 if lang == 'zh':
-                    page.locator('nav').get_by_role('button', name='7 特性', exact=True).click()
+                    ready(page.locator('nav').get_by_role('button', name='7 特性', exact=True)).click()
                 else:
-                    page.locator('#wizard-step-select').select_option('6')
+                    ready(page.locator('#wizard-step-select')).select_option('6')
                 title = '奇械师注法（18 级）' if lang == 'zh' else 'Artificer Infusion (Level 18)'
                 try:
-                    expect(page.get_by_text('数据库规则选择' if lang == 'zh' else 'Feature choices', exact=True)).to_be_visible(timeout=15000)
+                    expect(ready(page.get_by_text('数据库规则选择' if lang == 'zh' else 'Feature choices', exact=True), interact=False)).to_be_visible(timeout=15000)
                 except AssertionError:
                     print(page.locator('body').inner_text())
                     raise
@@ -52,23 +55,23 @@ try:
                 expect(page.get_by_text('Artificer Infusion (Level 16)', exact=True)).to_have_count(0)
                 if level == 18:
                     card = page.get_by_text(title, exact=True).locator('xpath=ancestor::*[@data-slot="card"]')
-                    expect(card).to_contain_text('Lv.18'); expect(card).to_contain_text('0/2')
-                    page.get_by_text(title, exact=True).scroll_into_view_if_needed()
+                    expect(ready(card, interact=False)).to_contain_text('Lv.18'); expect(ready(card, interact=False)).to_contain_text('0/2')
+                    ready(page.get_by_text(title, exact=True)).scroll_into_view_if_needed()
                     artifacts = Path(os.environ['TEMP']) / 'dnd-combat-acceptance'; artifacts.mkdir(exist_ok=True)
                     page.screenshot(path=str(artifacts / f'artificer-learning-{lang}.png'))
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 # Return through Rules so the unfilled Features step does not
                 # pretend to have passed validation merely to inspect ASIs.
                 if lang == 'zh':
-                    page.locator('nav').get_by_role('button', name='规则设定', exact=True).click()
-                    page.locator('nav').get_by_role('button', name='8 专长', exact=True).click()
+                    ready(page.locator('nav').get_by_role('button', name='规则设定', exact=True)).click()
+                    ready(page.locator('nav').get_by_role('button', name='8 专长', exact=True)).click()
                 else:
-                    page.locator('#wizard-step-select').select_option('0')
-                    page.locator('#wizard-step-select').select_option('7')
+                    ready(page.locator('#wizard-step-select')).select_option('0')
+                    ready(page.locator('#wizard-step-select')).select_option('7')
                 titles = page.locator('[data-slot="card-title"]').filter(has_text='奇械师 属性值提升' if lang == 'zh' else 'Artificer Ability Score Improvement')
                 expect(titles).to_have_count(4)
                 for index, asi_level in enumerate([4, 8, 12, 16]):
-                    expect(titles.nth(index)).to_contain_text(f'Lv.{asi_level}')
+                    expect(ready(titles.nth(index), interact=False)).to_contain_text(f'Lv.{asi_level}')
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 assert not errors, errors
             context.close()

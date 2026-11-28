@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Localized rejection and retry of actual infusion character imports."""
 import copy
 import json
@@ -12,6 +14,7 @@ ids = []
 
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -40,12 +43,12 @@ try:
                 with page.expect_response(lambda response: response.url.endswith('/api/characters/import')) as pending:
                     page.locator('input[type="file"]').set_input_files({'name': 'invalid-infusions.json', 'mimeType': 'application/json', 'buffer': json.dumps(invalid).encode()})
                 assert pending.value.status == 400
-                expect(page.get_by_role('alert')).to_contain_text('已知注法超出奇械师等级上限：5/4' if lang == 'zh' else 'Too many known infusions for artificer level: 5/4')
+                expect(ready(page.get_by_role('alert'), interact=False)).to_contain_text('已知注法超出奇械师等级上限：5/4' if lang == 'zh' else 'Too many known infusions for artificer level: 5/4')
                 expect(page.get_by_role('alert')).not_to_contain_text('Too many known' if lang == 'zh' else '已知注法')
                 assert api('/characters') == before
-                expect(page.locator('input[type="file"]')).to_have_value('')
+                expect(ready(page.locator('input[type="file"]'), interact=False)).to_have_value('')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            expect(page.locator('article').first).to_contain_text('等级 2' if lang == 'zh' else 'Level 2')
+            expect(ready(page.locator('article').first, interact=False)).to_contain_text('等级 2' if lang == 'zh' else 'Level 2')
             if lang == 'en': expect(page.locator('article').first).not_to_contain_text('等级')
             artifacts = Path(os.environ['TEMP']) / 'dnd-combat-acceptance'; artifacts.mkdir(exist_ok=True)
             page.screenshot(path=str(artifacts / f'infusion-learning-validation-{lang}.png'))

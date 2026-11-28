@@ -1,0 +1,1097 @@
+[
+  {
+    "en": "City Watch",
+    "zh": "城市卫队",
+    "source": "SCAG",
+    "page": 145,
+    "feature_en": "Watcher's Eye",
+    "feature_zh": "守望者之眼",
+    "desc_en": "Your experience helps you locate local watch posts and areas frequented by criminals.",
+    "desc_zh": "熟悉执法者与罪犯的活动规律，可找到当地执法哨所及犯罪活动频繁的区域。",
+    "skillProficiencies": [
+      {
+        "athletics": true,
+        "insight": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "special": "uniform in the style of your unit and indicative of your rank"
+          },
+          {
+            "item": "horn|phb",
+            "displayName": "horn with which to summon help"
+          },
+          {
+            "item": "manacles|phb",
+            "displayName": "set of manacles"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Clan Crafter",
+    "zh": "氏族工匠",
+    "source": "SCAG",
+    "page": 145,
+    "feature_en": "Respect of the Stout Folk",
+    "feature_zh": "坚毅族人的敬意",
+    "desc_en": "Dwarves respect clan-trained crafters and can offer hospitality or introductions.",
+    "desc_zh": "矮人尊重受过氏族训练的工匠，可能提供食宿或引荐。",
+    "skillProficiencies": [
+      {
+        "history": true,
+        "insight": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "anyArtisansTool": 1
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "dwarvish": true
+      },
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "equipmentType": "toolArtisan"
+          },
+          {
+            "special": "maker's mark chisel used to mark your handiwork with the symbol of the clan of crafters you learned your skill from"
+          },
+          "traveler's clothes|phb",
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Cloistered Scholar",
+    "zh": "隐修学者",
+    "source": "SCAG",
+    "page": 146,
+    "feature_en": "Library Access",
+    "feature_zh": "图书馆通行",
+    "desc_en": "You can often access familiar institutional libraries and seek access through other scholars.",
+    "desc_zh": "通常可以进入熟悉学术机构的图书馆，并可经其他学者寻求访问权限。",
+    "skillProficiencies": [
+      {
+        "history": true,
+        "choose": {
+          "from": [
+            "arcana",
+            "nature",
+            "religion"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "item": "robes|phb",
+            "displayName": "The scholar's robes of your cloister"
+          },
+          "pouch|phb",
+          {
+            "special": "quill"
+          },
+          {
+            "special": "ink"
+          },
+          {
+            "special": "folded parchment"
+          },
+          {
+            "special": "small penknife"
+          },
+          {
+            "item": "book|phb",
+            "displayName": "borrowed book on the subject of your current study"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Courtier",
+    "zh": "廷臣",
+    "source": "SCAG",
+    "page": 146,
+    "feature_en": "Court Functionary",
+    "feature_zh": "宫廷职员",
+    "desc_en": "You can navigate court and bureaucracy to find the right person for information or help.",
+    "desc_zh": "能梳理宫廷和官僚体系，知道向谁寻求所需消息或帮助。",
+    "skillProficiencies": [
+      {
+        "insight": true,
+        "persuasion": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "fine clothes|phb",
+          {
+            "item": "pouch|phb",
+            "containsValue": 500
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Faction Agent",
+    "zh": "组织密探",
+    "source": "SCAG",
+    "page": 147,
+    "feature_en": "Safe Haven",
+    "feature_zh": "安全据点",
+    "desc_en": "You know faction signs and can find secret contacts, information, or assistance.",
+    "desc_zh": "了解组织的联络暗号，可找到秘密据点、情报或协助。",
+    "skillProficiencies": [
+      {
+        "insight": true,
+        "choose": {
+          "from": [
+            "arcana",
+            "animal handling",
+            "deception",
+            "history",
+            "intimidation",
+            "investigation",
+            "medicine",
+            "nature",
+            "perception",
+            "performance",
+            "persuasion",
+            "religion",
+            "survival"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "special": "Badge or emblem of your faction"
+          },
+          {
+            "special": "copy of a seminal faction text (or code-book for a covert faction)"
+          },
+          "common clothes|phb",
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Far Traveler",
+    "zh": "远行者",
+    "source": "SCAG",
+    "page": 148,
+    "feature_en": "All Eyes on You",
+    "feature_zh": "引人注目",
+    "desc_en": "Your unfamiliar appearance and habits attract interest and can open social doors.",
+    "desc_zh": "口音、仪态和服饰会引起好奇，可借机与此前难以接触的人建立联系。",
+    "skillProficiencies": [
+      {
+        "insight": true,
+        "perception": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "musical instrument",
+            "gaming set"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "traveler's clothes|phb",
+          {
+            "special": "poorly wrought maps from your homeland that depict where you are in Faerûn"
+          },
+          {
+            "special": "small piece of jewelry in the style of your homeland's craftsmanship",
+            "worthValue": 1000
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 500
+          }
+        ]
+      },
+      {
+        "a": [
+          {
+            "equipmentType": "instrumentMusical"
+          }
+        ],
+        "b": [
+          {
+            "equipmentType": "setGaming"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Grinner",
+    "zh": "笑面人",
+    "source": "EGW",
+    "page": 200,
+    "feature_en": "Ballad of the Grinning Fool",
+    "feature_zh": "笑面愚者之歌",
+    "desc_en": "Use the song as a covert signal to contact the Grinners' network.",
+    "desc_zh": "用这首歌传递秘密信号并寻求笑面人网络的协助。",
+    "skillProficiencies": [
+      {
+        "deception": true,
+        "performance": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "thieves' tools": true,
+        "anyMusicalInstrument": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "fine clothes|phb",
+          "disguise kit|phb",
+          {
+            "equipmentType": "instrumentMusical"
+          },
+          {
+            "special": "gold-plated ring depicting a smiling face"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Inheritor",
+    "zh": "继承者",
+    "source": "SCAG",
+    "page": 150,
+    "feature_en": "Inheritance",
+    "feature_zh": "传承",
+    "desc_en": "You possess an unusual inheritance whose significance and consequences you establish with the DM.",
+    "desc_zh": "你拥有一件来历特殊的传承之物，其意义与后续影响由你与 DM 共同决定。",
+    "skillProficiencies": [
+      {
+        "survival": true,
+        "choose": {
+          "from": [
+            "arcana",
+            "history",
+            "religion"
+          ]
+        }
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "musical instrument",
+            "gaming set"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "special": "Your inheritance"
+          },
+          "traveler's clothes|phb",
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      },
+      {
+        "a": [
+          {
+            "equipmentType": "setGaming"
+          }
+        ],
+        "b": [
+          {
+            "equipmentType": "instrumentMusical"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Knight of the Order",
+    "zh": "骑士团成员",
+    "source": "SCAG",
+    "page": 151,
+    "feature_en": "Knightly Regard",
+    "feature_zh": "骑士之礼",
+    "desc_en": "Your order and sympathetic contacts can provide suitable aid.",
+    "desc_zh": "可向同一骑士团及其同情者寻求合宜帮助。",
+    "skillProficiencies": [
+      {
+        "persuasion": true,
+        "choose": {
+          "from": [
+            "arcana",
+            "history",
+            "nature",
+            "religion"
+          ]
+        }
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "musical instrument",
+            "gaming set"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "traveler's clothes|phb",
+          {
+            "special": "signet, banner, or seal representing your place or rank in the order"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Lorehold Student",
+    "zh": "罗霍德学生",
+    "source": "SCC",
+    "page": 31,
+    "feature_en": "Lorehold Initiate",
+    "feature_zh": "罗霍德启蒙",
+    "desc_en": "Gain the Lorehold option of Strixhaven Initiate and add the college spells to your class spell list.",
+    "desc_zh": "你获得斯翠海文启蒙专长的罗霍德选项，学院法术加入你的职业法术表。",
+    "skillProficiencies": [
+      {
+        "history": true,
+        "religion": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "ink (1-ounce bottle)|phb",
+          "ink pen|phb",
+          "hammer|phb",
+          "hooded lantern|phb",
+          "tinderbox|phb",
+          {
+            "special": "tome of history"
+          },
+          {
+            "special": "school uniform"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ],
+    "additionalSpells": [
+      {
+        "expanded": {
+          "s1": [
+            "comprehend languages",
+            "identify"
+          ],
+          "s2": [
+            "borrowed knowledge|scc",
+            "locate object"
+          ],
+          "s3": [
+            "speak with dead",
+            "spirit guardians"
+          ],
+          "s4": [
+            "arcane eye",
+            "stone shape"
+          ],
+          "s5": [
+            "flame strike",
+            "legend lore"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "en": "Mercenary Veteran",
+    "zh": "佣兵老兵",
+    "source": "SCAG",
+    "page": 152,
+    "feature_en": "Mercenary Life",
+    "feature_zh": "佣兵生涯",
+    "desc_en": "You recognize companies and their reputations and can find mercenary contacts or paid work.",
+    "desc_zh": "了解佣兵团的标记和声誉，可找到佣兵联络人与酬劳工作。",
+    "skillProficiencies": [
+      {
+        "athletics": true,
+        "persuasion": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "anyGamingSet": 1,
+        "vehicles (land)": true
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "item": "traveler's clothes|phb",
+            "displayName": "uniform of your company"
+          },
+          {
+            "special": "insignia of your rank"
+          },
+          {
+            "equipmentType": "setGaming"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Prismari Student",
+    "zh": "普里斯玛里学生",
+    "source": "SCC",
+    "page": 32,
+    "feature_en": "Prismari Initiate",
+    "feature_zh": "普里斯玛里启蒙",
+    "desc_en": "Gain the Prismari option of Strixhaven Initiate and add the college spells to your class spell list.",
+    "desc_zh": "你获得斯翠海文启蒙专长的普里斯玛里选项，学院法术加入你的职业法术表。",
+    "skillProficiencies": [
+      {
+        "acrobatics": true,
+        "performance": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "anyArtisansTool",
+            "musical instrument"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "ink (1-ounce bottle)|phb",
+          "ink pen|phb"
+        ]
+      },
+      {
+        "a": [
+          {
+            "equipmentType": "toolArtisan"
+          }
+        ],
+        "b": [
+          {
+            "equipmentType": "instrumentMusical"
+          }
+        ]
+      },
+      {
+        "_": [
+          {
+            "special": "school uniform"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ],
+    "additionalSpells": [
+      {
+        "expanded": {
+          "s1": [
+            "chromatic orb",
+            "thunderwave"
+          ],
+          "s2": [
+            "flaming sphere",
+            "kinetic jaunt|scc"
+          ],
+          "s3": [
+            "haste",
+            "water walk"
+          ],
+          "s4": [
+            "freedom of movement",
+            "wall of fire"
+          ],
+          "s5": [
+            "cone of cold",
+            "conjure elemental"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "en": "Quandrix Student",
+    "zh": "匡德利克斯学生",
+    "source": "SCC",
+    "page": 33,
+    "feature_en": "Quandrix Initiate",
+    "feature_zh": "匡德利克斯启蒙",
+    "desc_en": "Gain the Quandrix option of Strixhaven Initiate and add the college spells to your class spell list.",
+    "desc_zh": "你获得斯翠海文启蒙专长的匡德利克斯选项，学院法术加入你的职业法术表。",
+    "skillProficiencies": [
+      {
+        "arcana": true,
+        "nature": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "anyArtisansTool": 1
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "ink (1-ounce bottle)|phb",
+          "ink pen|phb",
+          "abacus|phb",
+          {
+            "special": "book of arcane theory"
+          },
+          {
+            "special": "school uniform"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ],
+    "additionalSpells": [
+      {
+        "expanded": {
+          "s1": [
+            "entangle",
+            "guiding bolt"
+          ],
+          "s2": [
+            "enlarge/reduce",
+            "vortex warp|scc"
+          ],
+          "s3": [
+            "aura of vitality",
+            "haste"
+          ],
+          "s4": [
+            "control water",
+            "freedom of movement"
+          ],
+          "s5": [
+            "circle of power",
+            "passwall"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "en": "Silverquill Student",
+    "zh": "银毫学生",
+    "source": "SCC",
+    "page": 35,
+    "feature_en": "Silverquill Initiate",
+    "feature_zh": "银毫启蒙",
+    "desc_en": "Gain the Silverquill option of Strixhaven Initiate and add the college spells to your class spell list.",
+    "desc_zh": "你获得斯翠海文启蒙专长的银毫选项，学院法术加入你的职业法术表。",
+    "skillProficiencies": [
+      {
+        "intimidation": true,
+        "persuasion": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "ink (1-ounce bottle)|phb",
+          "ink pen|phb",
+          {
+            "special": "book of poetry"
+          },
+          {
+            "special": "school uniform"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ],
+    "additionalSpells": [
+      {
+        "expanded": {
+          "s1": [
+            "dissonant whispers",
+            "silvery barbs|scc"
+          ],
+          "s2": [
+            "calm emotions",
+            "darkness"
+          ],
+          "s3": [
+            "beacon of hope",
+            "daylight"
+          ],
+          "s4": [
+            "compulsion",
+            "confusion"
+          ],
+          "s5": [
+            "dominate person",
+            "rary's telepathic bond"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "en": "Urban Bounty Hunter",
+    "zh": "城市赏金猎人",
+    "source": "SCAG",
+    "page": 153,
+    "feature_en": "Ear to the Ground",
+    "feature_zh": "消息灵通",
+    "desc_en": "Urban contacts can provide information about your quarry's movements and haunts.",
+    "desc_zh": "在城市有业内联络人，可得到关于目标动向及活动地点的消息。",
+    "skillProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "deception",
+            "insight",
+            "persuasion",
+            "stealth"
+          ],
+          "count": 2
+        }
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "gaming set",
+            "musical instrument",
+            "thieves' tools"
+          ],
+          "count": 2
+        }
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "item": "pouch|phb",
+            "containsValue": 2000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Uthgardt Tribe Member",
+    "zh": "乌斯加特部族成员",
+    "source": "SCAG",
+    "page": 153,
+    "feature_en": "Uthgardt Heritage",
+    "feature_zh": "部族传承",
+    "desc_en": "Wilderness and tribal knowledge help you forage and seek hospitality from friendly tribes.",
+    "desc_zh": "熟悉荒野和部族礼节，可找到采集资源并向熟悉的部族寻求食宿。",
+    "skillProficiencies": [
+      {
+        "athletics": true,
+        "survival": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "musical instrument",
+            "anyArtisansTool"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "hunting trap|phb",
+          "traveler's clothes|phb",
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      },
+      {
+        "a": [
+          {
+            "special": "totemic token"
+          }
+        ],
+        "b": [
+          {
+            "special": "set of tattoos marking your loyalty to Uthgar and your tribal totem"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Variant City Watch (Investigator)",
+    "zh": "城市调查员",
+    "source": "SCAG",
+    "page": 145,
+    "feature_en": "Watcher's Eye",
+    "feature_zh": "守望者之眼",
+    "desc_en": "As a watch investigator, you can find local watch posts and criminal activity.",
+    "desc_zh": "你擅长调查犯罪并能识别城市的执法哨所与犯罪活动频发区域。",
+    "skillProficiencies": [
+      {
+        "insight": true,
+        "investigation": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 2
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          {
+            "special": "uniform in the style of your unit and indicative of your rank"
+          },
+          {
+            "item": "horn|phb",
+            "displayName": "horn with which to summon help"
+          },
+          {
+            "item": "manacles|phb",
+            "displayName": "set of manacles"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Volstrucker Agent",
+    "zh": "沃斯特拉克密探",
+    "source": "EGW",
+    "page": 202,
+    "feature_en": "Shadow Network",
+    "feature_zh": "暗影网络",
+    "desc_en": "Use specialized letters to send messages through the Volstrucker network.",
+    "desc_zh": "使用秘法信纸通过组织联络链传讯。",
+    "skillProficiencies": [
+      {
+        "deception": true,
+        "stealth": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "poisoner's kit": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "common clothes|phb",
+          {
+            "special": "black cloak with a hood"
+          },
+          "poisoner's kit|phb",
+          {
+            "item": "pouch|phb",
+            "containsValue": 1000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Waterdhavian Noble",
+    "zh": "深水城贵族",
+    "source": "SCAG",
+    "page": 154,
+    "feature_en": "Kept in Style",
+    "feature_zh": "体面生活",
+    "desc_en": "Your family's standing in and around Waterdeep can cover lifestyle costs within the feature's limits.",
+    "desc_zh": "在深水城及周边享有家族名望，可在约定范围内由家族承担日常生活费用。",
+    "skillProficiencies": [
+      {
+        "history": true,
+        "persuasion": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "choose": {
+          "from": [
+            "gaming set",
+            "musical instrument"
+          ]
+        }
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "fine clothes|phb",
+          {
+            "special": "scroll of pedigree"
+          },
+          {
+            "special": "skin of fine zzar or wine"
+          },
+          {
+            "special": "purse",
+            "containsValue": 2000
+          }
+        ]
+      },
+      {
+        "a": [
+          "signet ring|phb"
+        ],
+        "b": [
+          {
+            "special": "brooch"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "en": "Witherbloom Student",
+    "zh": "凋萃学生",
+    "source": "SCC",
+    "page": 36,
+    "feature_en": "Witherbloom Initiate",
+    "feature_zh": "凋萃启蒙",
+    "desc_en": "Gain the Witherbloom option of Strixhaven Initiate and add the college spells to your class spell list.",
+    "desc_zh": "你获得斯翠海文启蒙专长的凋萃选项，学院法术加入你的职业法术表。",
+    "skillProficiencies": [
+      {
+        "nature": true,
+        "survival": true
+      }
+    ],
+    "toolProficiencies": [
+      {
+        "herbalism kit": true
+      }
+    ],
+    "languageProficiencies": [
+      {
+        "anyStandard": 1
+      }
+    ],
+    "startingEquipment": [
+      {
+        "_": [
+          "ink (1-ounce bottle)|phb",
+          "ink pen|phb",
+          {
+            "special": "book about plant identification"
+          },
+          "iron pot|phb",
+          "herbalism kit|phb",
+          {
+            "special": "school uniform"
+          },
+          {
+            "item": "pouch|phb",
+            "containsValue": 1500
+          }
+        ]
+      }
+    ],
+    "additionalSpells": [
+      {
+        "expanded": {
+          "s1": [
+            "cure wounds",
+            "inflict wounds"
+          ],
+          "s2": [
+            "lesser restoration",
+            "wither and bloom|scc"
+          ],
+          "s3": [
+            "revivify",
+            "vampiric touch"
+          ],
+          "s4": [
+            "blight",
+            "death ward"
+          ],
+          "s5": [
+            "antilife shell",
+            "greater restoration"
+          ]
+        }
+      }
+    ]
+  }
+]

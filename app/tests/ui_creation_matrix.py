@@ -52,6 +52,8 @@ class CreationCase:
     background_id: str
     subrace_name: str | None = None
     subrace_id: str = ""
+    expansion_sources: tuple[str, ...] = ()
+    catalog_companion: bool = False
 
     @property
     def character_name(self) -> str:
@@ -72,6 +74,14 @@ CASES = [
     CreationCase("sorcerer", "Sorcerer", "draconic", "Dwarf", "dwarf", "Sailor", "sailor", "Mountain Dwarf", "mountain-dwarf"),
     CreationCase("warlock", "Warlock", "fiend", "Elf", "elf", "Soldier", "soldier", "Dark Elf", "drow"),
     CreationCase("wizard", "Wizard", "evocation", "Human", "human", "Urchin", "urchin", "Human Variant", "variant-human"),
+]
+
+LEGACY_CATALOG_CASES = [
+    CreationCase("cleric", "Cleric", "arcana", "Human", "human", "Pirate", "pirate", expansion_sources=("SCAG",)),
+    CreationCase("fighter", "Fighter", "echo-knight", "Owlin", "owlin", "Lorehold Student",
+                 "scc2021-lorehold-student", expansion_sources=("EGW", "SCC")),
+    CreationCase("ranger", "Ranger", "beast-master", "Tiefling", "tiefling", "Outlander", "outlander",
+                 catalog_companion=True),
 ]
 
 
@@ -143,6 +153,7 @@ def selected_cases() -> list[CreationCase]:
     available = (
         ALL_SUBCLASS_CASES if mode == "all-subclasses"
         else ALL_SUBRACE_CASES if mode == "all-subraces"
+        else LEGACY_CATALOG_CASES if mode == "legacy-catalogs"
         else CASES
     )
     raw_filter = os.environ.get("UI_MATRIX_CASES", "").strip()
@@ -370,33 +381,47 @@ def select_features(page: Page, case: CreationCase) -> None:
     subclass = content.locator("select").first
     expect(subclass).to_be_visible(timeout=15_000)
     subclass.select_option(case.subclass_id)
+    if case.subclass_id == "beast-master":
+        group = content.get_by_test_id("feature-choice-choice--class-feature--beast-master-ranger-companion-lvl3--3--1")
+        if case.catalog_companion:
+            group.get_by_test_id("feature-option-wolf").click()
+        else:
+            custom_label = "custom option" if UI_LANGUAGE == "en" else "自定义选项"
+            group.locator(f'input[aria-label$="{custom_label}"]').fill("狼伙伴")
+            add_label = "Add custom option" if UI_LANGUAGE == "en" else "添加自定义选项"
+            group.get_by_role("button", name=add_label, exact=True).click()
     complete_until_next(
         page,
-        ("button.rounded-lg.text-left.transition-colors:not([disabled])",),
+        ('button[data-testid^="feature-option-"][aria-pressed="false"]:not([disabled])',),
         custom_value="狼伙伴" if case.class_id == "ranger" else None,
     )
 
 
 def select_feats(page: Page, case: CreationCase) -> None:
+    supplemental_sources = {"scag2015": "SCAG", "egw2020": "EGW", "scc2021": "SCC", "dmg2014": "DMG"}
     if case.subrace_id == "variant-human":
         feat_cards = current_content(page).locator(
-            "button.rounded-lg.text-left",
+            'button[data-testid^="creation-feat-"]',
         )
         expect(feat_cards).to_have_count(
-            len(request_json("/feats")),
+            sum(
+                feat["source"] not in supplemental_sources
+                or supplemental_sources[feat["source"]] in case.expansion_sources
+                for feat in request_json("/feats")
+            ),
             timeout=15_000,
         )
         enabled = current_content(page).locator(
-            "button.rounded-lg.text-left:not([disabled])",
+            'button[data-testid^="creation-feat-"]:not([disabled])',
         ).count()
         disabled = current_content(page).locator(
-            "button.rounded-lg.text-left[disabled]",
+            'button[data-testid^="creation-feat-"][disabled]',
         ).count()
         assert enabled > 0, "variant human has no selectable feat"
         assert disabled > 0, "feat prerequisites did not disable any card"
     complete_until_next(
         page,
-        ("button.rounded-lg.text-left:not([disabled])",),
+        ('button[data-testid^="creation-feat-"][aria-pressed="false"]:not([disabled])',),
     )
 
 
@@ -408,13 +433,13 @@ def select_spells(page: Page) -> None:
         content = current_content(page)
         if click_first_unselected(
             content.locator(
-                "button.rounded-lg.text-left.transition-colors:not([disabled])",
+                'button[data-testid^="choice-spell-"][aria-pressed="false"]:not([disabled])',
             ),
         ):
             page.wait_for_timeout(75)
             continue
         spell = content.locator(
-            '[role="button"][aria-disabled="false"][aria-pressed="false"]',
+            'button[data-testid^="creation-spell-"][aria-pressed="false"]:not([disabled])',
         )
         if spell.count() > 0:
             spell.first.click()
@@ -510,8 +535,11 @@ def assert_persisted(case: CreationCase, character: dict[str, Any]) -> None:
             if option.get("optionType") == "companion"
         ]
         assert len(companions) == 1
-        assert companions[0]["name_zh"] == "狼伙伴"
-        assert any(feature["name"] == "狼伙伴" for feature in character["features"])
+        if case.catalog_companion:
+            assert companions[0]["id"] == "wolf"
+        else:
+            assert companions[0]["name_zh"] == "狼伙伴"
+            assert any(feature["name"] == "狼伙伴" for feature in character["features"])
 
     if case.subrace_id == "variant-human":
         feats = [
@@ -526,6 +554,11 @@ def assert_persisted(case: CreationCase, character: dict[str, Any]) -> None:
 def run_case(page: Page, case: CreationCase, created_ids: list[int]) -> None:
     page.goto(f"{UI_BASE_URL}/characters/new", wait_until="networkidle")
     wait_for_step(page, "规则设定")
+    for source in case.expansion_sources:
+        checkbox = current_content(page).get_by_role("checkbox", name=re.compile(rf"\b{source}\b", re.I))
+        expect(checkbox).to_have_attribute("aria-checked", "false")
+        checkbox.click()
+        expect(checkbox).to_have_attribute("aria-checked", "true")
     go_next(page, "种族")
 
     select_race(page, case)
@@ -548,7 +581,7 @@ def run_case(page: Page, case: CreationCase, created_ids: list[int]) -> None:
     go_next(page, "确认")
 
     content = current_content(page)
-    if case.subclass_id == "beast-master":
+    if case.subclass_id == "beast-master" and not case.catalog_companion:
         expect(content.get_by_text("狼伙伴", exact=True)).to_be_visible()
     content.locator("#character-name").fill(case.character_name)
     content.locator("#player-name").fill("Codex UI Matrix")

@@ -52,11 +52,11 @@ def run(page) -> None:
     content = current_content(page)
 
     checkboxes = content.get_by_role("checkbox")
-    assert checkboxes.count() == 7
-    assert all(
-        checkboxes.nth(index).get_attribute("aria-checked") == "true"
-        for index in range(checkboxes.count())
-    )
+    assert checkboxes.count() == 11
+    assert content.get_by_role("checkbox", checked=True).count() == 7
+    for source in ("SCAG", "EGW", "SCC", "DMG"):
+        checkbox = content.get_by_role("checkbox", name=re.compile(rf"\b{source}\b"))
+        expect(checkbox).to_have_attribute("aria-checked", "false")
     expect(content.get_by_text("玩家手册 2014", exact=True)).to_be_visible()
     phb_badge = content.get_by_text("PHB", exact=True)
     expect(phb_badge).to_be_visible()

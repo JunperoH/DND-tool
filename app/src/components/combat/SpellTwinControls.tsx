@@ -29,7 +29,7 @@ type ResultProps = { character: CharacterRecord; zh: boolean; busy: boolean; onA
 function TwinResult({ session, ...props }: ResultProps & { session: SpellTwinSession }) {
   const [notes, setNotes] = useState(['', '']), resolution = useCombatResolution(props.character, props.busy, props.onAction);
   const l = (cn: string, en: string) => props.zh ? cn : en;
-  return <div className="space-y-3 rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3 text-sm" data-testid="spell-twin-session">
+  return <div className="space-y-3 rounded-md border border-success-edge bg-success-surface p-3 text-sm" data-testid="spell-twin-session">
     <p className="font-semibold">{props.zh ? session.cast.name : session.cast.nameEn} · {l('孪生目标效果', 'Twinned target effects')}</p>
     <p>{l(`已支付 ${session.cast.sorceryPoints} 术法点及一次施法费用。`, `${session.cast.sorceryPoints} sorcery points and one casting cost paid.`)}</p>
     <p>{l('按法术条件在各目标卡落实；这里保留处理记录，不代表效果仍在持续。', 'Apply the spell’s conditions on each target sheet. These receipts do not assert the effect is still active.')}</p>
@@ -46,8 +46,8 @@ function TwinResult({ session, ...props }: ResultProps & { session: SpellTwinSes
     {resolution.error && <p role="alert">{l('未保存，请刷新后重试。', 'Not saved; refresh and retry.')}</p>}
   </div>;
 }
-export function SpellTwinResults({ spellId, orphanOnly, ...props }: ResultProps & { spellId?: string; orphanOnly?: boolean }) {
-  return readCombatState(props.character.combat_state_json).classState.spellTwins.filter(entry => orphanOnly
+export function SpellTwinResults({ castId, spellId, orphanOnly, ...props }: ResultProps & { castId?: string; spellId?: string; orphanOnly?: boolean }) {
+  return readCombatState(props.character.combat_state_json).classState.spellTwins.filter(entry => castId ? entry.cast.id === castId : orphanOnly
     ? !props.character.spells.some(spell => spell.spell_id === entry.cast.spellId) : entry.cast.spellId === spellId)
     .map(session => <TwinResult key={session.cast.id} {...props} session={session} />);
 }

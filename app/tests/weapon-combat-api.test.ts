@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 import { emptyCombatState } from '../shared/combat.js';
@@ -6,7 +7,7 @@ const base = process.env.API_BASE!;
 if (!base || /:3001\//.test(base)) throw new Error('Use the isolated test stack');
 const ids: number[] = [];
 async function req(path: string, method = 'GET', body?: unknown) {
-  return fetch(`${base}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(`${base}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body)) });
 }
 async function get(id: number) { return (await req(`/characters/${id}`)).json(); }
 async function act(id: number, selection: ClassCombatSelection, expected = 200) {

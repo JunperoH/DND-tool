@@ -16,6 +16,7 @@ import { advanceBardSocialTime } from './bard-social-state.js';
 import { advanceClericTime } from './cleric-state.js';
 import { advanceDruidTraitTime } from './druid-trait-state.js';
 import { advanceInfusionTime } from './artificer-infusions.js';
+import { advanceSpellTempHp } from './spell-temp-hp.js';
 
 /** Advance declared game time, not wall-clock time. Rest-specific resets stay in the store. */
 export function advanceCombatTime(combat: CombatState, seconds: number) {
@@ -32,9 +33,11 @@ export function advanceCombatTime(combat: CombatState, seconds: number) {
   advanceAffinityTime(combat,seconds);
   advanceInfusionTime(combat, seconds);
   advanceTargetMarkTime(combat, seconds);
+  advanceSpellTempHp(combat, seconds);
   const concentration= combat.classState.spellCasts.find(cast=>cast.id===combat.concentrationCastId);
   const duration=concentration?.effective.duration.match(/^(?:Concentration,\s*)?(?:up to\s+)?(\d+) (round|minute|hour|day)s?$/i);
   if(duration){const units:Record<string,number>={round:6,minute:60,hour:3600,day:86400};if(combat.concentrationElapsedSeconds>=Number(duration[1])*units[duration[2].toLowerCase()])setConcentration(combat,'');}
+  if (combat.spellTempHp?.some(entry => entry.castId === combat.concentrationCastId && entry.seconds === 0)) setConcentration(combat, '');
   if(seconds>0)for(const window of combat.classState.foeSlayerWindows)window.closed=true;
   advanceDruidTraitTime(combat, seconds);
   advanceGlamourTime(combat, seconds);

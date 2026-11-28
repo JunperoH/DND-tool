@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Telepathic Speech connection lifecycle in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -46,14 +50,14 @@ try:
   for en in [False,True]:
    id=create(14,subclass_id='aberrant-mind',_classes=[{'class_id':'sorcerer','subclass_id':'aberrant-mind','level':14}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','aberrant-mind--revelation-in-flesh--lvl14']],_spells=[],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('flesh-controls')
-   for benefit in ['sight','flight','swim','pliable']:panel.get_by_test_id('flesh-'+benefit).check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('flesh-manifest').click()
-   assert used(id)==4;expect(panel.get_by_test_id('flesh-status')).to_contain_text('600');expect(panel.get_by_test_id('flesh-manifest')).to_be_disabled()
+   for benefit in ['sight','flight','swim','pliable']:ready(panel.get_by_test_id('flesh-'+benefit)).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('flesh-manifest')).click()
+   assert used(id)==4;expect(ready(panel.get_by_test_id('flesh-status'), interact=False)).to_contain_text('600');expect(ready(panel.get_by_test_id('flesh-manifest'), interact=False)).to_be_disabled()
    action(id,{'ability':'apply-self-effect','name':'Test grip','kind':'other','conditions':['grappled','frightened']});effect=next(e for e in state(id)['selfEffects'] if e['name']=='Test grip');open_all(page,id,en)
-   panel.get_by_test_id('flesh-escape-source').select_option(effect['id']+'|grappled');panel.get_by_test_id('flesh-movement').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('flesh-escape').click()
-   assert next(e for e in state(id)['selfEffects'] if e['id']==effect['id'])['conditions']==['frightened'];open_all(page,id,en);expect(panel.get_by_test_id('flesh-status')).to_contain_text('600');panel.get_by_test_id('flesh-status').scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('flesh-en.png' if en else 'flesh-zh.png')))
-   panel.get_by_test_id('flesh-seconds').fill('600');panel.get_by_test_id('flesh-elapsed').check();panel.get_by_test_id('flesh-time').click();expect(panel.get_by_test_id('flesh-status')).to_contain_text('No active' if en else '当前没有');assert not errors,errors;page.close()
+   ready(panel.get_by_test_id('flesh-escape-source')).select_option(effect['id']+'|grappled');ready(panel.get_by_test_id('flesh-movement')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('flesh-escape')).click()
+   assert next(e for e in state(id)['selfEffects'] if e['id']==effect['id'])['conditions']==['frightened'];open_all(page,id,en);expect(ready(panel.get_by_test_id('flesh-status'), interact=False)).to_contain_text('600');ready(panel.get_by_test_id('flesh-status')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('flesh-en.png' if en else 'flesh-zh.png')))
+   ready(panel.get_by_test_id('flesh-seconds')).fill('600');ready(panel.get_by_test_id('flesh-elapsed')).check();ready(panel.get_by_test_id('flesh-time')).click();expect(ready(panel.get_by_test_id('flesh-status'), interact=False)).to_contain_text('No active' if en else '当前没有');assert not errors,errors;page.close()
   browser.close()
  print('PASS Revelation in Flesh UI: zh/en desktop/mobile four benefits, cost, selective escape, refresh and expiry')
 finally:

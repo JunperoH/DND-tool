@@ -713,7 +713,7 @@ export default function RaceStep() {
       )}
 
       {(currentChoiceResult?.warnings.length ?? 0) > 0 && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700">
+        <div className="rounded-md border border-warning-edge bg-warning-surface px-4 py-3 text-sm text-warning">
           {isZh ? '部分规则选项无法解析，请核对规则来源后重试。' : 'Some rule options could not be resolved. Check your rule sources and retry.'}
         </div>
       )}

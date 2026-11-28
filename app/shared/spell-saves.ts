@@ -12,6 +12,7 @@ import type { CombatState, RollRecord } from './combat.js';
 import type { CharacterRecord } from './character-document.js';
 import type { SpellData } from '../src/engine/types.js';
 import type { SpellCastRecord } from './spell-cast-state.js';
+import { spellDamageMatchesSave } from './spell-roll-state.js';
 import { repeatedSpellSaveIssue, SAVE_ABILITIES, spellSaveDamageRule, spellSaveDamageGroupSchema, spellSaveSessionSchema, type SpellSaveSession, type SpellTargetSave, type SpellTargetsChoice } from './spell-save-state.js';
 import { saveMetamagicErrors, spellCastingSaveDC, spellSavingThrow, spellTargetsError } from './spell-save-rules.js';
 
@@ -145,8 +146,14 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
       const save = target.saves.find((entry) => entry.id === selection.saveId);
       if (!save || save.applied) fail('This target result is no longer pending');
       if (selection.ability === 'spell-save-damage') {
-        const damageRule = spellSaveDamageRule(session.profile, save.ability);
-        if (!damageRule) fail('This spell has no damage to assign to this saving throw');
+        const sourceSession = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
+        const sourceInstance = selection.sourceRoll ? sourceSession?.instances.find(entry => entry.damage?.id === selection.sourceRoll!.id) : null;
+        const sourceDamage = sourceInstance?.damage;
+        if (sourceDamage && !spellDamageMatchesSave(sourceDamage, save.ability, target.name, save.result, save.number)) fail('This damage phase belongs to a different saving throw or target');
+        if (sourceDamage?.stage && target.saves.some(entry => entry.id !== save.id && entry.damage?.sourceRoll?.id === sourceDamage.id)) fail('This phase was already used for another save by the same target');
+        const baseRule = spellSaveDamageRule(session.profile, save.ability, save.number);
+        if (!baseRule) fail('This spell has no damage to assign to this saving throw');
+        const damageRule = sourceDamage?.stage?.save ? { success: sourceDamage.stage.save.success, requiresFinal: false } : baseRule;
         if (save.damage) fail('Damage was already recorded for this saving throw');
         if (save.result === 'immune') fail('An unaffected target takes no damage from this spell');
         if (selection.mode === 'base' && damageRule.requiresFinal) fail('Use final damage for a different saving throw in this spell');
@@ -154,9 +161,6 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         if (selection.mode === 'final' && selection.groups.some((group) => group.resistant || group.vulnerable || group.immune)) fail('Final damage already includes its reductions');
         if (new Set(selection.groups.map((group) => group.type)).size !== selection.groups.length) fail('Combine damage of the same type before applying reductions');
         if (!selection.sourceRoll && session.cast.damageConversion && selection.groups.some((group) => group.type === session.cast.damageConversion!.from)) fail('Use this cast’s transmuted damage type before target reductions');
-        const sourceSession = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
-        const sourceInstance = selection.sourceRoll ? sourceSession?.instances.find(entry => entry.damage?.id === selection.sourceRoll!.id) : null;
-        const sourceDamage = sourceInstance?.damage;
         if (session.cast.twinTargets && sourceInstance && sourceSession?.profile.kind !== 'save' && sourceInstance.target !== target.name) fail('This damage belongs to the other twin target');
         if (selection.sourceRoll) {
           if (!sourceDamage || sourceDamage.revision !== selection.sourceRoll.revision || selection.mode !== 'base') fail('Choose the current damage result from this same cast before reductions');
@@ -167,7 +171,7 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         const groups = selection.groups.map((group) => {
           let total = group.amount;
           if (selection.mode === 'base') {
-            if (save.result === 'passed') total = damageRule.success === 'half' ? Math.floor(total / 2) : 0;
+            if (save.result === 'passed' && damageRule.success !== 'full') total = damageRule.success === 'half' ? Math.floor(total / 2) : 0;
             if (group.immune) total = 0;
             else { if (group.resistant) total = Math.floor(total / 2); if (group.vulnerable) total *= 2; }
           }

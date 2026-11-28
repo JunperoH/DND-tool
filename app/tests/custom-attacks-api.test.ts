@@ -1,10 +1,11 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
 import { makePart, newPreset } from '../shared/combat-rolls.js';
 const base = process.env.API_BASE!; assert.ok(base && !base.includes(':3001'));
 const ids: number[] = [];
-const req = (path: string, method = 'GET', body?: unknown) => fetch(base + path, {method, headers: {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+const req = (path: string, method = 'GET', body?: unknown) => fetch(base + path, {method, headers: {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body))});
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state_json);
 const latest = (c: {combat_state_json: string}) => state(c).classState.customAttacks![0];

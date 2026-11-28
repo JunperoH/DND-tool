@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -13,7 +14,10 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method,
                                      headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response:
@@ -61,68 +65,68 @@ try:
                 id=create(spell)
                 action(id,{'ability':'cast-spell','spellId':spell,'pool':'pact' if spell=='hex' else 'regular','slotLevel':5 if spell=='hex' else 1,
                     'targetMark':{'target':'Guard','eligibleCreature':True,**({'hexAbility':'wis'} if spell=='hex' else {})}})
-                page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click()
+                page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
                 row=page.get_by_test_id('combat-action-spell:'+spell);lifecycle=row.get_by_test_id('target-mark-lifecycle')
                 if spell=='hex':
                     checks=row.get_by_test_id('target-mark-checks')
-                    expect(checks.get_by_test_id('roll-hex-check')).to_be_disabled()
-                    checks.get_by_label(l('目标的检定总加值','Target’s total check modifier'),exact=True).fill('3')
-                    checks.get_by_label(l('目标检定 DC（可留空）','Target check DC (optional)'),exact=True).fill('12')
-                    checks.get_by_label(l('确认目标能进行本次属性检定，且不是攻击或豁免','Confirm the target can make this ability check; it is not an attack or save'),exact=True).check()
-                    checks.get_by_label(l('录入目标实体骰','Enter target physical dice'),exact=True).check()
-                    checks.get_by_label(l('目标原始 d20','Target raw d20'),exact=True).fill('2,17')
-                    expect(checks.get_by_test_id('hex-check-preview')).to_contain_text('2d20kl1')
-                    before=record(id);checks.get_by_test_id('roll-hex-check').dblclick()
+                    expect(ready(checks.get_by_test_id('roll-hex-check'), interact=False)).to_be_disabled()
+                    ready(checks.get_by_label(l('目标的检定总加值','Target’s total check modifier'),exact=True)).fill('3')
+                    ready(checks.get_by_label(l('目标检定 DC（可留空）','Target check DC (optional)'),exact=True)).fill('12')
+                    ready(checks.get_by_label(l('确认目标能进行本次属性检定，且不是攻击或豁免','Confirm the target can make this ability check; it is not an attack or save'),exact=True)).check()
+                    ready(checks.get_by_label(l('录入目标实体骰','Enter target physical dice'),exact=True)).check()
+                    ready(checks.get_by_label(l('目标原始 d20','Target raw d20'),exact=True)).fill('2,17')
+                    expect(ready(checks.get_by_test_id('hex-check-preview'), interact=False)).to_contain_text('2d20kl1')
+                    before=record(id);ready(checks.get_by_test_id('roll-hex-check')).dblclick()
                     result=checks.get_by_test_id('ability-check-result').first
-                    expect(result.get_by_test_id('ability-check-total')).to_contain_text('5 / DC 12')
+                    expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('5 / DC 12')
                     assert record(id)['revision']==before['revision']+1
                     saved=combat(id)['classState']['abilityChecks'][-1]
                     assert saved['subject']=='target' and saved['mode']=='disadvantage' and not saved['opportunity']
                     assert checks.get_by_test_id('guidance-controls').count()==0
-                    checks.get_by_label(l('其他优势／劣势','Other advantage or disadvantage'),exact=True).select_option('advantage')
-                    checks.get_by_label(l('目标原始 d20','Target raw d20'),exact=True).fill('12')
-                    expect(checks.get_by_test_id('hex-check-preview')).to_contain_text('1d20')
-                    checks.get_by_test_id('roll-hex-check').click()
-                    expect(result.get_by_test_id('ability-check-total')).to_contain_text('15 / DC 12')
-                    expect(result.get_by_test_id('check-mark-evidence')).to_contain_text(l('普通','Normal'))
-                    checks.get_by_label(l('目标本次使用属性','Target ability for this check'),exact=True).select_option('str')
-                    checks.get_by_label(l('其他优势／劣势','Other advantage or disadvantage'),exact=True).select_option('normal')
-                    expect(checks.get_by_test_id('hex-check-preview')).to_contain_text('1d20')
-                    page.reload(wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click()
-                    expect(result.get_by_test_id('ability-check-total')).to_contain_text('15 / DC 12')
-                    expect(result.get_by_test_id('ability-check-modifier')).to_contain_text('+3')
-                    result.scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'mark-hex-check-{lang}.png'))
-                    lifecycle.get_by_role('button',name=l('结束标记','End mark'),exact=True).click()
-                    expect(checks.get_by_test_id('roll-hex-check')).to_be_disabled()
+                    ready(checks.get_by_label(l('其他优势／劣势','Other advantage or disadvantage'),exact=True)).select_option('advantage')
+                    ready(checks.get_by_label(l('目标原始 d20','Target raw d20'),exact=True)).fill('12')
+                    expect(ready(checks.get_by_test_id('hex-check-preview'), interact=False)).to_contain_text('1d20')
+                    ready(checks.get_by_test_id('roll-hex-check')).click()
+                    expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('15 / DC 12')
+                    expect(ready(result.get_by_test_id('check-mark-evidence'), interact=False)).to_contain_text(l('普通','Normal'))
+                    ready(checks.get_by_label(l('目标本次使用属性','Target ability for this check'),exact=True)).select_option('str')
+                    ready(checks.get_by_label(l('其他优势／劣势','Other advantage or disadvantage'),exact=True)).select_option('normal')
+                    expect(ready(checks.get_by_test_id('hex-check-preview'), interact=False)).to_contain_text('1d20')
+                    page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+                    expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('15 / DC 12')
+                    expect(ready(result.get_by_test_id('ability-check-modifier'), interact=False)).to_contain_text('+3')
+                    ready(result).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'mark-hex-check-{lang}.png'))
+                    ready(lifecycle.get_by_role('button',name=l('结束标记','End mark'),exact=True)).click()
+                    expect(ready(checks.get_by_test_id('roll-hex-check'), interact=False)).to_be_disabled()
                 else:
-                    row.get_by_role('link',name=l('寻找目标：进行察觉／求生检定','Find target: make a Perception/Survival check'),exact=True).click()
+                    ready(row.get_by_role('link',name=l('寻找目标：进行察觉／求生检定','Find target: make a Perception/Survival check'),exact=True)).click()
                     panel=page.get_by_test_id('ability-checks');form=panel.get_by_test_id('ability-check-form')
                     choice=form.get_by_test_id('hunter-tracking-choice')
-                    expect(form.get_by_test_id('ability-check-preview')).to_contain_text('1d20')
-                    choice.get_by_role('checkbox').check()
-                    expect(form.get_by_test_id('ability-check-preview')).to_contain_text('2d20kh1')
-                    form.get_by_label(l('检定项目','Check to make'),exact=True).select_option('insight')
-                    expect(form.get_by_test_id('roll-ability-check')).to_be_disabled()
-                    form.get_by_label(l('检定项目','Check to make'),exact=True).select_option('survival')
-                    form.get_by_label(l('录入本次实体骰','Enter physical check dice'),exact=True).check()
-                    form.get_by_label(l('原始 d20 点数（2 颗）','Raw d20 results (2 dice)'),exact=True).fill('2,17')
-                    before=record(id);form.get_by_test_id('roll-ability-check').dblclick()
+                    expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('1d20')
+                    ready(choice.get_by_role('checkbox')).check()
+                    expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('2d20kh1')
+                    ready(form.get_by_label(l('检定项目','Check to make'),exact=True)).select_option('insight')
+                    expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
+                    ready(form.get_by_label(l('检定项目','Check to make'),exact=True)).select_option('survival')
+                    ready(form.get_by_label(l('录入本次实体骰','Enter physical check dice'),exact=True)).check()
+                    ready(form.get_by_label(l('原始 d20 点数（2 颗）','Raw d20 results (2 dice)'),exact=True)).fill('2,17')
+                    before=record(id);ready(form.get_by_test_id('roll-ability-check')).dblclick()
                     result=panel.get_by_test_id('ability-check-result').first
-                    expect(result.get_by_test_id('ability-check-total')).to_contain_text('21')
+                    expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('21')
                     assert record(id)['revision']==before['revision']+1
                     saved=combat(id)['classState']['abilityChecks'][-1]
                     assert saved['subject']=='self' and saved['mode']=='advantage' and saved['skill']=='survival'
-                    form.get_by_label(l('检定方式','Check mode'),exact=True).select_option('disadvantage')
-                    expect(form.get_by_test_id('ability-check-preview')).to_contain_text('1d20')
-                    form.get_by_label(l('原始 d20 点数（1 颗）','Raw d20 results (1 dice)'),exact=True).fill('8')
-                    form.get_by_test_id('roll-ability-check').click()
-                    expect(result.get_by_test_id('ability-check-total')).to_contain_text('12')
-                    expect(result.get_by_test_id('check-mark-evidence')).to_contain_text(l('普通','Normal'))
-                    result.scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'mark-hunter-check-{lang}.png'))
-                    lifecycle.get_by_role('button',name=l('结束标记','End mark'),exact=True).click()
-                    expect(form.get_by_test_id('roll-ability-check')).to_be_disabled()
+                    ready(form.get_by_label(l('检定方式','Check mode'),exact=True)).select_option('disadvantage')
+                    expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('1d20')
+                    ready(form.get_by_label(l('原始 d20 点数（1 颗）','Raw d20 results (1 dice)'),exact=True)).fill('8')
+                    ready(form.get_by_test_id('roll-ability-check')).click()
+                    expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('12')
+                    expect(ready(result.get_by_test_id('check-mark-evidence'), interact=False)).to_contain_text(l('普通','Normal'))
+                    ready(result).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'mark-hunter-check-{lang}.png'))
+                    ready(lifecycle.get_by_role('button',name=l('结束标记','End mark'),exact=True)).click()
+                    expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
                     page.reload(wait_until='networkidle')
-                    expect(result.get_by_test_id('ability-check-total')).to_contain_text('12')
+                    expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('12')
                 assert record(id)['pact_slots_used']==(1 if spell=='hex' else 0)
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 assert page.get_by_role('dialog').count()==0

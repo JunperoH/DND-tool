@@ -67,28 +67,30 @@ export function MetamagicControls({ castLevel, twin, onTwinChange, character, sp
   </div>;
 }
 
-export function SpellCastReceipt(props: { character: CharacterRecord; spellId: string; zh: boolean }) {
-  return <><SpellVisualReceipt {...props}/><PsionicCastReceipt {...props}/><ArtificerCastReceipt {...props}/><OtherSpellCastReceipt {...props}/></>;
+export function SpellCastReceipt({ character, spellId, castId, zh }: { character: CharacterRecord; spellId: string; castId?: string; zh: boolean }) {
+  const { spellCasts, spellSaves } = readCombatState(character.combat_state_json).classState;
+  const cast = spellCasts.find(entry => castId ? entry.id === castId : entry.spellId === spellId);
+  if (!cast) return null;
+  const hasSaves = spellSaves.some(session => session.cast.id === cast.id);
+  return <><SpellVisualReceipt {...{ cast, zh }} /><PsionicCastReceipt {...{ cast, zh }} /><ArtificerCastReceipt focus={cast.artificerFocus} zh={zh} />
+    <OtherSpellCastReceipt {...{ cast, zh, hasSaves }} exact={!!castId} /></>;
 }
-function SpellVisualReceipt({character,spellId,zh}:{character:CharacterRecord;spellId:string;zh:boolean}){
- const cast=readCombatState(character.combat_state_json).classState.spellCasts.find(c=>c.spellId===spellId);
- if(!cast?.visualTargets?.some(t=>t.visual))return null;
+function SpellVisualReceipt({cast,zh}:{cast:SpellCastRecord;zh:boolean}){
+ if(!cast.visualTargets?.some(t=>t.visual))return null;
  return <div data-testid="spell-visual-targets-receipt" className="space-y-1 rounded border p-3 text-sm"><p>{zh?'施法时的目标视线记录':'Target sight recorded when cast'}</p>{cast.visualTargets.map((t,i)=><p key={i}>{t.name} · {t.visual?`${zh?'已确认云雾区域数：':'Confirmed fog areas: '}${t.visual.fog.length}`:zh?'未保存结构化视线':'No structured sight recorded'}</p>)}</div>;
 }
-function PsionicCastReceipt({character,spellId,zh}:{character:CharacterRecord;spellId:string;zh:boolean}){
- const cast=readCombatState(character.combat_state_json).classState.spellCasts.find(s=>s.spellId===spellId);
- if(!cast?.psionicSorcery)return null;
- return <div data-testid="psionic-cast-receipt" className="space-y-2 rounded border border-[#b9ccc5] p-3 text-sm"><p>{zh?`灵能术法 · ${cast.castLevel}环 · 合计消耗${cast.sorceryPoints}术法点，未扣法术位。`:`Psionic Sorcery · level ${cast.castLevel} · ${cast.sorceryPoints} total SP spent, no spell slot spent.`}</p><p>{zh?'免除言语、姿势及非消耗材料。':'No verbal, somatic or non-consumed material components.'}</p>{!!cast.psionicMaterials?.length&&<p>{zh?'已消耗：':'Consumed: '}{cast.psionicMaterials.map(i=>`${zh?i.name:i.nameEn} × ${i.quantity}`).join(', ')}</p>}</div>;
+function PsionicCastReceipt({cast,zh}:{cast:SpellCastRecord;zh:boolean}){
+ if(!cast.psionicSorcery)return null;
+ return <div data-testid="psionic-cast-receipt" className="space-y-2 rounded border border-success-edge p-3 text-sm"><p>{zh?`灵能术法 · ${cast.castLevel}环 · 合计消耗${cast.sorceryPoints}术法点，未扣法术位。`:`Psionic Sorcery · level ${cast.castLevel} · ${cast.sorceryPoints} total SP spent, no spell slot spent.`}</p><p>{zh?'免除言语、姿势及非消耗材料。':'No verbal, somatic or non-consumed material components.'}</p>{!!cast.psionicMaterials?.length&&<p>{zh?'已消耗：':'Consumed: '}{cast.psionicMaterials.map(i=>`${zh?i.name:i.nameEn} × ${i.quantity}`).join(', ')}</p>}</div>;
 }
-function OtherSpellCastReceipt({ character, spellId, zh }: { character: CharacterRecord; spellId: string; zh: boolean }) {
-  const cast = readCombatState(character.combat_state_json).classState.spellCasts.find((entry) => entry.spellId === spellId);
-  if (cast?.wizardCasting) return <div data-testid="wizard-cast-receipt" className="rounded border border-[#b9ccc5] p-3 text-sm">{zh?'最近施放':'Last cast'} · {cast.wizardCasting.mode==='mastery'?(zh?'法术精通':'Spell Mastery'):(zh?'招牌法术':'Signature Spells')} · {cast.castLevel} {zh?'环，未消耗法术位':'level, no spell slot spent'}{cast.sorceryPoints>0?` · ${cast.sorceryPoints} ${zh?'术法点':'sorcery points'}`:''}</div>;
-  if (!cast?.metamagic) return null;
-  if (isSaveMetamagic(cast.metamagic) && readCombatState(character.combat_state_json).classState.spellSaves.some((session) => session.cast.id === cast.id)) return null;
+function OtherSpellCastReceipt({ cast, zh, hasSaves, exact }: { cast: SpellCastRecord; zh: boolean; hasSaves: boolean; exact: boolean }) {
+  const title = exact ? (zh ? '本次施放' : 'This cast') : (zh ? '最近施放' : 'Last cast');
+  if (cast.wizardCasting) return <div data-testid="wizard-cast-receipt" className="rounded border border-success-edge p-3 text-sm">{title} · {cast.wizardCasting.mode==='mastery'?(zh?'法术精通':'Spell Mastery'):(zh?'招牌法术':'Signature Spells')} · {cast.castLevel} {zh?'环，未消耗法术位':'level, no spell slot spent'}{cast.sorceryPoints>0?` · ${cast.sorceryPoints} ${zh?'术法点':'sorcery points'}`:''}</div>;
+  if (!cast.metamagic || (isSaveMetamagic(cast.metamagic) && hasSaves)) return null;
   const meta = castMetamagicProfiles[cast.metamagic];
-  return <div data-testid="spell-cast-receipt" className="space-y-2 rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3 text-sm">
-    <p className="font-semibold">{zh ? '最近施放' : 'Last cast'} · {zh ? meta.name : meta.nameEn}</p>
-    <p>{cast.pool ? `${spellPoolName(cast.pool, zh)} · ${zh ? `${cast.castLevel} 环位` : `level ${cast.castLevel} slot`} · ` : ''}{zh ? `已消耗 ${cast.sorceryPoints} 术法点` : `Spent ${cast.sorceryPoints} sorcery points`}</p>
+  return <div data-testid={exact ? 'spell-cast-options-receipt' : 'spell-cast-receipt'} className="space-y-2 rounded-md border border-success-edge bg-success-surface p-3 text-sm">
+    <p className="font-semibold">{!exact && `${title} · `}{zh ? meta.name : meta.nameEn}</p>
+    {!exact && <p>{cast.pool ? `${spellPoolName(cast.pool, zh)} · ${zh ? `${cast.castLevel} 环位` : `level ${cast.castLevel} slot`} · ` : ''}{zh ? `已消耗 ${cast.sorceryPoints} 术法点` : `Spent ${cast.sorceryPoints} sorcery points`}</p>}
     {cast.damageConversion && <p>{damageLabels[cast.damageConversion.from][zh ? 0 : 1]} → {damageLabels[cast.damageConversion.to][zh ? 0 : 1]}</p>}
     {cast.extendedMode === 'lasting' && <p>{zh ? '本次选择了持续效果。' : 'The lasting effect was selected for this cast.'}</p>}
     <Properties value={cast.effective} zh={zh} metamagic={cast.metamagic} />

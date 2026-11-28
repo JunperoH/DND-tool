@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Mixed Confusion routes, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  origin=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
@@ -59,20 +63,20 @@ try:
     id=create(18,subclass_id='storm-sorcery',_classes=[{'class_id':'sorcerer','subclass_id':'storm-sorcery','level':18}],_features=[{'feature_id':'storm-sorcery--wind-soul--lvl18','name':'Wind Soul'}],_inventory=[],combat_state_json=json.dumps(seed))
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('confusion-movement')
     def fill(mode,budget,feet,cost,route):
-     panel.get_by_test_id('confusion-move-locomotion').select_option(mode);expect(panel.get_by_test_id('confusion-move-budget')).to_have_value(str(budget))
-     for field,value in [('feet',str(feet)),('cost',str(cost)),('route',route),('basis','Current speed, same northward route and terrain verified')]:panel.get_by_test_id('confusion-move-'+field).fill(value)
-     panel.get_by_test_id('confusion-move-confirm').check()
+     ready(panel.get_by_test_id('confusion-move-locomotion')).select_option(mode);expect(ready(panel.get_by_test_id('confusion-move-budget'), interact=False)).to_have_value(str(budget))
+     for field,value in [('feet',str(feet)),('cost',str(cost)),('route',route),('basis','Current speed, same northward route and terrain verified')]:ready(panel.get_by_test_id('confusion-move-'+field)).fill(value)
+     ready(panel.get_by_test_id('confusion-move-confirm')).check()
     if floating:
-     fill('climb',30,5,10,'North along first fixed support');expect(panel.get_by_test_id('confusion-move-add')).to_be_disabled();panel.get_by_test_id('confusion-fixed-support').check()
+     fill('climb',30,5,10,'North along first fixed support');expect(ready(panel.get_by_test_id('confusion-move-add'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('confusion-fixed-support')).check()
     else:fill('fly',60,20,20,'North flight to walkway')
-    before=record(id)['revision'];panel.get_by_test_id('confusion-move-add').click();expect(panel.get_by_test_id('confusion-move-draft')).to_be_visible();assert record(id)['revision']==before
+    before=record(id)['revision'];ready(panel.get_by_test_id('confusion-move-add')).click();expect(ready(panel.get_by_test_id('confusion-move-draft'), interact=False)).to_be_visible();assert record(id)['revision']==before
     if not floating:
-     fill('walk',10,10,10,'North across walkway');panel.get_by_test_id('confusion-move-add').click();fill('fly',30,30,30,'North final flight')
+     fill('walk',10,10,10,'North across walkway');ready(panel.get_by_test_id('confusion-move-add')).click();fill('fly',30,30,30,'North final flight')
     else:fill('climb',20,10,20,'North along second fixed support')
     overflow(page);panel.screenshot(path=str(artifacts/f'confusion-route-draft-{floating}-{en}-{width}.png'))
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('confusion-move-save').click()
-    assert response.value.status==200,response.value.text();expect(panel.get_by_test_id('confusion-movement-receipt')).to_be_visible();assert state(id)['classState']['movement']['spent']==(30 if floating else 60)
-    open_all(page,id,en);panel=page.get_by_test_id('confusion-movement');expect(panel.get_by_test_id('confusion-movement-receipt')).to_be_visible();expect(panel).to_contain_text('North along first fixed support' if floating else 'North across walkway');expect(panel.get_by_test_id('confusion-move-save')).to_have_count(0)
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('confusion-move-save')).click()
+    assert response.value.status==200,response.value.text();expect(ready(panel.get_by_test_id('confusion-movement-receipt'), interact=False)).to_be_visible();assert state(id)['classState']['movement']['spent']==(30 if floating else 60)
+    open_all(page,id,en);panel=page.get_by_test_id('confusion-movement');expect(ready(panel.get_by_test_id('confusion-movement-receipt'), interact=False)).to_be_visible();expect(ready(panel, interact=False)).to_contain_text('North along first fixed support' if floating else 'North across walkway');expect(panel.get_by_test_id('confusion-move-save')).to_have_count(0)
     overflow(page);panel.screenshot(path=str(artifacts/f'confusion-route-saved-{floating}-{en}-{width}.png'));page.close()
   browser.close()
  print('PASS mixed Confusion UI: draft, speed switches, fixed support, atomic save and reload, bilingual desktop/mobile')

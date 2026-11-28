@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 import json
 import os
 import uuid
@@ -8,6 +10,7 @@ API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids = []
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response: return json.load(response)
 def read(id): return api(f'/characters/{id}')
 def state(id): return json.loads(read(id)['combat_state_json'])
@@ -29,33 +32,33 @@ try:
             api(f'/characters/{id}/actions', 'POST', {'type': 'longRest'})
             page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
             infusion = page.get_by_test_id('infusion-controls')
-            infusion.get_by_role('combobox', name=l('已知注法', 'Known infusion'), exact=True).select_option('mind-sharpener')
-            infusion.get_by_role('combobox', name=l('目标物品', 'Target item'), exact=True).select_option(c['inventory'][0]['instance_id'])
-            infusion.get_by_role('checkbox', name=l('我在本次长休结束时触摸此非魔法物品，并确认上述替换。', 'I touch this nonmagical object at the end of this long rest and confirm the replacements above.')).check()
-            infusion.get_by_role('button', name=l('为此物品注法', 'Infuse this item'), exact=True).click()
-            expect(infusion.get_by_test_id('infusion-mind-sharpener')).to_contain_text('4/4')
+            ready(infusion.get_by_role('combobox', name=l('已知注法', 'Known infusion'), exact=True)).select_option('mind-sharpener')
+            ready(infusion.get_by_role('combobox', name=l('目标物品', 'Target item'), exact=True)).select_option(c['inventory'][0]['instance_id'])
+            ready(infusion.get_by_role('checkbox', name=l('我在本次长休结束时触摸此非魔法物品，并确认上述替换。', 'I touch this nonmagical object at the end of this long rest and confirm the replacements above.'))).check()
+            ready(infusion.get_by_role('button', name=l('为此物品注法', 'Infuse this item'), exact=True)).click()
+            expect(ready(infusion.get_by_test_id('infusion-mind-sharpener'), interact=False)).to_contain_text('4/4')
             action(id, {'ability': 'cast-spell', 'spellId': 'hex', 'castingClass': 'warlock', 'pool': 'pact', 'slotLevel': 1, 'targetMark': {'target': 'Guard', 'eligibleCreature': True, 'hexAbility': 'wis'}})
             action(id, {'ability': 'receive-damage', 'amount': 24})
             page.reload(wait_until='networkidle')
             check = page.get_by_test_id('concentration-check')
-            check.get_by_test_id('concentration-manual').check(); check.get_by_test_id('concentration-dice').fill('1')
-            check.get_by_test_id('roll-concentration-save').click()
-            button = check.get_by_test_id('use-mind-sharpener'); expect(button).to_be_enabled(); assert button.bounding_box()['height'] >= 44
-            before = read(id); button.dblclick()
-            expect(check.get_by_test_id('mind-sharpener-result')).to_contain_text('3/4')
+            ready(check.get_by_test_id('concentration-manual')).check(); ready(check.get_by_test_id('concentration-dice')).fill('1')
+            ready(check.get_by_test_id('roll-concentration-save')).click()
+            button = check.get_by_test_id('use-mind-sharpener'); expect(ready(button, interact=False)).to_be_enabled(); assert button.bounding_box()['height'] >= 44
+            before = read(id); ready(button).dblclick()
+            expect(ready(check.get_by_test_id('mind-sharpener-result'), interact=False)).to_contain_text('3/4')
             after = read(id); combat = json.loads(after['combat_state_json'])
             assert after['revision'] == before['revision'] + 1
             assert combat['classState']['targetMark']['state'] == 'active'
             saved_check = combat['classState']['concentrationChecks'][-1]
             assert saved_check['result']['total'] < saved_check['dc'] and saved_check['status'] == 'passed'
-            page.reload(wait_until='networkidle'); expect(check.get_by_test_id('mind-sharpener-result')).to_contain_text('3/4')
+            page.reload(wait_until='networkidle'); expect(ready(check.get_by_test_id('mind-sharpener-result'), interact=False)).to_contain_text('3/4')
             dawn = page.get_by_test_id('infusion-dawn')
-            dawn.get_by_test_id('dawn-manual').check(); dawn.get_by_test_id('dawn-die').fill('5'); dawn.get_by_test_id('dawn-confirm').check()
-            expect(dawn.get_by_test_id('dawn-submit')).to_be_disabled()
-            dawn.get_by_test_id('dawn-die').fill('1'); dawn.get_by_test_id('dawn-submit').dblclick()
-            expect(infusion.get_by_test_id('infusion-mind-sharpener')).to_contain_text('4/4')
+            ready(dawn.get_by_test_id('dawn-manual')).check(); ready(dawn.get_by_test_id('dawn-die')).fill('5'); ready(dawn.get_by_test_id('dawn-confirm')).check()
+            expect(ready(dawn.get_by_test_id('dawn-submit'), interact=False)).to_be_disabled()
+            ready(dawn.get_by_test_id('dawn-die')).fill('1'); ready(dawn.get_by_test_id('dawn-submit')).dblclick()
+            expect(ready(infusion.get_by_test_id('infusion-mind-sharpener'), interact=False)).to_contain_text('4/4')
             assert state(id)['classState']['artificer']['infusions']['dawn'] == 2
-            page.reload(wait_until='networkidle'); expect(infusion.get_by_test_id('infusion-mind-sharpener')).to_contain_text('4/4')
+            page.reload(wait_until='networkidle'); expect(ready(infusion.get_by_test_id('infusion-mind-sharpener'), interact=False)).to_contain_text('4/4')
             expect(dawn.get_by_test_id('dawn-confirm')).not_to_be_checked()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors

@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Psionic Spells level-up replacement in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -46,17 +50,17 @@ try:
   for en in [False,True]:
    id=create(6,subclass_id='clockwork-soul',_classes=[{'class_id':'sorcerer','subclass_id':'clockwork-soul','level':6}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','clockwork-soul--bastion-of-law--lvl6']],_spells=[],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('bastion-controls')
-   panel.get_by_test_id('bastion-points').select_option('3')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('bastion-create').click()
-   assert used(id)==3;expect(panel.get_by_test_id('bastion-status')).to_contain_text('3d8')
-   modifiers=page.get_by_test_id('damage-modifiers');modifiers.locator('summary').click();modifiers.get_by_test_id('bastion-damage-count').select_option('2');modifiers.get_by_test_id('bastion-damage-rolls').press_sequentially('3 4');page.get_by_test_id('hp-amount').fill('20')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):page.get_by_test_id('take-damage').click()
-   assert record(id)['current_hp']==87;expect(modifiers.get_by_test_id('bastion-damage-count')).to_have_value('0');expect(panel.get_by_test_id('bastion-status')).to_contain_text('1d8')
-   turn(id);open_all(page,id,en);panel.get_by_test_id('bastion-target').select_option('other');panel.get_by_test_id('bastion-name').fill('Guard');panel.get_by_test_id('bastion-points').select_option('2');panel.get_by_test_id('bastion-visible').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('bastion-create').click()
-   panel.get_by_test_id('bastion-count').fill('2');panel.get_by_test_id('bastion-rolls').fill('7 8');panel.get_by_test_id('bastion-taken').check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):panel.get_by_test_id('bastion-spend').click()
-   expect(panel.get_by_test_id('bastion-result')).to_contain_text('15');open_all(page,id,en);expect(panel.get_by_test_id('bastion-status')).to_contain_text('0d8');expect(panel.get_by_test_id('bastion-result')).to_contain_text('15');panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('bastion-en.png' if en else 'bastion-zh.png')));assert not errors,errors;page.close()
+   ready(panel.get_by_test_id('bastion-points')).select_option('3')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('bastion-create')).click()
+   assert used(id)==3;expect(ready(panel.get_by_test_id('bastion-status'), interact=False)).to_contain_text('3d8')
+   modifiers=page.get_by_test_id('damage-modifiers');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_test_id('bastion-damage-count')).select_option('2');modifiers.get_by_test_id('bastion-damage-rolls').press_sequentially('3 4');ready(page.get_by_test_id('hp-amount')).fill('20')
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(page.get_by_test_id('take-damage')).click()
+   assert record(id)['current_hp']==87;expect(ready(modifiers.get_by_test_id('bastion-damage-count'), interact=False)).to_have_value('0');expect(ready(panel.get_by_test_id('bastion-status'), interact=False)).to_contain_text('1d8')
+   turn(id);open_all(page,id,en);ready(panel.get_by_test_id('bastion-target')).select_option('other');ready(panel.get_by_test_id('bastion-name')).fill('Guard');ready(panel.get_by_test_id('bastion-points')).select_option('2');ready(panel.get_by_test_id('bastion-visible')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('bastion-create')).click()
+   ready(panel.get_by_test_id('bastion-count')).fill('2');ready(panel.get_by_test_id('bastion-rolls')).fill('7 8');ready(panel.get_by_test_id('bastion-taken')).check()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('bastion-spend')).click()
+   expect(ready(panel.get_by_test_id('bastion-result'), interact=False)).to_contain_text('15');open_all(page,id,en);expect(ready(panel.get_by_test_id('bastion-status'), interact=False)).to_contain_text('0d8');expect(ready(panel.get_by_test_id('bastion-result'), interact=False)).to_contain_text('15');ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('bastion-en.png' if en else 'bastion-zh.png')));assert not errors,errors;page.close()
   browser.close()
  print('PASS Bastion UI: zh/en desktop/mobile create, own damage, fresh consent, external dice and refresh')
 finally:

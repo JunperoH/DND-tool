@@ -1,28 +1,38 @@
 import { Router } from 'express';
-import { getDnd5eDb, queryAll, queryOne } from '../db.js';
+import { getDnd5eDb, queryAll } from '../db.js';
+import { equipmentCatalogQuery, equipmentRule } from '../equipment-rules.js';
+import { enhanceEquipment } from '../../shared/magic-equipment.js';
+import type { EquipmentData } from '../../src/engine/types.js';
 
 const router = Router();
 
 // GET /api/equipment — list equipment with optional category filter
 router.get('/', (req, res) => {
   const db = getDnd5eDb();
-  const { category } = req.query;
+  const { category, includeMagic } = req.query;
+  const { fields, join } = equipmentCatalogQuery(db);
 
   let sql = `
-    SELECT id, index_key, source, name_en, name_zh, category, subcategory,
+    SELECT id, index_key, source, name_en, name_zh, category, subcategory, description_en, description_zh,
            cost_cp, weight, damage_dice, damage_type_id,
            properties_json, weapon_range_json, armor_class, dex_bonus_max,
-           stealth_disadvantage, str_minimum
-    FROM equipment
+           stealth_disadvantage, str_minimum${fields}
+    FROM equipment ${join}
   `;
   const params: unknown[] = [];
   if (category) {
     sql += ' WHERE category = ?';
     params.push(category as string);
   }
+  if (includeMagic !== 'true' && !category) {
+    sql += " WHERE category <> 'magic-item'";
+  }
   sql += ' ORDER BY category, name_en';
 
-  res.json(queryAll(db, sql, params));
+  const items = queryAll(db, sql, params);
+  res.json(includeMagic === 'true' ? items.flatMap(item => [item,
+    ...(['weapon', 'armor'].includes(String(item.category)) ? [1, 2, 3].map(bonus => enhanceEquipment(item as unknown as EquipmentData, bonus)) : []),
+  ]) : items);
 });
 
 // GET /api/equipment/categories — list all categories (MUST be before /:id)
@@ -34,7 +44,7 @@ router.get('/categories', (_req, res) => {
 // GET /api/equipment/:id — single equipment item
 router.get('/:id', (req, res) => {
   const db = getDnd5eDb();
-  const item = queryOne(db, `SELECT * FROM equipment WHERE id = ?`, [req.params.id]);
+  const item = equipmentRule(db, req.params.id);
   if (!item) { res.status(404).json({ error: 'Equipment not found' }); return; }
   res.json(item);
 });

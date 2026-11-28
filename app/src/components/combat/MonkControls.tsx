@@ -28,8 +28,7 @@ export function MonkControls({ ability, character, zh, busy, onAction }: Props &
   const [targetSave, setTargetSave] = useState<'pending' | 'passed' | 'failed'>('pending');
   const [saveDraft, setSaveDraft] = useState(newSaveDraft);
   const [save, setSave] = useState<'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha' | 'death'>('str');
-  const [manual, setManual] = useState(false);
-  const [raw, setRaw] = useState('');
+
   const [body, setBody] = useState<'invisible' | 'astral'>('invisible');
   const resolution = useCombatResolution(character, busy, onAction);
   const event = combat.classState.events.find((entry) => entry.id === resolution.lastId);
@@ -42,7 +41,7 @@ export function MonkControls({ ability, character, zh, busy, onAction }: Props &
     case 'martial-arts': case 'flurry-of-blows': selection = { ability, afterAttack: true }; break;
     case 'step-of-the-wind': selection = { ability, maneuver }; break;
     case 'stunning-strike': selection = { ability, weaponId, hit: true, meleeAttack: true, target, save: targetSave }; break;
-    case 'diamond-soul': selection = { ability, save, failedSave: true, roll: manual ? Number(raw) : undefined, ...(save !== 'death' ? saveRerollInput(character, save, saveDraft) : {}) }; break;
+    case 'diamond-soul': selection = { ability, save, failedSave: true, ...(save !== 'death' ? saveRerollInput(saveDraft) : {}) }; break;
     case 'empty-body': selection = { ability, mode: body, castingTimeCompleted: confirmed }; break;
     case 'perfect-self': selection = { ability, initiativeRolled: true }; break;
     default: selection = { ability };
@@ -55,7 +54,7 @@ export function MonkControls({ ability, character, zh, busy, onAction }: Props &
     || (needsConfirm && !confirmed)
     || (ability === 'martial-arts' && !martialArtsAvailable(character))
     || (ability === 'stunning-strike' && !target.trim())
-    || (ability === 'diamond-soul' && ((save === 'death' && !death) || (manual && (!raw.trim() || !Number.isInteger(Number(raw)) || Number(raw) < 1 || Number(raw) > 20))))
+    || (ability === 'diamond-soul' && (((save === 'death' && !death))))
     || (ability === 'perfect-self' && remaining !== 0)
     || (ability === 'empty-body' && (body === 'invisible' ? !combat.classState.ownTurn : isRaging(character) || !!armorSpellIssue(character)));
   const sequence = monk.sequence?.source === ability ? monk.sequence : null;
@@ -67,7 +66,7 @@ export function MonkControls({ ability, character, zh, busy, onAction }: Props &
     : ability === 'perfect-self' ? l('现在掷先攻，且没有剩余气', 'Rolling initiative now with no ki remaining')
     : l('已完成星界投射的 1 小时施法时间', 'Completed the 1-hour casting time of Astral Projection');
   return <div className="space-y-2 text-sm" data-testid={`class-controls-${ability}`}>
-    {ability !== 'martial-arts' && <p className="text-[#615c54]">{l(`气 ${remaining}/${resource?.max ?? 0}`, `Ki ${remaining}/${resource?.max ?? 0}`)}{cost ? l(` · 本次消耗 ${cost} 气`, ` · Costs ${cost} ki`) : ''}</p>}
+    {ability !== 'martial-arts' && <p className="text-muted-foreground">{l(`气 ${remaining}/${resource?.max ?? 0}`, `Ki ${remaining}/${resource?.max ?? 0}`)}{cost ? l(` · 本次消耗 ${cost} 气`, ` · Costs ${cost} ki`) : ''}</p>}
     {isSequence && <p>{l(`逐击结算命中和伤害。武艺骰 d${martialArtsDie(classLevel(character, 'monk'))}；无甲、无盾且只持武僧武器时生效。`, `Resolve each attack and damage separately. Martial Arts die d${martialArtsDie(classLevel(character, 'monk'))} applies without armor, a shield or non-monk weapons.`)}</p>}
     {ability === 'martial-arts' && !martialArtsAvailable(character) && <p>{l('当前装备不满足武艺条件；仍可进行普通徒手攻击。', 'Current equipment prevents Martial Arts; normal unarmed strikes remain available.')}</p>}
     {ability === 'patient-defense' && <p>{l('闪避持续至下一回合开始；失能或速度降至 0 时失效。', 'Dodge until your next turn; lost if incapacitated or speed drops to 0.')}</p>}
@@ -81,31 +80,30 @@ export function MonkControls({ ability, character, zh, busy, onAction }: Props &
     {ability === 'diamond-soul' && <>
       {save !== 'death' && <SaveOptions character={character} save={save} zh={zh} value={saveDraft} onChange={setSaveDraft} reroll />}
       <select aria-label={l('金刚魂豁免', 'Diamond Soul save')} className={combatInput} value={save} onChange={(e) => { setSave(e.target.value as typeof save); setConfirmed(false); }}>{['str', 'dex', 'con', 'int', 'wis', 'cha', 'death'].map((key, i) => <option value={key} key={key}>{(zh ? ['力量', '敏捷', '体质', '智力', '感知', '魅力', '死亡豁免'] : ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'Death save'])[i]}</option>)}</select>
-      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} />{l('使用实体骰', 'Use physical dice')}</label>
-      {manual && <label className="block space-y-1"><span>{l('原始 d20 结果', 'Raw d20 result')}</span><input className={combatInput} type="number" min={1} max={20} value={raw} onChange={(e) => setRaw(e.target.value)} /></label>}
+
     </>}
     {ability === 'empty-body' && <select aria-label={l('空灵体用途', 'Empty Body use')} className={combatInput} value={body} onChange={(e) => { setBody(e.target.value as typeof body); setConfirmed(false); }}><option value="invisible">{l('隐形与抗性 · 4 气 · 1 分钟', 'Invisibility and resistance · 4 ki · 1 minute')}</option><option value="astral">{l('星界投射 · 8 气 · 仅自身', 'Astral Projection · 8 ki · self only')}</option></select>}
     {needsConfirm && <label className="flex min-h-11 items-center gap-2"><input className="shrink-0" type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /><span>{confirmLabel}</span></label>}
     {waitingForAttack && <p>{l('先结束当前攻击动作，再使用疾风连击。', 'Finish the current Attack action before using Flurry of Blows.')}</p>}
     {bonusAction && (monk.bonusUsed || (combat.turnMode === 'tracked' && combat.classState.twoWeapon) || combat.classState.attacks.bonusUsed) && <p>{l('本回合已使用附赠动作。', 'A bonus action was used this turn.')}</p>}
     <button data-testid="resolve-class-action" className={combatPrimary} disabled={disabled} onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }} onClick={(e) => { if (e.detail < 2) void resolution.run(selection); }}>{isSequence ? l(`准备 ${ability === 'flurry-of-blows' ? 2 : 1} 次徒手攻击`, `Prepare ${ability === 'flurry-of-blows' ? 2 : 1} unarmed strike(s)`) : l('使用并结算', 'Use & resolve')}</button>
-    {sequence && unarmed && <div className="space-y-3">{sequence.strikes.map((strike, index) => <div key={`${sequence.id}:${index}`} data-testid={`monk-strike-${index}`} className="space-y-2 rounded-lg border border-[#c9c2b8] bg-[#f8f6f1] p-3"><h4 className="font-semibold">{l(`第 ${index + 1} 击`, `Strike ${index + 1}`)}{strike.damageId ? l(' · 已结算', ' · Resolved') : ''}</h4><WeaponActionControls action={unarmed} character={character} zh={zh} busy={busy} onAction={onAction} strike={{ ...strike, sequenceId: sequence.id, index }} /></div>)}</div>}
+    {sequence && unarmed && <div className="space-y-3">{sequence.strikes.map((strike, index) => <div key={`${sequence.id}:${index}`} data-testid={`monk-strike-${index}`} className="space-y-2 rounded-lg border border-border bg-card p-3"><h4 className="font-semibold">{l(`第 ${index + 1} 击`, `Strike ${index + 1}`)}{strike.damageId ? l(' · 已结算', ' · Resolved') : ''}</h4><WeaponActionControls action={unarmed} character={character} zh={zh} busy={busy} onAction={onAction} strike={{ ...strike, sequenceId: sequence.id, index }} /></div>)}</div>}
     {combat.history.find(r=>r.id===resolution.lastId)?.restoreBalanceId && <p data-testid="save-reroll-balance-receipt">{l('本次重掷保留恢复平衡：1d20加原修正；未再次消耗恢复平衡。','This reroll retained Restore Balance: 1d20 plus the original modifiers; no additional use spent.')}</p>}
-    {event && <p role="status" className="text-[#355a50]">{zh ? event.summary : event.summaryEn}</p>}
-    {resolution.error && <p role="alert" className="text-[#a81f2b]">{l('未结算，请检查条件与剩余气；角色已更新时请刷新。', 'Not resolved. Check conditions and ki; refresh if the character changed.')}</p>}
+    {event && <p role="status" className="text-success">{zh ? event.summary : event.summaryEn}</p>}
+    {resolution.error && <p role="alert" className="text-primary">{l('未结算，请检查条件与剩余气；角色已更新时请刷新。', 'Not resolved. Check conditions and ki; refresh if the character changed.')}</p>}
   </div>;
 }
 
 export function MonkEffectsPanel({ character, zh, busy, onAction }: Props) {
-  const { classState: { monk } } = readCombatState(character.combat_state_json);
+  const { turnMode, classState: { monk } } = readCombatState(character.combat_state_json);
   const l = (cn: string, en: string) => zh ? cn : en;
   const resolution = useCombatResolution(character, busy, onAction);
   if (!monk.dodge && !monk.step && !monk.emptyBodyRounds && !monk.stuns.length) return null;
-  return <section className="space-y-2 rounded-lg border border-[#bdcfc6] bg-[#f3f6f3] p-4 text-sm" data-testid="monk-effects"><h3 className="font-bold">{l('武僧效果', 'Monk effects')}</h3>
+  return <section className="space-y-2 rounded-lg border border-success-edge bg-success-surface p-4 text-sm" data-testid="monk-effects"><h3 className="font-bold">{l('武僧效果', 'Monk effects')}</h3>
     {monk.dodge && <p>{l('闪避：可见攻击者具有劣势，敏捷豁免具有优势。至下一回合开始；失能或速度为 0 时失效。', 'Dodge: visible attackers have disadvantage; DEX saves have advantage. Until your next turn; lost if incapacitated or speed is 0.')}</p>}
     {monk.step && <p>{l(`本回合${monk.step === 'dash' ? '疾走' : '撤离'}；跳跃距离加倍。`, `${monk.step === 'dash' ? 'Dash' : 'Disengage'} this turn; double jump distance.`)}</p>}
-    {monk.emptyBodyRounds > 0 && <p>{l(`空灵体：隐形，力场以外的伤害抗性；剩余 ${monk.emptyBodyRounds} 轮。`, `Empty Body: invisible, resistance to all damage except force; ${monk.emptyBodyRounds} rounds left.`)}</p>}
-    {monk.stuns.map((stun) => <div key={stun.id} className="space-y-2 border-t border-[#bdcfc6] pt-2"><p><strong>{stun.target}</strong> · {l(`体质 DC ${stun.dc} · ${stun.save === 'pending' ? '待豁免' : '震慑'}`, `CON DC ${stun.dc} · ${stun.save === 'pending' ? 'Save pending' : 'Stunned'}`)}</p><p>{l('失败则持续至施术者下一回合结束；在目标角色卡应用状态。', 'On failure, lasts until the end of your next turn; apply the condition on the target sheet.')}</p>{stun.save === 'pending' && <div className="flex flex-wrap gap-2">{(['passed', 'failed'] as const).map((save) => <button key={save} className={combatButton} disabled={busy} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'monk-stun-save', effectId: stun.id, save }); }}>{save === 'passed' ? l('目标豁免成功', 'Target saved') : l('目标豁免失败', 'Target failed save')}</button>)}</div>}</div>)}
+    {monk.emptyBodyRounds > 0 && <p>{turnMode === 'manual' ? l('空灵体：隐形，力场以外的伤害抗性；按桌上进度结束（最长 1 分钟）。', 'Empty Body: invisible, resistance except force; end at table timing (up to 1 minute).') : l(`空灵体：隐形，力场以外的伤害抗性；剩余 ${monk.emptyBodyRounds} 轮。`, `Empty Body: invisible, resistance to all damage except force; ${monk.emptyBodyRounds} rounds left.`)}</p>}
+    {monk.stuns.map((stun) => <div key={stun.id} className="space-y-2 border-t border-success-edge pt-2"><p><strong>{stun.target}</strong> · {l(`体质 DC ${stun.dc} · ${stun.save === 'pending' ? '待豁免' : '震慑'}`, `CON DC ${stun.dc} · ${stun.save === 'pending' ? 'Save pending' : 'Stunned'}`)}</p><p>{l('失败则持续至施术者下一回合结束；在目标角色卡应用状态。', 'On failure, lasts until the end of your next turn; apply the condition on the target sheet.')}</p>{stun.save === 'pending' && <div className="flex flex-wrap gap-2">{(['passed', 'failed'] as const).map((save) => <button key={save} className={combatButton} disabled={busy} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'monk-stun-save', effectId: stun.id, save }); }}>{save === 'passed' ? l('目标豁免成功', 'Target saved') : l('目标豁免失败', 'Target failed save')}</button>)}</div>}</div>)}
     {resolution.error && <p role="alert">{l('更新未完成，请重试。', 'Update failed. Retry.')}</p>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import { UNARMED_STRIKE } from '../shared/martial-arts.js';
 import { DOMAIN_FEATURES } from '../shared/cleric-domain-effects.js';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import { BLADE_FLOURISH } from '../shared/bard-weapons.js';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated services');
 const ids:number[]=[];
-async function req(path:string,method='GET',body?:unknown){return fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});}
+async function req(path:string,method='GET',body?:unknown){return fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(path, method, body))});}
 async function read(id:number){return (await req(`/characters/${id}`)).json();}
 const state=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 async function act(id:number,selection:ClassCombatSelection,status=200){const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};

@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 """Resource-backed concentration rerolls and linked Hex, zh desktop/en mobile."""
 import json
 import os
@@ -13,6 +15,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 
 
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -47,18 +50,18 @@ try:
                 action(id, {'ability': 'roll-concentration-save', 'checkId': pending['id'], 'mode': 'normal' if fighter else 'advantage', 'rolls': [1] if fighter else [1, 2], 'genius': fighter})
                 page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
                 panel = page.get_by_test_id('concentration-check')
-                expect(panel).to_contain_text(l('失败，待处理', 'Failed, awaiting decision'))
+                expect(ready(panel, interact=False)).to_contain_text(l('失败，待处理', 'Failed, awaiting decision'))
                 reroll = panel.get_by_test_id(f'concentration-reroll-{method}')
-                expect(reroll.get_by_test_id('reroll-submit')).to_be_disabled()
-                if not fighter: reroll.get_by_test_id('reroll-die-index').select_option('1')
-                reroll.get_by_test_id('reroll-manual').check()
-                reroll.get_by_test_id('reroll-die').fill('21')
-                reroll.get_by_test_id('reroll-confirm').check()
-                expect(reroll.get_by_test_id('reroll-submit')).to_be_disabled()
-                reroll.get_by_test_id('reroll-die').fill('3' if fighter else '20')
+                expect(ready(reroll.get_by_test_id('reroll-submit'), interact=False)).to_be_disabled()
+                if not fighter: ready(reroll.get_by_test_id('reroll-die-index')).select_option('1')
+                ready(reroll.get_by_test_id('reroll-manual')).check()
+                ready(reroll.get_by_test_id('reroll-die')).fill('21')
+                ready(reroll.get_by_test_id('reroll-confirm')).check()
+                expect(ready(reroll.get_by_test_id('reroll-submit'), interact=False)).to_be_disabled()
+                ready(reroll.get_by_test_id('reroll-die')).fill('3' if fighter else '20')
                 assert reroll.get_by_test_id('reroll-submit').bounding_box()['height'] >= 44
-                reroll.get_by_test_id('reroll-submit').dblclick()
-                expect(panel).to_contain_text(l('专注保持', 'Concentration maintained'))
+                ready(reroll.get_by_test_id('reroll-submit')).dblclick()
+                expect(ready(panel, interact=False)).to_contain_text(l('专注保持', 'Concentration maintained'))
                 state = combat(id)
                 resource = 'rule:fighter:indomitable' if fighter else 'rule:monk:ki'
                 assert json.loads(record(id)['feature_resources_json'])[resource]['used'] == 1
@@ -66,8 +69,8 @@ try:
                 assert state['classState']['concentrationChecks'][0]['result']['dice'] == ([3] if fighter else [1, 20])
                 if fighter: assert state['classState']['artificer']['geniusUsed'] == 1
                 page.reload(wait_until='networkidle')
-                expect(panel).to_contain_text(l('本次已使用重掷', 'Rerolls used for this save'))
-                panel.scroll_into_view_if_needed()
+                expect(ready(panel, interact=False)).to_contain_text(l('本次已使用重掷', 'Rerolls used for this save'))
+                ready(panel).scroll_into_view_if_needed()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 assert not errors, errors
                 page.screenshot(path=str(artifacts / f'concentration-reroll-{method}-{lang}.png'))

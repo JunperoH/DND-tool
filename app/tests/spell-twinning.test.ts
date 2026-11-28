@@ -2,7 +2,8 @@ const advanceTestTurn=(actor:{resolve:(selection:{ability:'next-turn'|'start-own
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
-import { createCharacterRecord, loadCharacterRecord } from '../server/character-store.js';
+import { loadCharacterRecord } from '../server/character-store.js';
+import { createTrackedCharacterRecord as createCharacterRecord } from './tracked-fixture.js';
 import { queryOne, queryAll } from '../server/db.js';
 import { classCombatCommandSchema, resolveClassCombat, type ClassCombatSelection, type CombatRules } from '../shared/class-combat.js';
 import { combatStateSchema, readCombatState } from '../shared/combat.js';
@@ -136,9 +137,9 @@ haste.resolve({ability:'close-spell-twin',castId:paid,resolvedOrCancelled:true})
 assert.equal(haste.combat.concentration,'');
 assert.equal(prepareCastMetamagic(sorcerer().character,rules.spell('haste')!,'twinned',{castLevel:7,twin}).cost,7);
 
-const staged=sorcerer(20,['phantasmal-force']); twinCast(staged,'phantasmal-force',2); const stagedId=session(staged).cast.id;
+const staged=sorcerer(20,['mental-prison']); twinCast(staged,'mental-prison',6); const stagedId=session(staged).cast.id;
 assert.equal(session(staged).profile.kind,'manual'); assert.deepEqual(session(staged).instances.map(i=>i.target),twin.targets);
-for (const index of [0,1]) staged.resolve({ability:'spell-manual-damage',castId:stagedId,index,effect:'Phantasm touched',damageTriggered:true,groups:[{type:'psychic',amount:5+index}]});
+for (const index of [0,1]) staged.resolve({ability:'spell-manual-damage',castId:stagedId,index,effect:'Mental Prison damaged its target',damageTriggered:true,groups:[{type:'psychic',amount:5+index}]});
 assert.throws(()=>staged.resolve({ability:'spell-manual-next',castId:stagedId,expectedCount:2}),/which twin/);
 staged.resolve({ability:'spell-manual-next',castId:stagedId,expectedCount:2,twinTarget:1}); assert.equal(session(staged).instances[2].target,'Beta');
 staged.resolve({ability:'spell-target-save',castId:stagedId,index:0,number:1,saveAbility:'int',result:'failed',resolvedWithRequiredMode:true});
@@ -164,9 +165,9 @@ twinCast(seeingTwin,'hold-person',2,{twin:seenTwin});
 assert.deepEqual(seeingTwin.combat.classState.spellCasts[0].twinSightSources,[seeingSource,null]);
 assert.equal(seeingTwin.combat.classState.spellSaves[0].targets[0].surgeSightSourceId,seeingSource);assert.equal(seeingTwin.combat.classState.spellSaves[0].targets[1].surgeSightSourceId,undefined);
 advanceTestTurn(seeingTwin);twinCast(seeingTwin,'haste',3,{twin:seenTwin});assert.deepEqual(seeingTwin.combat.classState.spellTwins.at(-1)!.cast.twinSightSources,[seeingSource,null]);
-const blindTwin=sorcerer();blindTwin.character.combat_state_json=JSON.stringify(seeingState);blindTwin.resolve({ability:'apply-self-effect',name:'Blind',kind:'other',conditions:['blinded']});assert.throws(()=>twinCast(blindTwin,'haste',3,{twin:seenTwin}),/surge sight/);
+const blindTwin=sorcerer();blindTwin.character.combat_state_json=JSON.stringify(seeingState);blindTwin.resolve({ability:'apply-self-effect',name:'Blind',kind:'other',conditions:['blinded']});assert.throws(()=>twinCast(blindTwin,'haste',3,{twin:seenTwin}),/surge sight/i);
 const expired=seeingTwin.combat;expired.classState.sorcerer.surge!.seeInvisible!.seconds=0;seeingTwin.character.combat_state_json=JSON.stringify(expired);
-assert.throws(()=>twinCast(seeingTwin,'hold-person',2,{twin:seenTwin}),/surge sight/);
-assert.throws(()=>twinCast(sorcerer(),'haste',3,{twin:seenTwin}),/surge sight/);
+assert.throws(()=>twinCast(seeingTwin,'hold-person',2,{twin:seenTwin}),/surge sight/i);
+assert.throws(()=>twinCast(sorcerer(),'haste',3,{twin:seenTwin}),/surge sight/i);
 assert.deepEqual(readCombatState(seeingTwin.character.combat_state_json).classState.spellCasts[0].twinSightSources,[seeingSource,null]);
 console.log('PASS twin sight: per-target source, save propagation, expiry rejection and retained cast evidence');

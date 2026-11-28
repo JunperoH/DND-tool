@@ -1,3 +1,5 @@
+from combat_navigation import ready
+from tracked_fixture import tracked_creation_body
 import json,os,uuid,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -6,6 +8,7 @@ API,UI=os.environ['API_BASE_URL'],os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids=[]
 def api(path,method='GET',body=None):
+ body = tracked_creation_body(path, method, body)
  with urllib.request.urlopen(urllib.request.Request(API+path,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'},method=method)) as r:return json.load(r)
 def act(id,selection):return api(f'/characters/{id}/actions','POST',{'type':'resolveClassAction','selection':selection,'expectedRevision':api(f'/characters/{id}')['revision'],'requestId':str(uuid.uuid4())})
 try:
@@ -17,12 +20,12 @@ try:
    act(id,{'ability':'cast-spell','spellId':'cure-wounds','castingClass':'sorcerer','pool':'regular','slotLevel':2})
    context=browser.new_context(viewport={'width':1440 if lang=='zh' else 390,'height':1000 if lang=='zh' else 844});context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   page.get_by_role('button',name=l('全部','All'),exact=True).click();panel=page.get_by_test_id('combat-action-spell:cure-wounds').get_by_test_id('spell-healing-target');expect(panel).to_be_visible()
-   panel.get_by_test_id('healing-target').fill('Ally');panel.get_by_test_id('healing-eligible').check();panel.get_by_test_id('healing-dice').fill('9 2');expect(panel.get_by_test_id('roll-healing')).to_be_disabled();panel.get_by_test_id('healing-dice').fill('7 2');panel.get_by_test_id('roll-healing').click();expect(panel.get_by_test_id('healing-total')).to_contain_text('7, 2')
-   panel.get_by_test_id('healing-select-0').check();panel.get_by_test_id('healing-now').check();panel.get_by_test_id('healing-replacements').fill('1');panel.get_by_test_id('empower-healing').click();expect(panel.get_by_test_id('healing-total')).to_contain_text('1, 2');expect(panel.get_by_test_id('empower-healing')).to_have_count(0)
-   panel.get_by_test_id('apply-healing').click();expect(panel.get_by_test_id('healing-applied')).to_be_visible()
+   ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click();panel=page.get_by_test_id('combat-action-spell:cure-wounds').get_by_test_id('spell-healing-target');expect(ready(panel, interact=False)).to_be_visible()
+   ready(panel.get_by_test_id('healing-target')).fill('Ally');ready(panel.get_by_test_id('healing-eligible')).check();ready(panel.get_by_test_id('healing-dice')).fill('9 2');expect(ready(panel.get_by_test_id('roll-healing'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('healing-dice')).fill('7 2');ready(panel.get_by_test_id('roll-healing')).click();expect(ready(panel.get_by_test_id('healing-total'), interact=False)).to_contain_text('7, 2')
+   ready(panel.get_by_test_id('healing-select-0')).check();ready(panel.get_by_test_id('healing-now')).check();ready(panel.get_by_test_id('healing-replacements')).fill('1');ready(panel.get_by_test_id('empower-healing')).click();expect(ready(panel.get_by_test_id('healing-total'), interact=False)).to_contain_text('1, 2');expect(panel.get_by_test_id('empower-healing')).to_have_count(0)
+   ready(panel.get_by_test_id('apply-healing')).click();expect(ready(panel.get_by_test_id('healing-applied'), interact=False)).to_be_visible()
    result=api(f'/characters/{id}');state=json.loads(result['combat_state_json']);roll=state['classState']['sorcerer']['healing'][0]['targets'][0]['roll'];assert roll['values']==[1,2] and roll['original']==[7,2] and roll['applied'] and result['current_hp']==80
-   page.reload(wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click();expect(panel.get_by_test_id('healing-total')).to_contain_text('1, 2');expect(panel.get_by_test_id('healing-applied')).to_be_visible();panel.scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click();expect(ready(panel.get_by_test_id('healing-total'), interact=False)).to_contain_text('1, 2');expect(ready(panel.get_by_test_id('healing-applied'), interact=False)).to_be_visible();ready(panel).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
    artifacts=Path(os.environ['TEMP'])/'dnd-combat-acceptance';artifacts.mkdir(exist_ok=True);page.screenshot(path=str(artifacts/f'spell-healing-{lang}.png'));assert not errors,errors;context.close()
   browser.close()
  print('PASS spell healing UI: paid cast, invalid dice, chosen lower reroll, locked applied result, bilingual mobile and reload')

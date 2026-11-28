@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Inline Foe Slayer before/after rolls, using isolated actors in both languages."""
 import json
 import os
@@ -13,7 +14,10 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method,
                                      headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response:
@@ -37,37 +41,42 @@ try:
             zh=lang=='zh';l=lambda cn,en:cn if zh else en
             context=browser.new_context(viewport={'width':1440 if zh else 390,'height':1000 if zh else 844});context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
             page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            id=create();page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click()
+            id=create();page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
             row=page.get_by_test_id('combat-action-spell:thorn-whip')
             def start():
-                row.get_by_test_id('quick-cast-cantrip').click()
-                inst=row.get_by_test_id('spell-roll-instance-0').last
-                inst.get_by_label(l('录入实体骰','Enter physical dice'),exact=True).check()
-                inst.get_by_role('textbox',name=l('攻击目标','Attack target'),exact=True).fill('Dragon')
-                inst.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True).fill('10')
+                cast_button = ready(row.get_by_test_id('quick-cast-cantrip'))
+                prior_sessions = row.get_by_test_id('spell-roll-session').count()
+                with page.expect_response(lambda response: '/actions' in response.url and response.request.method == 'POST') as response:
+                    cast_button.click()
+                assert response.value.status == 200, response.value.text()
+                expect(row.get_by_test_id('spell-roll-session')).to_have_count(prior_sessions + 1)
+                inst=row.get_by_test_id('spell-roll-instance-0').first
+                ready(inst.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+                ready(inst.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Dragon')
+                ready(inst.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True)).fill('10')
                 return inst
             def enemy(container):
-                container.get_by_label(l('屠灭众敌资格','Foe Slayer eligibility'),exact=True).select_option('enemy')
-                container.get_by_label(l('屠灭目标生物类型','Foe Slayer target type'),exact=True).select_option('dragon')
+                ready(container.get_by_label(l('屠灭众敌资格','Foe Slayer eligibility'),exact=True)).select_option('enemy')
+                ready(container.get_by_label(l('屠灭目标生物类型','Foe Slayer target type'),exact=True)).select_option('dragon')
             def roll_damage(inst):
-                inst.get_by_test_id('spell-outcome-hit').click()
-                inst.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True).fill('2,2,2,2')
-                inst.get_by_test_id('spell-roll-damage').click();expect(inst.get_by_test_id('spell-damage-total')).to_have_text('8')
-            inst=start();enemy(inst.get_by_test_id('spell-foe-slayer-before'));inst.get_by_test_id('spell-roll-attack').click()
-            expect(inst.get_by_test_id('spell-attack-result')).to_contain_text('24');expect(inst.get_by_test_id('foe-slayer-receipt')).to_contain_text('+4');roll_damage(inst)
-            inst.get_by_test_id('spell-roll-applied').click()
-            next_turn(id);page.reload(wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click()
-            inst=start();inst.get_by_test_id('spell-roll-attack').click();expect(inst.get_by_test_id('spell-attack-result')).to_contain_text('20');inst.get_by_test_id('spell-outcome-miss').click()
-            aw=inst.get_by_test_id('foe-slayer-window-attack');enemy(aw);button=aw.get_by_role('button',name=l('追加屠灭众敌加值','Add Foe Slayer modifier'),exact=True);expect(button).to_be_disabled()
-            aw.get_by_label(l('此结果的效果尚未应用','The effects of this result have not been applied'),exact=True).check();before=record(id);button.dblclick();expect(inst.get_by_test_id('spell-attack-result')).to_contain_text('24');assert record(id)['revision']==before['revision']+1
+                ready(inst.get_by_test_id('spell-outcome-hit')).click()
+                ready(inst.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True)).fill('2,2,2,2')
+                ready(inst.get_by_test_id('spell-roll-damage')).click();expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('8')
+            inst=start();enemy(inst.get_by_test_id('spell-foe-slayer-before'));ready(inst.get_by_test_id('spell-roll-attack')).click()
+            expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('24');expect(ready(inst.get_by_test_id('foe-slayer-receipt'), interact=False)).to_contain_text('+4');roll_damage(inst)
+            ready(inst.get_by_test_id('spell-roll-applied')).click()
+            next_turn(id);page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+            inst=start();ready(inst.get_by_test_id('spell-roll-attack')).click();expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('20');ready(inst.get_by_test_id('spell-outcome-miss')).click()
+            aw=inst.get_by_test_id('foe-slayer-window-attack');enemy(aw);button=aw.get_by_role('button',name=l('追加屠灭众敌加值','Add Foe Slayer modifier'),exact=True);expect(ready(button, interact=False)).to_be_disabled()
+            ready(aw.get_by_label(l('此结果的效果尚未应用','The effects of this result have not been applied'),exact=True)).check();before=record(id);ready(button).dblclick();expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('24');assert record(id)['revision']==before['revision']+1
             roll_damage(inst)
-            next_turn(id);page.reload(wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click()
-            inst=start();inst.get_by_test_id('spell-roll-attack').click();roll_damage(inst)
-            dw=inst.get_by_test_id('foe-slayer-window-damage');enemy(dw);dw.get_by_label(l('此结果的效果尚未应用','The effects of this result have not been applied'),exact=True).check();dw.get_by_role('button',name=l('追加屠灭众敌加值','Add Foe Slayer modifier'),exact=True).click();expect(inst.get_by_test_id('spell-damage-total')).to_have_text('12')
+            next_turn(id);page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+            inst=start();ready(inst.get_by_test_id('spell-roll-attack')).click();roll_damage(inst)
+            dw=inst.get_by_test_id('foe-slayer-window-damage');enemy(dw);ready(dw.get_by_label(l('此结果的效果尚未应用','The effects of this result have not been applied'),exact=True)).check();ready(dw.get_by_role('button',name=l('追加屠灭众敌加值','Add Foe Slayer modifier'),exact=True)).click();expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('12')
             assert combat(id)['classState']['spellRolls'][-1]['instances'][0]['damage']['revision']==2
-            page.reload(wait_until='networkidle');page.get_by_role('button',name=l('全部','All'),exact=True).click();inst=row.get_by_test_id('spell-roll-instance-0').last;expect(inst.get_by_test_id('spell-damage-total')).to_have_text('12')
-            inst.get_by_test_id('spell-roll-applied').click();assert combat(id)['classState']['spellRolls'][-1]['instances'][0]['damage']['applied']
-            inst.get_by_test_id('spell-damage-result').scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'foe-slayer-spells-{lang}.png'))
+            page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click();inst=row.get_by_test_id('spell-roll-instance-0').first;expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('12')
+            ready(inst.get_by_test_id('spell-roll-applied')).click();assert combat(id)['classState']['spellRolls'][-1]['instances'][0]['damage']['applied']
+            ready(inst.get_by_test_id('spell-damage-result')).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'foe-slayer-spells-{lang}.png'))
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth');assert not errors,errors;context.close()
         browser.close()
     print('PASS Foe Slayer spell UI: ranger cantrip pre-roll modifier, post-roll miss recheck, double-click once, raw damage and adjusted live total/version, effect application, refresh, Chinese desktop and English 390px')

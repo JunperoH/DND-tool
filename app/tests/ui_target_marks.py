@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -13,7 +14,10 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     request = urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method,
                                      headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request) as response:
@@ -64,20 +68,20 @@ try:
             for spell in ['hex', 'hunters-mark']:
                 id = create(spell)
                 page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-                page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
+                ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
                 row = page.get_by_test_id('combat-action-spell:' + spell)
                 if spell == 'hunters-mark':
-                    row.get_by_test_id('quick-slot').select_option('regular:1')
+                    ready(row.get_by_test_id('quick-slot')).select_option('regular:1')
                 fields = row.get_by_test_id('mark-cast-fields')
-                expect(row.get_by_test_id('quick-cast')).to_be_disabled()
-                fields.get_by_label(l('标记目标', 'Marked target'), exact=True).fill('Guard')
+                expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
+                ready(fields.get_by_label(l('标记目标', 'Marked target'), exact=True)).fill('Guard')
                 if spell == 'hex':
-                    fields.get_by_label(l('诅咒属性检定', 'Hex ability checks'), exact=True).select_option('wis')
-                fields.get_by_label(l('目标是可见且在本次射程内的生物', 'Target is a visible creature within this spell’s range'), exact=True).check()
-                expect(row.get_by_test_id('quick-cast')).to_be_enabled()
-                row.get_by_test_id('quick-cast').dblclick()
+                    ready(fields.get_by_label(l('诅咒属性检定', 'Hex ability checks'), exact=True)).select_option('wis')
+                ready(fields.get_by_label(l('目标是可见且在本次射程内的生物', 'Target is a visible creature within this spell’s range'), exact=True)).check()
+                expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_enabled()
+                ready(row.get_by_test_id('quick-cast')).dblclick()
                 panel = row.get_by_test_id('target-mark-lifecycle')
-                expect(panel).to_contain_text('Guard')
+                expect(ready(panel, interact=False)).to_contain_text('Guard')
                 before = record(id)
                 mark = combat(id)['classState']['targetMark']
                 assert mark['target'] == 'Guard' and mark['state'] == 'active'
@@ -86,27 +90,27 @@ try:
                 assert len(combat(id)['classState']['spellCasts']) == 1
                 assert page.get_by_role('dialog').count() == 0, 'core flow must stay inline'
                 page.reload(wait_until='networkidle')
-                page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
-                expect(panel).to_contain_text('Guard')
-                expect(panel.get_by_role('button', name=l('记录目标归零', 'Record target at zero'), exact=True)).to_be_disabled()
-                panel.get_by_label(l('确认此目标实际降至 0 生命', 'Confirm this target actually dropped to 0 HP'), exact=True).check()
-                panel.get_by_role('button', name=l('记录目标归零', 'Record target at zero'), exact=True).click()
+                ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
+                expect(ready(panel, interact=False)).to_contain_text('Guard')
+                expect(ready(panel.get_by_role('button', name=l('记录目标归零', 'Record target at zero'), exact=True), interact=False)).to_be_disabled()
+                ready(panel.get_by_label(l('确认此目标实际降至 0 生命', 'Confirm this target actually dropped to 0 HP'), exact=True)).check()
+                ready(panel.get_by_role('button', name=l('记录目标归零', 'Record target at zero'), exact=True)).click()
                 transfer = panel.get_by_test_id('mark-transfer-fields')
-                expect(transfer).to_be_visible()
-                expect(panel.get_by_role('button', name=l('转移标记', 'Transfer mark'), exact=True)).to_be_disabled()
+                expect(ready(transfer, interact=False)).to_be_visible()
+                expect(ready(panel.get_by_role('button', name=l('转移标记', 'Transfer mark'), exact=True), interact=False)).to_be_disabled()
                 next_turn(id)
                 page.reload(wait_until='networkidle')
-                page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
-                transfer.get_by_label(l('新标记目标', 'New marked target'), exact=True).fill('Second guard — East gate')
-                transfer.get_by_label(l('目标是可见且在本次射程内的生物', 'Target is a visible creature within this spell’s range'), exact=True).check()
+                ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
+                ready(transfer.get_by_label(l('新标记目标', 'New marked target'), exact=True)).fill('Second guard — East gate')
+                ready(transfer.get_by_label(l('目标是可见且在本次射程内的生物', 'Target is a visible creature within this spell’s range'), exact=True)).check()
                 button = panel.get_by_role('button', name=l('转移标记', 'Transfer mark'), exact=True)
-                expect(button).to_be_enabled()
-                button.focus()
-                expect(button).to_be_focused()
+                expect(ready(button, interact=False)).to_be_enabled()
+                ready(button).focus()
+                expect(ready(button, interact=False)).to_be_focused()
                 assert button.bounding_box()['height'] >= 44
                 button.press('Enter')
                 expect(panel.get_by_test_id('mark-transfer-fields')).to_have_count(0)
-                expect(panel).to_contain_text('Second guard — East gate')
+                expect(ready(panel, interact=False)).to_contain_text('Second guard — East gate')
                 after = record(id)
                 assert after['pact_slots_used'] == before['pact_slots_used']
                 assert after['spell_slots_used_json'] == before['spell_slots_used_json']
@@ -115,14 +119,14 @@ try:
                 assert mark['hexAbility'] == ('wis' if spell == 'hex' else None)
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 panel.screenshot(path=str(artifacts / f'mark-{spell}-{lang}.png'))
-                panel.get_by_label(l('标记结束原因', 'Reason for ending mark'), exact=True).select_option('concentration-failed')
-                panel.get_by_role('button', name=l('结束标记', 'End mark'), exact=True).click()
-                expect(panel).to_contain_text(l('此标记已结束', 'This mark has ended'))
+                ready(panel.get_by_label(l('标记结束原因', 'Reason for ending mark'), exact=True)).select_option('concentration-failed')
+                ready(panel.get_by_role('button', name=l('结束标记', 'End mark'), exact=True)).click()
+                expect(ready(panel, interact=False)).to_contain_text(l('此标记已结束', 'This mark has ended'))
                 assert combat(id)['concentration'] == ''
                 assert len(combat(id)['classState']['spellCasts']) == 1
                 page.reload(wait_until='networkidle')
-                page.get_by_role('button', name=l('全部', 'All'), exact=True).click()
-                expect(panel).to_contain_text(l('此标记已结束', 'This mark has ended'))
+                ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
+                expect(ready(panel, interact=False)).to_contain_text(l('此标记已结束', 'This mark has ended'))
             assert not errors, errors
             context.close()
         browser.close()

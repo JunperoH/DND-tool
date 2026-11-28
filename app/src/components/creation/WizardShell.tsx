@@ -1,10 +1,13 @@
 import { useWorkflowLocale } from '@/lib/workflow-locale';
-import i18n from '@/i18n';
-import { workflowText } from '@/lib/workflow-locale';
 import { earlyStepText } from './early-step-locale';
 import { spellEquipmentText } from './spell-equipment-locale';
 import { featureStepMessage } from '@/lib/feature-step-locale';
 import { useEffect } from 'react';
+import { Link, useBlocker } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DEFAULT_EXPANSION_RULE_SOURCES } from '@/lib/source-labels';
+import type { DraftNotice } from '@/lib/wizard-draft';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import {
@@ -14,6 +17,7 @@ import {
 } from '@/stores/character-creation';
 import { validatePointBuy } from '@/engine/ability-scores';
 import { Button } from '@/components/ui/button';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import RulesSetupStep from './RulesSetupStep';
 import RaceStep from './RaceStep';
 import ClassStep from './ClassStep';
@@ -83,7 +87,13 @@ function getStepValidation(
   }
 }
 
-export default function WizardShell() {
+export default function WizardShell({ title, characterId, draftNotice, onDiscard }: {
+  title: string;
+  characterId?: string;
+  draftNotice: DraftNotice | null;
+  onDiscard: () => void;
+}) {
+  const { t } = useTranslation();
   const { tx, language } = useWorkflowLocale();
   const currentStep = useWizardStore((s) => s.currentStep);
   const totalSteps = useWizardStore((s) => s.totalSteps);
@@ -98,72 +108,57 @@ export default function WizardShell() {
   const isLastStep = currentStep === totalSteps - 1;
   const progress = Math.round(((currentStep + 1) / totalSteps) * 100);
 
-  // ── Unsaved-changes guard ──────────────────────────────────────────
+  const blocker = useBlocker(() => {
+    if (draftNotice !== 'unavailable') return false;
+    const current = useWizardStore.getState();
+    return isWizardStateDirty(current) || current.furthestStep > 0 ||
+      current.enabledExpansionSources.length !== DEFAULT_EXPANSION_RULE_SOURCES.length ||
+      DEFAULT_EXPANSION_RULE_SOURCES.some(source => !current.enabledExpansionSources.includes(source));
+  });
   useEffect(() => {
-    // 1. Browser close / tab close
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isWizardStateDirty(useWizardStore.getState())) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
+    if (draftNotice !== 'unavailable') return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
-
-    // 2. SPA in-app navigation guard — intercept history.pushState/replaceState
-    const originalPushState = window.history.pushState.bind(window.history);
-    const originalReplaceState = window.history.replaceState.bind(window.history);
-
-    const patchedPushState: typeof originalPushState = (...args) => {
-      if (isWizardStateDirty(useWizardStore.getState())) {
-        const confirmed = window.confirm(workflowText('有未保存的更改，确定要离开吗？', i18n.language));
-        if (!confirmed) return;
-      }
-      originalPushState(...args);
-    };
-
-    const patchedReplaceState: typeof originalReplaceState = (...args) => {
-      if (isWizardStateDirty(useWizardStore.getState())) {
-        const confirmed = window.confirm(workflowText('有未保存的更改，确定要离开吗？', i18n.language));
-        if (!confirmed) return;
-      }
-      originalReplaceState(...args);
-    };
-
-    window.history.pushState = patchedPushState;
-    window.history.replaceState = patchedReplaceState;
-
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      window.history.pushState = originalPushState;
-      window.history.replaceState = originalReplaceState;
-    };
-  }, []);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [draftNotice]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      <header className="relative overflow-hidden border border-black bg-[#1a1a19] px-5 py-6 text-white shadow-[0_14px_34px_rgba(30,25,21,0.13)] sm:px-7">
-        <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d4bb90]">{tx("角色创建工作流")}</p>
-            <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">{tx("创建角色")}</h1>
-            <p className="mt-2 text-sm text-white/62">
-              {tx("第")}{currentStep + 1} / {totalSteps} {tx("步 ·")}<span className="font-semibold text-white">{tx(STEP_LABELS[currentStep])}</span>
-            </p>
-          </div>
-          <div className="w-full sm:max-w-sm">
-            <div className="mb-2 flex items-center justify-between text-xs font-medium text-white/62">
-              <span>{tx("建卡进度")}</span>
-              <span className="tabular-nums text-white">{progress}%</span>
-            </div>
-            <div className="h-1.5 overflow-hidden bg-white/14" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-              <div className="h-full bg-primary transition-transform duration-300 ease-out" style={{ transform: `scaleX(${progress / 100})`, transformOrigin: 'left' }} />
-            </div>
-          </div>
+    <div className="mx-auto max-w-7xl space-y-4">
+      <Dialog open={blocker.state === 'blocked'} onOpenChange={open => { if (!open) blocker.reset?.(); }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t('wizardDraft.unavailable')}</DialogTitle>
+            <DialogDescription>{t('common.unsavedChanges')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => blocker.reset?.()}>{t('actions.cancel')}</Button>
+            <Button variant="destructive" onClick={() => blocker.proceed?.()}>{t('wizardDraft.leave')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <header className="tabletop-heading flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {tx("第")}{currentStep + 1} / {totalSteps} {tx("步 ·")}<strong className="text-foreground">{tx(STEP_LABELS[currentStep])}</strong>
+          </p>
         </div>
+        {characterId && <Link to={`/characters/${characterId}#tab=abilities`} className="forge-button px-4">{t('wizardDraft.backToSheet')}</Link>}
+        {draftNotice && <div className="flex basis-full flex-wrap items-center gap-x-3">
+          <p role="status" className={`text-sm ${draftNotice === 'saved' ? 'text-muted-foreground' : 'text-warning'}`}>
+            {t(`wizardDraft.${draftNotice}`)}
+          </p>
+          <ConfirmAction trigger={<button type="button" className="text-sm text-brass underline underline-offset-4">{t('wizardDraft.discard')}</button>}
+            title={t('wizardDraft.discard')} description={t('wizardDraft.discardDescription')} actionLabel={t('wizardDraft.discard')}
+            onConfirm={async () => onDiscard()} />
+        </div>}
+        <progress className="wizard-progress" value={progress} max={100} aria-label={tx('建卡进度')} />
       </header>
 
-      <div className="border border-border bg-card p-3 lg:hidden">
+      <div className="material-panel p-3 lg:hidden">
         <label htmlFor="wizard-step-select" className="mb-2 block text-xs font-semibold text-muted-foreground">
           {tx("跳转到已解锁步骤")}</label>
         <select
@@ -180,7 +175,7 @@ export default function WizardShell() {
       </div>
 
       <div>
-        <nav className="sticky top-20 z-30 hidden grid-cols-11 border border-black bg-[#242321] shadow-[0_8px_20px_rgba(24,20,17,0.14)] lg:grid" aria-label={tx("角色创建步骤")}>
+        <nav className="wizard-steps sticky top-[4.25rem] z-30 hidden grid-cols-11 border border-frame lg:grid" aria-label={tx("角色创建步骤")}>
           {STEP_LABELS.map((label, index) => {
             const isCurrent = index === currentStep;
             const isCompleted = index < currentStep;
@@ -194,25 +189,10 @@ export default function WizardShell() {
                 disabled={isLocked}
                 aria-current={isCurrent ? 'step' : undefined}
                 title={isLocked ? tx("请先完成当前步骤") : undefined}
-                className={[
-                  'group relative flex min-h-16 flex-col items-center justify-center gap-1 border-r border-white/10 px-1.5 text-center text-xs font-medium transition-[background-color,color] duration-150 ease-out last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white',
-                  isCurrent
-                    ? 'bg-primary text-white after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-white'
-                    : isCompleted
-                      ? 'bg-white/6 text-white hover:bg-white/10'
-                      : isLocked
-                        ? 'cursor-not-allowed text-white/30'
-                        : 'text-white/66 hover:bg-white/8 hover:text-white',
-                ].join(' ')}
+                data-completed={isCompleted || undefined}
+                className="wizard-step"
               >
-                <span className={[
-                  'flex size-5 items-center justify-center border text-[10px] font-semibold tabular-nums',
-                  isCurrent
-                    ? 'border-white/45 bg-black/10'
-                    : isCompleted
-                      ? 'border-[#d4bb90]/45 text-[#d4bb90]'
-                      : 'border-current/40',
-                ].join(' ')}>
+                <span className="wizard-step-marker" aria-hidden="true">
                   {isCompleted ? <Check className="size-3" strokeWidth={2.5} /> : index + 1}
                 </span>
                 <span className="max-w-full break-words">{tx(label)}</span>
@@ -221,13 +201,18 @@ export default function WizardShell() {
           })}
         </nav>
 
-        <div className="min-w-0 overflow-hidden border border-t-0 border-border bg-card shadow-[0_12px_36px_rgba(32,28,24,0.07)]">
+        <div className="material-panel min-w-0 lg:border-t-0">
           <div className="min-h-[400px] p-4 sm:p-6 lg:p-8">
             <ErrorBoundary><StepComponent step={currentStep} /></ErrorBoundary>
           </div>
 
           {!isLastStep && (
-            <div className="sticky bottom-20 z-20 flex flex-col gap-3 border-t border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between lg:static lg:p-5">
+            <div className="sticky bottom-[calc(58px+env(safe-area-inset-bottom))] z-20 grid grid-cols-2 items-center gap-2 border-t border-border bg-recess p-3 sm:flex sm:justify-between md:bottom-0 lg:p-4">
+              {!canProceed && validation.message && (
+                <p className="col-span-2 text-sm leading-5 text-warning sm:order-2" role="status">
+                  {tx(spellEquipmentText(featureStepMessage(earlyStepText(validation.message, language), language), language))}
+                </p>
+              )}
               <Button
                 variant="outline"
                 size="lg"
@@ -236,16 +221,9 @@ export default function WizardShell() {
               >
                 <ChevronLeft data-icon="inline-start" />
                 {tx("上一步")}</Button>
-              <div className="flex flex-col gap-3 sm:items-end">
-                {!canProceed && validation.message && (
-                  <p className="max-w-md text-sm leading-5 text-amber-800" role="status">
-                    {tx(spellEquipmentText(featureStepMessage(earlyStepText(validation.message, language), language), language))}
-                  </p>
-                )}
-                <Button size="lg" onClick={nextStep} disabled={!canProceed}>
-                  {tx("下一步")}<ChevronRight data-icon="inline-end" />
-                </Button>
-              </div>
+              <Button size="lg" className="sm:order-3" onClick={nextStep} disabled={!canProceed}>
+                {tx("下一步")}<ChevronRight data-icon="inline-end" />
+              </Button>
             </div>
           )}
         </div>

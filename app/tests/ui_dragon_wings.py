@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  with sync_playwright() as p:
@@ -48,15 +52,15 @@ try:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    panel=page.get_by_test_id('sorcerer-dragon-wings');button=panel.get_by_test_id('dragon-wings')
-   expect(button).to_be_disabled();panel.get_by_test_id('dragon-clothing').select_option('adapted');expect(button).to_be_disabled()
-   panel.get_by_test_id('dragon-armor-ready').check();button.click();expect(panel.get_by_test_id('dragon-flight-status')).to_contain_text('30');expect(button).to_be_disabled()
+   expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('dragon-clothing')).select_option('adapted');expect(ready(button, interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('dragon-armor-ready')).check();ready(button).click();expect(ready(panel.get_by_test_id('dragon-flight-status'), interact=False)).to_contain_text('30');expect(ready(button, interact=False)).to_be_disabled()
    assert len(state(id)['classState']['sorcerer']['dragonWings']['armorKeys'])==1
    api(f'/characters/{id}','PUT',{'custom_overrides_json':'{"speed":45}'});open_all(page,id,en)
-   expect(panel.get_by_test_id('dragon-flight-status')).to_contain_text('45');expect(page.get_by_text('Fly 45 ft' if en else '飞行 45 ft',exact=True)).to_be_visible()
-   panel.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('dragon-wings-en.png' if en else 'dragon-wings-zh.png')))
-   turn(id);open_all(page,id,en);button.click();expect(panel.get_by_test_id('dragon-flight-status')).to_contain_text('Dismissed' if en else '已收起');assert 'dragonWings' not in state(id)['classState']['sorcerer']
-   turn(id);open_all(page,id,en);panel.get_by_test_id('dragon-clothing').select_option('damage-accepted');panel.get_by_test_id('dragon-armor-ready').check();button.click()
-   runtime(id,{'type':'takeDamage','amount':100});open_all(page,id,en);expect(panel.get_by_test_id('dragon-flight-status')).to_contain_text('0');assert state(id)['classState']['sorcerer']['dragonWings'];expect(button).to_be_disabled()
+   expect(ready(panel.get_by_test_id('dragon-flight-status'), interact=False)).to_contain_text('45');expect(page.get_by_test_id('combat-overview')).to_contain_text('Fly 45 ft' if en else '飞行 45 ft')
+   ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('dragon-wings-en.png' if en else 'dragon-wings-zh.png')))
+   turn(id);open_all(page,id,en);ready(button).click();expect(ready(panel.get_by_test_id('dragon-flight-status'), interact=False)).to_contain_text('Dismissed' if en else '已收起');assert 'dragonWings' not in state(id)['classState']['sorcerer']
+   turn(id);open_all(page,id,en);ready(panel.get_by_test_id('dragon-clothing')).select_option('damage-accepted');ready(panel.get_by_test_id('dragon-armor-ready')).check();ready(button).click()
+   runtime(id,{'type':'takeDamage','amount':100});open_all(page,id,en);expect(ready(panel.get_by_test_id('dragon-flight-status'), interact=False)).to_contain_text('0');assert state(id)['classState']['sorcerer']['dragonWings'];expect(ready(button, interact=False)).to_be_disabled()
    assert not errors,errors;page.close()
   browser.close()
  print('PASS Dragon Wings UI: armor and clothing gates, own-turn bonus action, dynamic sheet flight, dismiss, refresh and unconscious persistence, bilingual/mobile')

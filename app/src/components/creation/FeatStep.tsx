@@ -1,3 +1,6 @@
+import { FeatureDescriptionContent } from '@/components/combat/FeatureRules'
+import { WizardChoiceList } from './WizardChoiceList'
+import { WizardSelectionFilter } from './WizardSelectionFilter'
 import {adeptReplacementPreview} from '../../../shared/adept-advancement';
 import {ADEPT_CHOICE} from '../../../shared/metamagic-points';
 import { useEffect, useMemo, useState } from 'react'
@@ -35,7 +38,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { featureStepName, featureStepDescription, featureChoiceWarning, featPrerequisiteMessage } from '@/lib/feature-step-locale'
+import { featureStepName, featureStepDescription, featureStepSource, featureChoiceWarning, featPrerequisiteMessage } from '@/lib/feature-step-locale'
 
 const ABILITY_LABELS: Record<AbilityKey, string> = {
   str: '力量',
@@ -132,6 +135,7 @@ export default function FeatStep() {
   const setStepValidation = useWizardStore((state) => state.setStepValidation)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [childLoadAttempt, setChildLoadAttempt] = useState(0)
+  const [selectedOnly, setSelectedOnly] = useState(false)
   const loadKey = [
     store.raceId,
     store.subraceId,
@@ -453,6 +457,14 @@ export default function FeatStep() {
   const raceFeatSelections = current?.raceFeatChoice
     ? store.featureChoices[current.raceFeatChoice.id] ?? []
     : []
+  const visibleOpportunities = (current?.opportunities ?? []).filter(opportunity => {
+    if (!selectedOnly) return true
+    const choice = levelChoiceFor(store.levelChoices, opportunity)
+    return choice?.type === 'feat' ? Boolean(choice.featId) : totalAsiPoints(choice) > 0
+  })
+  const visibleChildGroups = selectedOnly
+    ? childGroups.filter(group => store.featureChoices[group.choice.id]?.length)
+    : childGroups
   const raceFeatComplete = !current?.raceFeatChoice || (
     raceFeatSelections.length === current.raceFeatChoice.choose_count
     && raceFeatSelections.every(
@@ -540,11 +552,14 @@ export default function FeatStep() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold">{label('属性提升与专长', 'Ability improvements and feats')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {label('机会来自职业特性数据库；专长先决条件会按当前属性、护甲熟练和施法能力即时检查', 'Your class features grant these choices. Feat prerequisites are checked against your current abilities, armor proficiencies and spellcasting.')}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">{label('属性提升与专长', 'Ability improvements and feats')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {label('机会来自职业特性数据库；专长先决条件会按当前属性、护甲熟练和施法能力即时检查', 'Your class features grant these choices. Feat prerequisites are checked against your current abilities, armor proficiencies and spellcasting.')}
+          </p>
+        </div>
+        <WizardSelectionFilter selectedOnly={selectedOnly} onChange={setSelectedOnly} />
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -560,7 +575,11 @@ export default function FeatStep() {
         ))}
       </div>
 
-      {current?.raceFeatChoice && (
+      {selectedOnly && raceFeatSelections.length === 0 && visibleOpportunities.length === 0 && (
+        <p className="wizard-selection-empty" role="status">{label('尚未选择专长或属性提升。', 'No feats or ability improvements selected yet.')}</p>
+      )}
+
+      {current?.raceFeatChoice && (!selectedOnly || raceFeatSelections.length > 0) && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">
@@ -569,8 +588,9 @@ export default function FeatStep() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <FeatGrid
+            <FeatList
               feats={feats}
+              selectedOnly={selectedOnly}
               options={current.raceFeatOptions}
               selectedFeatId={
                 store.featureChoices[current.raceFeatChoice.id]?.[0]?.id
@@ -606,7 +626,7 @@ export default function FeatStep() {
         </Card>
       )}
 
-      {current?.opportunities.map((opportunity) => {
+      {visibleOpportunities.map((opportunity) => {
         const choice = levelChoiceFor(store.levelChoices, opportunity)
         const asiPoints = totalAsiPoints(choice)
         return (
@@ -728,8 +748,9 @@ export default function FeatStep() {
               )}
 
               {choice?.type === 'feat' && (
-                <FeatGrid
+                <FeatList
                   feats={feats}
+                  selectedOnly={selectedOnly}
                   selectedFeatId={choice.featId}
                   chosenFeatIds={chosenFeatIds}
                   prerequisites={prerequisiteMap}
@@ -758,7 +779,7 @@ export default function FeatStep() {
         </div>
       )}
 
-      {childGroups.length > 0 && (
+      {visibleChildGroups.length > 0 && (
         <div className="space-y-4">
           <div>
             <h3 className="text-lg font-medium">{label('专长附带选择', 'Choices granted by feats')}</h3>
@@ -766,8 +787,10 @@ export default function FeatStep() {
               {label('属性、语言、熟练项和专长分支同样使用数据库 choice ID 保存', 'Choose the abilities, languages, proficiencies and options granted by your feats. These choices are saved with your character.')}
             </p>
           </div>
-          {childGroups.map((group) => {
+          {visibleChildGroups.map((group) => {
             const selected = store.featureChoices[group.choice.id] ?? []
+            const featName = featureStepName(group.feat, locale)
+            const description = featureStepDescription(group.feat, locale)
             const acquisition = featAcquisition(
               group.feat.id,
               store.levelChoices,
@@ -796,17 +819,14 @@ export default function FeatStep() {
                   {group.feat.id === 'metamagic-adept' && adeptPreview && <p data-testid="adept-replacement-preview" role={adeptPreview.valid?'status':'alert'} className="mb-3 text-sm">{label(`可用替换机会 ${adeptPreview.available}；当前更换 ${adeptPreview.changes} 项。${adeptPreview.valid?'':'请保留更多原选项。'}`,`Replacement opportunities: ${adeptPreview.available}; changed options: ${adeptPreview.changes}. ${adeptPreview.valid?'':'Retain more original options.'}`)}</p>}
                   {group.feat.id === 'metamagic-adept' && <p className="mb-3 text-sm text-muted-foreground">{label('首次选择两项；以后每个新获得属性值提升的职业等级只能替换一项。休息、降级重升或移除专长不会恢复机会。', 'Choose two options initially. Each newly reached class level granting Ability Score Improvement permits one replacement. Resting, regaining levels or removing the feat does not restore opportunities.')}</p>}
                   {group.options.length === 0 ? (
-                    <p className="text-sm text-amber-700">
+                    <p className="text-sm text-warning">
                       {group.warnings.map((warning) => featureChoiceWarning(warning, locale)).join(zh ? '；' : ' ') || label('当前选择没有可用候选项', 'No options are available for this choice.')}
                     </p>
                   ) : (
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {group.options.map((option) => {
-                        const isSelected = selected.some(
-                          (item) => item.id === option.option_id,
-                        )
-                        const atMax = !isSelected
-                          && selected.length >= group.choice.choose_count
+                    <WizardChoiceList label={featureStepName(group.choice, locale)} selectedOnly={selectedOnly} groups={[{
+                      id: group.choice.id,
+                      items: group.options.map(option => {
+                        const isSelected = selected.some(item => item.id === option.option_id)
                         const stored: FeatureChoice = {
                           id: option.option_id,
                           choiceId: group.choice.id,
@@ -819,28 +839,23 @@ export default function FeatStep() {
                           name_en: option.name_en ?? option.option_id,
                           metadata_json: option.metadata_json,
                         }
-                        return (
-                          <button
-                            type="button"
-                            key={`${option.option_type}:${option.option_id}`}
-                            data-testid={`feat-option-${option.option_id}`}
-                            disabled={atMax}
-                            onClick={() =>
-                              store.toggleFeatureChoice(group.choice.id, stored)}
-                            className={[
-                              'rounded-lg border p-2.5 text-left text-sm transition-colors',
-                              isSelected
-                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                                : atMax
-                                  ? 'cursor-not-allowed opacity-40'
-                                  : 'hover:border-primary/50 hover:bg-muted/50',
-                            ].join(' ')}
-                          >
-                            {featureStepName(option, locale, option.option_id)}
-                          </button>
-                        )
-                      })}
-                    </div>
+                        return {
+                          id: `${option.option_type}:${option.option_id}`,
+                          name: featureStepName(option, locale, option.option_id),
+                          action: {
+                            selected: isSelected,
+                            disabled: !isSelected && selected.length >= group.choice.choose_count,
+                            testId: `feat-option-${option.option_id}`,
+                            toggle: () => store.toggleFeatureChoice(group.choice.id, stored),
+                          },
+                          details: () => <>
+                            <p className="text-sm font-medium text-brass">{featName}</p>
+                            {description && <FeatureDescriptionContent description={description} featureId={group.feat.id}
+                              locale={zh ? 'zh' : 'en'} caption={featName} />}
+                          </>,
+                        }
+                      }),
+                    }]} />
                   )}
                 </CardContent>
               </Card>
@@ -852,8 +867,9 @@ export default function FeatStep() {
   )
 }
 
-function FeatGrid({
+function FeatList({
   feats,
+  selectedOnly,
   options,
   selectedFeatId,
   chosenFeatIds,
@@ -861,6 +877,7 @@ function FeatGrid({
   onSelect,
 }: {
   feats: FeatSummary[]
+  selectedOnly: boolean
   options?: RuleChoiceOptionSummary[]
   selectedFeatId?: string
   chosenFeatIds: string[]
@@ -874,75 +891,37 @@ function FeatGrid({
   const allowed = options
     ? new Set(options.map((option) => option.option_id))
     : null
-  return (
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {feats
-        .filter((feat) => !allowed || allowed.has(feat.id))
-        .map((feat) => {
-          const selected = feat.id === selectedFeatId
-          const duplicate = !selected && chosenFeatIds.includes(feat.id)
-          const prerequisite = prerequisites.get(feat.id)
-            ?? { met: true, reasons: [] }
-          const disabled = duplicate || (!selected && !prerequisite.met)
-          const description = featureStepDescription(feat, locale)
-          const prerequisiteText = featureStepDescription({ description_en: feat.prerequisite_en, description_zh: feat.prerequisite_zh }, locale)
-          return (
-            <div key={feat.id} className="min-w-0">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onSelect(feat.id)}
-              className={[
-                'w-full rounded-lg border p-3 text-left transition-colors',
-                selected
-                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                  : disabled
-                    ? 'cursor-not-allowed border-border/40 opacity-50'
-                    : 'hover:border-primary/50 hover:bg-muted/50',
-              ].join(' ')}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-sm font-medium">
-                    {featureStepName(feat, locale)}
-                  </div>
-                  {zh && feat.name_zh && (
-                    <div className="text-xs text-muted-foreground">
-                      {feat.name_en}
-                    </div>
-                  )}
-                </div>
-                {selected && <Badge className="shrink-0">{label('已选', 'Selected')}</Badge>}
-              </div>
-              {prerequisiteText && (
-                <p className={[
-                  'mt-2 text-xs',
-                  prerequisite.met ? 'text-muted-foreground' : 'text-destructive',
-                ].join(' ')}>
-                  {label('先决条件：', 'Prerequisite: ')}{prerequisiteText}
-                </p>
-              )}
-              {!prerequisite.met && (
-                <p className="mt-1 text-xs text-destructive">
-                  {prerequisite.reasons.map((reason) => featPrerequisiteMessage(reason, feat, locale)).join(zh ? '；' : ' ')}
-                </p>
-              )}
-              {duplicate && (
-                <p className="mt-1 text-xs text-amber-700">{label('不能重复选择同一专长', 'You cannot select the same feat twice.')}</p>
-              )}
-              {description && (
-                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                  {description}
-                </p>
-              )}
-            </button>
-            {description && <details className="mt-1 px-1 text-xs">
-              <summary className="cursor-pointer text-primary">{label('完整描述', 'Full description')}</summary>
-              <p className="mt-2 whitespace-pre-wrap leading-relaxed">{description}</p>
-            </details>}
-            </div>
-          )
-        })}
-    </div>
-  )
+  const items = feats.filter(feat => !allowed || allowed.has(feat.id)).map(feat => {
+    const name = featureStepName(feat, locale)
+    const selected = feat.id === selectedFeatId
+    const duplicate = !selected && chosenFeatIds.includes(feat.id)
+    const prerequisite = prerequisites.get(feat.id)
+    const description = featureStepDescription(feat, locale)
+    const prerequisiteText = featureStepDescription({ description_en: feat.prerequisite_en, description_zh: feat.prerequisite_zh }, locale)
+    return {
+      id: feat.id,
+      name,
+      meta: feat.source ? featureStepSource(feat.source, locale) : undefined,
+      action: {
+        selected,
+        disabled: duplicate || (!selected && prerequisite?.met === false),
+        testId: `creation-feat-${feat.id}`,
+        toggle: () => onSelect(feat.id),
+      },
+      details: () => <>
+        {zh && feat.name_zh && <p className="text-sm text-muted-foreground">{feat.name_en}</p>}
+        {prerequisiteText && <p className={prerequisite?.met === false ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+          {label('先决条件　', 'Prerequisite · ')}{prerequisiteText}
+        </p>}
+        {prerequisite?.met === false && <p className="text-sm text-destructive">
+          {prerequisite.reasons.map(reason => featPrerequisiteMessage(reason, feat, locale)).join(zh ? '；' : ' ')}
+        </p>}
+        {duplicate && <p className="text-sm text-warning">{label('不能重复选择同一专长', 'You cannot select the same feat twice.')}</p>}
+        {description
+          ? <FeatureDescriptionContent description={description} featureId={feat.id} locale={zh ? 'zh' : 'en'} caption={name} />
+          : <p className="text-sm text-muted-foreground">{label('暂无描述', 'No description available.')}</p>}
+      </>,
+    }
+  })
+  return <WizardChoiceList label={label('专长列表', 'Feat list')} selectedOnly={selectedOnly} groups={[{ id: 'feats', items }]} />
 }

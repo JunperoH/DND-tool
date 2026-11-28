@@ -25,7 +25,7 @@ const parseDice = (text: string) => text.trim() ? text.trim().split(/[\s,，]+/)
 export function DruidTargetResults(props: Props) {
   const effects = readCombatState(props.character.combat_state_json).classState.druid.targets;
   if (!effects.length) return null;
-  return <section className={`min-w-0 space-y-4 rounded-lg border border-[#c9c2b8] bg-[#fffdfa] p-4 ${combatFocusSpacing}`} data-testid="druid-target-results">
+  return <section className={`min-w-0 space-y-4 rounded-lg border border-border bg-card p-4 ${combatFocusSpacing}`} data-testid="druid-target-results">
     <h3 className="font-semibold">{props.zh ? '形态攻击 · 目标效果' : 'Form attacks · target effects'}</h3>
     {effects.map(effect => <TargetResult key={effect.id} {...props} effect={effect} />)}
   </section>;
@@ -33,17 +33,17 @@ export function DruidTargetResults(props: Props) {
 
 export function TargetCheck({ zh, busy, escape, immune, dc, run, ability = 'STR' }: { zh: boolean; busy: boolean; escape: boolean; immune: boolean; dc: number; run: (input: CheckInput) => void; ability?: 'STR' | 'DEX' }) {
   const l = (cn: string, en: string) => zh ? cn : en;
-  const [method, setMethod] = useState<'' | 'passed' | 'failed' | 'roll'>(''), [bonus, setBonus] = useState('0'), [physical, setPhysical] = useState(''), [mode, setMode] = useState<CheckInput['mode']>('normal');
-  const dice = parseDice(physical), count = mode === 'normal' ? 1 : 2;
+  const [method, setMethod] = useState<'' | 'passed' | 'failed' | 'roll'>(''), [bonus, setBonus] = useState('0'), [mode, setMode] = useState<CheckInput['mode']>('normal');
+  const dice = parseDice(''), count = mode === 'normal' ? 1 : 2;
   const valid = method !== 'roll' || (bonus.trim() !== '' && Number.isInteger(Number(bonus)) && Math.abs(Number(bonus)) <= 100 && (!dice || (dice.length === count && dice.every(n => Number.isInteger(n) && n >= 1 && n <= 20))));
   return <div className="space-y-2" data-testid="target-check">
     {!immune && <select className={combatInput} aria-label={l('目标检定录入方式', 'Target check entry')} value={method} onChange={e => setMethod(e.target.value as typeof method)}>
-      <option value="">{l('选择实际结果或掷 d20', 'Choose actual outcome or roll d20')}</option><option value="failed">{l('实际失败', 'Reported failure')}</option><option value="passed">{l('实际成功', 'Reported success')}</option><option value="roll">{l('掷骰／录入实体骰', 'Roll / enter physical dice')}</option>
+      <option value="">{l('选择实际结果或掷 d20', 'Choose actual outcome or roll d20')}</option><option value="failed">{l('实际失败', 'Reported failure')}</option><option value="passed">{l('实际成功', 'Reported success')}</option><option value="roll">{l('掷骰', 'Roll')}</option>
     </select>}
     {!immune && method === 'roll' && <>
       <label className="block">{l('目标检定加值', 'Target check modifier')}<input className={combatInput} aria-label={l('目标检定加值', 'Target check modifier')} type="number" min="-100" max="100" value={bonus} onChange={e => setBonus(e.target.value)} /></label>
       <select className={combatInput} aria-label={l('目标检定模式', 'Target check mode')} value={mode} onChange={e => setMode(e.target.value as typeof mode)}><option value="normal">{l('普通', 'Normal')}</option><option value="advantage">{l('优势', 'Advantage')}</option><option value="disadvantage">{l('劣势', 'Disadvantage')}</option></select>
-      <input className={combatInput} aria-label={l('目标检定实体骰', 'Physical target check dice')} placeholder={l(`${count} 颗 d20；留空自动`, `${count} d20; blank to roll`)} value={physical} onChange={e => setPhysical(e.target.value)} />
+
     </>}
     <button className={combatPrimary} data-testid="resolve-target-check" disabled={busy || (!immune && (!method || !valid))} onClick={() => run(immune ? { outcome: 'passed', bonus: 0, mode: 'normal' } : method === 'roll' ? { bonus: Number(bonus), mode, rolls: dice } : { outcome: method as 'passed' | 'failed', bonus: 0, mode: 'normal' })}>
       {immune ? l('记录免疫', 'Record immunity') : escape ? l('结算挣脱', 'Resolve escape') : ability === 'DEX' ? l('结算敏捷豁免', 'Resolve DEX save') : l('结算力量豁免', 'Resolve STR save')} · DC {dc}
@@ -61,7 +61,7 @@ function TargetResult(props: Props & { effect: DruidTargetEffect }) {
   const event = readCombatState(character.combat_state_json).classState.events.find(event => event.id === resolution.lastId);
   const pending = effect.status === 'pending' || effect.status === 'pending-hit';
   const adjusted = ['bludgeoning', 'poison', 'psychic'].includes(damageType) ? 0 : Number(webDamage) * (damageType === 'fire' ? 2 : 1);
-  return <article className="min-w-0 space-y-3 border-t border-[#d6d0c7] pt-3 text-sm" data-testid="druid-target-effect">
+  return <article className="min-w-0 space-y-3 border-t border-border pt-3 text-sm" data-testid="druid-target-effect">
     <div><p className="break-words font-semibold">{effect.target} · {zh ? effect.name : effect.nameEn}</p><p className="mt-1">{druidTargetStatus[effect.status][zh ? 0 : 1]}</p></div>
     {effect.kind === 'prone' && effect.status === 'active' && <p>{l('目标倒地', 'Target is prone')}</p>}
     {effect.kind === 'grapple' && <p>{effect.restrained ? l('抓抱并束缚', 'Grappled and restrained') : l('抓抱', 'Grappled')} · {l('挣脱', 'Escape')} DC {effect.dc} · {l('此攻击最多抓抱', 'This attack can hold')} {effect.capacity} {l('个目标', 'targets')}</p>}
@@ -78,7 +78,7 @@ function TargetResult(props: Props & { effect: DruidTargetEffect }) {
     {effect.check && <p data-testid="target-check-result">{effect.check.reported ? l('已录入实际结果', 'Reported outcome') : `${effect.check.dice.join(', ')} ${effect.check.bonus >= 0 ? '+' : ''}${effect.check.bonus} = ${effect.check.total}`} · DC {effect.dc} · {effect.check.passed ? l('成功', 'Passed') : l('失败', 'Failed')}</p>}
     {!pending && <button className={combatButton} data-testid="apply-target-effect" disabled={busy || effect.applied} onClick={() => run({ ability: 'wild-shape-target-apply', id: effect.id })}>{effect.applied ? l('目标状态已同步', 'Target record updated') : l('确认已同步目标状态', 'Confirm target record updated')}</button>}
     {effect.bonus && <BonusAttack {...props} />}
-    {effect.status === 'active' && effect.kind !== 'prone' && <div className="space-y-2 border-t border-[#d6d0c7] pt-2">
+    {effect.status === 'active' && effect.kind !== 'prone' && <div className="space-y-2 border-t border-border pt-2">
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={actionConfirmed} onChange={e => setActionConfirmed(e.target.checked)} />{l('目标已使用动作尝试挣脱', 'Target used an action to attempt escape')}</label>
       {effect.kind === 'grapple' && <select className={combatInput} aria-label={l('挣脱检定属性', 'Escape check skill')} value={escapeMethod} onChange={e => setEscapeMethod(e.target.value as typeof escapeMethod)}><option value="athletics">{l('力量（运动）', 'Strength (Athletics)')}</option><option value="acrobatics">{l('敏捷（体操）', 'Dexterity (Acrobatics)')}</option></select>}
       <TargetCheck zh={zh} busy={busy || !actionConfirmed} escape immune={false} dc={effect.dc} run={input => { setActionConfirmed(false); run({ ability: 'wild-shape-target-escape', id: effect.id, ...input, method: escapeMethod, actionConfirmed: true }); }} />
@@ -102,28 +102,28 @@ function BonusAttack({ character, zh, busy, onAction, effect }: Props & { effect
   const l = (cn: string, en: string) => zh ? cn : en, combat = readCombatState(character.combat_state_json), shape = combat.classState.druid.shape, bonus = effect.bonus!;
   const action = shape?.form.actions.find(action => action.id === bonus.actionId), resolution = useCombatResolution(character, busy, onAction);
   const result = combat.history.find(r => r.id === (bonus.damageId ?? bonus.attackId));
-  const [prone, setProne] = useState(false), [within5, setWithin5] = useState(true), [physical, setPhysical] = useState(''), [mode, setMode] = useState<CheckInput['mode']>('normal'), [notCharmer, setNotCharmer] = useState(false), [fearVisible, setFearVisible] = useState(false);
+  const [prone, setProne] = useState(false), [within5, setWithin5] = useState(true), [mode, setMode] = useState<CheckInput['mode']>('normal'), [notCharmer, setNotCharmer] = useState(false), [fearVisible, setFearVisible] = useState(false);
   const [cleric, setCleric] = useState(() => clericDamageChoiceSchema.parse({}));
   const [classOptions,setClassOptions]=useState(()=>naturalClassOptionsSchema.parse({})),[bard,setBard]=useState<NaturalBardDraft>({slashingTargets:[],move:false});
   if (effect.status === 'pending') return <p>{l('豁免结算后确认目标倒地，可使用一次附赠攻击。', 'After the save, confirm the prone target to use one bonus attack.')}</p>;
   if (!bonus.eligible) return <p>{l('此次没有可用的附赠攻击。', 'No bonus attack is available from this hit.')}</p>;
   const valid = !!action && shape?.id === effect.shapeId && combat.classState.ownTurn && bonus.turn === combat.classState.turn && effect.status !== 'ended';
   if (!valid) return <p>{l('附赠攻击机会已过期或形态已结束。', 'The bonus attack opportunity expired or the form ended.')}</p>;
-  const conditions = activeConditions(character, combat), dice = parseDice(physical), currentMode = attackConditionMode(character, combat, mode, naturalReckless(character,combat,shape!.form,action!), { attackTarget: {target: effect.target, creature: true}, attribute: 'str', fearSourceVisible: fearVisible, ...naturalTargetMode(combat, effect.target, prone, within5) }).mode;
+  const conditions = activeConditions(character, combat), dice = parseDice(''), currentMode = attackConditionMode(character, combat, mode, naturalReckless(character,combat,shape!.form,action!), { attackTarget: {target: effect.target, creature: true}, attribute: 'str', fearSourceVisible: fearVisible, ...naturalTargetMode(combat, effect.target, prone, within5) }).mode;
   const disabled = busy || !effect.applied || !prone || cannotAct(character, combat) || !!bonus.damageId || (conditions.has('charmed') && !notCharmer) || (!bonus.attackId && sorceryBonusUsed(combat));
   const plan=(critical:boolean)=>{try{return naturalClassDamage(character,combat,shape!.form,action!,{creature:true,charge:false,critical,classOptions,target:effect.target,attackId:bonus.attackId});}catch{return null;}};
   const diceValid = (kind: 'attack' | 'damage', critical: boolean) => (kind==='attack'||!!plan(critical)) && (!dice || (dice.every(n => Number.isInteger(n) && n >= 1 && n <= 20) && dice.length === (kind === 'attack' ? currentMode === 'normal' ? 1 : 2 : naturalDiceCount(plan(critical)!.parts,critical,cleric.maximize))));
   const roll = (kind: 'attack' | 'damage', critical = false) => void resolution.run({ ability: 'wild-shape-roll', shapeId: shape!.id, actionId: action!.id, bonusId: effect.id, kind, cleric, classOptions, bard:{...bard,slashingTargets:bard.slashingTargets.map(s=>s.trim()).filter(Boolean)}, target: effect.target, creature: true, targetProne: prone, within5, hit: true, critical, mode, rolls: dice, targetNotCharmer: notCharmer, fearSourceVisible: fearVisible }).then(saved => { if (saved && kind === 'damage') setClassOptions(previous => ({...previous, favoredFoe: undefined})); });
-  return <div className="space-y-2 rounded border border-[#c9c2b8] bg-[#f3f1ec] p-3" data-testid="form-bonus-attack">
+  return <div className="space-y-2 rounded border border-border bg-recess p-3" data-testid="form-bonus-attack">
     <strong>{l('附赠攻击', 'Bonus attack')} · {zh ? naturalActionNames[action!.nameEn] ?? action!.nameEn : action!.nameEn} · {effect.target}</strong>
     <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={prone} onChange={e => setProne(e.target.checked)} />{l('同一目标当前仍倒地', 'The same target is still prone')}</label>
     <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={within5} onChange={e => setWithin5(e.target.checked)} />{l('目标在 5 尺内', 'Target is within 5 ft.')}</label>
     <select className={combatInput} aria-label={l('附赠形态攻击模式', 'Bonus form attack mode')} value={mode} onChange={e => setMode(e.target.value as typeof mode)}><option value="normal">{l('普通', 'Normal')}</option><option value="advantage">{l('优势', 'Advantage')}</option><option value="disadvantage">{l('劣势', 'Disadvantage')}</option></select>
-    <input className={combatInput} aria-label={l('附赠形态攻击实体骰', 'Physical bonus form dice')} placeholder={l('实体骰；留空自动', 'Physical dice; blank to roll')} value={physical} onChange={e => setPhysical(e.target.value)} />
+
     {conditions.has('charmed') && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={notCharmer} onChange={e => setNotCharmer(e.target.checked)} />{l('目标并未魅惑我', 'This target is not charming me')}</label>}
     {conditions.has('frightened') && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={fearVisible} onChange={e => setFearVisible(e.target.checked)} />{l('恐惧来源在视线内', 'The source of fear is visible')}</label>}
     <NaturalClassControls character={character} form={shape!.form} action={action!} zh={zh} disabled={busy||!!bonus.damageId} creature attackAction={false} options={classOptions} onChange={setClassOptions} bard={bard} onBard={setBard}/>
-    <DomainDamageOptions character={character} zh={zh} disabled={busy||!!bonus.damageId} parts={plan(bonus.natural===20)?.parts ?? []} rawDice target={effect.target} actionId={naturalSourceId(shape!.id,action!.id)} value={cleric} onChange={v=>setCleric(clericDamageChoiceSchema.parse(v))}/>
+    <DomainDamageOptions character={character} zh={zh} disabled={busy||!!bonus.damageId} parts={plan(bonus.natural===20)?.parts ?? []} target={effect.target} actionId={naturalSourceId(shape!.id,action!.id)} value={cleric} onChange={v=>setCleric(clericDamageChoiceSchema.parse(v))}/>
     {plan(bonus.natural===20)&&<p>{l('本次伤害骰数：','Damage dice: ')}{naturalDiceCount(plan(bonus.natural===20)!.parts,bonus.natural===20,cleric.maximize)}</p>}
     <div className="flex flex-wrap gap-2"><button className={combatButton} disabled={disabled || !!bonus.attackId || !diceValid('attack', false)} onClick={() => roll('attack')}>{l('附赠命中', 'Bonus attack roll')} +{action!.attackBonus}</button>
       {(bonus.natural === 20 ? [true] : [false, true]).map(critical => <button key={String(critical)} className={critical ? combatButton : combatPrimary} disabled={disabled || !naturalDomainReady(character,combat,cleric,naturalSourceId(shape!.id,action!.id),{target:effect.target,creature:true,attackId:bonus.attackId}) || bonus.natural === 1 || !diceValid('damage', critical)} onClick={() => roll('damage', critical)}>{critical ? l('附赠暴击伤害', 'Bonus critical damage') : l('附赠命中伤害', 'Bonus hit damage')}</button>)}

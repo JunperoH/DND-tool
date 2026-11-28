@@ -1,5 +1,6 @@
 export const RULE_SOURCE_LABELS: Record<string, string> = {
   phb2014: '玩家手册 2014',
+  srd2014: 'SRD 5.1',
   xgte2017: '珊娜萨的万事指南',
   tcoe2020: '塔莎的万事坩埚',
   mtof2018: '魔邓肯的众敌卷册',
@@ -8,9 +9,12 @@ export const RULE_SOURCE_LABELS: Record<string, string> = {
   ftod2021: '费资本的巨龙宝库',
   scc2021: '斯翠海文：混沌课程',
   gotg2023: '毕格比巨献：巨人之荣耀',
+  scag2015: '剑湾冒险者指南',
+  egw2020: 'Wildemount 探索者指南',
+  dmg2014: '城主指南 2014',
 }
 
-export const EXPANSION_RULE_SOURCES = [
+export const DEFAULT_EXPANSION_RULE_SOURCES = [
   'xgte2017',
   'tcoe2020',
   'mtof2018',
@@ -18,6 +22,14 @@ export const EXPANSION_RULE_SOURCES = [
   'motm2022',
   'ftod2021',
   'gotg2023',
+] as const
+
+export const EXPANSION_RULE_SOURCES = [
+  ...DEFAULT_EXPANSION_RULE_SOURCES,
+  'scag2015',
+  'egw2020',
+  'scc2021',
+  'dmg2014',
 ] as const
 
 export type ExpansionRuleSource = typeof EXPANSION_RULE_SOURCES[number]

@@ -3,19 +3,31 @@ import {surgeSightTargetAvailable} from './surge-sight-target.js';
 import {readCombatState} from './combat.js';
 import type { CharacterRecord } from './character-document.js';
 import { combatAbilityModifier, combatProficiency } from './combat-character.js';
+import { equipmentSpellSaveDcBonus } from './equipment-spell-dc.js';
 import { activeConditions } from './conditions.js';
 import type { CastMetamagic } from './spell-cast-state.js';
 import { SAVE_ABILITIES, type SpellTargetsChoice } from './spell-save-state.js';
 
 type Spell = { id?: string | number; spell_id?: string; dc_json?: string | null; damage_json?: string | null; desc_en?: string | null; desc_zh?: string | null };
 // Audited installed 2014 descriptions distinguish damage effects from save buffs.
-const saveBenefitsOnly = new Set(['beacon-of-hope', 'gaseous-form', 'haste', 'intellect-fortress']);
+const saveBenefitsOnly = new Set(['beacon-of-hope', 'fizban-platinum-shield', 'gaseous-form', 'guardian-of-nature', 'haste', 'heroes-feast', 'intellect-fortress']);
+const damageOnFirstSaveOnly = new Set(['holy-weapon', 'synaptic-static', 'wall-of-light']);
+const damageOnLaterSavesOnly = new Set(['phantasmal-killer', 'weird']);
 // Breath damage choices have no damage_json. Illusory Dragon's WIS fear save
 // and Tenser's end-of-spell CON save deal no damage, despite their other effects.
 const auditedDamageSaves: Record<string, Partial<Record<typeof SAVE_ABILITIES[number], 'half' | 'none' | 'other'>>> = {
   'arms-of-hadar': { str: 'half' }, 'ray-of-sickness': {}, 'heat-metal': {}, 'feeblemind': {},
   'dragon-breath': { dex: 'half' }, 'illusory-dragon': { int: 'half' },
   'tenser-transformation': {}, 'contact-other-plane': { int: 'none' },
+  'enlarge-reduce': {}, 'investiture-of-stone': {},
+  'ensnaring-strike': {}, 'thunderous-smite': {}, 'wrathful-smite': {}, 'tasha-caustic-brew': {}, 'phantasmal-force': {}, 'web': {},
+  'bestow-curse': {}, 'blinding-smite': {}, 'elemental-bane': {}, 'staggering-smite': {}, 'dream': {}, 'geas': {}, 'bones-of-the-earth': {},
+  'synaptic-static': { int: 'half' }, 'vitriolic-sphere': { dex: 'half' },
+  'enervation': { dex: 'other' }, 'maximilian-earthen-grasp': { str: 'other' }, 'mental-prison': { int: 'other' }, 'tsunami': { str: 'other' },
+  'wrath-of-nature': { dex: 'none' }, 'wall-of-ice': { dex: 'half', con: 'half' }, 'whirlwind': { dex: 'half' },
+  'storm-of-vengeance': { con: 'none', dex: 'half' },
+  'earthquake': { dex: 'other' }, 'transmute-rock': { dex: 'other' }, 'symbol': { con: 'other' },
+  'prismatic-spray': { dex: 'other' }, 'prismatic-wall': { dex: 'other' },
 };
 export function spellSavingThrow(spell: Spell) {
   const spellId = spell.spell_id ?? (typeof spell.id === 'string' ? spell.id : '');
@@ -25,22 +37,31 @@ export function spellSavingThrow(spell: Spell) {
   const ability = SAVE_ABILITIES.find((key) => key === data?.dc_type?.index);
   if (!ability) return null;
   const names = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'];
-  const abilities = [...new Set([ability, ...SAVE_ABILITIES.filter((_, i) => new RegExp(`${names[i]} saving throw`, 'i').test(spell.desc_en ?? ''))])];
+  const abilities = spellId === 'synaptic-static' || spellId === 'enlarge-reduce' ? [ability]
+    : [...new Set([ability, ...SAVE_ABILITIES.filter((_, i) => new RegExp(`${names[i]} saving throw`, 'i').test(spell.desc_en ?? ''))])];
   const recordedSuccess = data.dc_success === 'half' ? 'half' : data.dc_success === 'none' ? 'none' : 'other';
   const selfOnly = ['contact-other-plane', 'tenser-transformation'].includes(spellId);
   const damageSaves = auditedDamageSaves[spellId];
   const success = damageSaves?.[ability] ?? recordedSuccess;
   let hasDamage = false;
   try { const damage: unknown = JSON.parse(spell.damage_json ?? 'null'); hasDamage = !!damage && typeof damage === 'object' && Object.keys(damage).length > 0; } catch { /* Unknown damage remains a rules reference. */ }
-  return { ability, abilities, success, selfOnly, hasDamage: damageSaves ? Object.keys(damageSaves).length > 0 : hasDamage, damageSaves, fixedDc: selfOnly ? 15 : null, rules: spell.desc_zh ?? spell.desc_en ?? '', rulesEn: spell.desc_en ?? spell.desc_zh ?? '' } as const;
+  return { ability, abilities, success, selfOnly, hasDamage: damageSaves ? Object.keys(damageSaves).length > 0 : hasDamage, damageSaves,
+    damageSavePhase: damageOnFirstSaveOnly.has(spellId) ? 'first' : damageOnLaterSavesOnly.has(spellId) ? 'later' : undefined,
+    laterDamageSaveSuccess: spellId === 'immolation' ? 'none' : undefined,
+    fixedDc: selfOnly ? 15 : null, rules: spell.desc_zh ?? spell.desc_en ?? '', rulesEn: spell.desc_en ?? spell.desc_zh ?? '' } as const;
 }
+export function spellAbilityStatistics(character: CharacterRecord, castingAbility: typeof SAVE_ABILITIES[number], equipmentBonus = equipmentSpellSaveDcBonus(character)) {
+  const attackBonus = combatProficiency(character) + combatAbilityModifier(character, castingAbility);
+  return { castingAbility, attackBonus, dc: 8 + attackBonus + equipmentBonus };
+}
+
 export function spellCastingSaveDC(character: CharacterRecord, castingClass: string | null) {
   if (!castingClass) return null;
   const defaults: Record<string, typeof SAVE_ABILITIES[number]> = { bard: 'cha', sorcerer: 'cha', warlock: 'cha', paladin: 'cha', cleric: 'wis', druid: 'wis', ranger: 'wis', wizard: 'int', artificer: 'int', fighter: 'int', rogue: 'int' };
   const cls = character.classes.find((entry) => entry.class_id === castingClass);
   const candidate = cls?.spellcasting_ability ?? character.derived?.snapshot.spellcastingStats?.find((entry) => entry.classId === castingClass)?.ability ?? defaults[castingClass];
   const castingAbility = SAVE_ABILITIES.find((key) => key === candidate);
-  return castingAbility ? { castingAbility, dc: 8 + combatProficiency(character) + combatAbilityModifier(character, castingAbility) } : null;
+  return castingAbility ? spellAbilityStatistics(character, castingAbility) : null;
 }
 export const saveMetamagicErrors = {
   sight:['所选浪涌视力或视线确认无效；请核对目标、当前版本及全部云雾区域。','Surge sight or sight confirmation is invalid; check the target, current revision and every fog area.'],

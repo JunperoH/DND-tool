@@ -1,4 +1,6 @@
 import {hasPsychicDefenses} from '../shared/psychic-defenses.js';
+import { equipmentRule } from './equipment-rules.js';
+import { equipmentSpellSaveDcBonus } from '../shared/equipment-spell-dc.js';
 import { activeArmorModel } from '../shared/armor-model.js';
 import { arcaneArmor } from '../shared/arcane-armor.js';
 import { activeEnemies } from '../shared/ranger-enemies.js';
@@ -9,7 +11,7 @@ import { getDnd5eDb, queryAll, queryOne } from './db.js';
 import { attachRuleRelations, attachRuleRelationsToAll } from './rule-relations.js';
 import { resolveChoiceOptions } from './choice-resolver.js';
 import { buildCharacter } from '../src/engine/character-builder.js';
-import { parseJson, type RuleDataProvider, type RaceData, type RaceTraitData, type SubraceData, type ClassData, type SubclassData, type ClassFeatureData, type EquipmentData, type BackgroundData, type FeatData, type SpellData, type SkillData, type CharacterInput, type AbilityScores, type CustomBackgroundDefinition } from '../src/engine/types.js';
+import { parseJson, type RuleDataProvider, type RaceData, type RaceTraitData, type SubraceData, type ClassData, type SubclassData, type ClassFeatureData, type BackgroundData, type FeatData, type SpellData, type SkillData, type CharacterInput, type AbilityScores, type CustomBackgroundDefinition } from '../src/engine/types.js';
 import { createComputedSnapshot } from '../shared/computed-character.js';
 import type { CharacterRecord } from '../shared/character-document.js';
 
@@ -26,7 +28,7 @@ export class SqlRuleDataProvider implements RuleDataProvider {
   getSubrace(id: string) { return this.entity<SubraceData>('subraces', id, 'subrace'); }
   getClass(id: string) { return this.entity<ClassData>('classes', id, 'class'); }
   getSubclass(id: string) { return this.entity<SubclassData>('subclasses', id, 'subclass'); }
-  async getEquipment(id: string) { const item = await this.entity<EquipmentData>('equipment', id, 'equipment'); return id === this.arcaneArmorId ? {...item, str_minimum: 0} : item; }
+  async getEquipment(id: string) { const item = equipmentRule(this.db, id); if (!item) throw new Error(`Missing equipment: ${id}`); return id === this.arcaneArmorId ? {...item, str_minimum: 0} : item; }
   getBackground(id: string) { return this.entity<BackgroundData>('backgrounds', id, 'background'); }
   getFeat(id: string) { return this.entity<FeatData>('feats', id, 'feat'); }
   getSpell(id: string) { return this.entity<SpellData>('spells', id, 'spell'); }
@@ -64,6 +66,10 @@ export async function withCharacterDerivation(character: CharacterRecord | null)
     const proficiency = overrides.proficiencyBonus ?? character.custom_proficiency_bonus;
     const computed = proficiency == null ? baseline : await buildCharacter({ ...input, proficiencyBonusOverride: proficiency }, provider);
     const snapshot = createComputedSnapshot(computed);
+    const spellSaveDcBonus = equipmentSpellSaveDcBonus(character);
+    if (spellSaveDcBonus && snapshot.spellcastingStats) {
+      snapshot.spellcastingStats = snapshot.spellcastingStats.map(stat => ({ ...stat, saveDC: stat.saveDC + spellSaveDcBonus }));
+    }
     const stored = parseJson<{ maxHp?: number; pactSlots?: number; pactLevel?: number }>(character.computed_snapshot_json, {});
     // Existing max-HP defaults include the player's saved hit-die decisions.
     const armorBonus = infusionArmorBonus(character);

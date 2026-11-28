@@ -8,7 +8,7 @@ import {bendLuckSaveEvidence} from './bend-luck-state.js';
 import {incomingAttackEvidence} from './incoming-attack-state.js';
 import { customAttackStateSchema } from './custom-attack-state.js';
 import { initiativeStateSchema } from './initiative-state.js';
-import { tempHpSourceSchema } from './temp-hp-state.js';
+import { spellTempHpRecordsSchema, tempHpSourceSchema } from './temp-hp-state.js';
 import { toolCheckEvidenceSchema } from './tool-check-state.js';
 import { concentrationChecksSchema } from './concentration-check-state.js';
 import { artificerStateSchema, geniusEvidenceSchema, geniusSaveWindowSchema } from './artificer-state.js';
@@ -148,7 +148,7 @@ const classStateSchema = z.object({
   cleric: clericStateSchema.default(emptyClericState),
   effects: z.object({
     rage: z.object({ roundsLeft: z.number().int().min(1).max(10), sustained: z.boolean() }).nullable(),
-    reckless: z.boolean(), relentlessUses: z.number().int().min(0).max(100),
+    reckless: z.boolean(), recklessAttackEnded: z.boolean().optional(), relentlessUses: z.number().int().min(0).max(100),
   }).default(() => ({ rage: null, reckless: false, relentlessUses: 0 })),
   requests: z.array(z.string().uuid()).max(64),
   events: z.array(z.object({ id, name: z.string().max(120), nameEn: z.string().max(120),
@@ -160,7 +160,9 @@ export const combatStateSchema = z.object({
   turnMode: z.enum(['manual', 'tracked']).default('manual'),
   initiative: initiativeStateSchema.optional(),
   version: z.literal(1), presets: z.array(dicePresetSchema).max(40),
+  notes: z.array(z.object({ id, at: z.string().datetime(), text: z.string().trim().min(1).max(300) })).max(20).optional(),
   tempHpSource: tempHpSourceSchema.optional(),
+  spellTempHp: spellTempHpRecordsSchema.optional(),
   favorites: z.array(id).max(160), favoritesConfigured: z.boolean().default(false), history: z.array(rollRecordSchema).max(20),
   concentration: z.string().max(160),
   concentrationCastId: z.string().uuid().nullable().default(null),

@@ -128,8 +128,8 @@ function ModifierDisplay({ score }: { score: number }) {
     <span
       className={cn(
         'text-sm font-medium tabular-nums',
-        mod > 0 && 'text-green-600 dark:text-green-400',
-        mod < 0 && 'text-red-600 dark:text-red-400',
+        mod > 0 && 'text-success',
+        mod < 0 && 'text-destructive',
         mod === 0 && 'text-muted-foreground',
       )}
     >
@@ -250,7 +250,7 @@ function PointBuyTab({
 
       {/* Underspend warning (before full validation errors — separate amber style) */}
       {validation.totalCost > 0 && validation.totalCost < POINT_BUY_TOTAL && (
-        <div className="rounded-md bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-600 dark:text-amber-400">{isZh ? `需分配全部 27 点（还差 ${POINT_BUY_TOTAL - validation.totalCost} 点）` : `Allocate all 27 points (${POINT_BUY_TOTAL - validation.totalCost} remaining)`}</div>
+        <div className="rounded-md bg-warning-surface px-3 py-2 text-xs font-medium text-warning">{isZh ? `需分配全部 27 点（还差 ${POINT_BUY_TOTAL - validation.totalCost} 点）` : `Allocate all 27 points (${POINT_BUY_TOTAL - validation.totalCost} remaining)`}</div>
       )}
 
       {/* Validation errors */}
@@ -286,7 +286,7 @@ function PointBuyTab({
                   className={cn(
                     'ml-auto text-xs tabular-nums',
                     cost >= 7
-                      ? 'font-semibold text-amber-600 dark:text-amber-400'
+                      ? 'font-semibold text-warning'
                       : cost > 0
                         ? 'text-muted-foreground'
                         : 'text-muted-foreground/60',
@@ -951,20 +951,20 @@ function RacialBonusSection({ baseScores }: { baseScores: AbilityScores }) {
                       <td className="px-2 text-center tabular-nums">{base}</td>
                       <td className={cn(
                         'px-2 text-center tabular-nums',
-                        bonus > 0 && 'font-medium text-green-600 dark:text-green-400',
+                        bonus > 0 && 'font-medium text-success',
                       )}>
                         {bonus > 0 ? `+${bonus}` : bonus < 0 ? `${bonus}` : '—'}
                       </td>
                       <td className={cn(
                         'pl-2 text-center text-base font-semibold tabular-nums',
-                        finalScores[key] > 20 && 'text-amber-600 dark:text-amber-400',
+                        finalScores[key] > 20 && 'text-warning',
                       )}>
                         {final}
                       </td>
                       <td className={cn(
                         'pl-2 text-center tabular-nums',
-                        mod > 0 && 'text-green-600 dark:text-green-400',
-                        mod < 0 && 'text-red-600 dark:text-red-400',
+                        mod > 0 && 'text-success',
+                        mod < 0 && 'text-destructive',
                       )}>
                         {mod >= 0 ? `+${mod}` : `${mod}`}
                       </td>

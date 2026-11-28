@@ -11,6 +11,12 @@ import type { EquipmentData, SpellData } from '../src/engine/types.js';
 
 import { automaticSpellDamage, hasSpellDamage } from '../shared/spell-damage-source.js';
 import { spellSavingThrow } from '../shared/spell-save-rules.js';
+import { spellCastRecordSchema } from '../shared/spell-cast-state.js';
+import { spellSaveDamageRule, spellSaveProfileSchema } from '../shared/spell-save-state.js';
+import { openSpellRolls, resolveSpellRolls, type SpellRollSelection } from '../shared/spell-rolls.js';
+import { openSpellSaves, resolveSpellSaves } from '../shared/spell-saves.js';
+import { damageStagesForSession } from '../shared/spell-roll-rules.js';
+import { spellStageParts } from '../shared/spell-damage-stages.js';
 const SQL = await initSqlJs();
 const db = new SQL.Database();
 db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));
@@ -134,6 +140,49 @@ assert.equal(ongoing.runtime.spellSlotsUsed[2],1); assert.equal(session(ongoing)
 for (const id of ['cure-wounds','healing-word','sleep','color-spray','major-image','shield','silence','enhance-ability','control-weather','intellect-fortress']) assert.equal(hasSpellDamage(rules.spell(id)!),false,id);
 assert.equal(automaticSpellDamage({ id:'unknown',level:1,duration:'Instantaneous',damage_json:'{bad' },1,1),null);
 
+const rollPhase = (f: ReturnType<typeof c>, index: number, stageId: string, target = 'Target', die = (sides: number) => Math.min(sides, 3)) =>
+  f.resolve({ ability: 'spell-stage-damage', castId: session(f).cast.id, index, stageId, target, damageTriggered: true }, die);
+const nextPhase = (f: ReturnType<typeof c>) => f.resolve({ ability: 'spell-manual-next', castId: session(f).cast.id, expectedCount: session(f).instances.length });
+const missedArrow = c('wizard', 9, ['acid-arrow']); cast(missedArrow, 'acid-arrow', 4);
+rollPhase(missedArrow, 0, 'miss');
+assert.equal(session(missedArrow).instances[0].damage?.total, 9);
+assert.throws(() => nextPhase(missedArrow), /no remaining damage phase/);
+const landedArrow = c('wizard', 9, ['acid-arrow']); cast(landedArrow, 'acid-arrow', 4);
+assert.throws(() => rollPhase(landedArrow, 0, 'linger'), /available damage trigger/);
+rollPhase(landedArrow, 0, 'hit'); nextPhase(landedArrow);
+assert.throws(() => rollPhase(landedArrow, 1, 'linger', 'Wrong Target'), /available damage trigger/);
+rollPhase(landedArrow, 1, 'linger');
+assert.deepEqual(session(landedArrow).instances.map(instance => instance.damage?.total), [18, 12]);
+assert.equal(landedArrow.runtime.spellSlotsUsed[3], 1);
+
+const chaos = c('sorcerer', 5, ['chaos-bolt']); cast(chaos, 'chaos-bolt', 1);
+rollPhase(chaos, 0, 'hit'); nextPhase(chaos);
+assert.throws(() => rollPhase(chaos, 1, 'hit', 'target'), /available damage trigger/);
+const results = [2, 3, 4]; rollPhase(chaos, 1, 'hit', 'Other target', () => results.shift()!);
+assert.throws(() => nextPhase(chaos), /damage type first/);
+const chaosDamage = session(chaos).instances[1].damage!;
+const chooseChaos = { ability: 'spell-stage-chaos-type', castId: session(chaos).cast.id, index: 1,
+  damageId: chaosDamage.id, expectedDamageRevision: chaosDamage.revision } as const;
+assert.throws(() => chaos.resolve({ ...chooseChaos, damageType: 'thunder' }), /two base d8/);
+chaos.resolve({ ...chooseChaos, damageType: 'fire' });
+assert.ok(session(chaos).instances[1].damage?.parts.every(part => part.type === 'fire'));
+assert.throws(() => nextPhase(chaos), /no remaining damage phase/);
+
+const wall = c('wizard', 17, ['wall-of-ice']); cast(wall, 'wall-of-ice', 7);
+const wallId = session(wall).cast.id;
+wall.resolve({ ability: 'spell-roll-targets', castId: wallId, targets: ['Target'], eligibleTargets: true });
+wall.resolve({ ability: 'spell-target-save', castId: wallId, index: 0, number: 1, saveAbility: 'con', result: 'passed' });
+const wallSaveId = wall.combat.classState.spellSaves[0].targets[0].saves[0].id;
+function assignWallDamage(index: number) {
+  const damage = session(wall).instances[index].damage!;
+  wall.resolve({ ability: 'spell-save-damage', castId: wallId, index: 0, saveId: wallSaveId, mode: 'base', damageUsesThisSave: true,
+    groups: [{ type: 'cold', amount: damage.total }], sourceRoll: { id: damage.id, revision: damage.revision } });
+}
+rollPhase(wall, 0, 'appears'); nextPhase(wall);
+assert.throws(() => assignWallDamage(0), /different saving throw or target/);
+rollPhase(wall, 1, 'mist'); assignWallDamage(1);
+assert.equal(wall.combat.classState.spellSaves[0].targets[0].saves[0].damage?.total, 9);
+
 // Old paid casts can be restored once, without recharging. A deliberate close cannot reset their rerolls.
 const legacy = c(); cast(legacy,'arms-of-hadar',2); const old = legacy.combat, receipt = old.classState.spellCasts[0];
 old.classState.spellRolls=[]; receipt.rollsOpened=false; legacy.character.combat_state_json=JSON.stringify(old);
@@ -171,4 +220,122 @@ empowered.resolve({ability:'spell-empower',castId:session(empowered).cast.id,ind
 assert.equal(session(empowered).instances[0].damage!.total,11);
 assert.equal(empowered.runtime.featureResources['rule:sorcerer:font-of-magic'].used,2);
 
-console.log('Spell damage coverage: Arms of Hadar, shared level tables, class-neutral damage, mixed types, normal target saves, manual staged events, non-damage exclusions and paid-cast recovery passed');
+// Verify which saving throws can change damage, using the installed spell text and metadata.
+for (const id of ['fizban-platinum-shield', 'heroes-feast']) assert.equal(spellSavingThrow(rules.spell(id)!), null, id);
+for (const [id, ability, success] of [
+  ['enlarge-reduce', 'con', null], ['investiture-of-stone', 'dex', null],
+  ['vitriolic-sphere', 'dex', 'half'], ['wall-of-ice', 'con', 'half'],
+  ['storm-of-vengeance', 'dex', 'half'], ['storm-of-vengeance', 'con', 'none'],
+  ['synaptic-static', 'con', null], ['whirlwind', 'str', null], ['prismatic-wall', 'con', null],
+] as const) {
+  const profile = spellSaveProfileSchema.parse({ ...spellSavingThrow(rules.spell(id)!), dc: 15, castingAbility: 'cha' });
+  assert.equal(spellSaveDamageRule(profile, ability)?.success ?? null, success, id);
+}
+const synaptic = spellSaveProfileSchema.parse({ ...spellSavingThrow(rules.spell('synaptic-static')!), dc: 15, castingAbility: 'cha' });
+assert.equal(spellSaveDamageRule(synaptic, 'int', 1)?.success, 'half');
+assert.equal(spellSaveDamageRule(synaptic, 'int', 2), null);
+
+// Exercise settlement for every installed spell with a paid-cast fixture. Casting costs,
+// class access and the full V4 interaction are tested separately above and in the UI suite.
+const catalog = queryAll(ruleDb, 'SELECT * FROM spells ORDER BY id') as unknown as SpellData[];
+const actor = c('sorcerer', 20, []);
+const counts = { attack: 0, save: 0, manual: 0, noDamage: 0 };
+let checkedStageRolls = 0;
+const saveMismatches = new Set<string>();
+const die = (sides: number) => Math.min(3, sides);
+for (const spell of catalog) {
+  const combat = readCombatState(actor.character.combat_state_json);
+  const properties = { castingTime: spell.casting_time, range: spell.range, duration: spell.duration,
+    components: spell.components ?? null, material: spell.material ?? null, concentration: !!spell.concentration };
+  const receipt = spellCastRecordSchema.parse({ id: crypto.randomUUID(), at: new Date().toISOString(), turn: 1,
+    spellId: spell.id, name: spell.name_zh ?? spell.name_en, nameEn: spell.name_en, castingClass: 'sorcerer', availableSources: ['sorcerer'],
+    baseLevel: spell.level, castLevel: spell.level, pool: spell.level ? 'regular' : null, metamagic: null, sorceryPoints: 0,
+    original: properties, effective: properties });
+  const resolve = (selection: SpellRollSelection) => resolveSpellRolls(actor.character, actor.runtime, combat, selection, crypto.randomUUID(), die);
+  const targets = spellSavingThrow(spell);
+  openSpellRolls(actor.character, combat, spell, receipt);
+  const opened = combat.classState.spellRolls[0];
+  assert.equal(!!opened, hasSpellDamage(spell), spell.id);
+  if (!opened) {
+    assert.ok(!targets?.hasDamage, `${spell.id} claims damage without a damage record`);
+    counts.noDamage++;
+    continue;
+  }
+  const { id: castId } = receipt;
+  counts[opened.profile.kind]++;
+  if (opened.profile.kind === 'manual') {
+    for (const castLevel of new Set([spell.level, spell.level ? 9 : 0])) {
+      const paidCast = { ...receipt, castLevel };
+      const stages = damageStagesForSession(actor.character, { ...opened, cast: paidCast });
+      assert.ok(stages.length, `${spell.id} needs a staged damage profile`);
+      if (spell.id === 'magic-missile') {
+        const isolated = readCombatState(actor.character.combat_state_json);
+        openSpellRolls(actor.character, isolated, spell, paidCast);
+        resolveSpellRolls(actor.character, actor.runtime, isolated, { ability: 'surge-missile-roll', castId, targets: [{name:'First', darts: 2}, {name:'Other', darts: castLevel}], targetsVisibleInRange: true }, crypto.randomUUID(), die);
+        const missiles = isolated.classState.spellRolls[0].surgeMissiles!;
+        assert.deepEqual(missiles.targets.map(target => target.base), [8, castLevel * 4]);
+        assert.equal(missiles.manual, false);
+        assert.ok(combatStateSchema.safeParse(isolated).success, spell.id);
+        checkedStageRolls++;
+        continue;
+      }
+      for (const stage of stages) {
+        const isolated = readCombatState(actor.character.combat_state_json);
+        openSpellRolls(actor.character, isolated, spell, paidCast);
+        const active = isolated.classState.spellRolls[0];
+        const act = (selection: SpellRollSelection) => resolveSpellRolls(actor.character, actor.runtime, isolated, selection, crypto.randomUUID(), die);
+        const rollPhase = (phase: typeof stage, index: number, units = phase.units?.max) => {
+          const choice = phase.parts.flatMap(part => typeof part.type === 'string' ? [] : part.type)[0];
+          act({ ability: 'spell-stage-damage', castId, index, stageId: phase.id, target: 'Target', damageTriggered: true, damageType: choice, units });
+          const damage = active.instances[index].damage!;
+          const dice = spellStageParts(phase, active.cast, choice, units);
+          assert.equal(damage.stage?.id, phase.id, spell.id);
+          assert.equal(damage.manual, false, spell.id);
+          assert.deepEqual(damage.parts.map(part => part.dice.length), dice.map(part => part.count), spell.id);
+          assert.equal(damage.total, dice.reduce((sum, part) => sum + Math.floor(Math.max(0, part.count * die(part.sides) + part.bonus) / (part.divisor ?? 1)) * (part.repeat ?? 1), 0), spell.id);
+          checkedStageRolls++;
+        };
+        if (stage.save && (!active.profile.savingThrow?.abilities.includes(stage.save.ability) || !spellSaveDamageRule(active.profile.savingThrow, stage.save.ability, ['weird', 'phantasmal-killer'].includes(spell.id) ? 2 : 1))) saveMismatches.add(`${spell.id}/${stage.save.ability}`);
+        if (stage.after) {
+          rollPhase(stages.find(phase => phase.id === stage.after)!, 0);
+          act({ ability: 'spell-manual-next', castId, expectedCount: 1 });
+        }
+        rollPhase(stage, stage.after ? 1 : 0);
+        assert.ok(combatStateSchema.safeParse(isolated).success, `${spell.id}/${stage.id}`);
+      }
+    }
+  } else {
+    for (const [index, instance] of opened.instances.entries()) {
+      if (opened.profile.kind === 'attack') {
+        resolve({ ability: 'spell-roll-attack', castId, index, target: 'Target' });
+        assert.equal(instance.attack?.dice.length, 1, spell.id);
+        resolve({ ability: 'spell-roll-outcome', castId, index, attackId: instance.attack!.id, outcome: 'hit' });
+      }
+      resolve({ ability: 'spell-roll-damage', castId, index, triggerConfirmed: !!opened.profile.trigger, damageType: opened.profile.damageChoices[0] });
+      assert.equal(instance.damage?.total, opened.profile.parts.reduce((total, part) => total + part.count * die(part.sides) + part.bonus, 0), spell.id);
+    }
+    if (opened.profile.kind === 'save') {
+      assert.ok(targets?.hasDamage && opened.profile.savingThrow, spell.id);
+      openSpellSaves(actor.character, combat, spell, receipt, { targets: [{ name: 'Full', metamagic: false }, { name: 'Reduced', metamagic: false }], eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: false });
+      const saveSession = combat.classState.spellSaves[0], damage = opened.instances[0].damage!;
+      const rule = spellSaveDamageRule(saveSession.profile, saveSession.profile.ability);
+      assert.ok(rule && !rule.requiresFinal, spell.id);
+      const groups = Object.entries(damage.parts.reduce<Record<string, number>>((amounts, part) => ({ ...amounts, [part.type]: (amounts[part.type] ?? 0) + part.total }), {}));
+      for (const [index, result] of (['failed', 'passed'] as const).entries()) {
+        resolveSpellSaves(actor.character, actor.runtime, combat, { ability: 'spell-target-save', castId, index, number: 1, saveAbility: saveSession.profile.ability, result }, crypto.randomUUID(), die);
+        const targetSave = saveSession.targets[index].saves[0];
+        resolveSpellSaves(actor.character, actor.runtime, combat, { ability: 'spell-save-damage', castId, index, saveId: targetSave.id,
+          mode: 'base', groups: groups.map(([type, amount]) => ({ type: damage.parts.find(part => part.type === type)!.type, amount })),
+          sourceRoll: { id: damage.id, revision: damage.revision }, damageUsesThisSave: true }, crypto.randomUUID(), die);
+        const expected = result === 'failed' ? damage.total : rule.success === 'half' ? groups.reduce((total, [, amount]) => total + Math.floor(amount / 2), 0) : 0;
+        assert.equal(targetSave.damage?.total, expected, `${spell.id} (${result})`);
+      }
+    }
+  }
+  assert.ok(combatStateSchema.safeParse(combat).success, spell.id);
+}
+assert.equal(counts.manual, 122);
+assert.deepEqual([...saveMismatches], [], 'every applicable stage can use the corresponding target saving throw');
+console.log(`Spell catalog: ${catalog.length} entries, ${counts.attack} attack, ${counts.save} saving throw, ${counts.manual} staged spells (${checkedStageRolls} phase rolls), ${counts.noDamage} without a damage record`);
+
+console.log('Spell damage coverage: staged hit and miss, Chaos Bolt jumps, typed saves, level scaling, mixed damage, legacy events and paid-cast recovery passed');

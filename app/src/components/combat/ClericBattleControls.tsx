@@ -23,7 +23,7 @@ function DamageFlags({ value, onChange, zh }: { value: Modifiers; onChange: (val
   return <div className="flex flex-wrap gap-x-4">{(['resistant', 'vulnerable', 'immune'] as const).map((key, i) => <label key={key} className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0" checked={value[key]} onChange={(e) => onChange({ ...value, [key]: e.target.checked })} />{(zh ? ['该类型抗性', '该类型易伤', '该类型免疫'] : ['Resistance to this type', 'Vulnerability to this type', 'Immunity to this type'])[i]}</label>)}</div>;
 }
 function Notice({ resolution, zh }: { resolution: ReturnType<typeof useCombatResolution>; zh: boolean }) {
-  return resolution.error ? <p role="alert" className="text-sm text-[#a81f2b]">{zh ? '请检查回合、反应、次数和目标条件；结算失败不会扣费。' : 'Check the turn, reaction, uses and target conditions; failed resolutions spend nothing.'}</p> : null;
+  return resolution.error ? <p role="alert" className="text-sm text-primary">{zh ? '请检查回合、反应、次数和目标条件；结算失败不会扣费。' : 'Check the turn, reaction, uses and target conditions; failed resolutions spend nothing.'}</p> : null;
 }
 export function ClericBattleControls(props: Props & { ability: ClericBattleAbility }) {
   if (props.ability === 'war-priest') return <WarPriestControls {...props} />;
@@ -57,10 +57,10 @@ function StormControls(props: Props) {
   const [target, setTarget] = useState(''), [type, setType] = useState<'lightning' | 'thunder'>('lightning'), [confirmed, setConfirmed] = useState(false);
   const [targetNotCharmer, setTargetNotCharmer] = useState(false);
   const charmed = activeConditions(character, combat).has('charmed');
-  const [save, setSave] = useState<'pending' | 'passed' | 'failed'>('pending'), [damage, setDamage] = useState(''), [maximize, setMaximize] = useState(false);
+  const [save, setSave] = useState<'pending' | 'passed' | 'failed'>('pending'), [maximize, setMaximize] = useState(false);
   const [flags, setFlags] = useState<Modifiers>({ resistant: false, vulnerable: false, immune: false });
   const canMax = hasCombatFeature(character, 'cleric', 2, DOMAIN_FEATURES['destructive-wrath']);
-  const blocked = busy || cannotAct(character, combat) || combat.classState.reactionUsed || !remaining(character, 'wrath-of-the-storm') || !confirmed || !target.trim() || (charmed && !targetNotCharmer) || (damage !== '' && !validNumber(damage, 2, 16)) || (maximize && (!canMax || !channelLeft(character) || (damage !== '' && Number(damage) !== 16)));
+  const blocked = busy || cannotAct(character, combat) || combat.classState.reactionUsed || !remaining(character, 'wrath-of-the-storm') || !confirmed || !target.trim() || (charmed && !targetNotCharmer) || (maximize && (!canMax || !channelLeft(character)));
   return <div className="min-w-0 space-y-2 text-sm" data-testid="cleric-battle-wrath-of-the-storm">
     <p>{l(`剩余 ${remaining(character, 'wrath-of-the-storm')} 次 · 反应 · 2d8 · 敏捷 DC ${8 + combatProficiency(character) + combatAbilityModifier(character, 'wis')}`, `${remaining(character, 'wrath-of-the-storm')} uses left · Reaction · 2d8 · DEX DC ${8 + combatProficiency(character) + combatAbilityModifier(character, 'wis')}`)}</p>
     <label className="block space-y-1"><span>{l('风暴狂怒目标', 'Wrath target')}</span><input className={combatInput} maxLength={100} value={target} onChange={(e) => setTarget(e.target.value)} /></label>
@@ -69,10 +69,10 @@ function StormControls(props: Props) {
     <label className="block space-y-1"><span>{l('目标敏捷豁免', 'Target DEX save')}</span><select aria-label={l('目标敏捷豁免', 'Target DEX save')} className={combatInput} value={save} onChange={(e) => setSave(e.target.value as typeof save)}><option value="pending">{l('待目标掷骰', 'Awaiting target roll')}</option><option value="passed">{l('成功，伤害减半', 'Passed, half damage')}</option><option value="failed">{l('失败，全额伤害', 'Failed, full damage')}</option></select></label>
     {charmed && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={targetNotCharmer} onChange={(e) => setTargetNotCharmer(e.target.checked)} />{l('此目标不是魅惑我的生物', 'This target is not charming me')}</label>}
     <DamageFlags zh={zh} value={flags} onChange={setFlags} />
-    <label className="block space-y-1"><span>{l('2d8 合计（留空自动掷骰）', '2d8 total (blank to roll)')}</span><input className={combatInput} type="number" min={2} max={16} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>
+
     {canMax && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0" checked={maximize} onChange={(e) => setMaximize(e.target.checked)} /><span>{l(`毁灭狂怒取 16；消耗 1 次引导神力（剩余 ${channelLeft(character)}）`, `Destructive Wrath: use 16; spend 1 Channel Divinity (${channelLeft(character)} left)`)}</span></label>}
     {combat.classState.reactionUsed && <p>{l('本轮反应已使用，自己下回合开始时恢复。', 'Reaction already used; it returns at the start of your next turn.')}</p>}
-    <button className={combatPrimary} data-testid="resolve-storm" disabled={!!blocked} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'wrath-of-the-storm', target: target.trim(), visibleAttackerHitWithin5: true, reactionAvailable: true, damageType: type, save, maximize, targetNotCharmer, damage: damage === '' ? undefined : Number(damage), ...flags }).then((ok) => { if (ok) setConfirmed(false); }); }}>{l('风暴狂怒 · 结算并扣次', 'Wrath · resolve and spend use')}</button>
+    <button className={combatPrimary} data-testid="resolve-storm" disabled={!!blocked} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'wrath-of-the-storm', target: target.trim(), visibleAttackerHitWithin5: true, reactionAvailable: true, damageType: type, save, maximize, targetNotCharmer, damage: undefined, ...flags }).then((ok) => { if (ok) setConfirmed(false); }); }}>{l('风暴狂怒 · 结算并扣次', 'Wrath · resolve and spend use')}</button>
     <Notice resolution={resolution} zh={zh} /><ClericBattleResults {...props} kind="storm" />
   </div>;
 }
@@ -80,11 +80,11 @@ function SentinelControls(props: Props) {
   const { character, zh, busy } = props, l = (cn: string, en: string) => zh ? cn : en;
   const combat = readCombatState(character.combat_state_json), resolution = useCombatResolution(character, busy, props.onAction);
   const [self, setSelf] = useState(true), [target, setTarget] = useState(''), [confirmed, setConfirmed] = useState(false), [damage, setDamage] = useState('');
-  const [relentless, setRelentless] = useState(false), [relentlessRoll, setRelentlessRoll] = useState('');
+  const [relentless, setRelentless] = useState(false);
   const canRelentless = !!combat.classState.effects.rage && hasCombatFeature(character, 'barbarian', 11, 'relentless-rage');
   const [type, setType] = useState<Exclude<typeof DAMAGE_TYPES[number], 'healing'> | ''>('');
   const [flags, setFlags] = useState<Modifiers>({ resistant: false, vulnerable: false, immune: false });
-  const blocked = busy || cannotAct(character, combat) || combat.classState.reactionUsed || !remaining(character, 'sentinel-death-door') || !confirmed || (self ? !validNumber(damage, 0, 100000) : !target.trim()) || (self && relentless && relentlessRoll !== '' && !validNumber(relentlessRoll, 1, 20));
+  const blocked = busy || cannotAct(character, combat) || combat.classState.reactionUsed || !remaining(character, 'sentinel-death-door') || !confirmed || (self ? !validNumber(damage, 0, 100000) : !target.trim()) || (false && !validNumber('', 1, 20));
   return <div className="min-w-0 space-y-2 text-sm" data-testid="cleric-battle-sentinel-death-door">
     <p>{l(`剩余 ${remaining(character, 'sentinel-death-door')} 次 · 反应 · 暴击转为普通命中`, `${remaining(character, 'sentinel-death-door')} uses left · Reaction · Turn a critical into a normal hit`)}</p>
     <label className="block space-y-1"><span>{l('哨卫保护对象', 'Sentinel recipient')}</span><select aria-label={l('哨卫保护对象', 'Sentinel recipient')} className={combatInput} value={self ? 'self' : 'other'} onChange={(e) => { setSelf(e.target.value === 'self'); setConfirmed(false); }}><option value="self">{l('自己', 'Myself')}</option><option value="other">{l('其他生物', 'Another creature')}</option></select></label>
@@ -93,11 +93,11 @@ function SentinelControls(props: Props) {
       <label className="block space-y-1"><span>{l('普通命中的伤害', 'Normal-hit damage')}</span><input className={combatInput} type="number" min={0} max={100000} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>
       <select aria-label={l('普通命中伤害类型', 'Normal-hit damage type')} className={combatInput} value={type} onChange={(e) => setType(e.target.value as typeof type)}><option value="">{l('已处理减免的伤害', 'Damage after mitigation')}</option>{DAMAGE_TYPES.filter((entry) => entry !== 'healing').map((entry) => <option key={entry} value={entry}>{damageLabels[entry][zh ? 0 : 1]}</option>)}</select>
       {type && <DamageFlags zh={zh} value={flags} onChange={setFlags} />}
-      {canRelentless && <><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={relentless} onChange={(e) => setRelentless(e.target.checked)} />{l('降至 0 生命时使用坚韧狂暴', 'Use Relentless Rage if reduced to 0 HP')}</label>{relentless && <label className="block space-y-1"><span>{l('坚韧狂暴 d20（留空自动掷）', 'Relentless Rage d20 (blank to roll)')}</span><input className={combatInput} type="number" min={1} max={20} value={relentlessRoll} onChange={(e) => setRelentlessRoll(e.target.value)} /></label>}</>}
+      {canRelentless && <><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={relentless} onChange={(e) => setRelentless(e.target.checked)} />{l('降至 0 生命时使用坚韧狂暴', 'Use Relentless Rage if reduced to 0 HP')}</label></>}
     </> : <label className="block space-y-1"><span>{l('哨卫目标', 'Sentinel target')}</span><input className={combatInput} maxLength={100} value={target} onChange={(e) => setTarget(e.target.value)} /></label>}
     <label className="flex min-h-11 items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /><span>{self ? l('我刚被暴击命中，尚未扣血，且反应可用', 'I was just critically hit, damage is not applied yet, and my reaction is available') : l('30 尺内我能看见的目标刚被暴击命中，且反应可用', 'A visible creature within 30 ft was just critically hit; my reaction is available')}</span></label>
     <button className={combatPrimary} data-testid="resolve-sentinel" disabled={!!blocked} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'sentinel-death-door', self, target: self ? undefined : target.trim(), criticalHit: true, reactionAvailable: true, visibleWithin30: !self,
-      normalDamage: self ? Number(damage) : undefined, relentless: self && relentless, relentlessRoll: self && relentless && relentlessRoll !== '' ? Number(relentlessRoll) : undefined, damageType: self && type ? type : undefined, ...(self && type ? flags : {}) }).then((ok) => { if (ok) setConfirmed(false); }); }}>{l('取消暴击并扣次', 'Cancel critical and spend use')}</button>
+      normalDamage: self ? Number(damage) : undefined, relentless: self && relentless, relentlessRoll: self && relentless && false ? 0 : undefined, damageType: self && type ? type : undefined, ...(self && type ? flags : {}) }).then((ok) => { if (ok) setConfirmed(false); }); }}>{l('取消暴击并扣次', 'Cancel critical and spend use')}</button>
     <Notice resolution={resolution} zh={zh} /><ClericBattleResults {...props} kind="sentinel" />
   </div>;
 }
@@ -129,15 +129,15 @@ export function ClericBattleResults({ kind, ...props }: Props & { kind?: Receipt
     <button className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'cleric-battle-receipt', kind: type, id, mode: 'dismiss' })}>{l('关闭记录', 'Close record')}</button>
   </div>;
   return <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
-    {show('storm') && state.storms.map((entry) => <div key={entry.id} data-testid="storm-result" className="space-y-2 rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3">
+    {show('storm') && state.storms.map((entry) => <div key={entry.id} data-testid="storm-result" className="space-y-2 rounded-md border border-success-edge bg-success-surface p-3">
       <p className="font-semibold">{entry.target} · {l('风暴狂怒', 'Wrath of the Storm')}</p><p>2d8 {damageLabels[entry.type][zh ? 0 : 1]} = {entry.rolled}{entry.maximized ? l('（毁灭狂怒）', ' (Destructive Wrath)') : ''} · {l('敏捷 DC', 'DEX DC')} {entry.dc}</p>
       <p>{entry.save === 'pending' ? l('等待敏捷豁免', 'DEX save pending') : entry.save === 'passed' ? l('豁免成功，先减半向下取整', 'Save passed; halve and round down first') : l('豁免失败', 'Save failed')}{entry.resistant ? l(' · 抗性', ' · Resistance') : ''}{entry.vulnerable ? l(' · 易伤', ' · Vulnerability') : ''}{entry.immune ? l(' · 免疫', ' · Immunity') : ''}</p>
       {entry.damage !== null && <p data-testid="storm-final-damage" className="text-lg font-semibold">{l('目标伤害', 'Target damage')}: {entry.damage}{entry.applied ? l(' · 已处理', ' · Applied') : ''}</p>}
       {entry.save === 'pending' && <div className="flex flex-wrap gap-2">{(['passed', 'failed'] as const).map((save) => <button key={save} className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'storm-save', id: entry.id, save })}>{save === 'passed' ? l('目标豁免成功', 'Target save passed') : l('目标豁免失败', 'Target save failed')}</button>)}</div>}
       {controls('storm', entry.id, entry.applied, entry.save === 'pending')}
     </div>)}
-    {show('sentinel') && state.sentinels.map((entry) => <div key={entry.id} data-testid="sentinel-result" className="space-y-2 rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3"><p className="font-semibold">{entry.target} · {l('暴击已转为普通命中', 'Critical changed to a normal hit')}</p><p>{l('取消所有由暴击触发的效果。', 'Cancel all effects triggered by the critical hit.')}</p>{entry.self ? <p>{l(`普通命中伤害 ${entry.normalDamage}；临时生命减少 ${entry.tempHpLost}，生命减少 ${entry.hpLost}`, `Normal-hit damage ${entry.normalDamage}; temp HP lost ${entry.tempHpLost}, HP lost ${entry.hpLost}`)}</p> : <p>{entry.applied ? l('已在目标卡处理', 'Applied on target sheet') : l('在目标卡结算普通命中伤害。', 'Resolve normal-hit damage on the target sheet.')}</p>}{controls('sentinel', entry.id, entry.applied)}</div>)}
-    {show('soul') && state.souls.map((entry) => <div key={entry.id} data-testid="soul-result" className="space-y-2 rounded-md border border-[#b9ccc5] bg-[#edf3ef] p-3"><p className="font-semibold">{entry.target} · {l('守魂者', 'Keeper of Souls')}</p><p>{l(`${entry.enemy}：${entry.hitDice} 颗生命骰；${entry.self ? '实际恢复' : '可恢复'} ${entry.healing} 生命`, `${entry.enemy}: ${entry.hitDice} Hit Dice; ${entry.self ? 'restored' : 'can restore'} ${entry.healing} HP`)}</p>{entry.applied && <p>{l('已处理', 'Applied')}</p>}{controls('soul', entry.id, entry.applied)}</div>)}
+    {show('sentinel') && state.sentinels.map((entry) => <div key={entry.id} data-testid="sentinel-result" className="space-y-2 rounded-md border border-success-edge bg-success-surface p-3"><p className="font-semibold">{entry.target} · {l('暴击已转为普通命中', 'Critical changed to a normal hit')}</p><p>{l('取消所有由暴击触发的效果。', 'Cancel all effects triggered by the critical hit.')}</p>{entry.self ? <p>{l(`普通命中伤害 ${entry.normalDamage}；临时生命减少 ${entry.tempHpLost}，生命减少 ${entry.hpLost}`, `Normal-hit damage ${entry.normalDamage}; temp HP lost ${entry.tempHpLost}, HP lost ${entry.hpLost}`)}</p> : <p>{entry.applied ? l('已在目标卡处理', 'Applied on target sheet') : l('在目标卡结算普通命中伤害。', 'Resolve normal-hit damage on the target sheet.')}</p>}{controls('sentinel', entry.id, entry.applied)}</div>)}
+    {show('soul') && state.souls.map((entry) => <div key={entry.id} data-testid="soul-result" className="space-y-2 rounded-md border border-success-edge bg-success-surface p-3"><p className="font-semibold">{entry.target} · {l('守魂者', 'Keeper of Souls')}</p><p>{l(`${entry.enemy}：${entry.hitDice} 颗生命骰；${entry.self ? '实际恢复' : '可恢复'} ${entry.healing} 生命`, `${entry.enemy}: ${entry.hitDice} Hit Dice; ${entry.self ? 'restored' : 'can restore'} ${entry.healing} HP`)}</p>{entry.applied && <p>{l('已处理', 'Applied')}</p>}{controls('soul', entry.id, entry.applied)}</div>)}
     <Notice resolution={resolution} zh={zh} />
   </div>;
 }

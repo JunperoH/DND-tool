@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
     with sync_playwright() as p:
@@ -47,22 +51,22 @@ try:
             id=create(5,subclass_id='draconic',skill_prof_json='["persuasion"]',_classes=[{'class_id':'sorcerer','subclass_id':'draconic','level':5}],_features=[{'feature_id':f,'name':f} for f in ['dragon-ancestor','font-of-magic']])
             page=browser.new_page(viewport={'width':390 if en else 1440,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-            form=page.get_by_test_id('ability-check-form');expect(form.get_by_test_id('dragon-interaction')).to_be_visible()
-            form.get_by_label('Check to make' if en else '检定项目',exact=True).select_option('persuasion')
-            form.get_by_test_id('dragon-interaction-confirm').check();expect(form.get_by_test_id('roll-ability-check')).to_be_disabled()
-            form.get_by_test_id('dragon-interaction-target').fill('Ancient silver dragon')
-            expect(form.get_by_test_id('ability-check-preview')).to_contain_text('+11')
-            form.get_by_label('Enter physical check dice' if en else '录入本次实体骰',exact=True).check()
-            form.get_by_label('Raw d20 results (1 dice)' if en else '原始 d20 点数（1 颗）',exact=True).fill('10')
-            form.get_by_test_id('roll-ability-check').click()
+            form=page.get_by_test_id('ability-check-form');expect(ready(form.get_by_test_id('dragon-interaction'), interact=False)).to_be_visible()
+            ready(form.get_by_label('Check to make' if en else '检定项目',exact=True)).select_option('persuasion')
+            ready(form.get_by_test_id('dragon-interaction-confirm')).check();expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
+            ready(form.get_by_test_id('dragon-interaction-target')).fill('Ancient silver dragon')
+            expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('+11')
+            ready(form.get_by_label('Enter physical check dice' if en else '录入本次实体骰',exact=True)).check()
+            ready(form.get_by_label('Raw d20 results (1 dice)' if en else '原始 d20 点数（1 颗）',exact=True)).fill('10')
+            ready(form.get_by_test_id('roll-ability-check')).click()
             result=page.get_by_test_id('ability-check-result').first
-            expect(result.get_by_test_id('ability-check-total')).to_contain_text('21')
-            expect(result.get_by_test_id('check-dragon-evidence')).to_contain_text('+3')
+            expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('21')
+            expect(ready(result.get_by_test_id('check-dragon-evidence'), interact=False)).to_contain_text('+3')
             assert state(id)['classState']['abilityChecks'][-1]['dragonInteraction']['proficient']
-            form.get_by_label('Check to make' if en else '检定项目',exact=True).select_option('deception');expect(form.get_by_test_id('ability-check-preview')).to_contain_text('+5')
-            form.get_by_label('Check to make' if en else '检定项目',exact=True).select_option('wis');expect(form.get_by_test_id('roll-ability-check')).to_be_disabled()
-            result.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('dragon-ancestor-en.png' if en else 'dragon-ancestor-zh.png')))
-            open_all(page,id,en);expect(page.get_by_test_id('check-dragon-evidence')).to_contain_text('Ancient silver dragon');assert not errors,errors;page.close()
+            ready(form.get_by_label('Check to make' if en else '检定项目',exact=True)).select_option('deception');expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('+5')
+            ready(form.get_by_label('Check to make' if en else '检定项目',exact=True)).select_option('wis');expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
+            ready(result).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('dragon-ancestor-en.png' if en else 'dragon-ancestor-zh.png')))
+            open_all(page,id,en);expect(ready(page.get_by_test_id('check-dragon-evidence'), interact=False)).to_contain_text('Ancient silver dragon');assert not errors,errors;page.close()
         browser.close()
     print('PASS Dragon Ancestor UI: explicit dragon interaction, proficiency preview, CHA gate, result, reload, bilingual desktop and mobile')
 finally:

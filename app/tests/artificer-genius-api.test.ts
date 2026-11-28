@@ -1,10 +1,11 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 import { FLASH_OF_GENIUS } from '../shared/artificer-state.js';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 const base = process.env.API_BASE!; if (!base || /:3001(?:\/|$)/.test(base)) throw Error('Use isolated stack');
 const ids: number[] = [];
-const req = (path: string, method = 'GET', body?: unknown, revision?: number) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+const req = (path: string, method = 'GET', body?: unknown, revision?: number) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': String(revision) } : {}) }, body: body === undefined ? undefined : JSON.stringify(trackedCreationBody(path, method, body)) });
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const combat = (r: { combat_state_json: string }) => readCombatState(r.combat_state_json);
 async function create(extra = {}) {

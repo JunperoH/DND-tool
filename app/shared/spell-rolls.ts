@@ -1,4 +1,4 @@
-import {surgeMissileSelections,isSurgeMissile,resolveSurgeMissiles} from './surge-missiles.js';
+import {surgeMissileSelections,isSurgeMissile,hasMissileAllocation,resolveSurgeMissiles} from './surge-missiles.js';
 import {endSurgeInvisibility} from './wild-surge-state.js';
 import {tranceMinimum} from './trance-order-state.js';
 import {spellAttackD20} from './spell-roll-state.js';
@@ -18,29 +18,34 @@ import { planFoeSlayer,spendFoeSlayer,rememberFoeSlayerRoll } from './foe-slayer
 import { foeSlayerChoiceSchema } from './foe-slayer-state.js';
 import { planFavoredFoe, settleFavoredFoe } from './favored-foe.js';
 import { favoredFoeChoiceSchema } from './favored-foe-state.js';
-import { spellPresetRollChoice, rollSpellPresetParts } from './spell-preset-rolls.js';
+import { spellPresetRollChoice, rollSpellPresetParts, selectedSpellPresetParts } from './spell-preset-rolls.js';
 import { captureMarkAttack, markAttackParts } from './mark-attack.js';
 import { formTargetSchema, formAttackAdvantage, formHasTrait, rememberRampageHit, hasFormAttackTraits } from './druid-battle-state.js';
 import { z } from 'zod';
 import type { CharacterRecord } from './character-document.js';
 import type { CharacterRuntimeState } from './character-runtime.js';
-import { CharacterRuntimeError } from './character-runtime.js';
+import { advanceWildShapeLife, CharacterRuntimeError } from './character-runtime.js';
 import type { CombatState, RollRecord } from './combat.js';
 import type { SpellData } from '../src/engine/types.js';
 import type { SpellCastRecord } from './spell-cast-state.js';
 import { SPELL_DAMAGE_TYPES, spellRollSessionSchema, type SpellDamageRoll, type SpellRollSession } from './spell-roll-state.js';
-import { spellAttackDelivery, spellRollProfile } from './spell-roll-rules.js';
+import { damageStagesForSession, spellAttackDelivery, spellRollProfile } from './spell-roll-rules.js';
+import { availableSpellDamageStages, chaosBoltTypes, lockedStageType, spellDamagePartTotal, spellStageMatchesRecordedSave, spellStageParts } from './spell-damage-stages.js';
 import { knowsEmpoweredSpell, knowsSeekingSpell } from './spell-metamagic.js';
 import {spendMetamagicPoints} from './metamagic-points.js';
 import { combatAbilityModifier } from './combat-character.js';
 import { activeConditions, attackConditionMode, cannotAct } from './conditions.js';
 import { spellSaveSessionSchema } from './spell-save-state.js';
+import { spellTempHpSelections } from './temp-hp-state.js';
+import { recordSpellTempHp, reconcileSpellTempHp, resolveSpellTempHp } from './spell-temp-hp.js';
+import { advanceCombatTime } from './combat-time.js';
 
 const objectModifiers = z.array(z.object({ type: z.enum(SPELL_DAMAGE_TYPES), resistant: z.boolean().default(false), vulnerable: z.boolean().default(false), immune: z.boolean().default(false) })).max(13).default([]);
 const common = { castId: z.string().uuid(), index: z.number().int().min(0).max(19) };
 const positive = z.number().int().min(1).max(100);
 export const spellRollSelectionSchemas = [
   ...surgeMissileSelections,
+  ...spellTempHpSelections,
   z.object({ability:z.literal('spell-bombardment'),...common,damageId:z.string().uuid(),expectedDamageRevision:z.number().int().min(1),part:z.number().int().min(0).max(25),die:z.number().int().min(0).max(99),roll:positive.optional()}),
   empowerPresetHealingSelection,
   z.object({ability: z.literal('spell-grave-hit'), ...common, attackId: z.string().uuid(), graveId: z.string().uuid(), firstHit: z.literal(true)}),
@@ -53,6 +58,12 @@ export const spellRollSelectionSchemas = [
   z.object({ ability: z.literal('resume-spell-rolls'), castId: z.string().uuid() }),
   z.object({ ability: z.literal('spell-manual-damage'), surgeMaximumConfirmed:z.boolean().default(false), elementalAffinity:affinityChoiceSchema.optional(), ...common, ...spellPresetRollChoice, effect: z.string().trim().min(1).max(200), damageTriggered: z.literal(true),
     groups: z.array(z.object({ type: z.enum(SPELL_DAMAGE_TYPES), amount: z.number().int().min(0).max(100000) })).min(1).max(12) }),
+  z.object({ ability: z.literal('spell-stage-damage'), ...common, ...spellPresetRollChoice,
+    stageId: z.string().min(1).max(48), target: z.string().trim().max(100).default(''), damageTriggered: z.literal(true),
+    critical: z.boolean().default(false), destruction: z.boolean().default(false), elementalAffinity: affinityChoiceSchema.optional(),
+    temporaryHpSelf: z.boolean().default(false),
+    damageType: z.enum(SPELL_DAMAGE_TYPES).optional(), units: z.number().int().min(0).max(10000).default(0) }),
+  z.object({ ability: z.literal('spell-stage-chaos-type'), ...common, damageId: z.string().uuid(), expectedDamageRevision: z.number().int().min(1), damageType: z.enum(SPELL_DAMAGE_TYPES) }),
   z.object({ ability: z.literal('spell-manual-next'), castId: z.string().uuid(), expectedCount: z.number().int().min(1).max(19), twinTarget: z.number().int().min(0).max(1).optional() }),
   z.object({ ability: z.literal('spell-roll-targets'), castId: z.string().uuid(), targets: z.array(z.string().trim().min(1).max(100)).min(1).max(40), eligibleTargets: z.literal(true), targetNotCharmer: z.boolean().default(false) }),
   z.object({ ability: z.literal('spell-roll-attack'), restoreBalance:z.object({visible:z.literal(true)}).optional(), foeSlayer: foeSlayerChoiceSchema.optional(), ...common, formTarget: formTargetSchema.optional(), eligibleObject: z.boolean().default(false), target: z.string().trim().max(100).default(''),
@@ -78,6 +89,7 @@ export const spellRollFollowups = spellRollSelectionSchemas.map((entry) => entry
 export const isSpellRollSelection = (selection: { ability: string }): selection is SpellRollSelection => spellRollFollowups.some((key) => key === selection.ability);
 const fail = (message: string): never => { throw new CharacterRuntimeError(message); };
 export function openSpellRolls(character: CharacterRecord, combat: CombatState, spell: SpellData, cast: SpellCastRecord) {
+  if (cast.dimensionDoor || cast.guardianNatureForm === 'tree') { cast.rollsOpened = true; return; }
   const definition = spellRollProfile(character, spell, cast);
   if (!definition) return;
   if(cast.heartStorm&&definition.profile.damageChoices.length)definition.profile.damageChoices=[cast.heartStorm.triggerType];
@@ -90,16 +102,21 @@ export function openSpellRolls(character: CharacterRecord, combat: CombatState, 
 const presetHistory = (cast: SpellCastRecord) => cast.preset ? { castId: cast.id, id: cast.preset.id, name: cast.preset.name } : undefined;
 function damageHistory(session: SpellRollSession, damage: SpellDamageRoll, index: number, historyId: string): RollRecord {
   return { ...(damage.destructiveWrath || damage.grave ? {spellDomain: {castId: session.cast.id, index, damageId: damage.id}} : {}), id: historyId, foeSlayer:damage.foeSlayer, favoredFoe: session.instances[index].favoredFoe, spellPreset: presetHistory(session.cast), sourceActionId: `spell:${session.cast.spellId}`, spellLevel: session.cast.castLevel,
-    name: `${session.cast.preset?.name ?? session.cast.name} · ${index + 1}`, nameEn: `${session.cast.preset?.name ?? session.cast.nameEn} · ${index + 1}`, at: new Date().toISOString(),
-    target: session.profile.kind === 'attack' || session.cast.twinTargets ? session.instances[index].target : undefined, markAttack: session.instances[index].markAttack,
+    name: `${session.cast.preset?.name ?? session.cast.name} · ${damage.stage?.name ?? index + 1}`.slice(0, 180), nameEn: `${session.cast.preset?.name ?? session.cast.nameEn} · ${damage.stage?.nameEn ?? index + 1}`.slice(0, 180), at: new Date().toISOString(),
+    target: damage.stage?.target || (session.profile.kind === 'attack' || session.cast.twinTargets ? session.instances[index].target : undefined), markAttack: session.instances[index].markAttack,
+    ...(damage.stage?.result === 'temporary-hp' ? { purpose: 'healing' as const } : {}),
     kind: 'damage', mode: 'normal', critical: session.instances[index].outcome === 'critical', manual: damage.manual,
-    formula: (damage.multiplier ? '2 × (' : '') + (damage.effect || damage.parts.map((part) => `${part.dice.length}d${part.sides}${part.bonus ? `+${part.bonus}` : ''} [${part.type}]`).join(' + ')) + (damage.multiplier ? ')' : ''), total: damage.total,
+    formula: (damage.multiplier ? '2 × (' : '') + (damage.effect || damage.parts.map((part) => {
+      const value = part.dice.length ? `${part.dice.length}d${part.sides}${part.bonus ? `+${part.bonus}` : ''}` : String(part.bonus);
+      return `${part.repeat ? `${part.repeat} × (${value})` : part.divisor ? `(${value}) ÷ ${part.divisor}` : value} [${part.type}]`;
+    }).join(' + ')) + (damage.multiplier ? ')' : ''), total: damage.total,
     rows: damage.parts.map((part) => ({ name: part.name ?? (part.id === 'class:favored-foe' ? '宿怨' : (part.id === 'hex' || part.id === 'mark:hex') ? '脆弱诅咒' : session.cast.name), nameEn: part.nameEn ?? (part.id === 'class:favored-foe' ? 'Favored Foe' : (part.id === 'hex' || part.id === 'mark:hex') ? 'Hex' : session.cast.nameEn),
       damageType: part.type, ...(part.maximized ? {maximized: true} : {}), dice: part.dice.map((die) => die.value), bonus: part.bonus, total: part.total })),
   };
 }
-function recordPresetDamage(session: SpellRollSession, selection: Extract<SpellRollSelection, { ability: 'spell-roll-damage' | 'spell-manual-damage' }> & { presetParts: string[]; presetConditionsConfirmed: boolean }, damage: SpellDamageRoll, combat: CombatState, requestId: string, die: (sides: number) => number, character:CharacterRecord, runtime:CharacterRuntimeState) {
-  const preset = rollSpellPresetParts(session.cast, selection, session.instances[selection.index].outcome === 'critical', die, selection.ability === 'spell-roll-damage' && selection.destructiveWrath);
+function recordPresetDamage(session: SpellRollSession, selection: Extract<SpellRollSelection, { ability: 'spell-roll-damage' | 'spell-manual-damage' | 'spell-stage-damage' }> & { presetParts: string[]; presetConditionsConfirmed: boolean }, damage: SpellDamageRoll, combat: CombatState, requestId: string, die: (sides: number) => number, character:CharacterRecord, runtime:CharacterRuntimeState) {
+  const maximize = selection.ability === 'spell-roll-damage' ? selection.destructiveWrath : selection.ability === 'spell-stage-damage' && selection.destruction;
+  const preset = rollSpellPresetParts(session.cast, selection, session.instances[selection.index].outcome === 'critical', die, maximize);
   damage.presetParts = selection.presetParts;
   damage.presetConditionsConfirmed = selection.presetConditionsConfirmed;
   damage.manual ||= !!selection.presetRolls;
@@ -123,6 +140,18 @@ function recordPresetDamage(session: SpellRollSession, selection: Extract<SpellR
 function append(combat: CombatState, record: RollRecord) { combat.history = [record, ...combat.history].slice(0, 20); }
 export function resolveSpellRolls(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: SpellRollSelection, requestId: string, die: (sides: number) => number, rules?: { spell: (id: string) => SpellData | null }) {
   const selection = schema.parse(input);
+  if (selection.ability === 'spell-temp-hp-choice' || selection.ability === 'spell-temp-hp-turn' || selection.ability === 'spell-temp-hp-time') {
+    let runtime = resolveSpellTempHp(combat, current, selection);
+    const record = combat.spellTempHp!.find(entry => entry.castId === selection.castId)!;
+    const seconds = selection.ability === 'spell-temp-hp-time' ? selection.seconds : selection.ability === 'spell-temp-hp-turn' ? 6 : 0;
+    if (seconds) {
+      advanceCombatTime(combat, seconds);
+      runtime = reconcileSpellTempHp(combat, advanceWildShapeLife(runtime, seconds));
+    }
+    return { runtime, name: record.name, nameEn: record.nameEn,
+      summary: `当前临时生命 ${runtime.tempHp}${record.status === 'choose' ? `，可换成 ${record.amount}` : ''}`,
+      summaryEn: `Current temporary hit points ${runtime.tempHp}${record.status === 'choose' ? `; may replace with ${record.amount}` : ''}` };
+  }
   if (selection.ability === 'spell-twin-effect' || selection.ability === 'close-spell-twin') {
     const twin = combat.classState.spellTwins.find(entry => entry.cast.id === selection.castId);
     if (!twin) return fail('This Twinned Spell target record is unavailable');
@@ -165,12 +194,16 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
   } else if (selection.ability === 'spell-manual-next') {
     if (session.profile.kind !== 'manual' || session.instances.length !== selection.expectedCount || session.instances.some(instance => !instance.damage)) return fail('Finish the current damage record before adding another');
     if (session.cast.twinTargets && selection.twinTarget === undefined) return fail('Choose which twin target triggered this damage');
-    session.instances.push({ target: selection.twinTarget !== undefined ? session.cast.twinTargets?.[selection.twinTarget] ?? '' : '', outcome: 'pending', attack: null, damage: null });
+    const target = selection.twinTarget !== undefined ? session.cast.twinTargets?.[selection.twinTarget] ?? '' : '';
+    const stages = damageStagesForSession(character, session);
+    if (session.instances.some(instance => instance.damage?.stage?.chaos && !instance.damage.stage.typeChosen)) return fail('Choose the current Chaos Bolt damage type first');
+    if (hasMissileAllocation(session) || (stages.length && session.instances.some(instance => instance.damage?.stage) && !availableSpellDamageStages(session, stages, session.instances.length, target).length)) return fail('This casting has no remaining damage phase');
+    session.instances.push({ target, outcome: 'pending', attack: null, damage: null });
     summary = '已添加下一次伤害记录，不重复扣法术位'; summaryEn = 'Added another damage record without spending a spell slot';
   } else if (selection.ability === 'spell-roll-targets') {
     if (session.cast.twinTargets && (selection.targets.length !== 2 || selection.targets.some((name, i) => name !== session.cast.twinTargets![i]))) return fail('Use the two original twin targets');
     const profile = session.profile.savingThrow;
-    if (!profile || session.profile.kind !== 'save') return fail('This spell has no available damage saving throw');
+    if (!profile || (session.profile.kind !== 'save' && !damageStagesForSession(character, session).some(stage => stage.save))) return fail('This spell has no available damage saving throw');
     if (combat.classState.spellSaves.some(entry => entry.cast.id === selection.castId)) return fail('This cast already has target records');
     if (combat.classState.spellSaves.length >= 40) return fail('Close older spell target records first');
     if (new Set(selection.targets.map(name => name.toLowerCase())).size !== selection.targets.length) return fail('List each target once');
@@ -219,6 +252,53 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
         formula: `2 × (${damage.total}) → ${total}`, total, targetDamage: { target: selection.target, base: damage.total, total, groups },
         rows: groups.map(group => ({ name: selection.target, nameEn: selection.target, damageType: group.type, dice: [], bonus: group.base, total: group.total })) });
       summary = `${selection.target}：攻城及类型减免后 ${total} 点伤害`; summaryEn = `${selection.target}: ${total} damage after Siege Monster and typed reductions`;
+    } else if (selection.ability === 'spell-stage-damage') {
+      if (session.profile.kind !== 'manual' || instance.damage || hasMissileAllocation(session)) return fail('This staged damage record is unavailable');
+      const stages = damageStagesForSession(character, session);
+      const target = session.cast.twinTargets ? instance.target : selection.temporaryHpSelf ? character.name : selection.target;
+      const stage = availableSpellDamageStages(session, stages, selection.index, target).find(candidate => candidate.id === selection.stageId);
+      if (!stage || ((stage.chaos || stage.limit?.perTarget) && !stage.self && !target)) return fail('Choose an available damage trigger and its target');
+      if (selection.temporaryHpSelf && (stage.result !== 'temporary-hp' || (session.cast.twinTargets && instance.target !== character.name))) return fail('Select a temporary hit point phase targeting the caster');
+      if (stage.onlyPreset && !selectedSpellPresetParts(session.cast, selection.presetParts).length) return fail('Select the dice for the duplicated spell');
+      if (selection.presetRolls) return fail('Use electronic dice for a staged spell roll');
+      const saveSession = combat.classState.spellSaves.find(entry => entry.cast.id === session.cast.id);
+      if (!spellStageMatchesRecordedSave(stage, saveSession, target)) return fail('This phase does not match the recorded target save outcome');
+      if (stage.units ? selection.units < stage.units.min || selection.units > stage.units.max : selection.units !== 0) return fail('Enter the actual quantity for this damage trigger');
+      if (selection.critical && !stage.critical) return fail('This spell phase cannot critically hit');
+      const typeLock = lockedStageType(session, stage);
+      if (typeLock && typeLock !== selection.damageType) return fail('Use the damage type first chosen for this cast');
+      if (stage.chaos && (selection.destruction || selection.elementalAffinity)) return fail('Choose Chaos Bolt damage type after rolling');
+      instance.target = stage.self ? character.name : target;
+      instance.outcome = selection.critical ? 'critical' : 'pending';
+      const rolled = spellStageParts(stage, session.cast, selection.damageType, selection.units).map(part => {
+        if (!part.type) return fail('Choose the damage type allowed by this phase');
+        const count = part.count * (selection.critical ? stage.critical ?? 1 : 1);
+        const maximized = count > 0 && !stage.result && (!!session.cast.surgeDamageId || selection.destruction && ['thunder', 'lightning'].includes(part.type));
+        const dice = Array.from({ length: count }, () => {
+          const value = maximized ? part.sides : die(part.sides);
+          return { original: value, value, rerolled: false };
+        });
+        const result = { ...part, type: part.type, ...(maximized ? { maximized: true } : {}), dice };
+        return { ...result, total: spellDamagePartTotal(result) };
+      });
+      const firstD8 = rolled[0].dice[0]?.value, secondD8 = rolled[0].dice[1]?.value;
+      if (stage.chaos) for (const part of rolled) part.type = chaosBoltTypes[firstD8 - 1];
+      const damage: SpellDamageRoll = { id: requestId, revision: 1, at: new Date().toISOString(), rolledTurn: combat.classState.turn,
+        stage: { id: stage.id, name: stage.label[0], nameEn: stage.label[1], group: stage.limit?.group, target: instance.target || undefined, save: stage.save,
+          choice: selection.damageType, typeGroup: stage.typeGroup, result: stage.result, chaos: stage.chaos, typeChosen: stage.chaos ? firstD8 === secondD8 : undefined },
+        destructiveWrath: selection.destruction || undefined, healingRevision: 1, healingEmpowered: false, effect: '', parts: rolled,
+        siegeSource: formHasTrait(combat.classState.druid.shape?.form, 'Siege Monster'),
+        total: rolled.reduce((sum, part) => sum + part.total, 0), applied: false, locked: false, manual: false, empowered: false };
+      instance.damage = damage;
+      if (stage.result === 'temporary-hp') {
+        runtime = recordSpellTempHp(combat, runtime, session.cast, { self: selection.temporaryHpSelf, amount: damage.total,
+          dice: rolled.flatMap(part => part.dice.map(entry => entry.value)), formula: '(5d12) ÷ 2' });
+        append(combat, damageHistory(session, damage, selection.index, requestId));
+      } else if (session.cast.spellId !== 'wish' || stage.onlyPreset) runtime = recordPresetDamage(session, selection, damage, combat, requestId, die, character, runtime);
+      else append(combat, damageHistory(session, damage, selection.index, requestId));
+      if (selection.destruction) runtime = spendDestructiveWrath(character, runtime, combat, damage.parts.map(part => ({ damageType: part.type, count: part.count })));
+      summary = `${stage.label[0]}：${damage.total}${stage.result === 'temporary-hp' ? ' 点临时生命值' : ' 点减免前伤害'}`;
+      summaryEn = `${stage.label[1]}: ${damage.total}${stage.result === 'temporary-hp' ? ' temporary hit points' : ' damage before reductions'}`;
     } else if (selection.ability === 'spell-manual-damage') {
       if(session.cast.surgeDamageId&&!selection.surgeMaximumConfirmed)return fail('Confirm these spell damage totals use the maximum before reductions');
       if (session.profile.kind !== 'manual' || instance.damage) return fail('This manual damage record is not available');
@@ -336,7 +416,21 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
     } else {
       const damage = instance.damage;
       if (!damage || damage.id !== selection.damageId || damage.revision !== selection.expectedDamageRevision || damage.applied) return fail('This damage result changed or was already applied');
-      if (selection.ability === 'spell-grave-damage') {
+      if (damage.stage?.result === 'temporary-hp') return fail('This roll has already created a temporary hit point result');
+      if (selection.ability === 'spell-stage-chaos-type') {
+        const stage = damage.stage;
+        if (!stage?.chaos || stage.typeChosen || damage.locked) return fail('This Chaos Bolt damage type has already been chosen');
+        const types = damage.parts[0].dice.slice(0, 2).map(die => chaosBoltTypes[die.value - 1]);
+        if (!types.some(type => type === selection.damageType)) return fail('Choose a type from the two base d8 results');
+        for (const part of damage.parts) if (/^spell-base(?::\d+)?$/.test(part.id)) part.type = selection.damageType;
+        stage.typeChosen = true;
+        damage.revision++;
+        append(combat, { ...damageHistory(session, damage, selection.index, requestId), adjustmentOf: damage.id });
+        summary = '已确认混乱箭本击伤害类型';
+        summaryEn = 'Chaos Bolt damage type confirmed';
+      } else if (damage.stage?.chaos && !damage.stage.typeChosen && selection.ability !== 'spell-empower') {
+        return fail('Choose the Chaos Bolt damage type before applying or rerolling damage');
+      } else if (selection.ability === 'spell-grave-damage') {
         const record = {...damageHistory(session, damage, selection.index, requestId), adjustmentOf: damage.id, spellDomain: {castId: session.cast.id, index: selection.index, damageId: damage.id}};
         applySpellGraveDamage(combat, session, selection.index, selection.choice, record); append(combat, record);
         summary = `${instance.target}：往墓之途及所选减免后 ${record.total} 点伤害，重掷窗口关闭，待在目标卡应用`;
@@ -346,6 +440,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
         append(combat,{...damageHistory(session,damage,selection.index,requestId),adjustmentOf:damage.id});
       } else if (selection.ability === 'spell-empower') {
         if (damage.locked) return fail('This damage result was already used for a target');
+        if (damage.stage?.chaos && selection.index !== session.instances.length - 1) return fail('This Chaos Bolt has already started another jump');
         if (damage.empowered) return fail('Choose this damage roll’s Empowered dice together before seeing their replacements');
         if (cannotAct(character, combat) || !knowsEmpoweredSpell(character)) return fail('An eligible conscious sorcerer must know Empowered Spell');
         const limit = session.empowered?.limit ?? Math.max(1, combatAbilityModifier(character, 'cha'));
@@ -359,8 +454,13 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
         if (selection.rolls && (selection.rolls.length !== picked.length || selection.rolls.some((value, i) => value > picked[i].part.sides))) return fail('Enter one valid replacement result for each selected die');
         if (!session.empowered) runtime = spendMetamagicPoints(runtime,1);
         picked.forEach(({ part, value }, i) => { value.value = selection.rolls?.[i] ?? die(part.sides); value.rerolled = true; });
+        if (damage.stage?.chaos && picked.some(({ value }) => damage.parts[0].dice.slice(0, 2).includes(value))) {
+          const [first, second] = damage.parts[0].dice;
+          damage.stage.typeChosen = first.value === second.value;
+          for (const part of damage.parts) if (/^spell-base(?::\d+)?$/.test(part.id)) part.type = chaosBoltTypes[first.value - 1];
+        }
         session.empowered = { limit, used: (session.empowered?.used ?? 0) + picked.length };
-        damage.parts.forEach((part) => { part.total = Math.max(0, part.dice.reduce((sum, value) => sum + value.value, part.bonus)) * (damage.multiplier ?? 1); });
+        damage.parts.forEach((part) => { part.total = spellDamagePartTotal(part, damage.multiplier); });
         damage.total = damage.parts.reduce((sum, part) => sum + part.total, 0); damage.revision++; damage.manual ||= !!selection.rolls; damage.empowered = true;
         append(combat, { ...damageHistory(session, damage, selection.index, requestId), adjustmentOf: damage.id });
         if(session.profile.kind==='attack'&&instance.markAttack)rememberFoeSlayerRoll(character,combat,combat.history[0],instance.markAttack,`spell:${session.cast.id}:${selection.index}`,instance.attack?.id??null,{castId:session.cast.id,index:selection.index,rollId:damage.id,revision:damage.revision});

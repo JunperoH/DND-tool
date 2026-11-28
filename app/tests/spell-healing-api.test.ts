@@ -1,3 +1,4 @@
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import {ALLIED_HEALING} from '../shared/allied-healing.js';
 import {castMetamagicProfiles} from '../shared/spell-metamagic.js';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import {readCombatState} from '../shared/combat.js';
 import {SORCERY_POINTS} from '../shared/sorcerer-combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
 const ids:number[]=[];
-const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 const session=(r:{combat_state_json:string})=>combat(r).classState.sorcerer.healing[0];

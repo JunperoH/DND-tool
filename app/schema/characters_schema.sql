@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS character_spells (
 
 -- 角色装备
 CREATE TABLE IF NOT EXISTS character_inventory (
+    item_details_json TEXT,
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     character_id    INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     equipment_id    TEXT,

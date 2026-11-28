@@ -54,6 +54,7 @@ export interface CharacterInventoryDocument {
   equipment_id: string | null;
   custom_name?: string | null;
   custom_weight?: number | null;
+  item_details_json?: string | null;
   quantity: number;
   is_equipped: number;
   notes?: string | null;
@@ -169,6 +170,7 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
   }>;
   levelChoices: Array<CharacterLevelChoiceDocument & { id?: number; character_id?: number }>;
   features: Array<CharacterFeatureDocument & {
+    source?: string;
     id?: number;
     character_id?: number;
     name_en?: string;
@@ -178,7 +180,9 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
   }>;
   ruleChoices: Array<CharacterRuleChoiceDocument & { id?: number; character_id?: number }>;
   spells: Array<CharacterSpellDocument & {
+    source?: string;
     listed_classes?: string[];
+    sorcerer_review_sources?: string[];
     dc_json?: string | null;
     damage_json?: string | null;
     id?: number;
@@ -196,8 +200,14 @@ export interface CharacterRecord extends Omit<CharacterSaveDocument,
     ritual?: number;
     desc_zh?: string | null;
     desc_en?: string | null;
+    higher_level_zh?: string | null;
+    higher_level_en?: string | null;
   }>;
   inventory: Array<CharacterInventoryDocument & {
+    cost_cp?: number;
+    source?: string;
+    description_en?: string | null;
+    description_zh?: string | null;
     id?: number;
     character_id?: number;
     name_en?: string;

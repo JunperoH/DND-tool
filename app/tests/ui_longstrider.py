@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Longstrider and Levitate movement, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 def lift(id,location):
  action(id,{'ability':'cast-spell','spellId':'thunderwave','pool':'regular','slotLevel':1});cast=state(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id']
@@ -55,26 +59,26 @@ try:
     else:
      id=create(3,class_id='wizard',_classes=[{'class_id':'wizard','level':3}],_spells=[{'spell_id':'longstrider','spellcasting_source':'wizard','is_prepared':1}],_inventory=[]);action(id,{'ability':'cast-spell','spellId':'longstrider','pool':'regular','slotLevel':1});own_cast=state(id)['classState']['spellCasts'][0]['id']
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-    movement=page.get_by_test_id('movement-controls');movement.locator('summary').first.click();panel=page.get_by_test_id('longstrider-controls');panel.locator('summary').click()
-    if own_cast:panel.get_by_test_id('longstrider-cast').select_option(own_cast)
-    else:panel.get_by_test_id('longstrider-caster').fill('Scene druid')
-    panel.get_by_test_id('longstrider-seconds').fill('60');expect(panel.get_by_test_id('longstrider-receive')).to_be_disabled();panel.get_by_test_id('longstrider-confirm').check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('longstrider-receive').click()
-    assert response.value.status==200,response.value.text();expect(movement.get_by_test_id('movement-remaining')).to_contain_text('40')
-    panel.get_by_test_id('longstrider-caster').fill('Second scene caster');panel.get_by_test_id('longstrider-confirm').check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('longstrider-receive').click()
-    assert response.value.status==200,response.value.text();expect(movement.get_by_test_id('movement-remaining')).to_contain_text('40');expect(panel.get_by_test_id('longstrider-record')).to_have_count(2)
+    movement=page.get_by_test_id('movement-controls');ready(movement.locator('summary').first).click();panel=page.get_by_test_id('longstrider-controls');ready(panel.locator('summary')).click()
+    if own_cast:ready(panel.get_by_test_id('longstrider-cast')).select_option(own_cast)
+    else:ready(panel.get_by_test_id('longstrider-caster')).fill('Scene druid')
+    ready(panel.get_by_test_id('longstrider-seconds')).fill('60');expect(ready(panel.get_by_test_id('longstrider-receive'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('longstrider-confirm')).check()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('longstrider-receive')).click()
+    assert response.value.status==200,response.value.text();expect(ready(movement.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('40')
+    ready(panel.get_by_test_id('longstrider-caster')).fill('Second scene caster');ready(panel.get_by_test_id('longstrider-confirm')).check()
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('longstrider-receive')).click()
+    assert response.value.status==200,response.value.text();expect(ready(movement.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('40');expect(panel.get_by_test_id('longstrider-record')).to_have_count(2)
     if lifted:
-     aerial=page.get_by_test_id('aerial-result');aerial.locator('details summary').click();aerial.get_by_test_id('aerial-location').fill('Along wall');aerial.get_by_test_id('aerial-support-feet').fill('15');aerial.get_by_test_id('aerial-support-confirm').check();button=aerial.get_by_test_id('aerial-support')
+     aerial=page.get_by_test_id('aerial-result');ready(aerial.locator('details summary')).click();ready(aerial.get_by_test_id('aerial-location')).fill('Along wall');ready(aerial.get_by_test_id('aerial-support-feet')).fill('15');ready(aerial.get_by_test_id('aerial-support-confirm')).check();button=aerial.get_by_test_id('aerial-support')
     else:
-     movement.get_by_test_id('movement-feet').fill('35');movement.get_by_test_id('movement-route').fill('Across courtyard');movement.get_by_test_id('movement-confirm').check();button=movement.get_by_test_id('movement-save')
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:button.click()
+     ready(movement.get_by_test_id('movement-feet')).fill('35');ready(movement.get_by_test_id('movement-route')).fill('Across courtyard');ready(movement.get_by_test_id('movement-confirm')).check();button=movement.get_by_test_id('movement-save')
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
     assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==(30 if lifted else 35)
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('longstrider-end').first.click()
-    assert response.value.status==200,response.value.text();expect(movement.get_by_test_id('movement-remaining')).to_contain_text('10' if lifted else '5')
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('longstrider-end').first).click()
+    assert response.value.status==200,response.value.text();expect(ready(movement.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('10' if lifted else '5')
     overflow(page);panel.screenshot(path=str(artifacts/f'longstrider-{lifted}-{en}-{width}.png'))
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('longstrider-time').click()
-    assert response.value.status==200,response.value.text();expect(movement.get_by_test_id('movement-remaining')).to_contain_text('0');assert all(e['seconds']==0 for e in state(id)['classState']['longstrider'])
+    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('longstrider-time')).click()
+    assert response.value.status==200,response.value.text();expect(ready(movement.get_by_test_id('movement-remaining'), interact=False)).to_contain_text('0');assert all(e['seconds']==0 for e in state(id)['classState']['longstrider'])
     page.reload(wait_until='networkidle');assert state(id)['classState']['movement']['spent']==(30 if lifted else 35);overflow(page);page.close()
   browser.close()
  print('PASS Longstrider UI: own casting/scene source, overlap, Levitate support, dispel, expiry, spent movement and reload, bilingual desktop/mobile')

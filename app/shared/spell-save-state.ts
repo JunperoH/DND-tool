@@ -16,17 +16,20 @@ export const spellSaveProfileSchema = z.object({
   ability: z.enum(SAVE_ABILITIES), abilities: z.array(z.enum(SAVE_ABILITIES)).min(1).max(6),
   selfOnly: z.boolean().default(false), hasDamage: z.boolean().default(false),
   damageSaves: z.partialRecord(z.enum(SAVE_ABILITIES), z.enum(['half', 'none', 'other'])).optional(),
+  damageSavePhase: z.enum(['first', 'later']).optional(),
+  laterDamageSaveSuccess: z.enum(['half', 'none', 'other']).optional(),
   success: z.enum(['half', 'none', 'other']), dc: z.number().int(), castingAbility: z.enum(SAVE_ABILITIES),
   rules: z.string().max(30000), rulesEn: z.string().max(30000),
 });
 /** Audited spell effects can distinguish damaging saves from control-only saves. */
-export function spellSaveDamageRule(profile: z.infer<typeof spellSaveProfileSchema>, ability: typeof SAVE_ABILITIES[number]) {
-  if (!profile.hasDamage) return null;
+export function spellSaveDamageRule(profile: z.infer<typeof spellSaveProfileSchema>, ability: typeof SAVE_ABILITIES[number], saveNumber = 1) {
+  if (!profile.hasDamage || (profile.damageSavePhase === 'first' && saveNumber > 1) || (profile.damageSavePhase === 'later' && saveNumber === 1)) return null;
   if (profile.damageSaves) {
     const success = profile.damageSaves[ability];
     return success ? { success, requiresFinal: false } : null;
   }
-  return { success: profile.success, requiresFinal: ability !== profile.ability };
+  const success = saveNumber > 1 ? profile.laterDamageSaveSuccess ?? profile.success : profile.success;
+  return { success, requiresFinal: ability !== profile.ability };
 }
 export const spellSaveDamageGroupSchema = z.object({
   type: z.enum(['bludgeoning', 'piercing', 'slashing', 'acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder']),

@@ -1,3 +1,4 @@
+from combat_navigation import ready
 """Levitated movement through special passages and Confusion, in an isolated store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -10,7 +11,10 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
+from tracked_fixture import tracked_creation_body
+
 def api(path, method='GET', body=None):
+    body = tracked_creation_body(path, method, body)
     with urllib.request.urlopen(urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Content-Type': 'application/json'})) as response:
         return json.load(response)
 
@@ -33,12 +37,12 @@ def action(id, selection):
 def turn(id): action(id, {'ability': 'next-turn'}); action(id, {'ability': 'start-own-turn'})
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
-    page.get_by_role('button', name='All' if en else '全部', exact=True).click()
+    ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 def rest_preview(page, kind):
     button = page.get_by_test_id(f'{kind}-rest')
-    if not button.is_visible(): page.locator('details').filter(has=button).locator('summary').first.click()
-    button.click(); expect(page.get_by_test_id('rest-preview')).to_be_visible()
+    if not button.is_visible(): ready(page.locator('details').filter(has=button).locator('summary').first).click()
+    ready(button).click(); expect(ready(page.get_by_test_id('rest-preview'), interact=False)).to_be_visible()
 
 try:
  origin=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[])
@@ -54,12 +58,12 @@ try:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
    id=create(3,subclass_id='wild-magic',_classes=[{'class_id':'sorcerer','subclass_id':'wild-magic','level':3}],_features=[{'feature_id':'wild-magic--wild-magic-surge--lvl1','name':'Surge'}],_inventory=[],combat_state_json=confused)
-   page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('confusion-movement');expect(panel.get_by_test_id('confusion-surprise')).to_be_visible();expect(panel.get_by_test_id('confusion-move-budget')).to_have_value('0')
-   for field,value in [('feet','1'),('cost','1'),('route','Stay at original position'),('basis','Surprised')]:panel.get_by_test_id('confusion-move-'+field).fill(value)
-   panel.get_by_test_id('confusion-move-confirm').check();expect(panel.get_by_test_id('confusion-move-save')).to_be_disabled();panel.get_by_test_id('confusion-move-feet').fill('0');panel.get_by_test_id('confusion-move-cost').fill('0');expect(panel.get_by_test_id('confusion-move-save')).to_be_disabled();panel.get_by_test_id('confusion-move-obstacle').fill('Surprise prevents movement')
+   page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('confusion-movement');expect(ready(panel.get_by_test_id('confusion-surprise'), interact=False)).to_be_visible();expect(ready(panel.get_by_test_id('confusion-move-budget'), interact=False)).to_have_value('0')
+   for field,value in [('feet','1'),('cost','1'),('route','Stay at original position'),('basis','Surprised')]:ready(panel.get_by_test_id('confusion-move-'+field)).fill(value)
+   ready(panel.get_by_test_id('confusion-move-confirm')).check();expect(ready(panel.get_by_test_id('confusion-move-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('confusion-move-feet')).fill('0');ready(panel.get_by_test_id('confusion-move-cost')).fill('0');expect(ready(panel.get_by_test_id('confusion-move-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('confusion-move-obstacle')).fill('Surprise prevents movement')
    before=state(id)['classState']['sorcerer']['surge']['aerial'][0]['location']
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:panel.get_by_test_id('confusion-move-save').click()
-   assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==0;assert state(id)['classState']['sorcerer']['surge']['aerial'][0]['location']==before;expect(panel.get_by_test_id('confusion-movement-receipt')).to_contain_text('0 ft');overflow(page);panel.screenshot(path=str(artifacts/f'confusion-surprise-{en}-{width}.png'));page.reload(wait_until='networkidle');expect(panel.get_by_test_id('confusion-movement-receipt')).to_contain_text('Surprise prevents movement');page.close()
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('confusion-move-save')).click()
+   assert response.value.status==200,response.value.text();assert state(id)['classState']['movement']['spent']==0;assert state(id)['classState']['sorcerer']['surge']['aerial'][0]['location']==before;expect(ready(panel.get_by_test_id('confusion-movement-receipt'), interact=False)).to_contain_text('0 ft');overflow(page);panel.screenshot(path=str(artifacts/f'confusion-surprise-{en}-{width}.png'));page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('confusion-movement-receipt'), interact=False)).to_contain_text('Surprise prevents movement');page.close()
   browser.close()
  print('PASS Confusion surprise UI: zero budget, positive movement blocked, required obstacle, no false support or position change, bilingual desktop/mobile and reload')
 finally:
