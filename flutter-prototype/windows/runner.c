@@ -15,7 +15,7 @@
 #include "flutter_windows.h"
 
 static const wchar_t window_class[] = L"DndV4FlutterPrototype";
-static const wchar_t title[] = L"D&D 5e 角色管理器 V4 · Flutter";
+enum { app_icon_id = 1, app_title_id = 101 };
 static FlutterDesktopViewControllerRef controller;
 static HWND content;
 
@@ -140,6 +140,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
   (void)command_line;
   (void)show;
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  wchar_t title[128] = L"D&D 5e 角色管理器";
+  LoadStringW(instance, app_title_id, title, ARRAYSIZE(title));
   HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
   int argc = 0;
   wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -161,11 +163,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
   int exit_code = 1;
   if (engine == NULL) goto failed;
-  WNDCLASSW window_definition = {
+  WNDCLASSEXW window_definition = {
+    .cbSize = sizeof(WNDCLASSEXW),
     .lpfnWndProc = window_proc, .hInstance = instance, .lpszClassName = window_class,
     .hCursor = LoadCursorW(NULL, IDC_ARROW), .hbrBackground = GetStockObject(BLACK_BRUSH),
+    .hIcon = LoadImageW(instance, MAKEINTRESOURCEW(app_icon_id), IMAGE_ICON,
+        GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED),
+    .hIconSm = LoadImageW(instance, MAKEINTRESOURCEW(app_icon_id), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED),
   };
-  if (RegisterClassW(&window_definition) == 0) {
+  if (RegisterClassExW(&window_definition) == 0) {
     FlutterDesktopEngineDestroy(engine);
     goto failed;
   }

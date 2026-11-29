@@ -1,6 +1,6 @@
 # D&D 5e V4 · Flutter 独立版
 
-从 [v0.4 Release](https://github.com/JunperoH/DND-tool/releases/tag/v0.4) 下载 Windows x64 便携版。双击打开角色列表，可创建角色、导入 V4 的 `.dnd5e.json` 或从列表载入内置演示。
+从 [v0.4 Release](https://github.com/JunperoH/DND-tool/releases/tag/v0.4) 下载 `DND5e-v0.4-Flutter-win-x64.exe`。双击打开角色列表，可创建角色、导入 V4 的 `.dnd5e.json` 或从列表载入内置演示。
 
 - 在角色页使用「编辑角色」或「升级」。向导包含 V4 的 11 个步骤，特性、专长、法术可按已选筛查。
 - 在「规则速查」按环位查找法术，按职业和子职查找特性，按类型和子类查找装备。
@@ -26,3 +26,5 @@ Flutter 负责窗口和控件。随包附带的规则进程通过标准输入输
 ```
 
 Flutter 编译 Dart 和资源，Zig 编译 Win32 窗口入口，Go 将 Flutter、现有 V4 规则模块和规则数据库打进单文件便携包。构建使用机器上已有的 x64 Visual C++ 可再发行库。便携包运行时临时解包，角色存档写入 EXE 旁的本地目录。
+
+Windows 文件版本、产品版本与窗口标题由 `pubspec.yaml` 的应用版本生成。便携启动器和窗口进程都使用 `windows/app.ico` 的多尺寸图标。

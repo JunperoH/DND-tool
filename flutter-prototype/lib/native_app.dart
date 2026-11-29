@@ -23,6 +23,8 @@ import 'rules_client.dart';
 import 'save_files.dart';
 import 'theme.dart';
 
+const _desktopVersion = String.fromEnvironment('DND_DESKTOP_VERSION');
+
 class NativeV4App extends StatefulWidget {
   const NativeV4App({super.key, required this.engine, this.preferences});
   final Future<RulesClient> engine;
@@ -62,7 +64,9 @@ class _NativeV4AppState extends State<NativeV4App> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: language.text('D&D 5e 角色管理器 V4', 'D&D 5e Character Manager V4'),
+    title:
+        '${language.text('D&D 5e 角色管理器', 'D&D 5e Character Manager')}'
+        '${_desktopVersion.isEmpty ? '' : ' $_desktopVersion'}',
     locale: language.locale,
     supportedLocales: DesktopLanguage.supportedLocales,
     localizationsDelegates: const [

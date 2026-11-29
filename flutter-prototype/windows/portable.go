@@ -18,12 +18,14 @@ import (
 //go:embed payload.zip
 var payload []byte
 
+var versionLabel = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		if len(os.Args) > 1 && os.Args[1] == "--smoke-export" {
 			fmt.Fprintln(os.Stderr, err)
 		} else {
-			title, _ := syscall.UTF16PtrFromString("D&D 5e 角色管理器 V4")
+			title, _ := syscall.UTF16PtrFromString("D&D 5e 角色管理器 " + versionLabel)
 			message, _ := syscall.UTF16PtrFromString("无法启动便携版。\n" + err.Error())
 			syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0,
 				uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x10)
