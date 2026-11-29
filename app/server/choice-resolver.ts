@@ -310,7 +310,7 @@ function explicitProficiencyOptions(
   const candidates = [
     ...queryAll(db, `SELECT id, name_en, name_zh, 'skill' AS option_type FROM skills`),
     ...queryAll(db, `
-      SELECT id, name_en, name_zh, 'equipment' AS option_type
+      SELECT id, name_en, name_zh, category, 'equipment' AS option_type
       FROM equipment
       WHERE category IN ('tools', 'weapon')
     `),
@@ -335,7 +335,8 @@ function explicitProficiencyOptions(
       String(row.option_type),
       row,
       index,
-      { matched_support_id: ids.find((id) => normalized(id).endsWith(normalized(row.name_en))) },
+      { ...(row.category ? {category:row.category} : {}),
+        matched_support_id: ids.find((id) => normalized(id).endsWith(normalized(row.name_en))) },
     )));
 }
 

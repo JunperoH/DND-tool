@@ -14,6 +14,7 @@ import { activeConditions, cannotAct } from '../../../shared/conditions';
 import { UNARMED_STRIKE, unarmedStrike } from '../../../shared/martial-arts';
 import { buildCombatActions, resolvePreset, type CombatAction } from '../../lib/combat-presets';
 import { WeaponActionControls } from './WeaponActionControls';
+import { MonkStunningSave } from './MonkStunningSave';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput, combatPrimary } from './styles';
 
@@ -89,6 +90,8 @@ function ActionSequence(props: Props & { action: ActionState }) {
       <button className={combatButton} disabled={busy || action.expired || done === action.strikes.length || (!combat.classState.ownTurn&&!isSurgeAttack(combat,action.id)) || cannotAct(character, combat)} onClick={() => void resolution.run({ ability: 'finish-attack-action', sequenceId: action.id })}>{l('结束，放弃余下攻击', 'Finish; forgo remaining attacks')}</button></div>
     <div className="flex flex-wrap gap-2" aria-label={l('选择本击', 'Choose attack')}>{action.strikes.map((strike, i) => <button key={i} className={`${combatButton} ${i === index ? 'bg-raised' : ''}`} aria-pressed={i === index} onClick={() => setIndex(i)}>{l(`第 ${i + 1} 击`, `Attack ${i + 1}`)}{strike.damageId ? ' ✓' : ''}</button>)}</div>
     {lastRecord && <p role="status" className="text-sm text-success">{l('最近一次结算', 'Last roll')}: {lastRecord.total} · {lastRecord.formula}</p>}
+    {combat.classState.monk.stuns.filter(stun => action.strikes.some(strike => strike.damageId === stun.id)).map(stun =>
+      <MonkStunningSave key={stun.id} stun={stun} {...{character, busy, zh}} onAction={props.onAction} />)}
     {action.expired ? <p className="text-sm">{l('本次攻击动作已失效', 'This Attack action expired')}</p> : <SequenceStrike key={`${action.id}:${index}`} {...props} source="action" sequenceId={action.id} index={index} strike={action.strikes[index]} actions={choices} preferredAction={preferredAction} onSelectAction={setPreferredAction}
       cantrip={attackProfile(character).cantrip && !action.cantripUsed && action.source !== 'haste'} maneuver={action.source !== 'haste' && !action.pactOnly} onResolved={() => setIndex(null)} />}
     {resolution.error && <p role="alert">{l('未能结束，请刷新后重试。', 'Could not finish; refresh and retry.')}</p>}

@@ -6,7 +6,7 @@ import type { CombatState, RollRecord } from './combat.js';
 import { combatAbilityModifier, hasCombatFeature } from './combat-character.js';
 import { cannotAct, activeConditions } from './conditions.js';
 import { checkSelectionSchemas, resolveAbilityCheck, recordAbilityCheckHistory } from './ability-checks.js';
-import { currentAbilityCheckResult } from './ability-check-state.js';
+import { currentAbilityCheckResult, abilityCheckOutcome } from './ability-check-state.js';
 import { savingThrowSchema, ownSaveRoll } from './saving-throws.js';
 import { FLASH_OF_GENIUS } from './artificer-state.js';
 
@@ -122,7 +122,7 @@ export function resolveGeniusAfter(c: CharacterRecord, combat: CombatState, inpu
     baseTotal = current.total; total = baseTotal + bonus;
     check.bonus += bonus;
     check.geniusResult = {...structuredClone(current), id: requestId, total};
-    check.outcome = check.dc === null ? 'pending' : total >= check.dc ? 'passed' : 'failed';
+    check.outcome = abilityCheckOutcome(check, total);
     check.genius = {subject: check.subject === 'target' ? 'other' : 'self', target, bonus, baseTotal, dc: check.dc, outcome: check.outcome};
     check.geniusOpen = false;
     recordAbilityCheckHistory(combat, check, check.geniusResult, 'genius', current.id);

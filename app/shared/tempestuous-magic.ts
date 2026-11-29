@@ -28,8 +28,11 @@ export function finishTempestuousMagic(character:CharacterRecord,combat:CombatSt
  if(!window||window.castId!==castId||window.turn!==combat.classState.turn||!cast||cast.tempestuous)throw new CharacterRuntimeError('This immediate post-cast movement is no longer available');
  const choice=applyTempestuousMagic(character,combat,cast.baseLevel,cast.effective.castingTime,{...input,timing:'after'})!;
  cast.tempestuous=choice;
- for(const record of combat.classState.spellRolls)if(record.cast.id===castId)record.cast.tempestuous=choice;
- for(const record of combat.classState.spellSaves)if(record.cast.id===castId)record.cast.tempestuous=choice;
+ const {spellRolls,spellSaves,spellTwins,sorcerer,targetMark}=combat.classState;
+ for(const record of [...spellRolls,...spellSaves,...spellTwins,...sorcerer.healing]){
+  if(record.cast.id===castId)record.cast.tempestuous=choice;
+ }
+ if(targetMark?.cast.id===castId)targetMark.cast.tempestuous=choice;
  combat.classState.sorcerer.tempestuousWindow=undefined;
  return {name:'暴风魔法',nameEn:'Tempestuous Magic',summary:`紧接${cast.name}之后飞行${choice.feet}尺，${choice.route}；附赠动作，不引发借机攻击`,summaryEn:`Immediately after ${cast.nameEn}: flew ${choice.feet} ft, ${choice.route}; bonus action, no opportunity attacks`};
 }

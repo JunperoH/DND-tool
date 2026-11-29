@@ -31,9 +31,9 @@ export function matchFavoredEnemy(c:CharacterRecord,combat:CombatState,target:En
 }
 export function favoredEnemyCheck(c:CharacterRecord,combat:CombatState,attribute:string,skill:string|undefined,input:EnemyCheckChoice|undefined):EnemyEvidence|undefined{
  if(!input)return undefined;
- const choice=enemyCheckChoiceSchema.parse(input);
- if(choice.purpose==='track'?(attribute!=='wis'||skill!=='survival'):attribute!=='int')fail('Favored Enemy benefits WIS Survival tracking or INT recall checks');
- const evidence=matchFavoredEnemy(c,combat,choice);
+ const {purpose,...target}=enemyCheckChoiceSchema.parse(input);
+ if(purpose==='track'?(attribute!=='wis'||skill!=='survival'):attribute!=='int')fail('Favored Enemy benefits WIS Survival tracking or INT recall checks');
+ const evidence=matchFavoredEnemy(c,combat,target);
  if(!evidence)return fail('The declared target does not match a current Favored Enemy choice');
- return {...evidence,purpose:choice.purpose};
+ return {...evidence,purpose};
 }

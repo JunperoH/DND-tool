@@ -3,6 +3,7 @@ import { FOE_SLAYER as FS,type FoeSlayerChoice } from '../shared/foe-slayer-stat
 import { FAVORED_ENEMY_FEATURES as FEATURES,FAVORED_FOE as FF,FAVORED_FOE_CHOICE } from '../shared/ranger-feature-choice.js';
 import type { CharacterRuntimeState } from '../shared/character-runtime.js';
 import { getWildShapeForm } from '../server/wild-shape-catalog.js';
+import { desktopSpellSettlement } from '../server/desktop-spell-settlement.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
@@ -74,15 +75,27 @@ const instance=(c:Actor,castId:string,index=0)=>c.combat.classState.spellRolls.f
 const attack=(c:Actor,castId:string,extra={})=>c.resolve({ability:'spell-roll-attack',castId,index:0,target:'Dragon',rolls:[10],...extra});
 const hit=(c:Actor,castId:string,index=0)=>c.resolve({ability:'spell-roll-outcome',castId,index,attackId:instance(c,castId,index).attack!.id,outcome:'hit'});
 const damage=(c:Actor,castId:string,extra={})=>c.resolve({ability:'spell-roll-damage',castId,index:0,rolls:[[2,2,2,2]],...extra});
+const native = (c: Actor, castId: string) => {
+  const state = c.combat;
+  return desktopSpellSettlement(c.character, state, state.classState.spellRolls.find(row => row.cast.id === castId)!.cast);
+};
 for(const score of [3,8,10,18]){
  const c=caster({ability_scores_json:JSON.stringify({str:18,dex:14,con:14,int:14,wis:score,cha:14})});configure(c);const bonus=Math.floor((score-10)/2),id=cast(c);
+ assert.equal(native(c,id).attackOptions?.foeSlayer?.wisdom,bonus);
+ assert.deepEqual(native(c,id).attackOptions?.foeSlayer?.enemies[0].choice,{kind:'type',type:'dragon'});
  attack(c,id,{mode:'advantage',rolls:[2,12],foeSlayer:choice});const a=instance(c,id).attack!;
- assert.equal(a.total,12+c.combat.classState.spellRolls[0].profile.attackBonus+bonus);assert.equal(a.foeSlayer!.timing,'before');hit(c,id);assert.throws(()=>damage(c,id,{foeSlayer:choice}),/share one use/);damage(c,id);
- next(c);const second=cast(c);attack(c,second);const original=instance(c,second).attack!;const amended=after(c,original.id).combat.history[0];
+ assert.equal(a.total,12+c.combat.classState.spellRolls[0].profile.attackBonus+bonus);assert.equal(a.foeSlayer!.timing,'before');hit(c,id);assert.equal(native(c,id).ranger,undefined);assert.throws(()=>damage(c,id,{foeSlayer:choice}),/share one use/);damage(c,id);
+ next(c);const second=cast(c);attack(c,second);const original=instance(c,second).attack!;
+ assert.equal(native(c,second).ranger?.[0].windows[0].rollId,original.id);
+ const amended=after(c,original.id).combat.history[0];
  assert.equal(instance(c,second).attack!.total,original.total+bonus);assert.equal(instance(c,second).attack!.id,amended.id);assert.deepEqual(instance(c,second).attack!.dice,[10]);
  assert.throws(()=>c.resolve({ability:'spell-roll-outcome',castId:second,index:0,attackId:original.id,outcome:'hit'}),/no longer pending/);hit(c,second);damage(c,second);
  assert.throws(()=>c.resolve(weapon('damage',{foeSlayer:choice})),/share one use/);
- next(c);const third=cast(c);attack(c,third);hit(c,third);const before=damage(c,third).combat.history[0];const final=after(c,before.id).combat.history[0];
+ next(c);const third=cast(c);attack(c,third);hit(c,third);
+ assert.equal(native(c,third).ranger?.[0].slayer?.wisdom,bonus);
+ const before=damage(c,third).combat.history[0];
+ assert.deepEqual(native(c,third).ranger?.[0].windows.map(row=>[row.kind,row.rollId]),[['damage',before.id]]);
+ const final=after(c,before.id).combat.history[0];
  assert.equal(final.total,8+bonus);assert.equal(instance(c,third).damage!.total,8+bonus);assert.equal(instance(c,third).damage!.revision,2);assert.equal(instance(c,third).damage!.parts[0].bonus,bonus);
  assert.equal(c.combat.history.find(r=>r.id===before.id)!.total,8);assert.throws(()=>c.resolve({ability:'spell-roll-applied',castId:third,index:0,damageId:before.id,expectedDamageRevision:1}),/changed/);
  c.resolve({ability:'spell-roll-applied',castId:third,index:0,damageId:before.id,expectedDamageRevision:2});
@@ -99,6 +112,9 @@ const spellSave=caster();configure(spellSave);const save=cast(spellSave,'poison-
 const wrong=caster();configure(wrong);const wrongId=cast(wrong);assert.throws(()=>attack(wrong,wrongId,{target:'Other',foeSlayer:choice}),/actual attack target/);
 const markChoice={choice_id:FAVORED_FOE_CHOICE,owner_type:'class_feature',owner_id:FF,option_type:'class_feature',option_id:FF,class_id:'ranger',level:1};
 const marked=caster({_features:[FS,FF].map(feature_id=>({feature_id,name:feature_id})),_rule_choices:[markChoice]});const m=cast(marked);attack(marked,m);hit(marked,m);
+assert.equal(native(marked,m).ranger?.[0].favored?.markDamage,true);
+assert.equal(native(marked,m).ranger?.[0].slayer?.newMark,true);
+assert.equal(native(marked,m).ranger?.[0].slayer?.markTarget,undefined);
 assert.throws(()=>after(marked,instance(marked,m).attack!.id,{source:'mark',beforeEffects:true}),/mark recorded/);
 damage(marked,m,{favoredFoe:{mode:'mark',addDamage:true,firstHitThisTurn:true},foeSlayer:{source:'mark',beforeEffects:true},rolls:[[2,2,2,2],[2]]});assert.equal(instance(marked,m).damage!.total,12);assert.equal(instance(marked,m).damage!.foeSlayer!.markId,marked.combat.classState.favoredFoe!.id);
 next(marked);const m2=cast(marked);attack(marked,m2);after(marked,instance(marked,m2).attack!.id,{source:'mark',beforeEffects:true});assert.ok(instance(marked,m2).attack!.foeSlayer!.markId);

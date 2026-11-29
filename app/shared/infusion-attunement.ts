@@ -23,10 +23,12 @@ export function presentInfusion(c: CharacterRecord, combat: CombatState, infusio
     && formEquipmentMode(combat.classState.druid, binding.itemKey) === 'retained');
   return item ? {binding, item} : null;
 }
-export function checkAttunementCapacity(c: CharacterRecord, combat: CombatState, otherItems: string[], endedIds: string[] = []) {
+export function trackedAttunementCount(combat: CombatState, endedIds: string[] = []) {
   const state = combat.classState.artificer.infusions;
-  const active = state.attunement.bonds.filter(b => !endedIds.includes(b.infusionId) && state.items.some(i => i.id === b.infusionId));
-  if (active.length + otherItems.length >= attunementCapacity(c)) throw new CharacterRuntimeError('No free attunement slot; include your other attuned magic items');
+  return state.attunement.bonds.filter(b => !endedIds.includes(b.infusionId) && state.items.some(i => i.id === b.infusionId)).length;
+}
+export function checkAttunementCapacity(c: CharacterRecord, combat: CombatState, otherItems: string[], endedIds: string[] = []) {
+  if (trackedAttunementCount(combat, endedIds) + otherItems.length >= attunementCapacity(c)) throw new CharacterRuntimeError('No free attunement slot; include your other attuned magic items');
 }
 function event(combat: CombatState, infusionId: string, name: string, nameEn: string, reason: CombatState['classState']['artificer']['infusions']['attunement']['events'][number]['reason']) {
   const state = combat.classState.artificer.infusions.attunement;

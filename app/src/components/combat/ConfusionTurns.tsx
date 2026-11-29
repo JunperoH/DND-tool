@@ -6,6 +6,7 @@ import type {CharacterRecord} from '../../../shared/character-document';
 import type {CharacterAction} from '../../../shared/character-action';
 import {spellTargetEffectIssue,type SpellSaveSession} from '../../../shared/spell-save-state';
 import {confusionDirections} from '../../../shared/confusion-turn-state';
+import {manualConfusionTurnBoundary} from '../../../shared/self-confusion';
 import {useCombatResolution} from './useCombatResolution';
 import {combatInput,combatButton} from './styles';
 export function ConfusionTurns({session,index,character,zh,busy,onAction}:{session:SpellSaveSession;index:number;character:CharacterRecord;zh:boolean;busy:boolean;onAction:(a:CharacterAction)=>Promise<boolean>}){
@@ -16,7 +17,9 @@ export function ConfusionTurns({session,index,character,zh,busy,onAction}:{sessi
  const combat=readCombatState(character.combat_state_json),area=combat.classState.sorcerer.surge?.areas?.find(a=>a.cast.id===session.cast.id&&a.cast.spellId==='confusion'&&(a.selfTargetIndex??0)===index);
  const ownReady=!area||(combat.classState.ownTurn&&area.selfTurn===combat.classState.turn&&!turns.some(t=>t.ownTurn===combat.classState.turn));
  const pending=turns.some(t=>!t.applied);
+ const manualBoundary=area&&active?manualConfusionTurnBoundary(combat):null;
  return <div className="space-y-2" data-testid="confusion-turns">
+ {manualBoundary&&<button className={combatButton} disabled={busy} onClick={()=>void resolution.run({ability:'manual-effect',effect:manualBoundary==='start'?'new-turn':'confusion-own-end'})}>{manualBoundary==='start'?l('登记本人困惑回合开始','Record the start of your Confusion turn'):l('结束回合并准备感知豁免','End your turn and ready the Wisdom save')}</button>}
  {active&&area&&!ownReady&&<p>{l('本人行为仅可在自己的回合开始时结算一次。','Your behavior can be resolved once at your own turn start.')}</p>}
  {active&&<><p>{l('困惑持续期间不能使用反应。每次该目标回合开始掷1d10；回合结束可再次进行感知豁免。','While affected, this target cannot take reactions. Roll 1d10 at each target turn start; it can repeat its Wisdom save at turn end.')}</p>
 

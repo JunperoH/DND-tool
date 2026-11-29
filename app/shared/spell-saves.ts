@@ -4,7 +4,8 @@ import {selfConfusionActive,captureSelfConfusionSave} from './self-confusion.js'
 import {confusionTurnSelection,confusionAppliedSelection,confusionMoveSelection} from './confusion-turn-state.js';
 import {resolveConfusionTurn} from './confusion-turn.js';
 import {surgeSightTargetAvailable} from './surge-sight-target.js';
-import {houndSaveDisadvantage,houndsAffectingTarget} from './hound-state.js';
+import { houndsAffectingTarget } from './hound-state.js';
+import { glamourSaveDisadvantage } from './bard-glamour.js';
 import { z } from 'zod';
 import type { CharacterRuntimeState } from './character-runtime.js';
 import { CharacterRuntimeError } from './character-runtime.js';
@@ -13,15 +14,24 @@ import type { CharacterRecord } from './character-document.js';
 import type { SpellData } from '../src/engine/types.js';
 import type { SpellCastRecord } from './spell-cast-state.js';
 import { spellDamageMatchesSave } from './spell-roll-state.js';
-import { repeatedSpellSaveIssue, SAVE_ABILITIES, spellSaveDamageRule, spellSaveDamageGroupSchema, spellSaveSessionSchema, type SpellSaveSession, type SpellTargetSave, type SpellTargetsChoice } from './spell-save-state.js';
+import { rollPrismaticRays } from './prismatic-spray.js';
+import { symbolEffects, symbolEventSchema } from './spell-symbol.js';
+import { glyphCaster, glyphSaveTarget } from './spell-glyph-state.js';
+import type { SpellWard } from './spell-ward-state.js';
+import { repeatedSpellSaveIssue, SAVE_ABILITIES, recordedSpellSaveDamageRule, spellSaveDamageGroupSchema, spellSaveSessionSchema, type SpellSaveSession, type SpellTargetSave, type SpellTargetsChoice } from './spell-save-state.js';
+import { availableSaveTriggers, recordSaveTrigger, spellSaveAbilities, spellSaveTriggers } from './spell-save-triggers.js';
 import { saveMetamagicErrors, spellCastingSaveDC, spellSavingThrow, spellTargetsError } from './spell-save-rules.js';
 
 const reference = { castId: z.string().uuid(), index: z.number().int().min(0).max(39) };
 const currentSave = { ...reference, saveId: z.string().min(1).max(160) };
 export const spellSaveSelectionSchemas = [
   greasePositionSelection,greaseIdentifySelection,confusionTurnSelection,confusionAppliedSelection,confusionMoveSelection,
+  z.object({ ability: z.literal('spell-symbol-activate'), castId: z.string().uuid(), triggerOccurred: z.literal(true) }),
+  z.object({ ability: z.literal('spell-symbol-end'), castId: z.string().uuid(), reason: z.enum(['elapsed', 'dispelled', 'moved']), confirmed: z.literal(true) }),
   z.object({ ability: z.literal('spell-target-save'), ...reference, number: z.number().int().min(1),
     saveAbility: z.enum(SAVE_ABILITIES), result: z.enum(['roll', 'passed', 'failed', 'immune']),
+    symbolEvent: symbolEventSchema.optional(),
+    trigger: z.string().trim().min(1).max(40).optional(), triggerConfirmed: z.boolean().default(false),
     advantage: z.boolean().default(false), disadvantage: z.boolean().default(false), bonus: z.number().int().min(-100).max(100).default(0),
     rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2).optional(), resolvedWithRequiredMode: z.boolean().default(false), note: z.string().trim().max(500).default('') }),
   z.object({ ability: z.literal('spell-save-damage'), ...currentSave, mode: z.enum(['base', 'final']),
@@ -42,39 +52,58 @@ function emptySave(session: SpellSaveSession, index: number, id: string, turn: n
     ability: session.profile.ability, result: 'passed', metamagic: null, mode: 'normal', dice: [], bonus: 0, total: null,
     manual: false, damage: null, applied: false, note: '' };
 }
-export function openSpellSaves(character: CharacterRecord, combat: CombatState, spell: SpellData, cast: SpellCastRecord, choice?: SpellTargetsChoice, allowEmptyArea = false) {
-  const error = allowEmptyArea && choice?.targets.length === 0 ? null : spellTargetsError(character, spell, cast.metamagic ?? undefined, choice);
+export function openSpellSaves(character: CharacterRecord, combat: CombatState, spell: SpellData, cast: SpellCastRecord, choice?: SpellTargetsChoice, allowEmptyArea = false, ward?: SpellWard) {
+  const error = cast.glyphRelease || cast.glyphRuneType || allowEmptyArea && choice?.targets.length === 0 ? null : spellTargetsError(character, spell, cast.metamagic ?? undefined, choice);
   if (error) fail(saveMetamagicErrors[error][1]);
-  if (!choice) return;
+  if (!choice && !cast.symbol) return;
+  if (!choice) choice = {targets: [], eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: false};
   if(choice.targets.some(target=>target.surgeSight&&!surgeSightTargetAvailable(character,combat,target.surgeSight,target.name)))fail('The referenced surge sight must still be active and you must be able to see');
-  const profile = spellSavingThrow(spell), dc = spellCastingSaveDC(character, cast.castingClass);
+  const profile = spellSavingThrow(spell), dc = glyphCaster(cast) ?? spellCastingSaveDC(character, cast.castingClass);
   if (!profile) return; // Validated visual-only targets do not create a saving throw.
   if (!dc) fail('Choose an available casting class to determine this spell’s save DC');
   if (combat.classState.spellSaves.length >= 40) fail('Close older spell target records before opening another');
-  const session = spellSaveSessionSchema.parse({ cast, profile: { ...profile, ...dc, dc: profile.fixedDc ?? dc.dc },
+  const symbol = cast.symbol && symbolEffects[cast.symbol.effect];
+  const session = spellSaveSessionSchema.parse({ cast, profile: { ...profile, ...dc, dc: profile.fixedDc ?? dc.dc,
+    ...(symbol ? {ability: symbol.ability, abilities: [symbol.ability], hasDamage: cast.symbol?.effect === 'death',
+      success: cast.symbol?.effect === 'death' ? 'half' : 'none'} : {}) },
+    symbolArea: symbol ? {phase: 'inscribed'} : undefined, triggerVariant: cast.symbol?.effect, ward,
     targets: choice.targets.map((target) => ({ name: target.name.trim(), surgeSightSourceId:target.surgeSight?.sourceId,surgeVisual:target.visual??target.surgeSight?.visual, metamagic: target.metamagic ? cast.metamagic : null, savesMade: 0, saves: [] })) });
   session.targets.forEach((target, index) => {
-    if (target.metamagic !== 'careful') return;
+    if (ward || target.metamagic !== 'careful' || spellSaveTriggers(cast.spellId).length) return;
     target.saves.push({ ...emptySave(session, index, `${cast.id}:${index}:1`, cast.turn), metamagic: 'careful' });
     target.savesMade = 1;
   });
   combat.classState.spellSaves.push(session);
 }
-export function spellTargetSaveMode(session: SpellSaveSession, index: number, turn: number, advantage: boolean, disadvantage: boolean, hound = false) {
+export function spellTargetSaveMode(session: SpellSaveSession, index: number, turn: number, advantage: boolean, disadvantage: boolean, externalDisadvantage = false) {
   const target = session.targets[index];
   const metamagic = target.metamagic === 'heightened' && target.savesMade === 0 ? 'heightened'
     : target.metamagic === 'careful' && turn === session.cast.turn ? 'careful' : null;
-  const dis = !!session.cast.surgeSaveId || disadvantage || hound || metamagic === 'heightened';
+  const dis = !!session.cast.surgeSaveId || disadvantage || externalDisadvantage || metamagic === 'heightened';
   return { metamagic, mode: advantage === dis ? 'normal' : advantage ? 'advantage' : 'disadvantage' } as const;
 }
-export function resolveSpellSaves(character:CharacterRecord,current: CharacterRuntimeState, combat: CombatState, input: SpellSaveSelection, requestId: string, die: (sides: number) => number) {
+export function resolveSpellSaves(character:CharacterRecord,current: CharacterRuntimeState, combat: CombatState, input: SpellSaveSelection, requestId: string, die: (sides: number) => number, wardSettlement = false) {
   const selection = selectionSchema.parse(input), session = combat.classState.spellSaves.find((entry) => entry.cast.id === selection.castId);
   if (!session) fail('This spell target record is unavailable');
+  if (session.ward && !wardSettlement) fail('Use this ward’s dedicated placement, trigger or damage controls');
   if(selection.ability==='spell-grease-position'||selection.ability==='spell-grease-identify-self')return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...resolveGreasePosition(combat,session,selection,requestId)};
   if(selection.ability==='spell-confusion-move')return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...resolveConfusionMovement(character,combat,session,selection,requestId)};
   if(selection.ability==='spell-confusion-turn'||selection.ability==='spell-confusion-applied')return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...resolveConfusionTurn(combat,session,selection,requestId,die)};
   let summary: string, summaryEn: string;
-  if (selection.ability === 'close-spell-saves') {
+  if (selection.ability === 'spell-symbol-activate') {
+    if (!session.cast.symbol || session.symbolArea?.phase !== 'inscribed') fail('Choose an inscribed Symbol that has not yet activated');
+    session.symbolArea = {phase: 'active', seconds: 600};
+    summary = '徽记已触发，60 尺光球持续 10 分钟'; summaryEn = 'Symbol triggered; the 60-foot sphere lasts 10 minutes';
+  } else if (selection.ability === 'spell-symbol-end') {
+    if (!session.cast.symbol || !session.symbolArea || session.symbolArea.phase === 'ended') fail('Choose a pending or active Symbol');
+    if (selection.reason === 'moved' && (session.cast.symbol.medium !== 'object' || session.symbolArea.phase !== 'inscribed'))
+      fail('Moving the inscribed object can break the Glyph before activation');
+    if (selection.reason === 'elapsed' && session.symbolArea.phase !== 'active') fail('The Symbol’s duration starts on activation');
+    session.symbolArea = {phase: 'ended', reason: selection.reason};
+    summary = '徽记区域已结束'; summaryEn = 'The Symbol area has ended';
+  } else if (selection.ability === 'close-spell-saves') {
+    if (session.symbolArea && session.symbolArea.phase !== 'ended') fail('End this Symbol before closing its target record');
+    if (session.symbolArea && session.targets.some(target => target.saves.some(save => !save.applied))) fail('Settle the remaining Symbol saves before closing the target record');
     if(combat.classState.sorcerer.surge?.areas?.some(a=>a.cast.id===session.cast.id&&a.cast.spellId==='grease'&&typeof a.selfTargetIndex==='number'&&a.seconds>0&&!a.ending))fail('Keep your Grease target record until the area ends so later entries and turn ends can be resolved');
     if(selfConfusionActive(combat,session.cast.id)) fail('Keep this target record open until your Confusion ends so you can resolve end-of-turn saves');
     captureSelfConfusionSave(combat,session);
@@ -82,6 +111,9 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
     summary = '已关闭目标记录，未返还法术位或术法点；目标效果按桌上规则处理';
     summaryEn = 'Closed the target record without refunding slots or sorcery points; resolve target effects using the table’s rules';
   } else if (selection.ability === 'spell-save-add-target') {
+    if (session.glyphEffectEnded) fail('The stored glyph effect has ended');
+    if (glyphSaveTarget(session.cast) || session.cast.glyphRuneType) fail('Keep the creatures affected when the glyph triggered');
+    if (session.symbolArea && session.symbolArea.phase !== 'active') fail('Only an active Symbol can affect targets');
     const area=combat.classState.sorcerer.surge?.areas?.find(a=>a.cast.id===session.cast.id&&a.cast.spellId==='grease');
     if(selection.selfTarget&&(!area||area.seconds<=0||area.ending||typeof area.selfTargetIndex==='number'))fail('Add yourself only to an active surge Grease area without an existing self target');
     const targetName=selection.selfTarget?character.name:selection.name;
@@ -96,23 +128,40 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
     const target = session.targets[selection.index];
     if (!target) fail('This spell target is unavailable');
     if (selection.ability === 'spell-target-save') {
+      if (session.glyphEffectEnded && session.cast.glyphRelease?.placement) fail('The stored glyph effect has ended');
+      if (session.symbolArea) {
+        if (session.symbolArea.phase !== 'active') fail('Only an active Symbol can affect targets');
+        if (!selection.symbolEvent || !selection.triggerConfirmed) fail('Confirm when the target was in the Symbol sphere');
+        if (selection.symbolEvent === 'activation' && target.saves.length) fail('Record the effect at activation before this target’s later entries or turns');
+      } else if (selection.symbolEvent) fail('This event is only for a recorded Symbol');
       const twinAttack = session.cast.twinTargets && combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id && entry.profile.kind === 'attack');
       if (twinAttack && !['hit', 'critical'].includes(twinAttack.instances[selection.index]?.outcome)) fail('Confirm this twin target was hit before resolving its spell save');
       const expected = target.saves.length ? target.saves.at(-1)!.number + 1 : 1;
       if (selection.number !== expected) fail('This saving throw was already resolved; refresh its result');
-      if (!session.profile.abilities.includes(selection.saveAbility)) fail('Choose a saving throw required by this spell');
+      if (!spellSaveAbilities(session.cast.spellId, session.profile.abilities).includes(selection.saveAbility)) fail('Choose a saving throw required by this spell');
       if (target.saves.some((save) => !save.applied)) fail('Apply the previous target result before resolving another save');
       if(target.saves.length>0){
         const issue=repeatedSpellSaveIssue(session,selection.index,combat);
-        if(issue==='single-save')fail('Each target saves only once against this Fireball');
-        if(issue==='target-ended')fail('Confusion already ended or never affected this target');
+        if(issue==='single-save')fail(`Each target saves only once against this ${session.cast.nameEn}`);
+        if(issue==='target-ended')fail(`${session.cast.nameEn} already ended or never affected this target`);
         if(issue==='grease-trigger-needed'||issue==='grease-position-needed')fail('Record your Grease position and an actual entry or own turn ending before another save');
         if(issue==='self-turn-save')fail('Repeat your Confusion save once after ending your own turn');
         if(issue==='area-ended')fail('This surge spell has ended; no new follow-up save is due');
       }
+      const phaseOptions = availableSaveTriggers(session, selection.index);
+      const matching = phaseOptions.filter(phase => phase.ability === selection.saveAbility);
+      const phase = selection.trigger ? matching.find(phase => phase.id === selection.trigger)
+        : matching.length === 1 ? matching[0] : undefined;
+      if (spellSaveTriggers(session.cast.spellId).length && !phase) fail('Choose an available spell trigger with its required saving throw');
+      if (selection.trigger && (!phase || !selection.triggerConfirmed)) fail('Confirm the selected spell trigger occurred');
       const save = emptySave(session, selection.index, requestId, combat.classState.turn);
-      const required = spellTargetSaveMode(session, selection.index, save.turn, selection.advantage, selection.disadvantage, houndSaveDisadvantage(combat,target.name));
-      save.ability = selection.saveAbility; save.mode = required.mode; save.metamagic = required.metamagic; save.note = selection.note;save.houndIds=houndSaveDisadvantage(combat,target.name)?houndsAffectingTarget(combat,target.name):undefined;
+      if (selection.symbolEvent) save.symbolEvent = selection.symbolEvent;
+      const houndIds = houndsAffectingTarget(combat, target.name);
+      const required = spellTargetSaveMode(session, selection.index, save.turn, selection.advantage, selection.disadvantage,
+        houndIds.length > 0 || glamourSaveDisadvantage(combat, target.name));
+      save.ability = selection.saveAbility; save.mode = required.mode; save.metamagic = required.metamagic; save.note = selection.note;
+      if (houndIds.length > 0 && selection.result !== 'immune' && required.metamagic !== 'careful')
+        save.houndIds = houndIds;
       if (selection.result === 'immune') {
         if (selection.rolls) fail('An immune target does not roll a saving throw');
         save.result = 'immune'; save.metamagic = null; save.manual = true;
@@ -136,6 +185,11 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         if (required.mode !== 'normal' && !selection.resolvedWithRequiredMode) fail('Confirm the external save used the required advantage or disadvantage');
         save.result = selection.result; save.manual = true;
       }
+      if (phase) {
+        save.trigger = phase.id;
+        if (session.cast.spellId === 'prismatic-spray' && phase.id === 'rays' && save.result !== 'immune') save.prismatic = rollPrismaticRays(die);
+        recordSaveTrigger(session, selection.index, save, phase);
+      }
       if (save.result !== 'immune') target.savesMade++;
       target.saves = [...target.saves.filter((entry) => !entry.applied), ...target.saves.filter((entry) => entry.applied).slice(-39), save].sort((a, b) => a.number - b.number);
       applySurgeGreaseSave(character,combat,session,selection.index,save);
@@ -149,9 +203,12 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         const sourceSession = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
         const sourceInstance = selection.sourceRoll ? sourceSession?.instances.find(entry => entry.damage?.id === selection.sourceRoll!.id) : null;
         const sourceDamage = sourceInstance?.damage;
-        if (sourceDamage && !spellDamageMatchesSave(sourceDamage, save.ability, target.name, save.result, save.number)) fail('This damage phase belongs to a different saving throw or target');
+        if (session.cast.glyphRuneType && sourceDamage?.stage?.group !== 'runes') fail('Choose the rolled damage from the triggered runes');
+        if (save.prismatic && (!sourceDamage?.stage?.prismatic || sourceDamage.stage.save?.id !== save.id)) fail('Choose the rolled rays belonging to this Prismatic Spray target');
+        if (save.symbolEvent && sourceDamage?.stage?.symbolEvent !== save.symbolEvent) fail('Choose the rolled damage belonging to this Symbol event');
+        if (sourceDamage && !spellDamageMatchesSave(sourceDamage, save, target.name)) fail('This damage phase belongs to a different saving throw or target');
         if (sourceDamage?.stage && target.saves.some(entry => entry.id !== save.id && entry.damage?.sourceRoll?.id === sourceDamage.id)) fail('This phase was already used for another save by the same target');
-        const baseRule = spellSaveDamageRule(session.profile, save.ability, save.number);
+        const baseRule = recordedSpellSaveDamageRule(session, save);
         if (!baseRule) fail('This spell has no damage to assign to this saving throw');
         const damageRule = sourceDamage?.stage?.save ? { success: sourceDamage.stage.save.success, requiresFinal: false } : baseRule;
         if (save.damage) fail('Damage was already recorded for this saving throw');
@@ -169,12 +226,15 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
           if (selection.groups.length !== totals.size || selection.groups.some((group) => totals.get(group.type) !== group.amount)) fail('Use the exact typed damage from the selected spell roll');
         }
         const groups = selection.groups.map((group) => {
-          let total = group.amount;
-          if (selection.mode === 'base') {
-            if (save.result === 'passed' && damageRule.success !== 'full') total = damageRule.success === 'half' ? Math.floor(total / 2) : 0;
-            if (group.immune) total = 0;
-            else { if (group.resistant) total = Math.floor(total / 2); if (group.vulnerable) total *= 2; }
-          }
+          const reduce = (amount: number) => {
+            if (group.immune) return 0;
+            const saved = save.result === 'passed' && damageRule.success !== 'full'
+              ? damageRule.success === 'half' ? Math.floor(amount / 2) : 0 : amount;
+            return Math.floor(saved / (group.resistant ? 2 : 1)) * (group.vulnerable ? 2 : 1);
+          };
+          const total = selection.mode === 'final' ? group.amount : sourceDamage?.stage?.prismatic
+            ? sourceDamage.parts.filter(part => part.type === group.type).reduce((sum, part) => sum + reduce(part.total), 0)
+            : reduce(group.amount);
           return { ...group, total };
         });
         save.damage = { mode: selection.mode, sourceRoll: selection.sourceRoll, groups, total: groups.reduce((sum, group) => sum + group.total, 0) };
@@ -182,7 +242,16 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         summary = `${target.name}：本次豁免后伤害 ${save.damage.total}，在目标卡落实`;
         summaryEn = `${target.name}: ${save.damage.total} damage after this save; apply on the target sheet`;
       } else {
-        save.applied = true; if (selection.note) save.note = selection.note;save.houndIds=houndSaveDisadvantage(combat,target.name)?houndsAffectingTarget(combat,target.name):undefined;
+        if (session.cast.glyphRuneType && save.result !== 'immune' && !save.damage) fail('Record the rune damage before applying the saving throw');
+        if (save.prismatic && !save.damage && recordedSpellSaveDamageRule(session, save)) fail('Record this target’s ray damage before applying the save result');
+        if (save.symbolEvent && save.result !== 'immune' && !save.damage && recordedSpellSaveDamageRule(session, save)) fail('Record this target’s Symbol damage before applying the save result');
+        if ((save.prismatic || save.symbolEvent && save.symbolEvent !== 'activation') && save.damage?.sourceRoll) {
+          const rolls = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
+          const damage = rolls?.instances.find(entry => entry.damage?.id === save.damage?.sourceRoll?.id)?.damage;
+          if (damage) damage.applied = true;
+        }
+        save.applied = true;
+        if (selection.note) save.note = selection.note;
         summary = `${target.name}：第 ${save.number} 次豁免结果已在目标卡处理`;
         summaryEn = `${target.name}: save ${save.number} result applied on the target sheet`;
       }

@@ -25,7 +25,8 @@ function fixture(classId: string, level: number, features: string[], charisma = 
     proficiency_bonus: 2 + Math.floor((level - 1) / 4), weapon_prof_json: '["simple","martial"]',
     _classes: [{ class_id: classId, level }], _features: features.map((feature_id) => ({ feature_id, name: feature_id })),
     _inventory: [{ equipment_id: 'quarterstaff', quantity: 1 }],
-    _spells: ['mage-armor', 'light', 'shield', 'healing-word', 'bless'].map((spell_id) => ({ spell_id, is_prepared: 1 })),
+    _spells: [...['mage-armor', 'light', 'shield', 'healing-word', 'bless'].map((spell_id) => ({ spell_id, is_prepared: 1 })),
+      { spell_id: 'thunderwave', is_prepared: 1, spellcasting_source: 'bard' }],
   });
   let character = loadCharacterRecord(db, id, false)!;
   let runtime: CharacterRuntimeState = { maxHp: 100, currentHp: 100, tempHp: 0, lifeStatus: 'alive', deathSaveSuccesses: 0, deathSaveFailures: 0,
@@ -123,6 +124,12 @@ ward.resolve({ ability: 'unbreakable-spell-save', target: 'Ogre', againstMySpell
 assert.equal(ward.combat.history[0].total, 6);
 ward.resolve({ ability: 'unbreakable-spell-save', target: 'Ogre', againstMySpell: true, bonus: 2, advantage: true, rolls: [18] });
 assert.equal(ward.combat.history[0].total, 20);
+const wave = ward.resolve({ ability: 'cast-spell', spellId: 'thunderwave', pool: 'regular', slotLevel: 1, castingClass: 'bard',
+  targets: { eligibleTargets: true, targets: [{ name: 'Ogre', metamagic: false }, { name: 'Other', metamagic: false }] } });
+ward.resolve({ ability: 'spell-target-save', castId: wave, index: 0, number: 1, saveAbility: 'con', result: 'roll', rolls: [4, 18] });
+ward.resolve({ ability: 'spell-target-save', castId: wave, index: 1, number: 1, saveAbility: 'con', result: 'roll', rolls: [18] });
+const waveSave = ward.combat.classState.spellSaves.find(session => session.cast.id === wave)!;
+assert.deepEqual(waveSave.targets.map(target => [target.saves[0].mode, target.saves[0].total]), [['disadvantage', 4], ['normal', 18]]);
 ward.resolve({ ability: 'next-turn' });
 assert.equal(ward.combat.classState.bard.glamour.vulnerable.length, 0);
 ward.resolve({ ability: 'apply-self-effect', name: 'Stunned', kind: 'other', conditions: ['stunned'] });

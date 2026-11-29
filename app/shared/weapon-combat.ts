@@ -37,6 +37,7 @@ import { attackContextSchema } from './effect-state.js';
 import { activeConditions, attackConditionMode, cannotAct } from './conditions.js';
 
 export type CombatWeapon = Pick<EquipmentData, 'id' | 'name_en' | 'name_zh' | 'category' | 'subcategory' | 'damage_dice' | 'damage_type_id' | 'properties_json'>;
+type ReturnedMissileContext = 'deflected-missile' | 'long-range-deflected-missile';
 export const weaponRollSelectionSchema = z.object({
   confusion:z.object({castId:z.string().uuid(),behaviorId:z.string().uuid(),targetInReach:z.literal(true)}).optional(),
   rolls:z.array(z.number().int().min(1).max(20)).min(1).max(2).optional(),
@@ -57,6 +58,14 @@ export const weaponRollSelectionSchema = z.object({
   manual: z.array(z.number().int().min(-100000).max(100000)).max(24).optional(),
 });
 export type WeaponRollSelection = z.input<typeof weaponRollSelectionSchema>;
+export function isSequenceWeaponAttack(combat: CombatState, record: RollRecord) {
+  if (record.weaponSequence) return true;
+  const { action, magic, priest } = combat.classState.attacks;
+  return !!action?.strikes.some(strike => strike.attackId === record.id) || magic?.strike.attackId === record.id || priest?.strike.attackId === record.id ||
+    combat.classState.monk.missile?.attackId === record.id ||
+    !!combat.classState.artificer.arcaneArmor.guardian?.records.some(entry => entry.attackId === record.id) ||
+    /^(Attack action|Battle Magic|War Magic|War Priest) · Attack [1-4] · /.test(record.nameEn ?? '');
+}
 export function combatWeaponFromInventory(character: CharacterRecord, id: string): CombatWeapon | undefined {
   const item = character.inventory.find((entry) => entry.equipment_id === id && entry.quantity > 0);
   return item?.category === 'weapon' ? { id, name_en: item.custom_name || item.name_en || id, name_zh: item.custom_name || item.name_zh || null,
@@ -70,12 +79,15 @@ const part = (id: string, name: string, nameEn: string, count: number, die: numb
 /** Preview and execution use the same parts. Costs and per-turn flags are
  * committed only by resolveWeaponRoll after the entire roll is valid. */
 export function planWeaponRoll(character: CharacterRecord, combat: CombatState, weapon: CombatWeapon, input: WeaponRollSelection,
-  equipment?: (id: string) => EquipmentData | null, context?: 'deflected-missile', boundAttackId?: string | null, guardianPullId?: string) {
+  equipment?: (id: string) => EquipmentData | null, context?: ReturnedMissileContext, boundAttackId?: string | null, guardianPullId?: string) {
   const selection = weaponRollSelectionSchema.parse(input);
   if(combat.classState.polymorph&&selection.kind==='attack')throw new CharacterRuntimeError('The sheep form has no effective attacks');
   const unarmed = weapon.id === UNARMED_STRIKE;
   const armorWeapon = armorWeaponById(weapon.id);
-  const originalArmor = selection.kind === 'damage' && (boundAttackId || selection.attackId) ? recordedMarkAttack(combat, (boundAttackId || selection.attackId)!)?.armorWeapon : undefined;
+  const recordedAttackId = selection.kind === 'damage' ? boundAttackId ?? selection.attackId ?? selection.offhandAttackId : undefined;
+  const recordedHit = recordedAttackId ? recordedMarkAttack(combat, recordedAttackId) : undefined;
+  const originalArmor = recordedHit?.armorWeapon;
+  const originalWeapon = recordedHit?.weaponRoll;
   const currentArmor = activeArmorModel(character, combat);
   if (originalArmor && (originalArmor.turn !== combat.classState.turn || originalArmor.restCount !== combat.classState.artificer.arcaneArmor.restCount)) throw new CharacterRuntimeError('This armor weapon hit has expired');
   if (selection.armorWeapon && !armorWeapon) throw new CharacterRuntimeError('Armor weapon options require an armor weapon');
@@ -85,10 +97,10 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
   const martialDie = context ? martialArtsAvailable(character, equipment) ? martialArtsDie(classLevel(character, 'monk')) : 0 : monkWeaponBenefits(character, weapon, equipment);
   const properties = parseCombatJson<string[]>(weapon.properties_json, []);
   const ranged = /ranged/i.test(weapon.subcategory ?? '');
-  const delivery = selection.options.delivery ?? (ranged ? 'ranged' : 'melee');
+  const delivery = selection.options.delivery ?? originalWeapon?.delivery ?? (ranged ? 'ranged' : 'melee');
   if (context && delivery !== 'ranged') throw new CharacterRuntimeError('Return the missile with a ranged attack');
   if ((ranged && delivery === 'melee') || (!ranged && delivery === 'ranged' && !properties.includes('thrown'))) throw new CharacterRuntimeError('This weapon does not support that attack mode');
-  const grip = selection.options.grip ?? (properties.includes('two-handed') ? 'two' : 'one');
+  const grip = selection.options.grip ?? originalWeapon?.grip ?? (properties.includes('two-handed') ? 'two' : 'one');
   const styles = characterFightingStyles(character);
   const offhand = selection.options.offhand;
   if (offhand && (context || grip !== 'one' || !twoWeaponPair(character, weapon, offhand.otherWeaponId, equipment))) throw new CharacterRuntimeError('Two-weapon fighting needs two equipped light melee weapons, or Dual Wielder');
@@ -98,7 +110,9 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
   const dueling = duelingDamage(weapon, grip, soleWeapon, styles.dueling);
   const baseAbility = ranged ? 'dex' : 'str';
   const canUseDexterity = properties.includes('finesse') || (!ranged && martialDie > 0);
-  const attackAbility = originalArmor?.ability ?? selection.options.ability ?? (armorWeapon ? (combatAbilityModifier(character, 'int') >= combatAbilityModifier(character, baseAbility) ? 'int' : baseAbility) : undefined) ?? (canUseDexterity ? combatAbilityModifier(character, 'dex') > combatAbilityModifier(character, 'str') ? 'dex' : 'str' : baseAbility);
+  const attackAbility = originalArmor?.ability ?? selection.options.ability ?? originalWeapon?.ability ?? (armorWeapon ? (combatAbilityModifier(character, 'int') >= combatAbilityModifier(character, baseAbility) ? 'int' : baseAbility) : undefined) ?? (canUseDexterity ? combatAbilityModifier(character, 'dex') > combatAbilityModifier(character, 'str') ? 'dex' : 'str' : baseAbility);
+  if (originalWeapon && (originalWeapon.delivery !== delivery || originalWeapon.grip !== grip || originalWeapon.ability !== attackAbility))
+    throw new CharacterRuntimeError('Keep the original attack ability, delivery and grip');
   if (originalArmor && selection.options.ability && originalArmor.ability !== selection.options.ability) throw new CharacterRuntimeError('Keep the original armor attack ability');
   if (!(attackAbility === baseAbility || (canUseDexterity && (attackAbility === 'str' || attackAbility === 'dex')) || (attackAbility === 'int' && armorWeapon))) throw new CharacterRuntimeError('This weapon does not support that ability');
   const modifier = originalArmor?.modifier ?? combatAbilityModifier(character, attackAbility);
@@ -117,11 +131,12 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
   const glimmerClaim = glimmerAttackId ? claimedGlimmer(combat, recordedMarkAttack(combat, glimmerAttackId), glimmerAttackId)?.claim : undefined;
   const size = effectiveCreatureSize(character, combat);
   const heavySizePenalty = properties.includes('heavy') && (size === 'Small' || size === 'Tiny');
-  const conditionMode = attackConditionMode(character, combat, selection.options.mode, reckless, { ...selection.context, disadvantage: heavySizePenalty, attackTarget: selection.context.attackTarget ?? form.target, attribute: attackAbility, advantage: form.advantage });
+  const conditionMode = attackConditionMode(character, combat, selection.options.mode, reckless, { ...selection.context, disadvantage: heavySizePenalty || context === 'long-range-deflected-missile', attackTarget: selection.context.attackTarget ?? form.target, attribute: attackAbility, advantage: form.advantage });
   if (form.hit) conditionMode.mode = form.hit.mode;
   if (glimmerClaim) conditionMode.mode = glimmerClaim.mode;
-  const balancedAttack=selection.kind==='damage'&&combat.history.find(r=>r.id===(selection.attackId??boundAttackId??selection.offhandAttackId)&&r.restoreBalanceId);
-  if(balancedAttack)conditionMode.mode=balancedAttack.mode;
+  const oldRoll = recordedAttackId && combat.history.find(row => row.id === recordedAttackId && row.kind === 'attack');
+  if (originalWeapon) conditionMode.mode = originalWeapon.mode;
+  else if (oldRoll) conditionMode.mode = oldRoll.mode;
   const mode = conditionMode.mode;
   const formula = martialArtsDamage(context ? weapon.damage_dice ?? '' : weaponGripDice(weapon, grip, delivery), martialDie);
   const match = /^(\d+)d(\d+)$/.exec(formula);
@@ -155,6 +170,10 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
   if (form.active && (actualTarget.target !== form.target.target || actualTarget.creature !== form.target.creature)) throw new CharacterRuntimeError('Use the recorded form target for this attack');
   if (!attackId && (combat.classState.targetMark?.state === 'active' || combat.classState.favoredFoe?.state === 'active' || combat.classState.artificer.arcaneArmor.glimmer?.some(r => r.active && !r.claim)) && !actualTarget.target) throw new CharacterRuntimeError('Identify the actual attack target while a mark is active');
   const markAttack = markAttackForRoll(character, combat, actualTarget.target, actualTarget.creature, attackId);
+  if (!markAttack.creature && (selection.options.sneak || selection.options.smite || selection.options.stunning))
+    throw new CharacterRuntimeError('These attack riders require a creature target');
+  if (selection.options.stunning && markAttack.target && selection.stunTarget && selection.stunTarget !== markAttack.target)
+    throw new CharacterRuntimeError('Stunning Strike must target the creature hit by this attack');
   if (guardianPullId) markAttack.guardianPullId = guardianPullId;
   if (armorWeapon) {
     markAttack.armorWeapon = originalArmor ?? {perfected: ownsPerfectedArmor(character), armorId: currentArmor!.id, model: currentArmor!.model!, ability: attackAbility, modifier, proficiency: attackBonus - modifier, restCount: combat.classState.artificer.arcaneArmor.restCount, turn: combat.classState.turn, ownTurn: combat.classState.ownTurn};
@@ -184,7 +203,7 @@ export function planWeaponRoll(character: CharacterRecord, combat: CombatState, 
 }
 
 export function resolveWeaponRoll(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, weapon: CombatWeapon, input: WeaponRollSelection,
-  requestId: string, die: (sides: number) => number, equipment?: (id: string) => EquipmentData | null, context?: 'deflected-missile', boundAttackId?: string | null, guardianPullId?: string) {
+  requestId: string, die: (sides: number) => number, equipment?: (id: string) => EquipmentData | null, context?: ReturnedMissileContext, boundAttackId?: string | null, guardianPullId?: string) {
   const confused=confusionAttack(combat,input);
   if(confused&&input.kind==='damage')boundAttackId=confused.strike.attackId;
   if (input.options.offhand) input = { ...input, context: bindFormWeaponAttack(combat, attackContextSchema.parse(input.context), combat.classState.twoWeapon?.attackId ?? null) };
@@ -205,11 +224,12 @@ export function resolveWeaponRoll(character: CharacterRecord, current: Character
     resolveBalance(character,current,combat,{ability:'restore-balance',target:character.name,kind:'attack',context:plan.name.slice(0,200),feet:0,visible:true,beforeRoll:true,originalMode:plan.mode,targetNotCharmer:true},requestId,die);
   }
   const mode=selection.restoreBalance?'normal':plan.mode;
+  if (selection.kind === 'attack') plan.markAttack.weaponRoll = {ability: plan.attackAbility, delivery: plan.delivery, grip: plan.grip, mode};
   if (selection.kind === 'damage' && !plan.attackId && availableGlimmer(combat, plan.markAttack.target, plan.markAttack.creature)) throw new CharacterRuntimeError('Record the attack roll before resolving glimmer damage');
   if (selection.attackId) {
     const attack = combat.history.find(record => record.id === selection.attackId && record.kind === 'attack');
     const source = selection.presetId ? `preset:${selection.presetId}` : `weapon:${weapon.id}`;
-    if (selection.kind !== 'damage' || boundAttackId || selection.options.offhand || !attack || attack.sourceActionId !== source || combat.history.some(record => record.weaponDamageOf === attack.id)) throw new CharacterRuntimeError('Choose an unresolved attack from this weapon');
+    if (selection.kind !== 'damage' || boundAttackId || selection.options.offhand || !attack || attack.sourceActionId !== source || isSequenceWeaponAttack(combat, attack) || combat.history.some(record => record.weaponDamageOf === attack.id)) throw new CharacterRuntimeError('Choose an unresolved standalone attack from this weapon');
     const natural = attackNatural(attack);
     if (!selection.hit || natural === 1 || (natural === 20 && !selection.options.critical)) throw new CharacterRuntimeError('Confirm the recorded hit; natural 1 misses and natural 20 is critical');
   }
@@ -301,7 +321,7 @@ export function resolveWeaponRoll(character: CharacterRecord, current: Character
 
     }
   }
-  const stun = damage && selection.options.stunning ? applyStunningStrike(character, runtime, combat, requestId, selection.stunTarget, selection.stunSave) : undefined;
+  const stun = damage && selection.options.stunning ? applyStunningStrike(character, runtime, combat, requestId, plan.markAttack.target || selection.stunTarget, selection.stunSave) : undefined;
   if (stun) runtime = stun.runtime;
   const bard = resolveBardWeaponEffects(character, runtime, combat, selection, parts, rows, requestId);
   runtime = bard.runtime;

@@ -4,16 +4,7 @@ import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
 import { isLocalOrigin, localAccess } from './local-access.js';
 import { initDatabases, closeDatabases } from './db.js';
-import racesRouter from './routes/races.js';
-import classesRouter from './routes/classes.js';
-import spellsRouter from './routes/spells.js';
-import equipmentRouter from './routes/equipment.js';
-import backgroundsRouter from './routes/backgrounds.js';
-import featsRouter from './routes/feats.js';
-import skillsRouter from './routes/skills.js';
-import charactersRouter from './routes/characters.js';
-import ruleChoicesRouter from './routes/rule-choices.js';
-import rulesRouter from './routes/rules.js';
+import { apiRouter } from './api-router.js';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
@@ -23,22 +14,7 @@ app.use(localAccess);
 app.use(cors({ origin: (origin, done) => done(null, origin !== undefined && isLocalOrigin(origin)) }));
 app.use(express.json({ limit: '2mb' }));
 
-// ---- API Routes ----
-app.use('/api/races', racesRouter);
-app.use('/api/classes', classesRouter);
-app.use('/api/spells', spellsRouter);
-app.use('/api/equipment', equipmentRouter);
-app.use('/api/backgrounds', backgroundsRouter);
-app.use('/api/feats', featsRouter);
-app.use('/api/skills', skillsRouter);
-app.use('/api/characters', charactersRouter);
-app.use('/api/rule-choices', ruleChoicesRouter);
-app.use('/api/rules', rulesRouter);
-
-// ---- Health check ----
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
+app.use('/api', apiRouter());
 
 if (portableUi) {
   const root = resolve(portableUi);

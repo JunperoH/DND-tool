@@ -4,6 +4,9 @@ import { getRuleLabels } from '../rule-labels.js';
 import { auditRuleDatabase } from '../rule-diagnostics.js';
 import { getWildShapeForms } from '../wild-shape-catalog.js';
 import { adventuringGearSubgroups } from '../../shared/rule-reference.js';
+import type { RuleReferenceIndexEntry } from '../../shared/rule-reference.js';
+import { ruleDirectoryPath } from '../../src/lib/rule-reference-directory.js';
+import { RULE_SOURCE_LABELS, RULE_SOURCE_LABELS_EN } from '../../src/lib/source-labels.js';
 
 const router = Router();
 
@@ -21,7 +24,7 @@ function tableExists(table: string) {
   return Boolean(queryOne(getDnd5eDb(), "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [table]));
 }
 
-router.get('/reference', (_req, res) => {
+router.get('/reference', (req, res) => {
   const sql = Object.entries(references).filter(([, fields]) => tableExists(fields.table)).map(([kind, fields]) => {
     const keywords = kind === 'basic' ? 'rule.keywords' : 'NULL';
     const cr = kind === 'monster' ? 'rule.cr' : 'NULL';
@@ -53,7 +56,15 @@ router.get('/reference', (_req, res) => {
     return `${select}, ${group} AS group_id, NULL AS group_name_en, NULL AS group_name_zh,
       NULL AS subgroup_id, NULL AS subgroup_name_en, NULL AS subgroup_name_zh ${from}`;
   }).join(' UNION ALL ');
-  res.json(queryAll(getDnd5eDb(), sql));
+  const entries = queryAll(getDnd5eDb(), sql);
+  res.json(req.query.directory === '1' ? entries.map(entry => {
+    const source = typeof entry.source === 'string' ? entry.source : '';
+    return {
+      ...entry, directory: ruleDirectoryPath(entry as unknown as RuleReferenceIndexEntry),
+      sourceNameZh: RULE_SOURCE_LABELS[source],
+      sourceNameEn: RULE_SOURCE_LABELS_EN[source],
+    };
+  }) : entries);
 });
 
 router.get('/reference/:kind/:id', (req, res) => {

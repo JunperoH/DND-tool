@@ -140,13 +140,18 @@ assert.throws(() => external.resolve(save(external, 0, { result: 'passed', rolls
 external.resolve(save(external, 0, { result: 'passed', rolls: undefined, resolvedWithRequiredMode: true })); assert.equal(result(external).dice.length, 0);
 const immune = c(); immune.resolve({ ...cast('hold-person', 'heightened', 2), targets: choice(['Enemy']) });
 immune.resolve(save(immune, 0, { result: 'immune', rolls: undefined })); assert.equal(session(immune).targets[0].savesMade, 0); apply(immune);
-immune.resolve(save(immune)); assert.equal(result(immune).metamagic, 'heightened');
+assert.throws(() => immune.resolve(save(immune)), /already ended or never affected/);
 
 // The first-save marker survives the bounded per-target history as well.
-for (let i = 0; i < 45; i++) { apply(heightened); heightened.resolve(save(heightened, 0, { rolls: [1], bonus: 20 })); }
-assert.equal(session(heightened).targets[0].saves.length, 40); assert.equal(session(heightened).targets[0].savesMade, 47);
-assert.equal(result(heightened).metamagic, null); assert.equal(result(heightened).result, 'passed');
-assert.equal(session(heightened).targets[0].saves.some((entry) => entry.metamagic === 'heightened'), false);
+const history = c();
+history.resolve({ ...cast('hold-person', 'heightened', 2), targets: choice(['Enemy']) });
+history.resolve(save(history));
+for (let i = 0; i < 45; i++) { apply(history); history.resolve(save(history, 0, { rolls: [1], bonus: 0 })); }
+apply(history); history.resolve(save(history, 0, { rolls: [1], bonus: 20 }));
+assert.equal(session(history).targets[0].saves.length, 40); assert.equal(session(history).targets[0].savesMade, 47);
+assert.equal(result(history).metamagic, null); assert.equal(result(history).result, 'passed');
+assert.equal(session(history).targets[0].saves.some((entry) => entry.metamagic === 'heightened'), false);
+apply(history); assert.throws(() => history.resolve(save(history, 0, {rolls: [1]})), /already ended/);
 
 // Actual spell source sets DC, independent of the sorcerer's Charisma target budget.
 const mixed = c(20, opts, { _classes: [{ class_id: 'sorcerer', level: 3 }, { class_id: 'wizard', level: 17 }], custom_ability_scores_json: '{"int":20}', custom_overrides_json: '{"proficiencyBonus":7}' });

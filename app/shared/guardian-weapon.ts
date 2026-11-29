@@ -20,14 +20,23 @@ export function resolveGuardianStrike(c: CharacterRecord, combat: CombatState, r
   if (!source) throw new CharacterRuntimeError('Choose an available melee weapon');
   if (choice.weapon.options.offhand || choice.weapon.options.flourish || choice.weapon.bard?.attackAction || choice.weapon.options.delivery === 'ranged') throw new CharacterRuntimeError('This is one melee weapon attack, not an Attack action or bonus attack');
   const weapon = {...choice.weapon,kind:choice.kind === 'attack' ? 'attack' as const : 'damage' as const, options:{...choice.weapon.options,delivery:'melee' as const},
-    attackId:choice.kind === 'attack' ? undefined : r.attackId!,context:{...choice.weapon.context,attackTarget:{target:r.target,creature:true}}};
+    attackId:undefined,context:{...choice.weapon.context,attackTarget:{target:r.target,creature:true}}};
   if (choice.weapon.context.attackTarget && (choice.weapon.context.attackTarget.target !== r.target || !choice.weapon.context.attackTarget.creature)) throw new CharacterRuntimeError('Keep the pulled creature as the attack target');
   if (choice.kind === 'miss') {
     if (r.outcome === 'critical') throw new CharacterRuntimeError('A natural 20 is a critical hit');
     r.status = 'finished'; r.outcome = 'miss'; r.damageId = id;
     return {runtime,summary:`${r.target}：反应攻击未命中；不造成伤害`,summaryEn:`${r.target}: reaction attack missed; no damage`};
   }
-  const record = resolveWeaponRoll(c,runtime,combat,source,weapon,id,die,equipment,undefined,undefined,r.id);
+  if (choice.kind === 'damage') {
+    const attack = combat.history.find(record => record.id === r.attackId && record.kind === 'attack');
+    const sourceId = weapon.presetId ? `preset:${weapon.presetId}` : `weapon:${weapon.weaponId}`;
+    if (!attack || attack.sourceActionId !== sourceId) throw new CharacterRuntimeError('Resolve the original Guardian weapon and preset');
+    if (!weapon.hit || r.outcome === 'miss' || (r.outcome === 'critical' && !weapon.options.critical))
+      throw new CharacterRuntimeError('Confirm the Guardian hit; natural 1 misses and natural 20 is critical');
+  }
+  const record = resolveWeaponRoll(c,runtime,combat,source,weapon,id,die,equipment,undefined,r.attackId,r.id);
+  record.record.weaponSequence = {id:r.id,source:'guardian',index:0};
+  if (choice.kind === 'damage' && r.attackId) record.record.weaponDamageOf = r.attackId;
   if (choice.kind === 'attack') {
     r.attackId = id; r.weaponId = source.id; r.attackTotal = record.record.total;
     const natural = attackNatural(record.record);

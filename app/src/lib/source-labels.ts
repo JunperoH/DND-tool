@@ -14,6 +14,22 @@ export const RULE_SOURCE_LABELS: Record<string, string> = {
   dmg2014: '城主指南 2014',
 }
 
+export const RULE_SOURCE_LABELS_EN: Record<string, string> = {
+  phb2014: 'Player’s Handbook 2014',
+  srd2014: 'SRD 5.1',
+  xgte2017: "Xanathar's Guide to Everything",
+  tcoe2020: "Tasha's Cauldron of Everything",
+  mtof2018: "Mordenkainen's Tome of Foes",
+  vgm2016: "Volo's Guide to Monsters",
+  motm2022: "Mordenkainen Presents: Monsters of the Multiverse",
+  ftod2021: "Fizban's Treasury of Dragons",
+  gotg2023: "Bigby Presents: Glory of the Giants",
+  scag2015: 'Sword Coast Adventurer’s Guide',
+  egw2020: 'Explorer’s Guide to Wildemount',
+  scc2021: 'Strixhaven: A Curriculum of Chaos',
+  dmg2014: 'Dungeon Master’s Guide 2014',
+}
+
 export const DEFAULT_EXPANSION_RULE_SOURCES = [
   'xgte2017',
   'tcoe2020',

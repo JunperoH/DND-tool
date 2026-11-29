@@ -8,6 +8,7 @@
     "skipLibCheck": true,
     "outDir": "dist-server",
     "rootDir": "..",
+    "paths": { "@/*": ["../src/*"], "@shared/*": ["../shared/*"] },
     "resolveJsonModule": true
   },
   "include": ["./**/*.ts", "../shared/**/*.ts"],

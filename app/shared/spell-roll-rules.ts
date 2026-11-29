@@ -1,5 +1,5 @@
 import { automaticSpellDamage, hasSpellDamage, type SpellDamageSource } from './spell-damage-source.js';
-import { spellSaveProfileSchema } from './spell-save-state.js';
+import { spellSaveProfileSchema, type SpellSaveSession } from './spell-save-state.js';
 import type { CharacterRecord } from './character-document.js';
 import type { SpellData } from '../src/engine/types.js';
 import { spellCastingSaveDC, spellSavingThrow } from './spell-save-rules.js';
@@ -7,12 +7,15 @@ import type { SpellCastRecord } from './spell-cast-state.js';
 import type { SpellRollSession } from './spell-roll-state.js';
 import { combatAbilityModifier, hasCombatFeature } from './combat-character.js';
 import { spellDamageStages } from './spell-damage-stages.js';
+import { glyphCaster } from './spell-glyph-state.js';
+import { spellWeaponRule } from './spell-weapon-state.js';
 
 export const hasSpellRollProfile = (spell: SpellDamageSource | string) => hasSpellDamage(typeof spell === 'string' ? { id: spell } : spell);
-export function damageStagesForSession(character: CharacterRecord, session: SpellRollSession) {
+export function damageStagesForSession(character: CharacterRecord, session: SpellRollSession, saves?: SpellSaveSession) {
+  if (session.weapon) return [];
   const caster = session.profile.stagedCaster;
   const ability = caster ? undefined : spellCastingSaveDC(character, session.cast.castingClass)?.castingAbility;
-  return spellDamageStages(session.cast, caster?.level ?? character.level, caster?.modifier ?? (ability ? combatAbilityModifier(character, ability) : 0));
+  return spellDamageStages(session.cast, caster?.level ?? character.level, caster?.modifier ?? (ability ? combatAbilityModifier(character, ability) : 0), saves);
 }
 export function spellAttackDelivery(profile: Pick<SpellRollSession['profile'], 'delivery' | 'rulesEn'>) {
   if (profile.delivery === 'melee' || profile.delivery === 'ranged') return profile.delivery;
@@ -20,16 +23,30 @@ export function spellAttackDelivery(profile: Pick<SpellRollSession['profile'], '
   return melee === ranged ? null : melee ? 'melee' : 'ranged';
 }
 export function spellRollProfile(character: CharacterRecord, spell: SpellData, cast: SpellCastRecord) {
-  const definition = automaticSpellDamage(spell, cast.castLevel, character.level);
+  if (cast.symbol && cast.symbol.effect !== 'death') return null;
+  const snapshot = glyphCaster(cast);
+  const casterLevel = snapshot?.level ?? character.level;
+  const definition = cast.glyphRuneType ? null : automaticSpellDamage(spell, cast.castLevel, casterLevel);
   if (!definition && !hasSpellDamage(spell)) return null;
-  const dc = spellCastingSaveDC(character, cast.castingClass);
+  const dc = snapshot ?? spellCastingSaveDC(character, cast.castingClass);
   const save = spellSavingThrow(spell);
   const savingThrow = save && dc ? spellSaveProfileSchema.parse({ ...save, ...dc, dc: save.fixedDc ?? dc.dc }) : null;
+  const weapon = spellWeaponRule(cast.spellId);
+  if (weapon && dc) {
+    const spiritual = cast.spellId === 'spiritual-weapon';
+    const count = weapon.dice + (spiritual ? Math.floor(Math.max(0, cast.castLevel - 2) / 2) : 0);
+    const profile: SpellRollSession['profile'] = {
+      kind:'attack', delivery:'melee', recovered:false, trigger:null, attackBonus:dc.attackBonus, savingThrow:null,
+      parts:[{id:'spell-base',count,sides:weapon.sides,bonus:spiritual ? snapshot?.modifier ?? combatAbilityModifier(character, dc.castingAbility) : 0,type:'force'}],
+      damageChoices:[], rules:spell.desc_zh || spell.desc_en || '', rulesEn:spell.desc_en || spell.desc_zh || '',
+    };
+    return {profile, instances:1};
+  }
   if (!definition) return { profile: { kind: 'manual' as const, recovered: false, trigger: null, attackBonus: dc?.attackBonus ?? 0, savingThrow,
-    stagedCaster: { level: Math.min(20, Math.max(1, character.level)), modifier: dc ? combatAbilityModifier(character, dc.castingAbility) : 0 },
+    stagedCaster: { level: Math.min(20, Math.max(1, casterLevel)), modifier: snapshot?.modifier ?? (dc ? combatAbilityModifier(character, dc.castingAbility) : 0) },
     parts: [], damageChoices: [], rules: spell.desc_zh || spell.desc_en || '', rulesEn: spell.desc_en || spell.desc_zh || '' }, instances: cast.twinTargets ? 2 : 1 };
   if (!dc) return null;
-  const tier = character.level >= 17 ? 4 : character.level >= 11 ? 3 : character.level >= 5 ? 2 : 1;
+  const tier = casterLevel >= 17 ? 4 : casterLevel >= 11 ? 3 : casterLevel >= 5 ? 2 : 1;
   const upcast = Math.max(0, cast.castLevel - cast.baseLevel);
   const count = definition.count * (definition.scale === 'cantrip' ? tier : 1) + upcast * (definition.upcast ?? 0);
   const instances = cast.twinTargets && definition.kind === 'attack' ? 2 : spell.id === 'scorching-ray' ? 3 + upcast : definition.scale === 'beams' ? tier : 1;

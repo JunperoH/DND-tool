@@ -29,7 +29,11 @@ export function resolveStand(c:CharacterRecord,combat:CombatState,input:z.input<
  const {speed,cost}=standingCost(c,combat);if(speed===null||speed<=0||cost===null)throw new CharacterRuntimeError('Standing requires a known, positive speed');
  spendMovement(combat,{id,source:'stand-up',cost,speed});
  const active=new Set(effectiveSelfEffects(c,combat).filter(e=>e.conditions.includes('prone')).map(e=>e.id));
- for(const effect of combat.selfEffects)if(active.has(effect.id))effect.conditions=effect.conditions.filter(c=>c!=='prone');
+ combat.selfEffects=combat.selfEffects.flatMap(effect=>{
+  if(!active.has(effect.id))return [effect];
+  const conditions=effect.conditions.filter(condition=>condition!=='prone');
+  return conditions.length||effect.kind!=='other'||effect.fromSpell||effect.alcoholIntoxication ? [{...effect,conditions}] : [];
+ });
  closeSurgeActions(combat);
  return {summary:`消耗${cost}尺移动起身；其他状态保留`,summaryEn:`Spent ${cost} ft movement to stand up; other conditions remain`};
 }

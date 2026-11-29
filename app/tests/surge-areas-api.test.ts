@@ -1,11 +1,13 @@
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {currentMovement} from '../shared/movement-budget.js';
 import {recordedMarkAttack} from '../shared/mark-attack.js';
-import {selfConfusionActive,selfConfusionTurnIssue,selfConfusionMovementIssue} from '../shared/self-confusion.js';
+import {manualConfusionTurnBoundary,selfConfusionActive,selfConfusionTurnIssue,selfConfusionMovementIssue} from '../shared/self-confusion.js';
 import {spellTimingError} from '../shared/spell-timing.js';
 import {confusionTurnSchema} from '../shared/confusion-turn-state.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
+import {desktopSpellSettlement} from '../server/desktop-spell-settlement.js';
+import {manualActionState} from '../shared/manual-combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
 const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
@@ -21,6 +23,51 @@ async function cast(id:number){await act(id,{ability:'cast-spell',spellId:'misty
 async function turn(id:number){await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});}
 const check=(castId:string,extra={})=>({ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1,...extra});
 try{
+ {
+  const subject = await create(3);
+  const setup = combat(await read(subject));
+  setup.turnMode = 'manual';
+  assert.equal((await req(`/characters/${subject}`, 'PUT', {combat_state_json: JSON.stringify(setup)})).status, 200);
+  await act(subject, check(await cast(subject)));
+  const source = surge(await read(subject)).records[0].id;
+  await act(subject, {ability: 'wild-surge-roll', id: source, rolls: [13]});
+  await act(subject, {ability: 'wild-surge-effect', id: source, area: {location: 'Manual board'}});
+  const castId = surge(await read(subject)).areas![0].cast.id;
+  const desktopView = (record: Awaited<ReturnType<typeof read>>) => desktopSpellSettlement(record,
+    manualActionState(combat(record)), surge(record).areas!.find(area => area.cast.id === castId)!.cast);
+  const baseSave = {ability: 'spell-target-save', castId, index: 0, saveAbility: 'wis'};
+  const first = await act(subject, {...baseSave, number: 1, result: 'failed'});
+  const firstSave = (await act(subject, {ability: 'spell-save-applied', castId, index: 0, saveId: first.command.requestId})).after;
+  assert.equal(manualConfusionTurnBoundary(combat(firstSave)), 'start');
+  assert.equal(desktopView(firstSave).confusionManualBoundary, 'start');
+  await act(subject, {...baseSave, number: 2, result: 'failed'}, 400);
+  const start = await act(subject, {ability: 'manual-effect', effect: 'new-turn'});
+  const turnId = combat(start.after).classState.turn;
+  assert.equal(turnId, setup.classState.turn + 1);
+  assert.equal(manualConfusionTurnBoundary(combat(start.after)), null);
+  assert.equal(desktopView(start.after).saves?.targets[0].confusion?.canRoll, true);
+  const wander = await act(subject, {ability: 'spell-confusion-turn', castId, index: 0, saveId: first.command.requestId,
+    targetTurn: 1, startOfTargetTurn: true, candidates: [], allCreaturesInReach: true, roll: 1, direction: 3});
+  const finish = {ability: 'manual-effect', effect: 'confusion-own-end'};
+  await act(subject, finish, 400);
+  const prior = {mode: 'walk', locomotion: 'walk', budget: 30, feet: 10, cost: 10, route: 'East to entry', basis: 'Walking speed 30 ft'};
+  const move = await act(subject, {ability: 'spell-confusion-move', castId, index: 0, behaviorId: wander.command.requestId, direction: 3,
+    mode: 'walk', locomotion: 'walk', budget: 20, feet: 10, cost: 20, route: 'East through rubble', basis: 'Difficult terrain', obstacle: '',
+    allMovementAccounted: true, priorSegments: [prior]});
+  assert.equal(currentMovement(combat(move.after)).spent, 30);
+  assert.equal(desktopView(move.after).confusionMovement?.spent, 30);
+  await act(subject, {ability: 'spell-confusion-applied', castId, index: 0, behaviorId: wander.command.requestId, resolvedAtTable: true});
+  assert.equal(manualConfusionTurnBoundary(combat(await read(subject))), 'end');
+  const ended = await act(subject, finish);
+  assert.equal(surge(ended.after).areas![0].selfSaveDue!.saveId, first.command.requestId);
+  assert.equal(desktopView(ended.after).saves?.targets[0].issue, null);
+  await act(subject, finish, 400);
+  const second = await act(subject, {...baseSave, number: 2, result: 'failed'});
+  await act(subject, {ability: 'spell-save-applied', castId, index: 0, saveId: second.command.requestId});
+  const next = await act(subject, {ability: 'manual-effect', effect: 'new-turn'});
+  assert.equal(combat(next.after).classState.turn, turnId + 1);
+  assert.equal(currentMovement(combat(next.after)).spent, 0);
+ }
  // Ended areas still anchor pending target work, even after many newer castings.
  {
   const subject=await create(3);await act(subject,check(await cast(subject)));

@@ -8,12 +8,13 @@ import {combatInput,combatPrimary} from './styles';
 type Props={character:CharacterRecord;zh:boolean;busy:boolean;onAction:(a:CharacterAction)=>Promise<boolean>};
 export function AstralChoice({recordId,...props}:Props&{recordId:string}){
  const {zh,busy}=props,l=(a:string,b:string)=>zh?a:b,resolution=useCombatResolution(props.character,busy,props.onAction);
- const surge=readCombatState(props.character.combat_state_json).classState.sorcerer.surge;
+ const combat=readCombatState(props.character.combat_state_json),surge=combat.classState.sorcerer.surge;
  const active=surge?.planarPosition?isAstralPlane(surge.planarPosition.plane):surge?.astral?.some(r=>r.ownEnds>0);
- const [plane,setPlane]=useState(active?'Astral':''),[location,setLocation]=useState(''),[confirmed,setConfirmed]=useState(false);
+ const [plane,setPlane]=useState(active?'Astral':''),[location,setLocation]=useState(''),[confirmed,setConfirmed]=useState(false),[ownTurn,setOwnTurn]=useState(true);
  return <div data-testid="astral-choice" className="space-y-2"><p>{l('前往星界，直到下一自己回合结束。保留原位面和位置，届时返回原位或最近未占据位置。','Travel to the Astral Plane until the end of your next turn, then return to the original space or the nearest unoccupied space.')}</p>
  <label className="block">{l('原位面','Original plane')}<input data-testid="astral-plane" className={combatInput} value={plane} maxLength={160} onChange={e=>setPlane(e.target.value)}/></label><label className="block">{l('原位置','Original space')}<input data-testid="astral-origin" className={combatInput} value={location} maxLength={160} onChange={e=>setLocation(e.target.value)}/></label>
- <label className="flex min-h-11 items-center gap-2"><input data-testid="astral-confirm" type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('已在场景中转移到星界','Transported to the Astral Plane in the scene')}</label><button data-testid="astral-create" className={combatPrimary} disabled={busy||!plane.trim()||!location.trim()||!confirmed} onClick={()=>void resolution.run({ability:'wild-surge-effect',id:recordId,astral:{plane,location,transportedInScene:true}})}>{l('记录星界传送','Record Astral transport')}</button>
+ {combat.turnMode==='manual'&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={ownTurn} onChange={e=>{setOwnTurn(e.target.checked);setConfirmed(false);}}/>{l('传送发生在自己的回合中','Transport occurred on your own turn')}</label>}
+ <label className="flex min-h-11 items-center gap-2"><input data-testid="astral-confirm" type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('已在场景中转移到星界','Transported to the Astral Plane in the scene')}</label><button data-testid="astral-create" className={combatPrimary} disabled={busy||!plane.trim()||!location.trim()||!confirmed} onClick={()=>void resolution.run({ability:'wild-surge-effect',id:recordId,astral:{plane,location,transportedInScene:true,onOwnTurn:combat.turnMode==='manual'?ownTurn:undefined}})}>{l('记录星界传送','Record Astral transport')}</button>
  {resolution.error&&<p role="alert">{l('未保存，请核对原位面与位置。','Not saved; check the original plane and space.')}</p>}</div>;
 }
 export function SurgeAstral(props:Props){

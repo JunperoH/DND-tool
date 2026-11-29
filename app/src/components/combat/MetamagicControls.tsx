@@ -34,7 +34,7 @@ function Properties({ value, zh, metamagic }: { value: SpellCastRecord['effectiv
 }
 type Props = { castLevel: number; twin: TwinDraft; onTwinChange: (value: TwinDraft) => void; damageConversion: Partial<SpellDamageConversion>; onDamageConversionChange: (value: Partial<SpellDamageConversion>) => void; character: CharacterRecord; spell: CharacterRecord['spells'][number]; zh: boolean; busy: boolean; value?: CastMetamagic; onChange: (value?: CastMetamagic) => void; extendedMode?: ExtendedSpellMode; onExtendedModeChange: (value?: ExtendedSpellMode) => void; targets: SpellTargetsChoice; onTargetsChange: (value: SpellTargetsChoice) => void };
 export function MetamagicControls({ castLevel, twin, onTwinChange, character, spell, zh, busy, value, onChange, extendedMode, onExtendedModeChange, targets, onTargetsChange, damageConversion, onDamageConversionChange }: Props) {
-  const options = knownCastMetamagic(character), l = (cn: string, en: string) => zh ? cn : en;
+  const options = knownCastMetamagic(character).filter(option => !['symbol', 'glyph-of-warding'].includes(spell.spell_id) || !isSaveMetamagic(option)), l = (cn: string, en: string) => zh ? cn : en;
   if (!options.length && !value) return null;
   const preview = prepareCastMetamagic(character, spell, value, { castLevel, twin: value === 'twinned' ? twinChoice(twin) : undefined, extendedMode: value === 'extended' ? extendedMode : undefined, targets: isSaveMetamagic(value) ? targets : undefined, damageConversion: value === 'transmuted' ? damageConversion : undefined }), remaining = availableMetamagicPoints(character);
   const types = transmutableDamageTypes(spell), from = damageConversion.from ?? (types.length === 1 ? types[0] : undefined);

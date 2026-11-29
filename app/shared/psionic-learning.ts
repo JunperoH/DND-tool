@@ -4,11 +4,11 @@ import {psionicLearningSchema,type PsionicLearning} from './psionic-learning-sta
 export type PsionicSpellInfo={level:number;school:string;classes:readonly string[]};
 const fail=()=>{throw new CharacterRuntimeError('额外法术替换记录或资格不符合规则 / Invalid bonus-spell replacement record or eligibility');};
 export type BonusSpellRules={table:readonly {at:number;level:number;spell:string}[];eligible:(level:number,spell:PsionicSpellInfo)=>boolean};
-const psionicRules:BonusSpellRules={table:psionicSpellTable,eligible:isPsionicReplacement};
+export const psionicSpellRules:BonusSpellRules={table:psionicSpellTable,eligible:isPsionicReplacement};
 export function psionicAssignments(state?:PsionicLearning,table:BonusSpellRules['table']=psionicSpellTable){
  return table.map(row=>({...row,current:state?.changes.filter(c=>c.slot===row.spell).at(-1)?.to??row.spell}));
 }
-export function validatePsionicLearning(input:PsionicLearning,lookup:(id:string)=>PsionicSpellInfo|null,rules:BonusSpellRules=psionicRules){
+export function validatePsionicLearning(input:PsionicLearning,lookup:(id:string)=>PsionicSpellInfo|null,rules:BonusSpellRules=psionicSpellRules){
  const s=psionicLearningSchema.parse(input),seen=new Set<number>(),assignments=psionicAssignments(undefined,rules.table),lastAt=new Map<string,number>();
  if(s.initialLevel>s.highestLevel||s.level>s.highestLevel||new Set(s.pending).size!==s.pending.length)fail();
  for(const change of s.changes){
@@ -26,7 +26,7 @@ export function advancePsionicLearning(previous:PsionicLearning|undefined,level:
  if(level>s.highestLevel){s.pending.push(...Array.from({length:level-s.highestLevel},(_,i)=>s.highestLevel+i+1));s.highestLevel=level;}
  s.level=level;return s;
 }
-export function replacePsionicSpell(previous:PsionicLearning,at:number,slot:string,spell:string,lookup:(id:string)=>PsionicSpellInfo|null,rules:BonusSpellRules=psionicRules){
+export function replacePsionicSpell(previous:PsionicLearning,at:number,slot:string,spell:string,lookup:(id:string)=>PsionicSpellInfo|null,rules:BonusSpellRules=psionicSpellRules){
  const s=validatePsionicLearning(previous,lookup,rules),row=psionicAssignments(s,rules.table).find(r=>r.spell===slot);
  if(!s.pending.includes(at)||!row||row.at>at||s.changes.some(c=>c.slot===slot&&c.at>at))fail();
  s.changes.push({at,slot,from:row!.current,to:spell});s.pending=s.pending.filter(n=>n!==at);

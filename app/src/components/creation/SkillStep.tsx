@@ -27,24 +27,21 @@ import {
   fixedRacialSkillIds,
   type ClassProficiencyChoiceGroup,
 } from '@/lib/skill-choice-groups'
-import {
-  selectedChoicesByType,
-  selectedOptionIdsByType,
-} from '@/lib/rule-choice-selections'
+import { selectedOptionIdsByType } from '@/lib/rule-choice-selections'
 import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups'
 import { cn } from '@/lib/utils'
 import { CUSTOM_BACKGROUND_ID } from '@/lib/custom-background'
 import {
-  fixedBackgroundToolIds,
-  fixedClassToolIds,
-} from '@/lib/fixed-proficiencies'
-import {
+  buildClassExpertiseGroups,
   buildExpertiseCandidates,
   buildProficiencyReplacementPlan,
   type ExpertiseCandidate,
   type ProficiencyReplacementPlan,
-  type ProficiencySource,
+  proficiencyReplacementChoiceIds,
+  replacementFeatureChoice,
+  wizardProficiencySources,
 } from '@/lib/proficiency-selection'
+import { VEHICLE_PROFICIENCIES } from '@/lib/fixed-proficiencies'
 import {
   SKILL_PROFICIENCY_LABELS,
   type SkillProficiencyState,
@@ -59,20 +56,7 @@ const ABILITY_LABELS: Record<AbilityKey, string> = {
   cha: '魅力',
 }
 
-const SKILL_REPLACEMENT_CHOICE_ID = 'choice--proficiency-replacement--skill'
-const TOOL_REPLACEMENT_CHOICE_ID = 'choice--proficiency-replacement--tool'
-
-function isToolChoice(choice: FeatureChoice): boolean {
-  if (choice.optionType !== 'equipment') return false
-  try {
-    const metadata = JSON.parse(choice.metadata_json ?? '{}') as {
-      category?: string
-    }
-    return metadata.category === 'tools'
-  } catch {
-    return false
-  }
-}
+const { skill: SKILL_REPLACEMENT_CHOICE_ID, tool: TOOL_REPLACEMENT_CHOICE_ID } = proficiencyReplacementChoiceIds
 
 export default function SkillStep() {
   const { tx, ruleName } = useEarlyStepLocale();
@@ -104,7 +88,7 @@ export default function SkillStep() {
     useState<BackgroundSummary | null>(null)
   const [raceData, setRaceData] = useState<RaceDetail | null>(null)
   const [skillsData, setSkillsData] = useState<SkillSummary[]>([])
-  const [toolsData, setToolsData] = useState<EquipmentSummary[]>([])
+  const [toolsData, setToolsData] = useState<Pick<EquipmentSummary, 'id' | 'name_zh' | 'name_en'>[]>([])
   const [loadedKey, setLoadedKey] = useState('')
   const [errorResult, setErrorResult] = useState<{
     key: string
@@ -142,7 +126,7 @@ export default function SkillStep() {
         )
         setRaceData(race)
         setSkillsData(skills)
-        setToolsData(tools)
+        setToolsData([...tools, ...VEHICLE_PROFICIENCIES])
         setErrorResult(null)
         setLoadedKey(loadKey)
       })
@@ -257,23 +241,12 @@ export default function SkillStep() {
       .map((choice) => choice.id),
     [featureChoices],
   )
-  const skillSources = useMemo<ProficiencySource[]>(() => [
-    { sourceId: `background:${backgroundId}`, proficiencyIds: backgroundSkills },
-    { sourceId: `race:${raceId}`, proficiencyIds: racialSkills },
-    ...skillGroups.map((group) => ({
-      sourceId: `class:${group.classId}:${group.choiceId}`,
-      proficiencyIds: (featureChoices[group.choiceId] ?? [])
-        .filter((choice) => choice.optionType === 'skill')
-        .map((choice) => choice.id),
-    })),
-  ].filter((source) => source.proficiencyIds.length > 0), [
-    backgroundId,
-    backgroundSkills,
-    featureChoices,
-    raceId,
-    racialSkills,
-    skillGroups,
-  ])
+  const { skill: skillSources, tool: toolSources } = useMemo(() =>
+    wizardProficiencySources({
+      raceId, backgroundId, backgroundSkills, racialSkills,
+      customBackgroundTools: backgroundId === CUSTOM_BACKGROUND_ID ? customBackground.toolProficiencies : undefined,
+      classIds: wizardClasses.map((entry) => entry.classId), classGroups, choices: featureChoices,
+    }), [raceId, backgroundId, backgroundSkills, racialSkills, customBackground.toolProficiencies, wizardClasses, classGroups, featureChoices])
   const skillReplacementPlan = useMemo(
     () => buildProficiencyReplacementPlan(
       allSkills.map((skill) => skill.id),
@@ -282,46 +255,6 @@ export default function SkillStep() {
     ),
     [allSkills, selectedSkillReplacementIds, skillSources],
   )
-
-  const selectedToolChoices = useMemo(
-    () => selectedChoicesByType(featureChoices, 'equipment')
-      .filter((choice) => isToolChoice(choice)
-        && choice.ownerType !== 'proficiency_replacement'),
-    [featureChoices],
-  )
-  const toolSources = useMemo<ProficiencySource[]>(() => {
-    const backgroundToolIds = [
-      ...(backgroundId === CUSTOM_BACKGROUND_ID
-        ? customBackground.toolProficiencies
-        : fixedBackgroundToolIds(backgroundId)),
-      ...selectedToolChoices
-        .filter((choice) => choice.ownerType === 'background')
-        .map((choice) => choice.id),
-    ]
-    const raceToolIds = selectedToolChoices
-      .filter((choice) => RACE_CHOICE_OWNER_TYPES.includes(choice.ownerType))
-      .map((choice) => choice.id)
-    return [
-      { sourceId: `background:${backgroundId}`, proficiencyIds: backgroundToolIds },
-      { sourceId: `race:${raceId}`, proficiencyIds: raceToolIds },
-      ...wizardClasses.map((wizardClass) => ({
-        sourceId: `class:${wizardClass.classId}`,
-        proficiencyIds: [
-          ...fixedClassToolIds([wizardClass.classId]),
-          ...selectedToolChoices
-            .filter((choice) => choice.ownerType === 'class'
-              && choice.classId === wizardClass.classId)
-            .map((choice) => choice.id),
-        ],
-      })),
-    ].filter((source) => source.proficiencyIds.length > 0)
-  }, [
-    backgroundId,
-    customBackground.toolProficiencies,
-    raceId,
-    selectedToolChoices,
-    wizardClasses,
-  ])
   const toolReplacementPlan = useMemo(
     () => buildProficiencyReplacementPlan(
       toolsData.map((tool) => tool.id),
@@ -403,23 +336,7 @@ export default function SkillStep() {
     return 'none'
   }
   const expertiseGroups = useMemo(
-    () => wizardClasses.flatMap((wizardClass, classIndex) => {
-      const specs = wizardClass.classId === 'rogue'
-        ? [{ level: 1, picks: 2 }, { level: 6, picks: 2 }]
-        : wizardClass.classId === 'bard'
-          ? [{ level: 3, picks: 2 }, { level: 10, picks: 2 }]
-          : []
-      const className = ruleName(classDataMap[wizardClass.classId]) || wizardClass.classId
-      return specs
-        .filter((spec) => wizardClass.level >= spec.level)
-        .map((spec) => ({
-          choiceId: `choice--class-expertise--${classIndex}--${spec.level}`,
-          classId: wizardClass.classId,
-          className,
-          level: spec.level,
-          maxPicks: spec.picks,
-        }))
-    }),
+    () => buildClassExpertiseGroups(wizardClasses, id => ruleName(classDataMap[id]) || id),
     [classDataMap, wizardClasses, ruleName],
   )
   const expertiseChoiceIds = useMemo(
@@ -859,7 +776,7 @@ function ProficiencyGroup({
   const selected = featureChoices[group.choiceId] ?? []
 
   return (
-    <div className="space-y-2 rounded-lg border border-border/50 p-3">
+    <div data-testid={`wizard-proficiency-${group.choiceId}`} className="space-y-2 rounded-lg border border-border/50 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Label className="text-sm font-medium">
           {group.className} · {ruleName(group)}
@@ -957,7 +874,7 @@ function ReplacementGroup({
   const { tx, isZh } = useEarlyStepLocale();
   const label = kind === 'skill' ? tx('技能熟练替代') : tx('工具熟练替代')
   return (
-    <div className="space-y-3 rounded-lg border border-border/60 p-3">
+    <div data-testid={`wizard-proficiency-${choiceId}`} className="space-y-3 rounded-lg border border-border/60 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Label className="text-sm font-medium">{label}</Label>
         <Badge variant={plan.complete ? 'default' : 'secondary'}>
@@ -984,21 +901,11 @@ function ReplacementGroup({
         {plan.candidateIds.map((id) => {
           const active = selected.some((choice) => choice.id === id)
           const atMax = !active && selected.length >= plan.requiredCount
-          const choice: FeatureChoice = {
+          const choice = replacementFeatureChoice(kind, {
             id,
-            choiceId,
-            ownerType: 'proficiency_replacement',
-            ownerId: kind === 'skill'
-              ? 'duplicate-skill-proficiency'
-              : 'duplicate-tool-proficiency',
-            optionType: kind === 'skill' ? 'skill' : 'equipment',
-            level: 0,
             name_zh: choiceNames[id]?.name_zh ?? null,
             name_en: choiceNames[id]?.name_en ?? id,
-            metadata_json: kind === 'tool'
-              ? JSON.stringify({ category: 'tools', replacement: true })
-              : JSON.stringify({ replacement: true }),
-          }
+          })
           return (
             <button
               key={id}
@@ -1060,7 +967,7 @@ function ExpertiseGroup({
         .map((choice) => choice.id)),
   )
   return (
-    <div className="space-y-2 rounded-lg border border-border/50 p-3">
+    <div data-testid={`wizard-proficiency-${group.choiceId}`} className="space-y-2 rounded-lg border border-border/50 p-3">
       <div className="flex items-center gap-2">
         <Label>{group.className} · {isZh ? `${group.level} 级专精` : `Level ${group.level} expertise`}</Label>
         <Badge variant={selected.length === group.maxPicks ? 'default' : 'secondary'}>

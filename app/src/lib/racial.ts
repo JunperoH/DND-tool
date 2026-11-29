@@ -119,6 +119,7 @@ export function validateCustomRacialBonuses(
   expectedAmounts: readonly number[],
   bonuses: readonly AbilityBonus[],
   baseScores: AbilityScores,
+  isZh = true,
 ): RacialBonusValidation {
   const expected = [...expectedAmounts].sort((left, right) => right - left);
   const actual = bonuses
@@ -130,18 +131,19 @@ export function validateCustomRacialBonuses(
     const profile = expected.map((amount) => `+${amount}`).join('/');
     return {
       valid: false,
-      message: `请按原种族加值完整分配：${profile || '无加值'}`,
+      message: isZh ? `请按原种族加值完整分配：${profile || '无加值'}`
+        : `Assign all racial ability bonuses: ${profile || 'none'}.`,
     };
   }
 
   const abilities = bonuses.map((entry) => entry.ability);
   if (abilities.some((ability) => !ABILITY_KEYS.includes(ability))
       || new Set(abilities).size !== abilities.length) {
-    return { valid: false, message: '每一笔种族加值必须分配给不同属性' };
+    return { valid: false, message: isZh ? '每一笔种族加值必须分配给不同属性' : 'Assign each racial bonus to a different ability.' };
   }
 
   if (bonuses.some((entry) => baseScores[entry.ability] + entry.bonus > 20)) {
-    return { valid: false, message: '种族加值不能令属性超过 20' };
+    return { valid: false, message: isZh ? '种族加值不能令属性超过 20' : 'A racial bonus cannot raise an ability score above 20.' };
   }
 
   return { valid: true };

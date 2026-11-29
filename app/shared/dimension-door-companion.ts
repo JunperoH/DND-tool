@@ -9,7 +9,7 @@ import {isAstralPlane} from './surge-astral.js';
 export type DimensionDoorCompanionSelection=z.infer<typeof dimensionDoorCompanionSelection>;
 const planeKey=(s:string)=>isAstralPlane(s)?'astral':s.trim().toLowerCase();
 /** The store supplies the caster; request data never supplies the cast outcome. */
-export function prepareDimensionDoorCompanion(target:CharacterRecord,combat:CombatState,source:CharacterRecord|undefined,s:DimensionDoorCompanionSelection){
+export function prepareDimensionDoorCompanion(target:CharacterRecord,combat:CombatState,source:Pick<CharacterRecord,'id'|'revision'|'combat_state_json'>|undefined,s:DimensionDoorCompanionSelection){
  if(!source||source.id!==s.casterId||source.id===target.id||source.revision!==s.casterRevision)throw new CharacterRuntimeError('Reload the original caster and choose another companion character');
  const sourceCombat=readCombatState(source.combat_state_json),cast=sourceCombat.classState.spellCasts.find(c=>c.id===s.castId),outcome=cast?.dimensionDoor;
  if(!outcome?.companion||!outcome.companionPending||outcome.companionResolution||outcome.casterCharacterId!==source.id)throw new CharacterRuntimeError('This original Dimension Door companion receipt is unavailable or already resolved');

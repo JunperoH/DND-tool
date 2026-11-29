@@ -1,0 +1,51 @@
+{
+  "format": "dnd5e-character",
+  "version": 2,
+  "exportedAt": "2026-11-28T00:00:00.000Z",
+  "character": {
+    "name": "伊莱恩",
+    "player_name": null,
+    "rule_version": "phb2014",
+    "race_id": "human",
+    "background_id": "sage",
+    "class_id": "sorcerer",
+    "level": 11,
+    "ability_scores_json": "{\"str\":9,\"dex\":15,\"con\":16,\"int\":11,\"wis\":13,\"cha\":18}",
+    "input_json": "{\"baseAbilityScores\":{\"str\":8,\"dex\":14,\"con\":15,\"int\":10,\"wis\":12,\"cha\":15}}",
+    "max_hp": 84,
+    "current_hp": 84,
+    "temp_hp": 0,
+    "proficiency_bonus": 4,
+    "saving_throw_prof_json": "[\"con\",\"cha\"]",
+    "skill_prof_json": "[\"arcana\",\"history\",\"persuasion\",\"insight\"]",
+    "spellcasting_ability_id": "cha",
+    "spell_slots_total_json": "[4,3,3,0,0,0,0,0,0]",
+    "spell_slots_used_json": "[0,0,0,0,0,0,0,0,0]",
+    "pact_slots_used": 0,
+    "notes": "演示角色。普通法术位与契约法术位均可用于验证施法结算。",
+    "data_version": 2,
+    "_classes": [
+      {"class_id":"sorcerer","subclass_id":"shadow-magic","level":6,"hit_die_rolls":"[]","spellcasting_ability":"cha"},
+      {"class_id":"warlock","subclass_id":"fiend","level":5,"hit_die_rolls":"[]","spellcasting_ability":"cha"}
+    ],
+    "_level_choices": [
+      {"class_id":"sorcerer","level":4,"choice_type":"asi","ability_scores_json":"{\"cha\":2}","feat_id":null},
+      {"class_id":"warlock","level":4,"choice_type":"feat","ability_scores_json":null,"feat_id":"alert"}
+    ],
+    "_features": [
+      {"feature_id":"eldritch-invocation-agonizing-blast","name":"苦痛魔爆","source_type":"class","level_gained":2}
+    ],
+    "_rule_choices": [],
+    "_spells": [
+      {"spell_id":"eldritch-blast","spellcasting_source":"warlock","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"fire-bolt","spellcasting_source":"sorcerer","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"arms-of-hadar","spellcasting_source":"warlock","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"armor-of-agathys","spellcasting_source":"warlock","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"magic-missile","spellcasting_source":"sorcerer","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"scorching-ray","spellcasting_source":"sorcerer","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"fireball","spellcasting_source":"sorcerer","is_prepared":1,"is_always_prepared":0},
+      {"spell_id":"hunger-of-hadar","spellcasting_source":"warlock","is_prepared":1,"is_always_prepared":0}
+    ],
+    "_inventory": []
+  }
+}

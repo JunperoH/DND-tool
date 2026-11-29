@@ -40,11 +40,16 @@ try {
   const replay=await req(`/characters/${f}/actions`,'POST',started.command);assert.equal(replay.status,200);assert.equal(state(await replay.json()).action!.id,started.command.requestId);
   const selection:ClassCombatSelection={ability:'sequence-strike',sequenceId:started.command.requestId,source:'action',index:0,weaponId:'rapier',kind:'attack',options:{},manual:[19]};
   const hit=await action(f,selection);await action(f,selection,400);
+  const linked = { ability:'weapon-roll', weaponId:'rapier', kind:'damage', attackId:hit.command.requestId, options:{}, hit:true, manual:[12] } as const;
+  assert.deepEqual(readCombatState(hit.record.combat_state_json).history[0].weaponSequence,
+    { id:started.command.requestId, source:'action', index:0 });
+  await action(f,{...linked,manual:[12]},400);
   const copy=await(await req(`/characters/${f}/copy`,'POST')).json();ids.push(copy.id);
   const exported=await(await req(`/characters/${f}/export`)).json();const imported=await(await req('/characters/import','POST',exported)).json();ids.push(imported.id);
   assert.deepEqual(state(copy),state(hit.record));assert.deepEqual(state(imported),state(hit.record));
   await action(copy.id,selection,400);
   const damage={...selection,kind:'damage' as const,hit:true,manual:[12]};const done=(await action(f,damage)).record;assert.equal(state(done).action!.strikes[0].outcome,'hit');
+  assert.equal(readCombatState(done.combat_state_json).history[0].weaponDamageOf,hit.command.requestId);
   await action(f,damage,400);await action(f,{...damage,index:1,weaponId:'longsword'},400);
   await action(f,{...damage,index:1});await action(f,{...selection,index:2,kind:'miss',manual:undefined});assert.equal(state(await read(f)).completedAction,true);
   await action(f,{ability:'action-surge'});const surge=(await action(f,{ability:'start-attack-action',source:'surge',actionAvailable:true})).record;
@@ -52,6 +57,10 @@ try {
   await runtime(f,{type:'takeDamage',amount:40});const healed=await runtime(f,{type:'heal',amount:10});assert.equal(state(healed).action!.expired,true);
   await action(f,{...damage,sequenceId:state(healed).action!.id,index:0},400);
   const rested=await runtime(f,{type:'shortRest'});assert.equal(state(rested).action,null);
+  await action(f,{...linked,manual:[12]},400);
+  const standalone = await action(f,{ ability:'weapon-roll', weaponId:'rapier', kind:'attack', options:{}, manual:[18] });
+  const standaloneDamage = await action(f,{...linked,attackId:standalone.command.requestId,manual:[12]});
+  assert.equal(readCombatState(standaloneDamage.record.combat_state_json).history[0].weaponDamageOf,standalone.command.requestId);
   const bard=await create([{class_id:'bard',subclass_id:'valor',level:14},{class_id:'wizard',subclass_id:'bladesinging',level:6}],[BATTLE_MAGIC,BLADESINGER_EXTRA],['thunderwave','mage-hand']);
   const known=(await read(bard)).spells.find((spell:{spell_id:string})=>spell.spell_id==='thunderwave');assert.ok(known.listed_classes.includes('bard')&&known.listed_classes.includes('wizard'));
   await action(bard,{ability:'cast-spell',spellId:'thunderwave',pool:'regular',slotLevel:1},400);

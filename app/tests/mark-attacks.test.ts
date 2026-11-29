@@ -102,7 +102,7 @@ const beforeCastAttack = known.combat.history[0].id;
 cast(known);
 known.resolve(weapon('damage', { attackId: beforeCastAttack }));
 assert.equal(known.combat.history[0].rows.length, 1, 'new marks cannot backfill old attacks');
-assert.throws(() => known.resolve(weapon('damage', { attackId: beforeCastAttack })), /unresolved attack/);
+assert.throws(() => known.resolve(weapon('damage', { attackId: beforeCastAttack })), /unresolved standalone attack/);
 const frozen = actor(); cast(frozen); frozen.resolve(weapon('attack'), () => 20);
 const frozenId = frozen.combat.history[0].id, originalMark = mark(frozen).cast.id;
 frozen.resolve({ ability: 'end-target-mark', castId: originalMark, reason: 'voluntary' });

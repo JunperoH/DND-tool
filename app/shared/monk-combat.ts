@@ -29,7 +29,8 @@ export const monkSelectionSchemas = [
   z.object({ ability: z.literal('diamond-soul'), ...saveRerollShape, save: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha', 'death']), failedSave: z.literal(true), roll: z.number().int().min(1).max(20).optional() }),
   z.object({ ability: z.literal('empty-body'), mode: z.enum(['invisible', 'astral']), castingTimeCompleted: z.boolean().default(false) }),
   z.object({ ability: z.literal('perfect-self'), initiativeRolled: z.literal(true) }),
-  z.object({ ability: z.literal('monk-stun-save'), effectId: z.string().uuid(), save: z.enum(['passed', 'failed']) }),
+  z.object({ ability: z.literal('monk-stun-save'), effectId: z.string().uuid(), save: z.enum(['roll', 'passed', 'failed']),
+    mode: z.enum(['normal', 'advantage', 'disadvantage']).default('normal'), bonus: z.number().int().min(-100).max(100).default(0) }),
   z.object({ ability: z.literal('monk-strike'), foeSlayer: foeSlayerChoiceSchema.optional(), favoredFoe: favoredFoeChoiceSchema.optional(), cleric: clericDamageChoiceSchema, sequenceId: z.string().uuid(), index: z.number().int().min(0).max(1), kind: z.enum(['attack', 'damage', 'miss']),
     divineStrikeCreature: z.boolean().default(false),
     context: attackContextSchema, bard: bardWeaponContextSchema,
@@ -72,9 +73,25 @@ export function resolveMonkCombat(character: CharacterRecord, current: Character
     case 'monk-stun-save': {
       const stun = monk.stuns.find((entry) => entry.id === selection.effectId);
       if (!stun || stun.save !== 'pending') throw new CharacterRuntimeError('This target save is not pending');
-      if (selection.save === 'passed') monk.stuns = monk.stuns.filter((entry) => entry.id !== stun.id); else stun.save = 'failed';
-      summary = `${stun.target}：体质豁免${selection.save === 'passed' ? '成功，移除震慑追踪' : '失败，震慑至你的下一回合结束'}`;
-      summaryEn = `${stun.target}: CON save ${selection.save === 'passed' ? 'passed; stun tracker removed' : 'failed; stunned until the end of your next turn'}`;
+      let passed = selection.save === 'passed';
+      if (selection.save === 'roll') {
+        const {mode, bonus} = selection;
+        const dice = Array.from({length: mode === 'normal' ? 1 : 2}, () => die(20));
+        if (dice.some(value => !Number.isInteger(value) || value < 1 || value > 20)) throw new CharacterRuntimeError('Invalid d20 result');
+        const total = (mode === 'disadvantage' ? Math.min(...dice) : Math.max(...dice)) + bonus;
+        passed = total >= stun.dc;
+        const formula = `${mode === 'normal' ? '1d20' : mode === 'advantage' ? '2d20kh1' : '2d20kl1'} ${bonus >= 0 ? '+' : '−'} ${Math.abs(bonus)}`;
+        const record: RollRecord = {id: requestId, at: new Date().toISOString(), sourceActionId: 'feature:stunning-strike',
+          name: `震慑拳 · ${stun.target}`, nameEn: `Stunning Strike · ${stun.target}`, target: stun.target,
+          kind: 'damage', purpose: 'save', formula, mode, total, manual: false, critical: false,
+          rows: [{name: '目标体质豁免', nameEn: 'Target Constitution save', damageType: '', dice, bonus, total}]};
+        combat.history = [record, ...combat.history].slice(0, 20);
+        stun.roll = {id: requestId, dice, mode, bonus, total};
+      }
+      if (passed) monk.stuns = monk.stuns.filter((entry) => entry.id !== stun.id); else stun.save = 'failed';
+      const result = stun.roll ? ` (${stun.roll.total} / DC ${stun.dc})` : '';
+      summary = `${stun.target}：体质豁免${passed ? '成功' : '失败'}${result}，${passed ? '解除待结算' : '震慑至你的下一回合结束'}`;
+      summaryEn = `${stun.target}: CON save ${passed ? 'passed' : 'failed'}${result}; ${passed ? 'not stunned' : 'stunned until the end of your next turn'}`;
       break;
     }
     case 'martial-arts':
@@ -97,6 +114,9 @@ export function resolveMonkCombat(character: CharacterRecord, current: Character
       const strike = sequence?.strikes[selection.index];
       if (!sequence || sequence.id !== selection.sequenceId || !strike) throw new CharacterRuntimeError('This attack sequence is unavailable');
       if (strike.damageId || (selection.kind === 'attack' && strike.attackId)) throw new CharacterRuntimeError('This strike was already resolved');
+      if (strike.outcome === 'critical' && (selection.kind === 'miss' || selection.kind === 'damage' && !selection.options.critical))
+        throw new CharacterRuntimeError('A natural 20 is a critical hit');
+      if (selection.kind === 'damage' && strike.outcome === 'miss') throw new CharacterRuntimeError('A natural 1 misses');
       name += ` · 第 ${selection.index + 1} 击`; nameEn += ` · Strike ${selection.index + 1}`;
       if (selection.kind === 'miss') {
         strike.damageId = requestId;

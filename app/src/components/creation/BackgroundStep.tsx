@@ -1,4 +1,6 @@
 import { useEarlyStepLocale } from './early-step-locale';
+import { VEHICLE_PROFICIENCIES } from '@/lib/fixed-proficiencies'
+import { isToolProficiencyChoice } from '@/lib/proficiency-selection'
 // ============================================================
 // BackgroundStep — Background selection
 // ============================================================
@@ -91,7 +93,7 @@ export default function BackgroundStep() {
   // ---- local state ----
   const [backgrounds, setBackgrounds] = useState<BackgroundSummary[]>([])
   const [skills, setSkills] = useState<SkillSummary[]>([])
-  const [tools, setTools] = useState<EquipmentSummary[]>([])
+  const [tools, setTools] = useState<Pick<EquipmentSummary, 'id' | 'name_en' | 'name_zh'>[]>([])
   const [languages, setLanguages] = useState<RuleChoiceOptionSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -118,7 +120,7 @@ export default function BackgroundStep() {
         if (!cancelled) {
           setBackgrounds(backgroundData)
           setSkills(skillData)
-          setTools(toolData)
+          setTools([...toolData, ...VEHICLE_PROFICIENCIES])
           setLanguages(languageResult.options)
         }
       })
@@ -424,7 +426,7 @@ export default function BackgroundStep() {
                     )),
                 )
                 return (
-                  <Card key={group.choiceId}>
+                  <Card key={group.choiceId} data-testid={`wizard-background-choice-${group.choiceId}`}>
                     <CardHeader className="px-4 pb-2 pt-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle className="text-sm">
@@ -455,9 +457,6 @@ export default function BackgroundStep() {
                         )
                         const atMax =
                           !isSelected && selected.length >= group.maxPicks
-                        const duplicate = !isSelected && selectedOutside.has(
-                          `${option.option_type}:${option.option_id}`,
-                        )
                         const storedChoice: FeatureChoice = {
                           id: option.option_id,
                           choiceId: group.choiceId,
@@ -469,6 +468,9 @@ export default function BackgroundStep() {
                           name_en: option.name_en ?? option.option_id,
                           metadata_json: option.metadata_json,
                         }
+                        const duplicate = !isSelected && storedChoice.optionType !== 'skill'
+                          && !isToolProficiencyChoice(storedChoice)
+                          && selectedOutside.has(`${option.option_type}:${option.option_id}`)
                         return (
                           <button
                             type="button"
@@ -514,7 +516,7 @@ function CustomBackgroundEditor({
 }: {
   backgrounds: BackgroundSummary[]
   skills: SkillSummary[]
-  tools: EquipmentSummary[]
+  tools: Pick<EquipmentSummary, 'id' | 'name_en' | 'name_zh'>[]
   languages: RuleChoiceOptionSummary[]
   value: CustomBackgroundDefinition
   onChange: (value: CustomBackgroundDefinition) => void

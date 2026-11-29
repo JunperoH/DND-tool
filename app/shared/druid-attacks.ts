@@ -80,7 +80,12 @@ export function resolveDruidAttack(character: CharacterRecord, combat: CombatSta
   }
   const bonusEffect = 'bonusId' in input && input.bonusId ? combat.classState.druid.targets.find(effect => effect.id === input.bonusId) : undefined;
   const bonus = bonusEffect?.bonus;
-  if ('bonusId' in input && input.bonusId && (!bonusEffect || bonusEffect.shapeId !== shape.id || !bonusEffect.applied || !bonus?.eligible || bonus.turn !== combat.classState.turn || bonus.damageId || bonusEffect.status === 'ended')) throw new CharacterRuntimeError('That Pounce or Trampling Charge follow-up is no longer available');
+  if ('bonusId' in input && input.bonusId) {
+    const eligible = bonusEffect?.applied && bonusEffect.status !== 'ended' && bonus?.eligible;
+    const forgoingPaid = input.ability === 'wild-shape-bonus-miss' && !!bonus?.attackId;
+    if (bonusEffect?.shapeId !== shape.id || bonus?.turn !== combat.classState.turn || bonus.damageId || (!eligible && !forgoingPaid))
+      throw new CharacterRuntimeError('That Pounce or Trampling Charge follow-up is no longer available');
+  }
   if (input.ability === 'wild-shape-bonus-miss') {
     if (!bonus) throw new CharacterRuntimeError('Choose a pending bonus attack');
     bonus.damageId = requestId; bonus.outcome = 'miss';

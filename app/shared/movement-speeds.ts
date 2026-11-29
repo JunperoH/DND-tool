@@ -26,8 +26,7 @@ export function movementSpeeds(character:CharacterRecord,combat:CombatState){
  if(hasteLethargy(combat)||(['grappled','restrained','paralyzed','petrified','stunned','unconscious'] as const).some(c=>conditions.has(c)))return {walk:0,climb:0,swim:0,fly:0};
  return speeds;
 }
-export function movementLocomotion(character:CharacterRecord,combat:CombatState,mode:MovementLocomotion,walkingSpeed=false){
- const speeds=movementSpeeds(character,combat);
+export function movementLocomotion(character:CharacterRecord,combat:CombatState,mode:MovementLocomotion,walkingSpeed=false,speeds=movementSpeeds(character,combat)){
  if(mode==='walk'||mode==='fly')return {speed:speeds[mode],extraCost:0};
  const native=walkingSpeed?null:speeds[mode];
  return {speed:native!==null&&native>0?native:speeds.walk,extraCost:native!==null&&native>0||mode==='climb'&&hasMovementAthlete(character,combat)?0:1};

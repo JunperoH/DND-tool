@@ -35,10 +35,9 @@ import { z } from 'zod';
 import { spellTargetsChoiceSchema } from './spell-save-state.js';
 import { openSpellSaves } from './spell-saves.js';
 import { openSpellRolls } from './spell-rolls.js';
-import { hasSpellRollProfile } from './spell-roll-rules.js';
 import { spellDamageConversionSchema } from './spell-transmutation-state.js';
 import { spellTwinChoiceSchema } from './spell-twin-choice.js';
-import { spellSavingThrow } from './spell-save-rules.js';
+import { spellCastingSaveDC, spellSavingThrow } from './spell-save-rules.js';
 import type { CharacterRecord } from './character-document.js';
 import type { CombatState } from './combat.js';
 import type { SpellData } from '../src/engine/types.js';
@@ -54,8 +53,19 @@ import { CAST_METAMAGIC, spellCastRecordSchema } from './spell-cast-state.js';
 import { castMetamagicProfiles, metamagicErrors, prepareCastMetamagic } from './spell-metamagic.js';
 import { tempHpCastChoiceSchema } from './temp-hp-state.js';
 import { planSpellTempHp, reconcileSpellTempHp } from './spell-temp-hp.js';
+import { symbolInscriptionSchema } from './spell-symbol.js';
+import { glyphInscriptionSchema } from './spell-glyph-state.js';
+import { prepareStoredGlyph, spendStoredGlyphSlot } from './spell-glyph.js';
+import { rememberSpellCast } from './spell-cast-history.js';
+import { startSpellSummon } from './spell-summons.js';
+import { startSpellWard } from './spell-wards.js';
+import { startSpellFaithfulHound } from './spell-faithful-hound.js';
+import { faithfulHoundSetupSchema, faithfulHoundSpellId } from './spell-faithful-hound-options.js';
 
 export const spellCastSelectionSchema = z.object({
+  symbol: symbolInscriptionSchema.optional(),
+  glyph: glyphInscriptionSchema.optional(),
+  faithfulHound:faithfulHoundSetupSchema.optional(),
   teleport:mistyStepChoice.optional(),
   dimensionDoor:dimensionDoorChoice.optional(),
   actionSource:z.enum(['normal','surge']).optional(),
@@ -87,9 +97,23 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   if (isRaging(character, combat)) throw new CharacterRuntimeError('Cannot cast spells while raging');
   const known = character.spells.find((entry) => entry.spell_id === selection.spellId), original = rules?.spell(selection.spellId);
   if (!known || !original || (known.casting_origin === 'feature' && original.level > 0 && !isMagicalSecret(character, known.spell_id) && !isDivineMagicGrant(character, known.spell_id) && !isPsionicSpell(character,known.spell_id)&&!isClockworkSpell(character,known.spell_id) && !(known.spell_id==='darkness'&&hasShadowDarkness(character)) && !((!selection.castingClass || selection.castingClass === 'artificer') && isArtificerPrepared(character, original.id, combat, rules)))) throw new CharacterRuntimeError('Choose a known spell with a regular casting source');
+  if (original.id === 'symbol' && (!selection.symbol || selection.targets)) throw new CharacterRuntimeError('Choose the glyph effect, location and trigger when inscribing Symbol. Record targets after it activates');
+  if (selection.symbol && original.id !== 'symbol') throw new CharacterRuntimeError('Only Symbol has a symbol inscription');
+  if (original.id === 'glyph-of-warding' && (!selection.glyph || selection.targets)) throw new CharacterRuntimeError('Choose the Glyph of Warding inscription and resolve targets at its trigger');
+  if (selection.glyph && original.id !== 'glyph-of-warding') throw new CharacterRuntimeError('Only Glyph of Warding can inscribe these runes or store this spell');
+  if (original.id === faithfulHoundSpellId && (!selection.faithfulHound || activeConditions(character,combat).has('blinded')))
+    throw new CharacterRuntimeError('Confirm the password and a visible unoccupied position within range for Faithful Hound');
+  if (selection.faithfulHound && original.id !== faithfulHoundSpellId) throw new CharacterRuntimeError('Only Faithful Hound uses this placement and password');
+  if (selection.glyph && combat.classState.spellGlyphs.length >= 40) throw new CharacterRuntimeError('Close older glyph records before inscribing another');
+  const storedGlyph = selection.glyph && prepareStoredGlyph(character, combat, selection.glyph, selection.slotLevel ?? original.level, rules);
+  const dealsDamage = hasSpellDamage(original) && (!selection.symbol || selection.symbol.effect === 'death');
   const preset = selection.presetId ? combat.presets.find(preset => preset.id === selection.presetId) : undefined;
   if (selection.presetId && (!preset || preset.sourceType !== 'spell' || preset.sourceId !== original.id)) throw new CharacterRuntimeError('Choose an existing preset for this spell');
-  if (preset && !hasSpellRollProfile(original)) throw new CharacterRuntimeError('This spell preset needs an implemented effect record');
+  if (preset && !dealsDamage) throw new CharacterRuntimeError(selection.symbol
+    ? 'This Symbol effect has no damage roll to attach the preset to'
+    : 'This spell preset needs an implemented effect record');
+  if (preset && storedGlyph) throw new CharacterRuntimeError('A spell-storing glyph has no damage dice of its own');
+  if (preset && original.id === faithfulHoundSpellId) throw new CharacterRuntimeError('Use the Faithful Hound spell to resolve its independent bite');
   const presetSnapshot = preset ? { id: preset.id, name: preset.name, parts: preset.parts.map(part => ({ ...part,
     resolvedBonus: part.bonus + (part.ability === 'none' ? 0 : combatAbilityModifier(character, part.ability)),
   })) } : undefined;
@@ -105,6 +129,8 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   if(selection.psionicMaterials&&!selection.psionicSorcery)throw new CharacterRuntimeError('Choose Psionic Sorcery to provide its consumed materials');
   const psionicItems=selection.psionicSorcery?resolvePsionicMaterials(character,original,selection.psionicMaterials):[];
   const castingClass = selection.psionicSorcery||selection.shadowDarkness?'sorcerer':selection.castingClass ?? (sources.length === 1 ? sources[0] : null);
+  const runeStats = selection.glyph?.kind === 'runes' ? spellCastingSaveDC(character, castingClass) : undefined;
+  if (runeStats === null) throw new CharacterRuntimeError('Choose a casting class for the glyph’s saving throw');
   if (castingClass === 'artificer' && original.level === 0 && !knowsArtificerCantrip(character, original.id, combat, rules)) throw new CharacterRuntimeError('This cantrip is not currently known through the artificer class');
   if (selection.artificerFocus && castingClass !== 'artificer') throw new CharacterRuntimeError('Artificer focus evidence requires artificer casting');
   const focus = castingClass === 'artificer' ? ritual?.source === 'artificer' ? artificerRitualCastFocus(character, combat, ritual.castingId, original.id, requestId) : resolveArtificerFocus(character, combat, original, selection.artificerFocus) : undefined;
@@ -135,6 +161,7 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
       runtime = applyCharacterRuntimeAction(runtime, { type: 'spendSpellSlot', pool: 'pact' });
     } else runtime = applyCharacterRuntimeAction(runtime, { type: 'spendSpellSlot', pool: selection.pool, level: selection.slotLevel });
   } else if (selection.pool || selection.slotLevel) throw new CharacterRuntimeError('Cantrips do not consume spell slots');
+  if (storedGlyph) runtime = spendStoredGlyphSlot(runtime, storedGlyph);
   if (cost) runtime = spendMetamagicPoints(runtime,cost);
   if (spell.concentration) setConcentration(combat, spell.id, requestId);
   if(selection.shadowDarkness)combat.classState.sorcerer.shadowDarkness={castId:requestId,remainingSeconds:selection.metamagic==='extended'?1200:600};
@@ -143,9 +170,9 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   triggerSpellWeapon(character, combat, spell, castingClass === 'bard', requestId);
   const name = spell.name_zh || spell.name_en, nameEn = spell.name_en;
   const nextDamage=combat.classState.sorcerer.surge?.nextDamage;
-  const surgeDamageId=nextDamage&&nextDamage.seconds>0&&hasSpellDamage(original)?nextDamage.sourceId:undefined;
+  const surgeDamageId=nextDamage&&nextDamage.seconds>0&&dealsDamage&&!storedGlyph?nextDamage.sourceId:undefined;
   const nextSave=combat.classState.sorcerer.surge?.nextSave;
-  const surgeSaveId=nextSave&&nextSave.seconds>0&&spellSavingThrow(original)?nextSave.sourceId:undefined;
+  const surgeSaveId=nextSave&&nextSave.seconds>0&&!storedGlyph&&spellSavingThrow(original)?nextSave.sourceId:undefined;
   if(original.id==='dimension-door'&&combat.classState.sorcerer.surge?.planarPosition&&!selection.dimensionDoor)throw new CharacterRuntimeError('Confirm the Dimension Door destination on your current plane');
   if(selection.dimensionDoor&&original.id!=='dimension-door')throw new CharacterRuntimeError('This landing choice is only for Dimension Door');
   if(selection.teleport&&original.id!=='misty-step')throw new CharacterRuntimeError('This landing choice is only for Misty Step');
@@ -156,6 +183,10 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
     surgeDamageId, surgeSaveId, psionicSorcery:selection.psionicSorcery, psionicMaterials:selection.psionicSorcery?psionicItems:undefined, shadowDarkness:selection.shadowDarkness, heartStorm, tempestuous, ritual, wizardCasting, artificerFocus: focus?.receipt, preset: presetSnapshot, spellId: spell.id, name, nameEn, castingClass, availableSources: sources,
     baseLevel: spell.level, castLevel: spell.level ? selection.slotLevel : 0, pool: selection.pool ?? null,
     guardianNatureForm: original.id === 'guardian-of-nature' ? selection.temporaryHp?.form : undefined,
+    prismaticSpray: original.id === 'prismatic-spray' ? true : undefined,
+    symbol: selection.symbol,
+    glyphRuneType: selection.glyph?.kind === 'runes' ? selection.glyph.damageType : undefined,
+    glyphCaster: runeStats && {...runeStats, level: character.level, modifier: combatAbilityModifier(character, runeStats.castingAbility)},
     metamagic: selection.metamagic ?? null, twinTargets: twinTargets ?? null, visualTargets:selection.targets?.targets.map(target=>({name:target.name,visual:target.visual??target.surgeSight?.visual})), twinVisual:selection.twin?selection.twin.targets.map((_,index)=>selection.twin?.visual?.[index]??selection.twin?.surgeSight?.[index]?.visual??null):undefined, twinSightSources:selection.twin?.surgeSight?.map(sight=>sight?.sourceId??null), extendedMode: selection.extendedMode ?? null, damageConversion: damageConversion ?? null, sorceryPoints: cost+(selection.psionicSorcery?original.level:selection.shadowDarkness?2:0), original: properties(original), effective: { ...properties(spell), ...(ritual ? { castingTime: `${ritual.seconds} seconds` } : {}) } });
   runtime = planSpellTempHp(character, combat, reconcileSpellTempHp(combat, runtime), receipt, selection.temporaryHp, die);
   if(surgeDamageId&&nextDamage)nextDamage.seconds=0;
@@ -167,16 +198,20 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
     combat.classState.spellTwins.push({ cast: receipt, targets: twinTargets.map(name => ({ name, applied: false, note: '' })) });
   }
   const saveTargets = twinTargets && (spellSavingThrow(original)||requiresVisibleSpellTargets(original)) ? { targets: twinTargets.map((name,index) => ({ name, metamagic: false, visual:selection.twin?.visual?.[index]??undefined, surgeSight:selection.twin?.surgeSight?.[index]??undefined })), eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: selection.twin?.respectsCharmed ?? false } : selection.targets;
-  openSpellSaves(character, combat, original, receipt, saveTargets);
-  openSpellRolls(character, combat, original, receipt);
-  openSpellHealing(character,combat,receipt);
+  if (selection.glyph) {
+    receipt.rollsOpened = true;
+    combat.classState.spellGlyphs.push({cast: receipt, inscription: selection.glyph, savedSpell: storedGlyph, state: {phase: 'inscribed'}});
+  } else {
+    if (!startSpellWard(character, combat, original, receipt, saveTargets) &&
+        !startSpellFaithfulHound(character,combat,receipt,selection.faithfulHound)) {
+      if (!startSpellSummon(character, combat, receipt, die, saveTargets)) openSpellSaves(character, combat, original, receipt, saveTargets);
+      openSpellRolls(character, combat, original, receipt);
+    }
+    openSpellHealing(character,combat,receipt);
+  }
   if(original.id==='mirror-image')startMirrorImage(combat,receipt);
-  if (preset && !combat.classState.spellRolls.some(session => session.cast.id === receipt.id)) throw new CharacterRuntimeError('This preset needs an available spell casting ability');
-  const ownsPendingCompanion=(c:typeof receipt)=>!!c.dimensionDoor?.companionPending&&(c.dimensionDoor.casterCharacterId===undefined||c.dimensionDoor.casterCharacterId===character.id);
-  const pendingTravelers=combat.classState.spellCasts.filter(ownsPendingCompanion);
-  if(pendingTravelers.length>=20)throw new CharacterRuntimeError('Resolve pending Dimension Door companions before recording more casts');
-  const recentCastIds=new Set(combat.classState.spellCasts.filter(c=>!ownsPendingCompanion(c)).slice(0,19-pendingTravelers.length).map(c=>c.id));
-  combat.classState.spellCasts = [receipt,...combat.classState.spellCasts.filter(c=>ownsPendingCompanion(c)||recentCastIds.has(c.id))];
+  if (preset && !selection.glyph && !combat.classState.spellRolls.some(session => session.cast.id === receipt.id)) throw new CharacterRuntimeError('This preset needs an available spell casting ability');
+  rememberSpellCast(character, combat, receipt);
   combat.classState.sorcerer.tempestuousWindow=!tempestuous&&!tempestuousIssue(character,combat,spell.level,spell.casting_time??'')?{castId:receipt.id,turn:combat.classState.turn}:undefined;
   const meta = selection.metamagic ? castMetamagicProfiles[selection.metamagic] : null;
   let summary = `已施放${name}${selection.psionicSorcery?`，灵能术法消耗${original.level}术法点；免除言语、姿势及非消耗材料`:selection.shadowDarkness?'，幽暗之瞳消耗2术法点；仅能看穿本次法术的黑暗':ritual?`，${ritual.source === 'artificer' ? '奇械师' : '法师'}仪式免法术位`:wizardCasting ? `，${wizardCasting.mode==='mastery'?'法术精通':'招牌法术'}免法术位` : spell.level ? `，消耗${spellPoolName(selection.pool!, true)} ${selection.slotLevel} 环位` : ''}${meta ? `；${meta.name}，消耗 ${cost} 术法点` : ''}${spell.concentration ? '，开始专注' : ''}`;
@@ -184,6 +219,10 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   if(heartStorm){summary+=`；风暴之心 ${heartStorm.damageType}：${heartStorm.targets.map(t=>`${t.name} ${t.damage}`).join('，')}`;summaryEn+=`; Heart of the Storm ${heartStorm.damageType}: ${heartStorm.targets.map(t=>`${t.name} ${t.damage}`).join(', ')}`;}
   if(tempestuous){summary+=`；暴风魔法：紧接施法${tempestuous.timing==='before'?'前':'后'}飞行${tempestuous.feet}尺，${tempestuous.route}；消耗附赠动作，不引发借机攻击`;summaryEn+=`; Tempestuous Magic: fly ${tempestuous.feet} ft immediately ${tempestuous.timing} casting, ${tempestuous.route}; bonus action, no opportunity attacks`;}
   if (preset) { summary += `；预设 ${preset.name}`; summaryEn += `; preset ${preset.name}`; }
+  if (storedGlyph) {
+    summary += `；已消耗 ${storedGlyph.slotLevel} 环${spellPoolName(storedGlyph.pool, true)}法术位储存${storedGlyph.name}，等待触发`;
+    summaryEn += `; spent another ${storedGlyph.pool} level ${storedGlyph.slotLevel} slot to store ${storedGlyph.nameEn} until triggered`;
+  }
   if (selection.targetMark) { summary += `；标记 ${selection.targetMark.target}`; summaryEn += `; marked ${selection.targetMark.target}`; }
   const temporaryHp = combat.spellTempHp?.find(entry => entry.castId === receipt.id);
   if (temporaryHp?.status === 'applied') {

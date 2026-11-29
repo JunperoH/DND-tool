@@ -2,9 +2,16 @@ import {reconcileHasteConcentration} from './haste-state.js';
 import { ritualRecords } from './ritual-progress.js';
 import { FAVORED_FOE } from './ranger-feature-choice.js';
 import type { CombatState } from './combat.js';
+import { loseSummonConcentration } from './spell-summon-state.js';
+import { endSpellWeapon } from './spell-weapon-state.js';
 
 /** All new concentration has an identity. A manually entered name has none. */
 export function setConcentration(combat: CombatState, name: string, castId: string | null = null) {
+  if (combat.concentrationCastId && (castId !== combat.concentrationCastId || name !== combat.concentration)) {
+    loseSummonConcentration(combat, combat.concentrationCastId);
+    const weapon = combat.classState.spellRolls.find(row => row.cast.id === combat.concentrationCastId && row.weapon);
+    if (weapon) endSpellWeapon(combat, weapon, 'concentration');
+  }
   for (const check of combat.classState.concentrationChecks) if (['unrolled', 'decision'].includes(check.status) && (!name || check.focus !== name || check.castId !== castId)) {
     check.status = 'cancelled'; check.reason = 'concentration-ended-or-replaced';
   }

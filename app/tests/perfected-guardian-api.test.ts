@@ -41,11 +41,13 @@ try {
   const strike={ability:'guardian-strike',pullId,kind:'attack',weapon};
   await action(id,{...strike,weapon:{...weapon,context:{attackTarget:{target:'Goblin',creature:true}}}},400);
   const hit=await action(id,strike);c=hit.record;assert.equal(guardian().records[0].attackId,hit.body.requestId);await action(id,strike,400);
+  assert.deepEqual(state(c).history[0].weaponSequence, {id:pullId, source:'guardian', index:0});
   assert.equal((await command(id,hit.body)).revision,c.revision);
   const damage={...strike,kind:'damage',weapon:{...weapon,kind:'damage',hit:true,options:{critical:true,smite:{pool:'regular',level:1,undeadOrFiend:false}},manual:[12,20]}};
   await action(id,{...damage,weapon:{...damage.weapon,manual:[12]}},400);
   await action(id,{...damage.weapon,attackId:hit.body.requestId},400);
   c=(await action(id,damage)).record;assert.equal(guardian().used,1);assert.equal(guardian().records[0].status,'finished');assert.equal(state(c).history[0].total,32);assert.equal(JSON.parse(c.spell_slots_used_json)[0],1);
+  assert.equal(state(c).history[0].weaponDamageOf,hit.body.requestId);
   assert.equal(state(c).classState.artificer.arcaneArmor.thunder[0].target,'Ogre');await action(id,damage,400);
   const forged=state(c);forged.classState.artificer.arcaneArmor.guardian!.used=0;forged.classState.artificer.arcaneArmor.guardian!.records=[];forged.classState.reactionUsed=false;
   c=await patch(id,{combat_state_json:JSON.stringify(forged)});assert.equal(guardian().used,1);assert.equal(guardian().records.length,1);assert.ok(state(c).classState.reactionUsed);

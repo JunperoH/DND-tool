@@ -1,0 +1,87 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'character.dart';
+import 'desktop_language.dart';
+import 'portrait_file.dart';
+
+class SaveFiles {
+  const SaveFiles();
+  static const _dialog = BasicMessageChannel<String>(
+    'dnd.prototype.files',
+    StringCodec(),
+  );
+
+  Future<Character?> open() async {
+    final path = await _pick('open');
+    if (path == null) return null;
+    return Character.parse(await File(path).readAsString());
+  }
+
+  Future<String?> export(Character character) async {
+    final name = character.name
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+        .trim();
+    final path = await _pick('save\n$name.dnd5e.json');
+    if (path == null) return null;
+    await write(character, path);
+    return path;
+  }
+
+  static Future<void> write(Character character, String path) => File(
+    path,
+  ).writeAsString(character.exportJson(DateTime.now()), flush: true);
+
+  Future<Json?> openDocument({
+    DesktopLanguage language = DesktopLanguage.chinese,
+  }) async {
+    final path = await _pick('open', language: language);
+    if (path == null) return null;
+    return jsonMap(await File(path).readAsString());
+  }
+
+  Future<String?> openPortrait({
+    DesktopLanguage language = DesktopLanguage.chinese,
+  }) async {
+    final path = await _pick('portrait', language: language);
+    if (path == null) return null;
+    return readPortrait(path, language: language);
+  }
+
+  Future<String?> exportDocument(
+    Json document,
+    String name, {
+    DesktopLanguage language = DesktopLanguage.chinese,
+  }) async {
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+    final path = await _pick('save\n$safe.dnd5e.json', language: language);
+    if (path == null) return null;
+    await File(path).writeAsString(
+      const JsonEncoder.withIndent('  ').convert(document),
+      flush: true,
+    );
+    return path;
+  }
+
+  static Future<String?> _pick(
+    String command, {
+    DesktopLanguage language = DesktopLanguage.chinese,
+  }) async {
+    final result = await _dialog.send(
+      language.isEnglish ? 'en\n$command' : command,
+    );
+    if (result == null || result.isEmpty) return null;
+    if (result.startsWith(':dialog-error:')) {
+      final code = result.split(':').last;
+      throw FileSystemException(
+        language.text(
+          'Windows 文件对话框错误 $code',
+          'Windows file dialog error $code',
+        ),
+      );
+    }
+    return result;
+  }
+}

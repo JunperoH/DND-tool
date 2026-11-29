@@ -4,9 +4,10 @@ import { getDnd5eDb, queryAll, queryOne } from '../db.js';
 const router = Router();
 
 // GET /api/spells — list spells with optional filters
-router.get('/', (req, res) => {
+export function readSpellList({ level, classId, subclassId, school }: {
+  level?: number; classId?: string; subclassId?: string; school?: string;
+}) {
   const db = getDnd5eDb();
-  const { level, class: classId, subclass: subclassId, school } = req.query;
 
   let sql = `
     SELECT DISTINCT s.id, s.index_key, s.name_en, s.name_zh, s.level, s.source,
@@ -21,11 +22,11 @@ router.get('/', (req, res) => {
 
   if (level !== undefined) {
     conditions.push('s.level = ?');
-    params.push(parseInt(level as string, 10));
+    params.push(level);
   }
   if (school) {
     conditions.push('s.school_id = ?');
-    params.push(school as string);
+    params.push(school);
   }
   if (classId && subclassId) {
     sql += ` INNER JOIN spell_lists sl ON s.id = sl.spell_id`;
@@ -33,18 +34,28 @@ router.get('/', (req, res) => {
       (sl.owner_type = 'class' AND sl.owner_id = ? AND sl.access_type = 'class_list')
       OR (sl.owner_type = 'subclass' AND sl.owner_id = ?)
     )`);
-    params.push(classId as string, subclassId as string);
+    params.push(classId, subclassId);
   } else if (classId) {
     sql += ` INNER JOIN spell_classes sc ON s.id = sc.spell_id`;
     conditions.push('sc.class_id = ?');
-    params.push(classId as string);
+    params.push(classId);
   }
   if (conditions.length > 0) {
     sql += ' WHERE ' + conditions.join(' AND ');
   }
   sql += ' ORDER BY s.level, s.name_en';
 
-  res.json(queryAll(db, sql, params));
+  return queryAll(db, sql, params);
+}
+
+router.get('/', (req, res) => {
+  const { level, class: classId, subclass: subclassId, school } = req.query;
+  res.json(readSpellList({
+    level: level === undefined ? undefined : parseInt(String(level), 10),
+    classId: classId ? String(classId) : undefined,
+    subclassId: subclassId ? String(subclassId) : undefined,
+    school: school ? String(school) : undefined,
+  }));
 });
 
 // GET /api/spells/:id — single spell with full details

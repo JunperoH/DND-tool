@@ -7,8 +7,10 @@ import { favoredFoeEvidenceSchema } from './favored-foe-state.js';
 import { markAttackSnapshotSchema } from './mark-attack-state.js';
 import { formTargetSchema } from './druid-battle-state.js';
 import { z } from 'zod';
-import { spellSaveProfileSchema } from './spell-save-state.js';
+import { spellSaveProfileSchema, type SpellTargetSave } from './spell-save-state.js';
 import { spellCastRecordSchema } from './spell-cast-state.js';
+import { symbolEventSchema } from './spell-symbol.js';
+import { spellWeaponState } from './spell-weapon-state.js';
 
 export const SPELL_DAMAGE_TYPES = ['bludgeoning', 'piercing', 'slashing', 'acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder'] as const;
 export const spellDamagePartSchema = z.object({
@@ -24,7 +26,11 @@ const healingPartSchema = spellDamagePartSchema.omit({ type: true }).extend({
 const damageSchema = z.object({
   stage: z.object({ id: z.string(), name: z.string(), nameEn: z.string(), target: z.string().max(100).optional(), group: z.string().optional(),
     typeGroup: z.string().optional(), choice: z.enum(SPELL_DAMAGE_TYPES).optional(),
-    save: z.object({ ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), success: z.enum(['half', 'none', 'full']), outcome: z.enum(['passed', 'failed']).optional(), timing: z.enum(['first', 'later']).optional() }).optional(),
+    prismatic: z.literal(true).optional(),
+    symbolEvent: symbolEventSchema.optional(),
+    save: z.object({ ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), success: z.enum(['half', 'none', 'full']), outcome: z.enum(['passed', 'failed']).optional(), timing: z.enum(['first', 'later']).optional(),
+      trigger: z.string().min(1).max(40).optional(), id: z.string().min(1).max(160).optional(),
+    }).optional(),
     result: z.literal('temporary-hp').optional(), chaos: z.boolean().optional(), typeChosen: z.boolean().optional(),
   }).optional(),
   rolledTurn:z.number().int().optional(), bombardment:z.object({id:z.string().uuid(),part:z.number().int(),die:z.number().int(),sides:z.number().int(),source:z.number().int(),value:z.number().int(),turn:z.number().int()}).optional(),
@@ -48,7 +54,9 @@ const damageSchema = z.object({
   })).min(1).max(26), total: z.number().int(), applied: z.boolean(), locked: z.boolean().default(false), manual: z.boolean(), empowered: z.boolean().default(false),
 });
 export const spellRollSessionSchema = z.object({
+  weapon:spellWeaponState.optional(),
   surgeMissiles:surgeMissileState.optional(),
+  glyphEffectEnded: z.literal(true).optional(),
   affinitySource:affinitySourceSchema.optional(),affinityUsed:affinityUseSchema.optional(),
   cast: spellCastRecordSchema,
   profile: z.object({ delivery: z.enum(['melee', 'ranged']).nullable().optional(), kind: z.enum(['attack', 'save', 'manual']), attackBonus: z.number().int(),
@@ -69,7 +77,7 @@ export const spellRollSessionSchema = z.object({
     attack: z.object({ d20Minimum:z.number().int().min(1).max(20).optional(), restoreBalanceId:z.string().uuid().optional(),favoredByGods: favoredAttackEvidenceSchema.optional(), foeSlayer: foeSlayerEvidenceSchema.optional(), id: z.string().uuid(), at: z.string().datetime(), dice: z.array(z.number().int().min(1).max(20)).min(1).max(2),
       mode: z.enum(['normal', 'advantage', 'disadvantage']), bonus: z.number().int(), total: z.number().int(), manual: z.boolean(),
     }).nullable(), damage: damageSchema.nullable(),
-  })).min(1).max(20),
+  })).min(1).max(40),
   empowered: z.object({ limit: z.number().int().min(1).max(100), used: z.number().int().min(1).max(100) }).nullable(),
   seeking: z.object({ index: z.number().int().min(0).max(19), attackId: z.string().uuid(), replacementId: z.string().uuid(), at: z.string().datetime(),
     dieIndex: z.number().int().min(0).max(1), originalDice: z.array(z.number().int().min(1).max(20)).min(1).max(2), roll: z.number().int().min(1).max(20),
@@ -79,10 +87,13 @@ export const spellRollSessionsSchema = z.array(spellRollSessionSchema).max(40).d
 export type SpellRollSession = z.infer<typeof spellRollSessionSchema>;
 export type SpellDamageRoll = z.infer<typeof damageSchema>;
 
-export function spellDamageMatchesSave(roll: SpellDamageRoll, ability: string, target: string, result: string, number: number) {
+export function spellDamageMatchesSave(roll: SpellDamageRoll, save: SpellTargetSave, target: string) {
   const { stage } = roll;
-  return !stage || (stage.save?.ability === ability && (!stage.save.outcome || stage.save.outcome === result) &&
-    (!stage.save.timing || (stage.save.timing === 'first') === (number === 1)) &&
+  return !stage || (stage.save?.ability === save.ability && (!stage.save.outcome || stage.save.outcome === save.result) &&
+    (!stage.save.timing || (stage.save.timing === 'first') === (save.number === 1)) &&
+    (!stage.save.trigger || !save.trigger || stage.save.trigger === save.trigger) &&
+    (!stage.symbolEvent || stage.symbolEvent === save.symbolEvent) &&
+    (!stage.save.id || stage.save.id === save.id) &&
     (!stage.target || stage.target.toLowerCase() === target.toLowerCase()));
 }
 

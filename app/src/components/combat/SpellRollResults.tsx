@@ -1,7 +1,7 @@
 import {hasMissileAllocation} from '../../../shared/surge-missiles';
 import {SurgeMissiles} from './SurgeMissiles';
 import { StagedSpellDamage } from './StagedSpellDamage';
-import { availableSpellDamageStages } from '../../../shared/spell-damage-stages';
+import { nextSpellDamageTargets, spellRollTargetProfile } from '../../../shared/spell-rolls';
 import {availableMetamagicPoints} from '../../../shared/metamagic-points';
 import {RESTORE_BALANCE} from '../../../shared/restore-balance';
 import {ownsSorcererOriginFeature} from '../../../shared/sorcerer-origin';
@@ -35,6 +35,9 @@ import { useState } from 'react';
 import type { CharacterRecord } from '../../../shared/character-document';
 import type { CharacterAction } from '../../../shared/character-action';
 import { readCombatState } from '../../../shared/combat';
+import { glyphCreature } from '../../../shared/spell-glyph-state';
+import { spellCriticalMultiplier, spellWeaponAttackStatus, spellWeaponControls } from '../../../shared/spell-weapon-state';
+import { SpellWeaponControls } from './SpellWeaponControls';
 import type { SpellRollSession } from '../../../shared/spell-roll-state';
 import { damageStagesForSession, spellAttackDelivery } from '../../../shared/spell-roll-rules';
 import { knowsEmpoweredSpell, knowsSeekingSpell } from '../../../shared/spell-metamagic';
@@ -55,7 +58,12 @@ function SpellInstance({ session, index, ...props }: Props & { session: SpellRol
     ? (attack.total >= armorClass ? 'hit' : 'miss') : undefined;
   const resolution = useCombatResolution(character, busy, props.onAction);
   const [favoredFoe, setFavoredFoe] = useState<FavoredFoeChoice>();
-  const [target, setTarget] = useState(instance.target), [mode, setMode] = useState<'normal' | 'advantage' | 'disadvantage'>('normal');
+  const [draftTarget, setTarget] = useState(instance.target), [mode, setMode] = useState<'normal' | 'advantage' | 'disadvantage'>('normal');
+  const combat = readCombatState(character.combat_state_json), conditions = activeConditions(character, combat);
+  const weaponAttack = spellWeaponAttackStatus(session, combat, index);
+  const weaponGlyph = !!session.weapon && !!session.cast.glyphRelease;
+  const boundTarget = weaponAttack?.target.name ?? glyphCreature(session.cast) ?? session.cast.twinTargets?.[index];
+  const target = boundTarget ?? draftTarget;
 
   const [restoreBalance,setRestoreBalance]=useState(false);
   const [wrath, setWrath] = useState(false);
@@ -63,7 +71,7 @@ function SpellInstance({ session, index, ...props }: Props & { session: SpellRol
   const elementalAffinity=session.affinityUsed?undefined:affinity;
 
   const [triggerConfirmed, setTriggerConfirmed] = useState(false);
-  const [formTarget, setFormTarget] = useState(() => formTargetSchema.parse({})), [eligibleObject, setEligibleObject] = useState(false);
+  const [formTarget, setFormTarget] = useState(() => formTargetSchema.parse({creature:weaponAttack ? weaponAttack.target.kind === 'creature' : true})), [eligibleObject, setEligibleObject] = useState(false);
 
   const [type, setType] = useState('');
   const twinType = session.cast.twinTargets && session.profile.damageChoices.length ? session.instances.find(entry => entry.damage)?.damage?.parts[0].type : undefined;
@@ -71,7 +79,6 @@ function SpellInstance({ session, index, ...props }: Props & { session: SpellRol
   const [fear, setFear] = useState(false), [ignoreInvisible, setIgnoreInvisible] = useState(false), [notCharmer, setNotCharmer] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [seekDie, setSeekDie] = useState(0);
-  const combat = readCombatState(character.combat_state_json), conditions = activeConditions(character, combat);
   const [slayerDraft,setSlayerDraft]=useState<{turn:number;kind:'attack'|'damage';value?:FoeSlayerChoice}>();
   const slayerKind=attack?'damage':'attack',slayerTarget=attack?instance.target:target.trim();
   const slayerValue=slayerDraft?.turn===combat.classState.turn&&slayerDraft.kind===slayerKind&&!combat.classState.usedThisTurn.includes('foe-slayer')?slayerDraft.value:undefined;
@@ -86,8 +93,9 @@ function SpellInstance({ session, index, ...props }: Props & { session: SpellRol
   const originalMode = attackConditionMode(character, combat, mode, false, { attackTarget: {target: target.trim(), creature: formTarget.creature}, fearSourceVisible: fear, ignoreInvisibility: ignoreInvisible, advantage: !!shape && formAttackAdvantage(shape.form, formTarget, melee) }).mode;
   const balanceAvailable=ownsSorcererOriginFeature(character,'clockwork-soul',1,RESTORE_BALANCE),balanceRemaining=Math.max(0,combatProficiency(character)-(combat.classState.sorcerer.balance?.used??0)),effectiveMode=restoreBalance?'normal':originalMode;
   const count = effectiveMode === 'normal' ? 1 : 2;
-  const canAttack = (!restoreBalance||(balanceAvailable&&balanceRemaining>0&&!combat.classState.reactionUsed&&originalMode!=='normal')) && slayerValid && (formTarget.creature || (eligibleObject && !session.cast.twinTargets)) && !cannotAct(character, combat) && (!conditions.has('charmed') || notCharmer);
-  const part = session.profile.parts[0], damageCount = part.count * (instance.outcome === 'critical' ? 2 : 1);
+  const canAttack = (!restoreBalance||(balanceAvailable&&balanceRemaining>0&&!combat.classState.reactionUsed&&originalMode!=='normal')) && slayerValid &&
+    (formTarget.creature || !!weaponAttack || (eligibleObject && !session.cast.twinTargets)) && !cannotAct(character, combat) && (!conditions.has('charmed') || notCharmer);
+  const part = session.profile.parts[0], damageCount = part.count * spellCriticalMultiplier(session, part.id, instance.outcome === 'critical');
   const hexCount = instance.outcome === 'critical' ? 2 : 1;
   const useHex = instance.markAttack?.creature === true && instance.markAttack.mark?.spellId === 'hex' && session.profile.kind === 'attack';
   const preset = useSpellPresetRoll(session.cast, instance.outcome === 'critical');
@@ -113,11 +121,20 @@ function SpellInstance({ session, index, ...props }: Props & { session: SpellRol
       {!slayerValid&&<p>{l('当前回合或目标资格不满足，请核对宿敌类型／宿怨标记。','Check this turn and the target’s Favored Enemy / Favored Foe eligibility.')}</p>}
     </fieldset>}
 
-    {session.profile.kind === 'attack' && !attack && <>
-      {session.cast.twinTargets ? <p>{l('攻击目标', 'Attack target')}：{target}</p> : <details className="text-sm" data-testid="optional-attack-target"><summary className="w-fit cursor-pointer py-2 text-muted-foreground">{l('目标备注（可选）', 'Target note (optional)')}{target ? ` · ${target}` : ''}</summary><label className="block">{l('攻击目标', 'Attack target')}<input maxLength={100} className={combatInput} value={target} placeholder={l('可留空，直接掷骰', 'Leave blank to roll directly')} onChange={(e) => { setTarget(e.target.value); setFormTarget({ ...formTarget, packTactics: false, bloodFrenzy: false }); setEligibleObject(false); }} /></label><p className="mt-1 text-muted-foreground">{l('需要关联诅咒或其他目标效果时再填写。', 'Add a name to link a curse or other target-specific effect.')}</p></details>}
+    {session.profile.kind === 'attack' && !attack && session.glyphEffectEnded && <p>{l('储存法术持续时间已结束', 'Stored spell duration ended')}</p>}
+    {session.weapon && !attack && !weaponAttack?.ready && <p>{l('等待前一击结算，或本次攻击机会已结束。','Resolve the previous attack first, or this attack window has ended.')}</p>}
+    {weaponGlyph && weaponAttack?.ready && !attack && <div className="space-y-2">
+      <p>{l('攻击目标','Attack target')} · {target}</p>
+      <label className="block">{l('攻击方式','Attack mode')}<select className={combatInput} value={mode} onChange={event => setMode(event.target.value as typeof mode)}>
+        <option value="normal">{l('普通','Normal')}</option><option value="advantage">{l('优势','Advantage')}</option><option value="disadvantage">{l('劣势','Disadvantage')}</option>
+      </select></label>
+      <button className={combatPrimary} data-testid="spell-roll-attack" onClick={() => void resolution.run({ability:'spell-roll-attack',...base,target,mode})}>{l('掷命中','Roll attack')}</button>
+    </div>}
+    {session.profile.kind === 'attack' && !attack && !session.glyphEffectEnded && !weaponGlyph && (!session.weapon || weaponAttack?.ready) && <>
+      {boundTarget ? <p>{l('攻击目标', 'Attack target')} · {target}</p> : <details className="text-sm" data-testid="optional-attack-target"><summary className="w-fit cursor-pointer py-2 text-muted-foreground">{l('目标备注（可选）', 'Target note (optional)')}{target ? ` · ${target}` : ''}</summary><label className="block">{l('攻击目标', 'Attack target')}<input maxLength={100} className={combatInput} value={target} placeholder={l('可留空，直接掷骰', 'Leave blank to roll directly')} onChange={(e) => { setTarget(e.target.value); setFormTarget({ ...formTarget, packTactics: false, bloodFrenzy: false }); setEligibleObject(false); }} /></label><p className="mt-1 text-muted-foreground">{l('需要关联诅咒或其他目标效果时再填写。', 'Add a name to link a curse or other target-specific effect.')}</p></details>}
       <label className="block">{l('攻击方式', 'Attack mode')}<select aria-label={l('攻击方式', 'Attack mode')} className={combatInput} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="normal">{l('普通', 'Normal')}</option><option value="advantage">{l('优势', 'Advantage')}</option><option value="disadvantage">{l('劣势', 'Disadvantage')}</option></select></label>
       {shape && hasFormAttackTraits(shape.form) && <FormAttackConditions form={shape.form} value={formTarget} onChange={setFormTarget} zh={zh} melee={melee} showTarget={false} />}
-      {!formTarget.creature && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={eligibleObject} onChange={e => setEligibleObject(e.target.checked)} />{l('此物件符合本法术的攻击目标条件', 'This object is a valid attack target for this spell')}</label>}
+      {!weaponAttack && !formTarget.creature && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={eligibleObject} onChange={e => setEligibleObject(e.target.checked)} />{l('此物件符合本法术的攻击目标条件', 'This object is a valid attack target for this spell')}</label>}
       {conditions.has('frightened') && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={fear} onChange={(e) => setFear(e.target.checked)} />{l('看得见恐惧来源', 'Fear source is visible')}</label>}
       {conditions.has('invisible') && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={ignoreInvisible} onChange={(e) => setIgnoreInvisible(e.target.checked)} />{l('目标能看见我，不采用隐形优势', 'Target can see me; ignore invisible advantage')}</label>}
       {conditions.has('charmed') && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={notCharmer} onChange={(e) => setNotCharmer(e.target.checked)} />{l('目标不是魅惑我的生物', 'Target is not my charmer')}</label>}
@@ -218,16 +235,16 @@ function Session({ session, previous = false, ...props }: Props & { session: Spe
   const { zh, busy, character, compact, inCastWorkspace } = props, l = (cn: string, en: string) => zh ? cn : en;
   const resolution = useCombatResolution(character, busy, props.onAction);
   const state = readCombatState(character.combat_state_json);
+  const weapon = spellWeaponControls(session, state);
   const saves = state.classState.spellSaves.find(saved => saved.cast.id === session.cast.id);
   const missiles = hasMissileAllocation(session);
-  const stages = session.profile.kind === 'manual' ? damageStagesForSession(character, session) : [];
-  const nextTargets = !missiles && session.profile.kind === 'manual' && session.instances.length < 20 &&
-    session.instances.every(({ damage }) => damage && (!damage.stage?.chaos || damage.stage.typeChosen))
-    ? (session.cast.twinTargets ?? ['']).map((name, index) => ({ name, index })).filter(({ name }) => !stages.length || availableSpellDamageStages(session, stages, session.instances.length, name).length)
-    : [];
-  const rollControls = session.instances.map((instance, index) => session.profile.kind === 'manual'
-    ? stages.length && (!instance.damage || instance.damage.stage)
-      ? <StagedSpellDamage {...props} session={session} index={index} stages={stages} key={index} />
+  const stages = session.profile.kind === 'manual' ? damageStagesForSession(character, session, saves) : [];
+  const displayStages = stages.filter(stage => !stage.requiresRayRoll);
+  const nextTargets = nextSpellDamageTargets(session, stages, saves);
+  const symbolPending = !!saves?.symbolArea && (saves.symbolArea.phase !== 'ended' || saves.targets.some(target => target.saves.some(save => !save.applied)));
+  const rollControls = session.instances.map((instance, index) => weapon && !instance.attack && !spellWeaponAttackStatus(session,state,index) ? null : session.profile.kind === 'manual'
+    ? (stages.length || session.cast.symbol) && (!instance.damage || instance.damage.stage)
+      ? <StagedSpellDamage {...props} session={session} index={index} stages={displayStages} key={index} />
       : <ManualSpellDamage {...props} session={session} index={index} key={index} />
     : <SpellInstance {...props} session={session} index={index} key={index} />);
   return <div data-testid="spell-roll-session" data-roll-cast-id={session.cast.id} className={compact ? 'min-w-0 space-y-2 text-sm' : 'min-w-0 space-y-3 rounded-md border border-success-edge bg-success-surface p-3 text-sm'}>
@@ -243,14 +260,15 @@ function Session({ session, previous = false, ...props }: Props & { session: Spe
     {session.profile.recovered && <p>{l('此记录按原施法环级补建，未重复扣费。豁免 DC 与命中加值取当前属性；若施法后属性有变，请按桌上结果处理。', 'Restored at the original cast level with no new cost. DC and attack modifier use current attributes; account for any changes since casting.')}</p>}
     {session.seeking && <p>{l('本次施法的追踪已使用，其他射线不能再次使用。', 'Seeking has been used for this cast; other rays cannot use it again.')}</p>}
     {!compact && session.empowered && <p>{l(`本次强效已支付 1 术法点，已重掷 ${session.empowered.used}/${session.empowered.limit} 颗。`, `Empowered paid: 1 sorcery point, ${session.empowered.used}/${session.empowered.limit} dice rerolled.`)}</p>}
+    {weapon && <SpellWeaponControls {...props} castId={session.cast.id} weapon={weapon} />}
     {missiles ? <SurgeMissiles {...props} session={session} /> : rollControls}
-    {nextTargets.map(({ name, index }) => <button key={index} data-testid="spell-manual-next" className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'spell-manual-next', castId: session.cast.id, expectedCount: session.instances.length, twinTarget: session.cast.twinTargets ? index : undefined })}>{l('结算下一次触发', 'Resolve the next trigger')}{name && ` · ${name}`}</button>)}
-    {(session.profile.kind === 'save' || stages.some(stage => stage.save)) && session.profile.savingThrow && !saves &&
+    {nextTargets.map(({ name, twinTarget }) => <button key={twinTarget ?? name} data-testid="spell-manual-next" className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'spell-manual-next', castId: session.cast.id, expectedCount: session.instances.length, twinTarget })}>{l('结算下一次触发', 'Resolve the next trigger')}{name && ` · ${name}`}</button>)}
+    {spellRollTargetProfile(session, stages) && !saves &&
       (compact ? <details><summary className="v3-disclosure">{l('记录目标豁免', 'Record target saves')}</summary><SpellRollTargets {...props} session={session} /></details>
         : <SpellRollTargets {...props} session={session} />)}
     {!compact && <>
       {!inCastWorkspace && <details><summary className="min-h-11 cursor-pointer py-3">{l('本次法术规则', 'Rules for this cast')}</summary><p className="whitespace-pre-wrap">{zh ? session.profile.rules : session.profile.rulesEn}</p></details>}
-      <button className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'close-spell-rolls', castId: session.cast.id, resolvedOrCancelled: true })}>{l('关闭本次掷骰记录', 'Close spell roll record')}</button>
+      <button className={combatButton} disabled={busy || symbolPending || weapon?.canClose === false} onClick={() => void resolution.run({ ability: 'close-spell-rolls', castId: session.cast.id, resolvedOrCancelled: true })}>{l('关闭本次掷骰记录', 'Close spell roll record')}</button>
     </>}
   </div>;
 }
@@ -262,7 +280,7 @@ export function SpellRollResults({ castId, spellId, orphanOnly, ...props }: Prop
   const resolution = useCombatResolution(props.character, props.busy, props.onAction);
   const spell = props.character.spells.find(entry => entry.spell_id === spellId);
   const recoverable = !props.compact && spell && hasSpellDamage(spell) ? combat.classState.spellCasts.find(cast =>
-    (castId ? cast.id === castId : cast.spellId === spellId) && !cast.rollsOpened && !sessions.some(session => session.cast.id === cast.id)) : null;
+    (castId ? cast.id === castId : cast.spellId === spellId) && (!cast.symbol || cast.symbol.effect === 'death') && !cast.rollsOpened && !sessions.some(session => session.cast.id === cast.id)) : null;
   return <div className="space-y-3">
     <SpellHealingControls {...props} castId={castId} spellId={spellId} orphanOnly={orphanOnly} />
     <SpellTwinResults {...props} castId={castId} spellId={spellId} orphanOnly={orphanOnly} />

@@ -28,20 +28,21 @@ export function normalizeCustomBackground(
 
 export function validateCustomBackground(
   value: CustomBackgroundDefinition,
+  isZh = true,
 ): { valid: boolean; message?: string } {
   const background = normalizeCustomBackground(value);
-  if (!background.name) return { valid: false, message: '请填写自设背景名称' };
+  if (!background.name) return { valid: false, message: isZh ? '请填写自设背景名称' : 'Enter a name for the custom background.' };
   if (background.skillProficiencies.length !== 2) {
-    return { valid: false, message: '请选择两项不同的技能熟练' };
+    return { valid: false, message: isZh ? '请选择两项不同的技能熟练' : 'Choose two different skill proficiencies.' };
   }
   if (background.toolProficiencies.length + background.languages.length !== 2) {
-    return { valid: false, message: '工具熟练与额外语言需合计选择两项' };
+    return { valid: false, message: isZh ? '工具熟练与额外语言需合计选择两项' : 'Choose two tool proficiencies or additional languages in total.' };
   }
   if (!background.featureBackgroundId) {
-    return { valid: false, message: '请选择一个既有背景特性' };
+    return { valid: false, message: isZh ? '请选择一个既有背景特性' : 'Choose a feature from an existing background.' };
   }
   if (!background.equipmentBackgroundId) {
-    return { valid: false, message: '请选择一个既有背景装备包' };
+    return { valid: false, message: isZh ? '请选择一个既有背景装备包' : 'Choose an equipment package from an existing background.' };
   }
   return { valid: true };
 }

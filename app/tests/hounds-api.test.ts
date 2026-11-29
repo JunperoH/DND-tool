@@ -29,6 +29,11 @@ try{
  await act(id,{ability:'cast-spell',spellId:'thunderwave',pool:'regular',slotLevel:1,targets:{targets:[{name:'Guard',metamagic:false},{name:'Other',metamagic:false}],eligibleTargets:true,carefulSavesNow:false,targetNotCharmer:false}});const castId=combat(await read(id)).classState.spellSaves[0].cast.id;
  await act(id,{ability:'spell-target-save',castId,index:0,number:1,saveAbility:'con',result:'roll',rolls:[20]},400);await act(id,{ability:'spell-target-save',castId,index:0,number:1,saveAbility:'con',result:'roll',rolls:[20,1],note:'n'.repeat(500)});const save=combat(await read(id)).classState.spellSaves[0].targets[0].saves[0];assert.equal(save.mode,'disadvantage');assert.deepEqual(save.houndIds,[pet.id]);assert.equal(save.note.length,500);
  await act(id,{ability:'spell-target-save',castId,index:1,number:1,saveAbility:'con',result:'roll',rolls:[20]});assert.equal(combat(await read(id)).classState.spellSaves[0].targets[1].saves[0].mode,'normal');
+ await act(id,{ability:'hound-position',id:pet.id,distance:10,confirmed:true});
+ await act(id,{ability:'spell-save-applied',castId,index:0,saveId:save.id});
+ assert.deepEqual(combat(await read(id)).classState.spellSaves[0].targets[0].saves[0].houndIds,[pet.id],
+  'applying the saved result preserves which hound was present when it was rolled');
+ await act(id,{ability:'hound-position',id:pet.id,distance:5,confirmed:true});
  await turn(id);await act(id,{...summon,target:'Other'});assert.equal(pets(await read(id)).filter(p=>!p.ended).length,2);assert.equal(spent(await read(id)),6);
  const copied=await (await req(`/characters/${id}/copy`,'POST')).json();ids.push(copied.id);assert.deepEqual(pets(copied),pets(await read(id)));const doc=await (await req(`/characters/${id}/export`)).json(),imported=await (await req('/characters/import','POST',doc)).json();ids.push(imported.id);assert.deepEqual(pets(imported),pets(copied));
  const forged=combat(await read(id));forged.classState.sorcerer.hounds![0].hp=37;await req(`/characters/${id}`,'PUT',{combat_state_json:JSON.stringify(forged)});assert.equal(pets(await read(id))[0].hp,35);

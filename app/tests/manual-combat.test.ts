@@ -114,5 +114,61 @@ assert.doesNotThrow(() => requireConcentrationResolved(pendingFocus));
 assert.equal(pendingFocus.classState.concentrationChecks[0].status, 'unrolled', 'manual mode preserves unresolved notes');
 pendingFocus.turnMode = 'tracked';
 assert.throws(() => requireConcentrationResolved(pendingFocus), /pending concentration/);
+
+const wildId = createCharacterRecord(db, {
+  name: 'Manual Wild Magic', level: 3, max_hp: 40, current_hp: 10,
+  ability_scores_json: '{"str":10,"dex":14,"con":14,"int":10,"wis":12,"cha":18}',
+  _classes: [{class_id:'sorcerer', subclass_id:'wild-magic', level:3}],
+  _features: [{feature_id:'wild-magic--wild-magic-surge--lvl1', name:'Wild Magic Surge'}],
+  _spells: [{spell_id:'shield', spellcasting_source:'sorcerer'}],
+});
+character = loadCharacterRecord(db, wildId, false)!;
+runtime = {...runtime, currentHp:10, spellSlotsTotal:[4, 2], spellSlotsUsed:[0, 0]};
+function openWildWindow() {
+  return resolve(cast).combat.classState.sorcerer.surge!.window!.castId;
+}
+const firstWildCast = openWildWindow();
+const firstWildCheck = resolve({ability:'wild-magic-surge', castId:firstWildCast, reason:'check', dmRequires:true, roll:1}).combat;
+const source = firstWildCheck.classState.sorcerer.surge!.records[0].id;
+resolve({ability:'wild-surge-roll', id:source, rolls:[1]});
+resolve({ability:'wild-surge-effect', id:source});
+const secondWildCast = openWildWindow();
+assert.throws(() => resolve({ability:'wild-magic-surge', castId:secondWildCast, reason:'check', dmRequires:true, roll:1}), /already rolled this turn/);
+const boundaryId = crypto.randomUUID();
+const boundary = resolve({ability:'manual-effect', effect:'new-turn'}, boundaryId).combat;
+assert.equal(boundary.classState.turn, firstWildCheck.classState.turn);
+assert.equal(boundary.classState.sorcerer.surge?.window, undefined);
+assert.equal(boundary.classState.sorcerer.surge?.recurring?.seconds, 60);
+assert.equal(boundary.classState.sorcerer.surge?.records[0].reason, 'recurring');
+assert.ok(resolve({ability:'manual-effect', effect:'new-turn'}, boundaryId).replay);
+const recurring = boundary.classState.sorcerer.surge!.records[0].id;
+resolve({ability:'wild-surge-roll', id:recurring, rolls:[15]});
+resolve({ability:'wild-surge-effect', id:recurring});
+const beforeRegeneration = runtime.currentHp;
+const afterRegeneration = resolve({ability:'manual-effect', effect:'new-turn'}).combat;
+assert.equal(runtime.currentHp, beforeRegeneration + 5);
+assert.equal(afterRegeneration.classState.sorcerer.surge?.regeneration?.seconds, 60);
+const nextWildCast = openWildWindow();
+assert.doesNotThrow(() => resolve({ability:'wild-magic-surge', castId:nextWildCast, reason:'check', dmRequires:true, roll:20}));
+
+const travelSource = afterRegeneration.classState.sorcerer.surge!.records[0].id;
+resolve({ability:'wild-surge-roll', id:travelSource, rolls:[31]});
+const departure = resolve({ability:'wild-surge-effect', id:travelSource,
+  astral:{plane:'Material', location:'South gate', transportedInScene:true, onOwnTurn:true}}).combat;
+const journey = departure.classState.sorcerer.surge!.astral![0];
+assert.equal(journey.ownEnds, 2);
+assert.equal(resolve({ability:'manual-effect', effect:'surge-own-end'}).combat.classState.sorcerer.surge!.astral![0].ownEnds, 1);
+assert.throws(() => resolve({ability:'manual-effect', effect:'surge-own-end'}), /No new Wild Magic own turn/);
+const lightSource = resolve({ability:'manual-effect', effect:'new-turn'}).combat.classState.sorcerer.surge!.records[0].id;
+resolve({ability:'wild-surge-roll', id:lightSource, rolls:[75]});
+const glow = resolve({ability:'wild-surge-effect', id:lightSource, glow:{includeSelf:true, scopeConfirmed:true}}).combat.classState.sorcerer.surge!.glows![0];
+const position = resolve({ability:'manual-effect', effect:'surge-own-end'}).combat;
+assert.ok(position.selfEffects.some(effect => effect.id === `glow:${glow.id}`));
+assert.equal(position.classState.sorcerer.surge!.astral![0].ownEnds, 0);
+resolve({ability:'wild-surge-astral-return', id:journey.id, location:'South gate', originalOccupied:false, nearestUnoccupied:true, returnedInScene:true});
+const external = {ability:'wild-surge-glow-turn', id:glow.id, name:'Goblin', feet:5, immune:false, targetTurnEnded:true, targetTurn:1} as const;
+assert.equal(resolve(external).combat.classState.sorcerer.surge!.glows![0].targets[0].blind, true);
+assert.throws(() => resolve(external), /next confirmed turn ending/);
+assert.equal(resolve({...external, feet:6, targetTurn:2}).combat.classState.sorcerer.surge!.glows![0].targets[0].blind, false);
 db.close(); ruleDb.close();
-console.log('PASS manual combat: DM timing, real costs, idempotency, immutable effects, pending attacks and optional tracker');
+console.log('PASS manual combat: DM timing, real costs, idempotency, immutable effects, pending attacks, surge turn starts and optional tracker');

@@ -13,7 +13,7 @@ export function SpellObjectDamage({ character, session, index, zh, busy, onActio
   const [modifiers, setModifiers] = useState<Record<string, { resistant: boolean; vulnerable: boolean; immune: boolean }>>({});
   const resolution = useCombatResolution(character, busy, onAction), damage = session.instances[index].damage;
   const l = (cn: string, en: string) => zh ? cn : en, base = { castId: session.cast.id, index };
-  if (!damage?.siegeSource || session.profile.kind === 'attack') return null;
+  if (!damage?.siegeSource || session.profile.kind === 'attack' || damage.stage?.result || (damage.stage?.chaos && !damage.stage.typeChosen)) return null;
   const types = [...new Set(damage.parts.map(part => part.type))];
   return <fieldset disabled={busy} className="min-w-0 space-y-2 border-t pt-3" data-testid="spell-object-damage">
     <legend className="font-semibold">{l('攻城 · 物件伤害', 'Siege Monster · object damage')}</legend>

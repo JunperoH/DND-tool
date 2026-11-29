@@ -6,6 +6,7 @@ import { applyCharacterRuntimeAction, CharacterRuntimeError, type CharacterRunti
 import { hasCombatFeature, combatAbilityModifier, parseCombatJson } from './combat-character.js';
 import { cannotAct } from './conditions.js';
 import { clericDamageChoiceSchema, type ClericDamageChoice } from './cleric-domain-state.js';
+import { isFaithfulHoundRoll } from './spell-faithful-hound-options.js';
 
 export const DOMAIN_FEATURES = {
   'guided-strike': 'war--channel-divinity-guided-strike--lvl2',
@@ -48,9 +49,17 @@ export function rollTypedDamage(character: CharacterRecord, parts: DicePart[], c
 /** The roll stays immutable. A later +10 is a separate, linked result. */
 export function currentAttack(combat: CombatState) {
   const latest = combat.history[0];
-  if (!latest || latest.kind !== 'attack' || latest.sourceActionId?.startsWith('glimmer:')) return undefined;
+  if (!latest || latest.kind !== 'attack' || latest.sourceActionId?.startsWith('glimmer:') || isFaithfulHoundRoll(latest)) return undefined;
   const source = latest.adjustmentOf ? combat.history.find((record) => record.id === latest.adjustmentOf) : latest;
   return source && !combat.classState.cleric.domains.closedAttacks.includes(source.id) ? source : undefined;
+}
+
+export function guidedStrikeAttackId(character: CharacterRecord, combat: CombatState) {
+  if (!hasCombatFeature(character, 'cleric', 2, DOMAIN_FEATURES['guided-strike']) ||
+      cannotAct(character, combat) || channelLeft(character) < 1) return undefined;
+  const attack = currentAttack(combat);
+  return attack && !attack.favoredByGods && !combat.classState.cleric.domains.war.some(entry =>
+    entry.ability === 'guided-strike' && entry.sourceId === attack.id) ? attack.id : undefined;
 }
 export function closeAttackWindow(combat: CombatState) {
   const attack = currentAttack(combat);

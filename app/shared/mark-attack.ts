@@ -17,20 +17,39 @@ export function captureMarkAttack(character: CharacterRecord, combat: CombatStat
 
 /** Persistent attack entries outlive the short display history. Undefined means
  * a legacy/unrecorded attack, never permission to add a newly cast mark to it. */
-export function recordedMarkAttack(combat: CombatState, attackId: string): MarkAttackSnapshot | undefined {
+function boundMarkAttackEntries(combat: CombatState) {
   const state = combat.classState, druid = state.druid, attacks = state.attacks;
-  const entries = [
+  return [
     ...state.spellSaves.flatMap(s=>s.targets.flatMap(t=>(t.confusionTurns??[]).map(b=>b.strike))),
     ...(state.customAttacks ?? []),
     ...(attacks.action?.strikes ?? []), attacks.magic?.strike, attacks.priest?.strike,
     ...(state.monk.sequence?.strikes ?? []), state.monk.missile, state.twoWeapon,
     ...druid.singleAttacks, ...(druid.sequence?.strikes ?? []), ...druid.targets.map(target => target.bonus),
   ];
+}
+
+export function recordedMarkAttack(combat: CombatState, attackId: string): MarkAttackSnapshot | undefined {
+  const entries = boundMarkAttackEntries(combat);
   const entry = entries.find(entry => entry?.attackId === attackId && entry.markAttack !== undefined);
   if (entry) return entry.markAttack;
-  const formHit = druid.weaponHits.find(hit => hit.id === attackId);
+  const formHit = combat.classState.druid.weaponHits.find(hit => hit.id === attackId);
   if (formHit) return formHit.markAttack;
   return combat.history.find(record => record.id === attackId && record.kind === 'attack')?.markAttack;
+}
+
+export function recordedMarkAttacks(combat: CombatState) {
+  const records = new Map<string, MarkAttackSnapshot>();
+  for (const roll of combat.history.slice().reverse()) {
+    if (roll.kind === 'attack' && roll.markAttack) records.set(roll.id, roll.markAttack);
+  }
+  for (const hit of combat.classState.druid.weaponHits.slice().reverse()) {
+    if (hit.markAttack) records.set(hit.id, hit.markAttack);
+    else records.delete(hit.id);
+  }
+  for (const entry of boundMarkAttackEntries(combat).reverse()) {
+    if (entry?.attackId && entry.markAttack) records.set(entry.attackId, entry.markAttack);
+  }
+  return records;
 }
 
 export function markAttackForRoll(character: CharacterRecord, combat: CombatState, target: string, creature: boolean, attackId?: string | null) {

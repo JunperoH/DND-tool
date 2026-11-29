@@ -64,10 +64,14 @@ export function spellCastCost(cast: SpellCastRecord, zh: boolean) {
 }
 
 export function combatSpellCasts(state: CombatState) {
-  const { spellCasts, spellRolls, spellSaves, spellTwins, sorcerer } = state.classState;
+  const { spellCasts, spellGlyphs, spellSummons, spellFaithfulHounds, spellRolls, spellSaves, spellTwins, sorcerer } = state.classState;
   const casts = new Map(spellCasts.map(cast => [cast.id, cast]));
-  for (const { cast } of [...spellRolls, ...spellSaves, ...spellTwins, ...sorcerer.healing]) {
+  for (const { cast } of [...spellRolls, ...spellSaves, ...spellTwins, ...spellSummons, ...spellFaithfulHounds, ...sorcerer.healing]) {
     if (!casts.has(cast.id)) casts.set(cast.id, cast);
+  }
+  for (const glyph of spellGlyphs) {
+    if (!casts.has(glyph.cast.id)) casts.set(glyph.cast.id, glyph.cast);
+    if (glyph.state.phase === 'triggered' && glyph.state.released && !casts.has(glyph.state.released.id)) casts.set(glyph.state.released.id, glyph.state.released);
   }
   return [...casts.values()];
 }

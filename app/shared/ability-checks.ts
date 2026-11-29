@@ -18,7 +18,7 @@ import { applyCharacterRuntimeAction, CharacterRuntimeError, type CharacterRunti
 import { combatAbilityModifier, combatProficiency, hasCombatFeature, isRaging, wearsHeavyArmor, parseCombatJson } from './combat-character.js';
 import { activeConditions } from './conditions.js';
 import { SORCERY_POINTS } from './sorcerer-combat.js';
-import { currentAbilityCheckResult, abilityCheckSchema, markSearchSchema, CHECK_ABILITIES, CHECK_SKILLS, MAX_ABILITY_CHECKS, checkDiceSchema, checkModeSchema, type AbilityCheck } from './ability-check-state.js';
+import { currentAbilityCheckResult, abilityCheckOutcome, abilityCheckSchema, markSearchSchema, CHECK_ABILITIES, CHECK_SKILLS, MAX_ABILITY_CHECKS, checkDiceSchema, checkModeSchema, type AbilityCheck } from './ability-check-state.js';
 
 export const MAGICAL_GUIDANCE = 'tcoe2020--sorcerer-magical-guidance';
 export const hasMagicalGuidance = (c: CharacterRecord) => hasCombatFeature(c, 'sorcerer', 5, MAGICAL_GUIDANCE) && hasCombatFeature(c, 'sorcerer', 2, 'font-of-magic');
@@ -33,15 +33,16 @@ export const checkSkillInfo = {
   medicine: ['wis', '医药', 'Medicine'], nature: ['int', '自然', 'Nature'], perception: ['wis', '察觉', 'Perception'], performance: ['cha', '表演', 'Performance'], persuasion: ['cha', '游说', 'Persuasion'],
   religion: ['int', '宗教', 'Religion'], 'sleight-of-hand': ['dex', '巧手', 'Sleight of Hand'], stealth: ['dex', '隐匿', 'Stealth'], survival: ['wis', '求生', 'Survival'],
 } as const;
+export const rollAbilityCheckSchema = z.object({ ability: z.literal('roll-ability-check'), restoreBalance:z.object({visible:z.literal(true)}).optional(), dragonInteraction:dragonInteractionSchema.optional(), tool: toolCheckChoiceSchema.optional(), favoredEnemy: enemyCheckChoiceSchema.optional(), markSearch: markSearchSchema.optional(), attribute: z.enum(CHECK_ABILITIES), skill: z.enum(CHECK_SKILLS).optional(), context: z.string().trim().max(200).default(''),
+  extraBonus: z.number().int().min(-1000).max(1000).default(0), extraReason: z.string().trim().max(200).default(''),
+  mode: checkModeSchema.default('normal'), fearSourceVisible: z.boolean().default(false), sightOnly: z.boolean().default(false), sightBased: z.boolean().default(false), hearingOnly: z.boolean().default(false),
+  dc: z.number().int().min(1).max(1000).optional(), rolls: checkDiceSchema.optional() });
 export const checkSelectionSchemas = [
   z.object({ ability: z.literal('roll-hex-target-check'), castId: z.string().uuid(), target: z.string().trim().min(1).max(100),
     attribute: z.enum(CHECK_ABILITIES), skill: z.enum(CHECK_SKILLS).optional(), targetModifier: z.number().int().min(-1000).max(1000),
     targetCanCheck: z.literal(true), otherMode: z.enum(['normal', 'advantage', 'disadvantage', 'both']).default('normal'), context: z.string().trim().max(200).default(''),
     dc: z.number().int().min(1).max(1000).optional(), rolls: checkDiceSchema.optional() }),
-  z.object({ ability: z.literal('roll-ability-check'), restoreBalance:z.object({visible:z.literal(true)}).optional(), dragonInteraction:dragonInteractionSchema.optional(), tool: toolCheckChoiceSchema.optional(), favoredEnemy: enemyCheckChoiceSchema.optional(), markSearch: markSearchSchema.optional(), attribute: z.enum(CHECK_ABILITIES), skill: z.enum(CHECK_SKILLS).optional(), context: z.string().trim().max(200).default(''),
-    extraBonus: z.number().int().min(-1000).max(1000).default(0), extraReason: z.string().trim().max(200).default(''),
-    mode: checkModeSchema.default('normal'), fearSourceVisible: z.boolean().default(false), sightOnly: z.boolean().default(false), sightBased: z.boolean().default(false), hearingOnly: z.boolean().default(false),
-    dc: z.number().int().min(1).max(1000).optional(), rolls: checkDiceSchema.optional() }),
+  rollAbilityCheckSchema,
   z.object({ ability: z.literal('ability-check-outcome'), checkId: z.string().uuid(), resultId: z.string().uuid(), outcome: z.enum(['passed', 'failed']), adjudicated: z.literal(true) }),
   z.object({ ability: z.literal('magical-guidance'), checkId: z.string().uuid(), resultId: z.string().uuid(), dieIndex: z.number().int().min(0).max(1), stillResolving: z.literal(true), roll: z.number().int().min(1).max(20).optional() }),
   z.object({ ability: z.literal('close-ability-check'), checkId: z.string().uuid(), resolvedOrCancelled: z.literal(true) }),
@@ -101,11 +102,13 @@ export function rememberAbilityCheck(combat: CombatState, values: z.input<typeof
   if (checks.length >= MAX_ABILITY_CHECKS) {
     // Keep the active encounter's check available for its initiative result.
     const activeInitiative = combat.initiative?.encounters.find(encounter => encounter.id === combat.initiative?.active);
-    const oldest = checks.findIndex(check => check.id !== activeInitiative?.checkId);
-    if (oldest !== -1) checks.splice(oldest, 1);
+    const contests = new Set(combat.classState.spellSummons.flatMap(summon => summon.devil?.pending ? [summon.devil.pending.checkId] : []));
+    const oldest = checks.findIndex(check => check.id !== activeInitiative?.checkId && !contests.has(check.id));
+    if (oldest === -1) fail('Settle an ongoing check before rolling another');
+    checks.splice(oldest, 1);
   }
   const entry = abilityCheckSchema.parse({...values, geniusOpen: true});
-  if (entry.dc !== null) entry.outcome = entry.original.total >= entry.dc ? 'passed' : 'failed';
+  if (entry.dc !== null || entry.opponentTotal !== undefined) entry.outcome = abilityCheckOutcome(entry, entry.original.total);
   checks.push(entry);
   return entry;
 }
@@ -121,7 +124,36 @@ export function recordAbilityCheckHistory(combat: CombatState, check: AbilityChe
   combat.history = [{ id: result.id, ...(check.genius ? {genius: {...check.genius, baseTotal: result.total-check.genius.bonus, outcome: check.outcome}} : {}), favoredEnemy: check.favoredEnemy, ...(check.favoredEnemy ? {target:check.favoredEnemy.target.target} : {}), ...(check.markEvidence ? { markCheck: check.markEvidence, target: check.markEvidence.target } : {}), ...(adjustment ? { adjustmentOf: adjustmentOf ?? check.original.id } : {}), tool: check.tool, name, nameEn, at: new Date().toISOString(), kind: 'damage', purpose: 'check', mode: check.mode,
     critical: false, manual: result.manual, formula: `${check.floor > 1 ? `max(${check.floor}, ${d20})` : d20} ${check.bonus < 0 ? '-' : '+'} ${Math.abs(check.bonus)}`, total: result.total, rows } satisfies RollRecord, ...combat.history].slice(0, 20);
 }
-export function resolveAbilityCheck(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: Selection, requestId: string, die: (sides: number) => number) {
+export function abilityCheckPlan(character: CharacterRecord, combat: CombatState, selection: z.output<typeof rollAbilityCheckSchema>, contestAdvantage = false) {
+  if (selection.tool && (selection.skill || selection.markSearch || selection.favoredEnemy)) fail('Choose a tool check or a skill check; do not add proficiency twice');
+  const conditions = activeConditions(character, combat);
+  if (cannotMakeCheck(character, combat)) fail('A conscious character is required for this check');
+  if ((selection.sightOnly && conditions.has('blinded')) || (selection.hearingOnly && conditions.has('deafened'))) fail('This check automatically fails because its required sense is unavailable');
+  if (selection.extraBonus && !selection.extraReason) fail('Describe the extra check modifier');
+
+  const {attribute, skill} = selection;
+  const favoredEnemy = favoredEnemyCheck(character, combat, attribute, skill, selection.favoredEnemy);
+  const markEvidence = hunterTrackingEvidence(character, combat, attribute, skill, selection.markSearch);
+  const sightBased = selection.sightOnly || selection.sightBased;
+  const sources = abilityCheckSources(character, combat, attribute, selection.mode, selection.fearSourceVisible, skill, !!markEvidence || !!favoredEnemy, sightBased);
+  const advantage = sources.advantage || contestAdvantage;
+  const originalMode: AbilityCheck['mode'] = advantage === sources.disadvantage ? 'normal' : advantage ? 'advantage' : 'disadvantage';
+  if (selection.restoreBalance && originalMode === 'normal') fail('Restore Balance requires actual advantage or disadvantage on this check');
+
+  const toolCheck = selection.tool ? resolveToolCheck(character, combat, attribute, selection.tool) : undefined;
+  const base = toolCheck ?? abilityCheckBonus(character, attribute, skill);
+  const dragonInteraction = dragonInteractionBonus(character, attribute, skill, selection.dragonInteraction, toolCheck?.tool);
+  return {
+    originalMode, mode: selection.restoreBalance ? 'normal' as const : originalMode,
+    bonus: base.bonus + selection.extraBonus + (dragonInteraction?.bonus ?? 0),
+    floor: Math.max(base.floor, tranceMinimum(character, combat)),
+    dragonInteraction, tool: toolCheck?.tool, favoredEnemy, markEvidence,
+    surgeEyeId: surgeVisualAdvantage(combat, attribute, skill, sightBased) ? combat.classState.sorcerer.surge?.eye?.sourceId : undefined,
+  };
+}
+
+export function resolveAbilityCheck(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: Selection, requestId: string,
+  die: (sides: number) => number, contest?: {opponentTotal: number; advantage: boolean}) {
   const selection = schema.parse(input); let runtime = current;
   let name = '属性检定', nameEn = 'Ability check', summary: string, summaryEn: string;
   if (selection.ability === 'roll-hex-target-check') {
@@ -138,29 +170,19 @@ export function resolveAbilityCheck(character: CharacterRecord, current: Charact
     summary = `${name}：${entry.original.total}；使用目标加值，${evidence.effect === 'disadvantage' ? 'Hex 检定劣势已参与结算' : '此属性不受 Hex 影响'}`;
     summaryEn = `${nameEn}: ${entry.original.total}; using the target’s modifier, ${evidence.effect === 'disadvantage' ? 'Hex check disadvantage included' : 'this ability is unaffected by Hex'}`;
   } else if (selection.ability === 'roll-ability-check') {
-    if (selection.tool && (selection.skill || selection.markSearch || selection.favoredEnemy)) fail('Choose a tool check or a skill check; do not add proficiency twice');
-    const conditions = activeConditions(character, combat);
-    if (cannotMakeCheck(character, combat)) fail('A conscious character is required for this check');
-    if ((selection.sightOnly && conditions.has('blinded')) || (selection.hearingOnly && conditions.has('deafened'))) fail('This check automatically fails because its required sense is unavailable');
-    if (selection.extraBonus && !selection.extraReason) fail('Describe the extra check modifier');
-    const favoredEnemy = favoredEnemyCheck(character,combat,selection.attribute,selection.skill,selection.favoredEnemy);
-    const markEvidence = hunterTrackingEvidence(character, combat, selection.attribute, selection.skill, selection.markSearch);
-    const originalMode = abilityCheckMode(character, combat, selection.attribute, selection.mode, selection.fearSourceVisible, selection.skill, !!markEvidence || !!favoredEnemy, selection.sightOnly || selection.sightBased);
-    if(selection.restoreBalance){
-      if(originalMode==='normal')fail('Restore Balance requires actual advantage or disadvantage on this check');
-      resolveBalance(character,current,combat,{ability:'restore-balance',target:character.name,kind:'check',context:selection.context||`${selection.attribute}${selection.skill?` (${selection.skill})`:''}`,feet:0,visible:true,beforeRoll:true,originalMode:originalMode as 'advantage'|'disadvantage',targetNotCharmer:true},requestId,die);
+    const {originalMode, ...plan} = abilityCheckPlan(character, combat, selection, contest?.advantage);
+    if (selection.restoreBalance && originalMode !== 'normal') {
+      resolveBalance(character,current,combat,{ability:'restore-balance',target:character.name,kind:'check',context:selection.context||`${selection.attribute}${selection.skill?` (${selection.skill})`:''}`,feet:0,visible:true,beforeRoll:true,originalMode,targetNotCharmer:true},requestId,die);
     }
-    const mode=selection.restoreBalance?'normal':originalMode;
+    const {mode, tool} = plan;
     const dice = selection.rolls ?? Array.from({ length: mode === 'normal' ? 1 : 2 }, () => die(20));
     if (dice.length !== (mode === 'normal' ? 1 : 2)) fail('Enter the correct number of d20 results for this check mode');
-    const toolBase = selection.tool ? resolveToolCheck(character, combat, selection.attribute, selection.tool) : undefined;
-    const base = toolBase ?? abilityCheckBonus(character, selection.attribute, selection.skill), dragonInteraction=dragonInteractionBonus(character,selection.attribute,selection.skill,selection.dragonInteraction,toolBase?.tool), bonus = base.bonus + selection.extraBonus + (dragonInteraction?.bonus??0);
-    base.floor=Math.max(base.floor,tranceMinimum(character,combat));
     name = selection.skill ? `${checkLabels[selection.attribute][0]}（${checkSkillInfo[selection.skill][1]}）` : checkLabels[selection.attribute][0];
     nameEn = selection.skill ? `${checkLabels[selection.attribute][1]} (${checkSkillInfo[selection.skill][2]})` : checkLabels[selection.attribute][1];
-    if (toolBase) { name += `（${toolBase.tool.name}）`; nameEn += ` (${toolBase.tool.nameEn})`; }
-    const entry = rememberAbilityCheck(combat, { id: requestId, subject: 'self', surgeEyeId:surgeVisualAdvantage(combat,selection.attribute,selection.skill,selection.sightOnly||selection.sightBased)?combat.classState.sorcerer.surge!.eye!.sourceId:undefined, restoreBalanceId:selection.restoreBalance?requestId:undefined, dragonInteraction, tool: toolBase?.tool, markEvidence, favoredEnemy, name, nameEn, attribute: selection.attribute, skill: selection.skill, mode, bonus, floor: base.floor, dc: selection.dc,
-      context: selection.context, extraReason: selection.extraReason, original: { id: requestId, dice, total: checkTotal({ mode, bonus, floor: base.floor }, dice), manual: !!selection.rolls } });
+    if (tool) { name += `（${tool.name}）`; nameEn += ` (${tool.nameEn})`; }
+    const entry = rememberAbilityCheck(combat, { id: requestId, subject: 'self', ...plan, restoreBalanceId:selection.restoreBalance?requestId:undefined, name, nameEn, attribute: selection.attribute, skill: selection.skill, dc: selection.dc,
+      context: selection.context, extraReason: selection.extraReason, opponentTotal: contest?.opponentTotal,
+      original: { id: requestId, dice, total: checkTotal(plan, dice), manual: !!selection.rolls } });
     if(selection.restoreBalance){const balance=combat.classState.sorcerer.balance!.records.find(r=>r.id===requestId)!;balance.roll=dice[0];balance.manual=!!selection.rolls;balance.applied=true;balance.linkedCheckId=entry.id;}
     consumeTides(character,combat,'check',requestId);
     recordAbilityCheckHistory(combat, entry, entry.original);
@@ -169,6 +191,8 @@ export function resolveAbilityCheck(character: CharacterRecord, current: Charact
   } else {
     const check = combat.classState.abilityChecks.find(entry => entry.id === selection.checkId) ?? fail('This ability check record is unavailable');
     if (selection.ability === 'close-ability-check') {
+      if (combat.classState.spellSummons.some(summon => summon.devil?.pending?.checkId === check.id))
+        fail('Settle this check in the active Infernal Calling contest');
       combat.classState.abilityChecks = combat.classState.abilityChecks.filter(entry => entry !== check);
       summary = '已关闭检定记录，不退还术法点'; summaryEn = 'Ability check record closed without refunding sorcery points';
     } else {
@@ -194,7 +218,7 @@ export function resolveAbilityCheck(character: CharacterRecord, current: Charact
         runtime = applyCharacterRuntimeAction(runtime, { type: 'useFeatureResource', resourceId: SORCERY_POINTS });
         const dice = result.dice.map((value, index) => index === selection.dieIndex ? rolled : value);
         check.guidance = { id: requestId, dieIndex: selection.dieIndex, dice, total: checkTotal(check, dice), manual: selection.roll !== undefined };
-        check.outcome = check.dc === null ? 'pending' : check.guidance.total >= check.dc ? 'passed' : 'failed';
+        check.outcome = abilityCheckOutcome(check, check.guidance.total);
         check.geniusResult = null;
         if (check.genius) { check.genius.baseTotal = check.guidance.total - check.genius.bonus; check.genius.outcome = check.outcome; }
         recordAbilityCheckHistory(combat, check, check.guidance, 'guidance', result.id);

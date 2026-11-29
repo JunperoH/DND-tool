@@ -1,4 +1,7 @@
 import {dimensionDoorArrival} from './dimension-door-state.js';
+import { spellGlyphsSchema } from './spell-glyph-record.js';
+import { spellSummonsSchema } from './spell-summon-state.js';
+import { spellFaithfulHoundsSchema } from './spell-faithful-hound-state.js';
 import {hasteStateSchema} from './haste-state.js';
 import {longstriderStateSchema} from './longstrider-state.js';
 import {movementStateSchema} from './movement-state.js';
@@ -71,7 +74,7 @@ export const rollRecordSchema = z.object({
   d20Minimum:z.number().int().min(1).max(20).optional(),
   restoreBalanceId:z.string().uuid().optional(), psychicDefense:z.enum(['charmed','frightened']).optional(),
   favoredByGods: z.object({originalId:z.string().uuid(),dice:z.array(z.number().int().min(1).max(4)).length(2),bonus:z.number().int().min(2).max(8),dc:z.number().int().nullable(),outcome:z.enum(['pending','passed','failed'])}).optional(),
-  spellDomain: z.object({castId: z.string().uuid(), index: z.number().int().min(0).max(19), damageId: z.string().uuid()}).optional(),
+  spellDomain: z.object({castId: z.string().uuid(), index: z.number().int().min(0).max(39), damageId: z.string().uuid()}).optional(),
   customAttackId: z.string().uuid().optional(),
   tool: toolCheckEvidenceSchema.optional(),
   geniusSaveWindow: geniusSaveWindowSchema.optional(),
@@ -83,6 +86,7 @@ export const rollRecordSchema = z.object({
   markCheck: markCheckEvidenceSchema.optional(),
   markAttack: markAttackSnapshotSchema.optional(),
   weaponDamageOf: z.string().uuid().optional(),
+  weaponSequence: z.object({ id: z.string().uuid(), source: z.enum(['action', 'magic', 'priest', 'guardian', 'missile']), index: z.number().int().min(0).max(3) }).optional(),
   target: z.string().max(100).optional(),
   sourceActionId: z.string().max(170).optional(),
   spellLevel: z.number().int().min(0).max(9).optional(),
@@ -108,7 +112,10 @@ const monkCombatStateSchema = z.object({
       outcome: z.enum(['pending', 'hit', 'miss', 'critical']).default('pending') })).min(1).max(2),
   }).nullable().default(null),
   stuns: z.array(z.object({ id: z.string().uuid(), target: z.string().max(100), dc: z.number().int(),
-    save: z.enum(['pending', 'failed']), endsRemaining: z.number().int().min(1).max(2) })).max(40).default([]),
+    save: z.enum(['pending', 'failed']), endsRemaining: z.number().int().min(1).max(2),
+    roll: z.object({id: z.string().uuid(), dice: z.array(z.number().int().min(1).max(20)).min(1).max(2),
+      mode: z.enum(['normal', 'advantage', 'disadvantage']), bonus: z.number().int(), total: z.number().int()}).optional(),
+  })).max(40).default([]),
   emptyBodyRounds: z.number().int().min(0).max(10).default(0),
   missile: z.object({ markAttack: markAttackSnapshotSchema.optional(), id: z.string().uuid(), weaponId: z.string().max(160).nullable(),
     attackId: z.string().uuid().nullable(), damageId: z.string().uuid().nullable(),
@@ -132,7 +139,8 @@ const classStateSchema = z.object({
   polymorph: polymorphStateSchema.optional(),
   abilityChecks: abilityChecksSchema,
   dimensionDoorArrivals:z.array(dimensionDoorArrival).max(40).optional(),
-  spellCasts: spellCastsSchema, spellSaves: spellSaveSessionsSchema, spellRolls: spellRollSessionsSchema, spellTwins: spellTwinSessionsSchema,
+  spellCasts: spellCastsSchema, spellGlyphs: spellGlyphsSchema, spellSummons: spellSummonsSchema, spellSaves: spellSaveSessionsSchema, spellRolls: spellRollSessionsSchema, spellTwins: spellTwinSessionsSchema,
+  spellFaithfulHounds: spellFaithfulHoundsSchema,
   sorcerer: sorcererStateSchema.default(emptySorcererState),
   attacks: attackStateSchema.default(emptyAttackState),
   twoWeapon: z.object({ markAttack: markAttackSnapshotSchema.optional(), id: z.string().uuid(), weaponId: id, otherWeaponId: id,
@@ -154,7 +162,7 @@ const classStateSchema = z.object({
   events: z.array(z.object({ id, name: z.string().max(120), nameEn: z.string().max(120),
     summary: z.string().max(500), summaryEn: z.string().max(500), at: z.string().datetime() })).max(20),
 });
-export const emptyClassCombatState = () => ({ concentrationChecks: [], artificer: artificerStateSchema.parse({}), wizardRituals: [], wizardSpells: emptyWizardSpells(), wizard: {day:1,arcaneUsedDay:null,recoveries:[]}, foeSlayerWindows: [], rangerEnemies: {choices: []}, favoredFoe: null, targetMark: null, druid: emptyDruidState(), abilityChecks: [], spellCasts: [], spellSaves: [], spellRolls: [], spellTwins: [], sorcerer: emptySorcererState(), cleric: emptyClericState(), attacks: emptyAttackState(), twoWeapon: null, spellTiming: { bonus: false, other: false }, turn: 1, usedThisTurn: [], requests: [], events: [], ownTurn: true, attackedThisTurn: false, reactionUsed: false, monk: emptyMonkCombatState(), bard: emptyBardState(),
+export const emptyClassCombatState = () => ({ concentrationChecks: [], artificer: artificerStateSchema.parse({}), wizardRituals: [], wizardSpells: emptyWizardSpells(), wizard: {day:1,arcaneUsedDay:null,recoveries:[]}, foeSlayerWindows: [], rangerEnemies: {choices: []}, favoredFoe: null, targetMark: null, druid: emptyDruidState(), abilityChecks: [], spellCasts: [], spellGlyphs: [], spellSummons: [], spellFaithfulHounds: [], spellSaves: [], spellRolls: [], spellTwins: [], sorcerer: emptySorcererState(), cleric: emptyClericState(), attacks: emptyAttackState(), twoWeapon: null, spellTiming: { bonus: false, other: false }, turn: 1, usedThisTurn: [], requests: [], events: [], ownTurn: true, attackedThisTurn: false, reactionUsed: false, monk: emptyMonkCombatState(), bard: emptyBardState(),
   effects: { rage: null, reckless: false, relentlessUses: 0 } });
 export const combatStateSchema = z.object({
   turnMode: z.enum(['manual', 'tracked']).default('manual'),

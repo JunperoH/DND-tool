@@ -60,6 +60,11 @@ import { preserveSpellPresetEvidence } from '../shared/spell-preset-evidence.js'
 import { preserveMarkAttackEvidence } from '../shared/mark-attack.js';
 import { advanceTargetMarkTime } from '../shared/concentration.js';
 import { setConcentration } from '../shared/concentration.js';
+import { advanceSpellGlyphTime } from '../shared/combat-time.js';
+import { advanceSpellSummonTime } from '../shared/spell-summon-state.js';
+import { advanceSpellWardTime } from '../shared/spell-ward-state.js';
+import { advanceSpellWeaponTime } from '../shared/spell-weapon-state.js';
+import { advanceSpellFaithfulHoundTime } from '../shared/spell-faithful-hound-state.js';
 import { druidEquipmentMode, reconcileDruidEquipment } from '../shared/druid-equipment.js';
 import { inventoryItemKey } from '../shared/inventory-identity.js';
 import { loadDruidRuntime, syncDruidRuntime, reconcileDruidLife, recordDruidRuntime } from '../shared/druid-runtime.js';
@@ -879,6 +884,12 @@ export function applyCharacterAction(
           advanceFleshTime(combat,action.type==='shortRest'?3600:28800);
           advanceUmbralTime(combat,action.type==='shortRest'?3600:28800);
           advanceHoundTime(combat,action.type==='shortRest'?3600:28800);
+          const restSeconds = action.type === 'shortRest' ? 3600 : 28800;
+          if (advanceSpellSummonTime(combat, restSeconds)) setConcentration(combat, '');
+          advanceSpellWardTime(combat, restSeconds);
+          advanceSpellFaithfulHoundTime(combat, restSeconds);
+          if (advanceSpellWeaponTime(combat, restSeconds)) setConcentration(combat, '');
+          advanceSpellGlyphTime(combat, restSeconds);
           advanceTargetMarkTime(combat, action.type === 'shortRest' ? 3600 : 28800);
           advanceSpellTempHp(combat, action.type === 'shortRest' ? 3600 : 28800);
           if (combat.spellTempHp?.some(entry => entry.castId === combat.concentrationCastId && entry.seconds === 0)) setConcentration(combat, '');

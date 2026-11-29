@@ -7,6 +7,8 @@ import { wizardRitualReceiptSchema } from './wizard-ritual-state.js';
 import { wizardCastingSchema } from './wizard-spell-state.js';
 import { dicePartSchema } from './dice-state.js';
 import { z } from 'zod';
+import { symbolInscriptionSchema } from './spell-symbol.js';
+import { glyphCasterSchema, glyphDamageTypes, glyphReleaseSchema } from './spell-glyph-state.js';
 import { artificerFocusReceiptSchema } from './artificer-focus-state.js';
 import { SPELL_SLOT_POOLS } from './spell-slots.js';
 import { spellDamageConversionSchema } from './spell-transmutation-state.js';
@@ -41,6 +43,11 @@ export const spellCastRecordSchema = z.object({
     parts: z.array(dicePartSchema.extend({ resolvedBonus: z.number().int() })).max(12),
   }).optional(),
   rollsOpened: z.boolean().default(false),
+  prismaticSpray: z.literal(true).optional(),
+  symbol: symbolInscriptionSchema.optional(),
+  glyphRuneType: z.enum(glyphDamageTypes).optional(),
+  glyphCaster: glyphCasterSchema.optional(),
+  glyphRelease: glyphReleaseSchema.optional(),
   guardianNatureForm: z.enum(['tree', 'beast']).optional(),
   visualTargets:z.array(z.object({name:z.string().trim().min(1).max(100),visual:surgeVisualEvidenceSchema.optional()})).min(1).max(40).optional(),
   twinVisual:z.tuple([surgeVisualEvidenceSchema.nullable(),surgeVisualEvidenceSchema.nullable()]).optional(),

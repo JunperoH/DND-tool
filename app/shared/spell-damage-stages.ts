@@ -1,6 +1,8 @@
 import type { SpellCastRecord } from './spell-cast-state.js';
 import type { SPELL_DAMAGE_TYPES, SpellRollSession } from './spell-roll-state.js';
 import type { SAVE_ABILITIES, SpellSaveSession } from './spell-save-state.js';
+import { spellSaveTriggers } from './spell-save-triggers.js';
+import { prismaticRays, prismaticRayStageId } from './prismatic-spray.js';
 
 type DamageType = typeof SPELL_DAMAGE_TYPES[number];
 type SaveAbility = typeof SAVE_ABILITIES[number];
@@ -10,7 +12,7 @@ export type SpellDamageStage = {
   id: string;
   label: Names;
   parts: Part[];
-  save?: { ability: SaveAbility; success: 'half' | 'none' | 'full'; outcome?: 'passed' | 'failed'; timing?: 'first' | 'later' };
+  save?: { ability: SaveAbility; success: 'half' | 'none' | 'full'; outcome?: 'passed' | 'failed'; timing?: 'first' | 'later'; trigger?: string };
   requiresSave?: { ability: SaveAbility; outcome: 'failed' };
   critical?: number;
   limit?: { group: string; count: number; perTarget?: boolean };
@@ -22,6 +24,9 @@ export type SpellDamageStage = {
   self?: true;
   result?: 'temporary-hp';
   onlyPreset?: true;
+  prismatic?: {target: string; saveId: string};
+  symbol?: {event: 'activation'} | {event: 'entry' | 'turn-end'; target: string; saveId: string};
+  requiresRayRoll?: true;
   note?: Names;
 };
 type Scaling = { upcast: number; slot: number; tier: number; modifier: number };
@@ -39,7 +44,8 @@ const prismaticColors = [['红光', 'Red'], ['橙光', 'Orange'], ['黄光', 'Ye
 const dice = (type: Part['type'], count: number, sides: number, bonus = 0): Part => ({ type, count, sides, bonus });
 const stage = (id: string, zh: string, en: string, parts: Part[], options: Options = {}): SpellDamageStage => ({ id, label: [zh, en], parts, ...options });
 const one = (zh: string, en: string, part: Part, options?: Options) => stage('damage', zh, en, [part], options);
-const save = (ability: SaveAbility, success: 'half' | 'none' = 'half'): Options => ({ save: { ability, success } });
+const save = (ability: SaveAbility, success: 'half' | 'none' = 'half', trigger?: string): Options =>
+  ({ save: { ability, success, ...(trigger ? {trigger} : {}) } });
 const hit = { critical: 2 } as const;
 const once = (group: string, perTarget = false): Options => ({ limit: { group, count: 1, perTarget } });
 const limited = (group: string, count: number): Options => ({ limit: { group, count } });
@@ -216,14 +222,14 @@ const stagedDamage: Record<string, Definition> = {
     stage('undead', '亡灵获得临时生命值', 'Undead gains temporary hit points', [reduced(dice('necrotic', 5, 12))], { ...once('flood'), result: 'temporary-hp' }),
   ],
   'steel-wind-strike': () => [one('钢风斩近战法术攻击命中', 'Steel Wind Strike melee spell attack hits', dice('force', 6, 10), { ...hit, ...limited('targets', 5) })],
-  'transmute-rock': () => [one('天花板变泥并坠落', 'Ceiling becomes mud and falls', dice('bludgeoning', 4, 8), { ...save('dex'), ...once('ceiling') })],
+  'transmute-rock': () => [one('天花板变泥并坠落', 'Ceiling becomes mud and falls', dice('bludgeoning', 4, 8), { ...save('dex', 'half', 'ceiling'), ...once('ceiling') })],
   'wall-of-light': ({ upcast }) => [
     stage('appears', '光墙出现时在范围内', 'Creature in the wall when it appears', [dice('radiant', 4 + upcast, 8)], { ...save('con'), ...once('appears') }),
     stage('inside', '在光墙内结束回合', 'End turn within the wall', [dice('radiant', 4 + upcast, 8)]),
     stage('beam', '从墙上发出的射线命中', 'Beam from the wall hits', [dice('radiant', 4 + upcast, 8)], hit),
   ],
   'wrath-of-nature': () => [
-    stage('trees', '树枝抽打附近敌人', 'Trees lash nearby enemies', [dice('slashing', 4, 6)], save('dex', 'none')),
+    stage('trees', '树枝抽打附近敌人', 'Trees lash nearby enemies', [dice('slashing', 4, 6)], save('dex', 'none', 'trees')),
     stage('rock', '飞石远程法术攻击命中', 'Rock ranged spell attack hits', [dice('bludgeoning', 3, 8)], hit),
   ],
   'blade-barrier': () => [one('进入剑刃护壁或在其中开始回合', 'Enter the blade wall or start a turn there', dice('slashing', 6, 10), save('dex'))],
@@ -243,8 +249,8 @@ const stagedDamage: Record<string, Definition> = {
   sunbeam: () => [one('发出一道阳炎射线', 'Project a beam of brilliant light', dice('radiant', 6, 8), save('con'))],
   'tenser-transformation': () => [one('变形期间武器命中附伤', 'Weapon hit during the transformation', dice('force', 2, 12), hit)],
   'wall-of-ice': ({ upcast }) => [
-    stage('appears', '冰墙出现时穿过生物空间', 'The wall cuts through a creature’s space', [dice('cold', 10 + 2 * upcast, 6)], { ...save('dex'), ...once('appears') }),
-    stage('mist', '穿过冰墙破口的寒气', 'Move through frigid air at a breach', [dice('cold', 5 + upcast, 6)], save('con')),
+    stage('appears', '冰墙出现时穿过生物空间', 'The wall cuts through a creature’s space', [dice('cold', 10 + 2 * upcast, 6)], { ...save('dex', 'half', 'appears'), ...once('appears') }),
+    stage('mist', '穿过冰墙破口的寒气', 'Move through frigid air at a breach', [dice('cold', 5 + upcast, 6)], save('con', 'half', 'mist')),
   ],
   'wall-of-thorns': ({ upcast }) => [
     stage('appears', '棘墙出现时在范围内 · 穿刺', 'Creature in the wall when it appears · piercing', [dice('piercing', 7 + upcast, 8)], { ...save('dex'), ...once('appears') }),
@@ -255,17 +261,17 @@ const stagedDamage: Record<string, Definition> = {
   'draconic-transformation': () => [one('施放时或后续附赠动作喷吐力场', 'Exhale at casting or with a later bonus action', dice('force', 6, 8), save('dex'))],
   etherealness: () => [one('回到原位面时被挤离占用空间', 'Shunted out of occupied space on return', { ...dice('force', 0, 6), bonusPerUnit: 2 }, { ...amount('被挤离的尺数', 'Feet shunted', 1, 10000), ...once('shunted', true) })],
   'arcane-sword': () => [one('魔邓肯之剑近战法术攻击命中', 'Arcane Sword melee spell attack hits', dice('force', 3, 10), hit)],
-  'prismatic-spray': () => prismaticTypes.map((type, index) => stage(type, `${prismaticColors[index][0]}命中`, `${prismaticColors[index][1]} ray`, [dice(type, 10, 6)], save('dex'))),
-  symbol: () => [one('死亡徽记生效', 'Death symbol is triggered', dice('necrotic', 10, 10), save('con'))],
+  'prismatic-spray': () => prismaticTypes.map((type, index) => stage(type, `${prismaticColors[index][0]}命中`, `${prismaticColors[index][1]} ray`, [dice(type, 10, 6)], save('dex', 'half', 'rays'))),
+  symbol: () => [one('死亡徽记生效', 'Death symbol is triggered', dice('necrotic', 10, 10), save('con', 'half', 'death'))],
   teleport: () => [one('传送结果为意外事故', 'Teleport result is a mishap', dice('force', 3, 10))],
-  whirlwind: () => [one('生物与旋风首次接触', 'Creature first contacts the whirlwind on a turn', dice('bludgeoning', 10, 6), save('dex'))],
+  whirlwind: () => [one('生物与旋风首次接触', 'Creature first contacts the whirlwind on a turn', dice('bludgeoning', 10, 6), save('dex', 'half', 'contact'))],
   earthquake: () => [
     stage('structure', '建筑受到地震冲击', 'Structure is hit by the quake', [dice('bludgeoning', 0, 6, 50)]),
-    stage('collapse', '建筑倒塌波及生物', 'Structure collapses near a creature', [dice('bludgeoning', 5, 6)], save('dex')),
+    stage('collapse', '建筑倒塌波及生物', 'Structure collapses near a creature', [dice('bludgeoning', 5, 6)], save('dex', 'half', 'collapse')),
     stage('fall', '跌入地缝并着地', 'Fall into a fissure and land', [{ ...dice('bludgeoning', 0, 6), countPerUnit: 1 }], amount('跌落的 10 尺段数（上限 20）', '10-ft fall increments (max 20)', 1, 20)),
   ],
   feeblemind: () => [one('弱智术施放时直接造成伤害', 'Feeblemind deals damage at casting', dice('psychic', 4, 6), once('initial'))],
-  'illusory-dragon': () => [one('幻影巨龙吐息 · 选择原伤害类型', 'Illusory Dragon breath · choose the original type', dice(['acid', 'cold', 'fire', 'lightning', 'necrotic', 'poison'], 7, 6), { ...save('int'), ...sameType('breath') })],
+  'illusory-dragon': () => [one('幻影巨龙吐息 · 选择原伤害类型', 'Illusory Dragon breath · choose the original type', dice(['acid', 'cold', 'fire', 'lightning', 'necrotic', 'poison'], 7, 6), { ...save('int', 'half', 'breath'), ...sameType('breath') })],
   'incendiary-cloud': () => [one('焚云出现、进入或在其中结束回合', 'Cloud appears, entered, or turn ends there', dice('fire', 10, 8), save('dex'))],
   'maddening-darkness': () => [one('生物在疯狂之暗内开始回合', 'Creature starts a turn in the darkness', dice('psychic', 8, 6), save('wis'))],
   tsunami: () => [
@@ -273,11 +279,11 @@ const stagedDamage: Record<string, Definition> = {
     stage('moving', '海啸推进时卷入目标', 'Creature caught in the moving wall', [{ ...dice('bludgeoning', 5, 10), countPerUnit: -1 }], { ...save('str', 'none'), ...amount('推进后已额外衰减的骰数', 'Further dice lost after the first advance', 0, 4) }),
   ],
   'blade-of-disaster': () => [one('灾厄之刃命中（18–20 暴击）', 'Blade of Disaster hits (critical on 18–20)', dice('force', 4, 12), { critical: 3 })],
-  'prismatic-wall': () => prismaticTypes.map((type, index) => stage(type, `穿过${prismaticColors[index][0]}层`, `Pass through ${prismaticColors[index][1]} layer`, [dice(type, 10, 6)], save('dex'))),
+  'prismatic-wall': () => prismaticTypes.map((type, index) => stage(type, `穿过${prismaticColors[index][0]}层`, `Pass through ${prismaticColors[index][1]} layer`, [dice(type, 10, 6)], save('dex', 'half', type))),
   'storm-of-vengeance': () => [
-    stage('round-1', '第 1 轮 · 雷鸣', 'Round 1 · thunder', [dice('thunder', 2, 6)], { ...save('con', 'none'), ...once('first') }),
+    stage('round-1', '第 1 轮 · 雷鸣', 'Round 1 · thunder', [dice('thunder', 2, 6)], { ...save('con', 'none', 'round-1'), ...once('first') }),
     stage('round-2', '第 2 轮 · 酸雨', 'Round 2 · acid rain', [dice('acid', 1, 6)], once('second')),
-    stage('round-3', '第 3 轮 · 一束闪电击中目标', 'Round 3 · a lightning bolt hits a chosen target', [dice('lightning', 10, 6)], { ...save('dex'), ...limited('bolts', 6) }),
+    stage('round-3', '第 3 轮 · 一束闪电击中目标', 'Round 3 · a lightning bolt hits a chosen target', [dice('lightning', 10, 6)], { ...save('dex', 'half', 'round-3'), ...limited('bolts', 6) }),
     stage('round-4', '第 4 轮 · 冰雹', 'Round 4 · hail', [dice('bludgeoning', 2, 6)], once('fourth')),
     stage('round-5-10', '第 5–10 轮 · 冻雨', 'Rounds 5–10 · freezing rain', [dice('cold', 1, 6)], limited('freezing-rain', 6)),
   ],
@@ -285,10 +291,45 @@ const stagedDamage: Record<string, Definition> = {
   wish: () => [one('处于祈愿代价期间又施放有环法术', 'Cast a leveled spell while under Wish stress', { ...dice('necrotic', 0, 10), countPerUnit: 1 }, { ...amount('后续法术的实际环级', 'Actual level of the later spell', 1, 9), self: true, exclusive: 'preset', note: ['用祈愿复制法术时不触发这种代价。此伤害无法减免。', 'Duplicating a spell does not impose this stress. This damage cannot be reduced.'] })],
 };
 
-export function spellDamageStages(cast: SpellCastRecord, characterLevel: number, modifier: number): SpellDamageStage[] {
+export function spellDamageStages(cast: SpellCastRecord, characterLevel: number, modifier: number, saves?: SpellSaveSession): SpellDamageStage[] {
   if (cast.dimensionDoor) return [];
+  if (cast.glyphRuneType) return [one('爆炸符文 · 掷共用伤害', 'Explosive runes · roll shared damage', dice(cast.glyphRuneType, 5 + cast.castLevel - cast.baseLevel, 8), {...save('dex'), ...once('runes')})];
   const tier = characterLevel >= 17 ? 4 : characterLevel >= 11 ? 3 : characterLevel >= 5 ? 2 : 1;
-  const phases = stagedDamage[cast.spellId]?.({ tier, modifier, slot: cast.castLevel, upcast: Math.max(0, cast.castLevel - cast.baseLevel) }) ?? [];
+  const phases = cast.symbol ? [] : stagedDamage[cast.spellId]?.({ tier, modifier, slot: cast.castLevel, upcast: Math.max(0, cast.castLevel - cast.baseLevel) }) ?? [];
+  if (cast.symbol?.effect === 'death' && saves) {
+    for (const [index, target] of saves.targets.entries()) {
+      const latest = target.saves.at(-1);
+      if (!latest?.symbolEvent || latest.result === 'immune' || latest.applied || latest.damage) continue;
+      const part = dice('necrotic', 10, 10);
+      if (latest.symbolEvent === 'activation') {
+        if (!phases.some(phase => phase.symbol?.event === 'activation')) phases.push(stage('death-activation', '死亡徽记 · 初次触发伤害', 'Death Symbol · activation damage', [part], {
+          ...save('con', 'half', 'death'), ...once('death-activation'), symbol: {event: 'activation'},
+        }));
+      } else {
+        const id = `death-${index + 1}-${latest.number}`;
+        phases.push(stage(id, `死亡徽记 · ${target.name}`, `Death Symbol · ${target.name}`, [part], {
+          ...save('con', 'half', 'death'), ...once(id), symbol: {event: latest.symbolEvent, target: target.name, saveId: latest.id},
+        }));
+      }
+    }
+  }
+  if (cast.prismaticSpray) phases.forEach(phase => { phase.requiresRayRoll = true; });
+  if (cast.spellId === 'prismatic-spray' && saves) {
+    for (const [index, target] of saves.targets.entries()) {
+      const latest = target.saves.at(-1);
+      if (!latest?.prismatic || latest.applied || latest.damage) continue;
+      const rays = latest.prismatic.colors.map(face => prismaticRays[face - 1]).filter(ray => ray.damage !== null);
+      if (!rays.length) continue;
+      const zh = rays.map(ray => ray.label[0]).join('＋');
+      const en = rays.map(ray => ray.label[1]).join(' + ');
+      phases.push(stage(prismaticRayStageId(index), `光束伤害 · ${zh} · ${target.name}`, `Ray damage · ${en} · ${target.name}`,
+        rays.map(ray => dice(ray.damage, 10, 6)), {
+          ...save('dex', 'half', 'rays'), ...once(prismaticRayStageId(index), true),
+          prismatic: {target: target.name, saveId: latest.id},
+          note: ['每束分别掷 10d6，豁免成功时分别减半，再按各束伤害类型处理减免。', 'Roll 10d6 per ray. Halve each ray separately on a successful save, then apply its damage modifiers.'],
+        }));
+    }
+  }
   if (cast.spellId === 'wish' && cast.preset?.parts.length) phases.unshift(stage('preset', '复制法术 · 掷预设效果', 'Duplicate a spell · roll preset effects', [dice('force', 0, 6)], { onlyPreset: true, exclusive: 'damage', ...once('preset') }));
   return phases;
 }
@@ -296,7 +337,10 @@ export function spellDamageStages(cast: SpellCastRecord, characterLevel: number,
 export function availableSpellDamageStages(session: SpellRollSession, stages: SpellDamageStage[], index: number, target: string) {
   const entries = session.instances.filter((_, i) => i !== index);
   const normalized = target.trim().toLowerCase();
+  if (session.cast.glyphRuneType && normalized) return [];
   return stages.filter(stage => {
+    if (stage.prismatic && stage.prismatic.target.toLowerCase() !== normalized) return false;
+    if (stage.symbol && (stage.symbol.event === 'activation' ? !!normalized : stage.symbol.target.toLowerCase() !== normalized)) return false;
     const sameTarget = (entry: typeof entries[number]) => !normalized || !entry.damage?.stage?.target || entry.damage.stage.target.toLowerCase() === normalized;
     if (stage.exclusive && entries.some(entry => entry.damage?.stage?.id === stage.exclusive && sameTarget(entry))) return false;
     if (stage.after && !entries.some(entry => (entry.damage?.stage?.id === stage.after || entry.damage?.manual) && sameTarget(entry))) return false;
@@ -312,11 +356,40 @@ export function availableSpellDamageStages(session: SpellRollSession, stages: Sp
   });
 }
 
-export function spellStageMatchesRecordedSave(stage: SpellDamageStage, session: SpellSaveSession | undefined, target: string) {
-  const requirement = stage.requiresSave ?? stage.save;
-  if (!session || !requirement?.outcome) return true;
+function stageSaveTarget(session: SpellSaveSession, target: string) {
   const named = target.trim().toLowerCase();
-  const saveTarget = session.targets.find(entry => entry.name.toLowerCase() === named) ?? (!named && session.targets.length === 1 ? session.targets[0] : undefined);
+  return session.targets.find(entry => entry.name.toLowerCase() === named) ?? (!named && session.targets.length === 1 ? session.targets[0] : undefined);
+}
+
+export function spellStageSaveBinding(stage: SpellDamageStage, session: SpellSaveSession | undefined, target: string) {
+  if (stage.prismatic) return stage.prismatic.saveId;
+  if (stage.symbol) return stage.symbol.event === 'activation' ? undefined : stage.symbol.saveId;
+  if (!session || !stage.save?.trigger || !target) return undefined;
+  const last = stageSaveTarget(session, target)?.saves.at(-1);
+  return last?.trigger === stage.save.trigger && !last.applied ? last.id : undefined;
+}
+
+export function spellStageMatchesRecordedSave(stage: SpellDamageStage, session: SpellSaveSession | undefined, target: string) {
+  if (stage.requiresRayRoll) return false;
+  if (stage.symbol) return !!session;
+  if (!session) return true;
+  const saveTarget = stageSaveTarget(session, target);
+  if (session.cast.spellId === 'prismatic-spray' && stage.save?.trigger === 'rays') {
+    const recorded = saveTarget?.saves.find(save => save.prismatic);
+    if (stage.prismatic) return !!recorded && !recorded.damage && !recorded.applied && recorded.id === stage.prismatic.saveId;
+    // Legacy receipts can still settle the known older roll. New saves determine
+    // the ray colors themselves and are the only source for their damage stages.
+    if (!saveTarget?.saves.some(save => save.ability === 'dex' && !save.prismatic && save.result !== 'immune' && !save.applied)) return false;
+  }
+  if (stage.save?.trigger) {
+    const phase = spellSaveTriggers(session.cast.spellId).find(phase => phase.id === stage.save?.trigger);
+    if (phase?.variant && session.triggerVariant && phase.variant !== session.triggerVariant) return false;
+    const latest = saveTarget?.saves.at(-1);
+    if (latest?.trigger && (latest.applied || latest.trigger !== stage.save.trigger ||
+      latest.result === 'immune' || (latest.result === 'passed' && stage.save.success === 'none'))) return false;
+  }
+  const requirement = stage.requiresSave ?? stage.save;
+  if (!requirement?.outcome) return true;
   const verdict = saveTarget?.saves.find(entry => entry.ability === requirement.ability)?.result;
   return !verdict || verdict === requirement.outcome;
 }

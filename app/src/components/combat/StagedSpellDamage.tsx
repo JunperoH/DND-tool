@@ -6,6 +6,7 @@ import type { SpellDamageStage } from '../../../shared/spell-damage-stages';
 import { availableSpellDamageStages, chaosBoltTypes, lockedStageType, spellStageMatchesRecordedSave, spellStageParts } from '../../../shared/spell-damage-stages';
 import { domainDamageReady } from '../../../shared/cleric-domain-effects';
 import { readCombatState } from '../../../shared/combat';
+import { glyphCreature } from '../../../shared/spell-glyph-state';
 import { availableMetamagicPoints } from '../../../shared/metamagic-points';
 import { cannotAct } from '../../../shared/conditions';
 import { knowsEmpoweredSpell } from '../../../shared/spell-metamagic';
@@ -42,7 +43,7 @@ export function StagedSpellDamage({ stages, ...props }: Props & { stages: SpellD
   const l = (cn: string, en: string) => zh ? cn : en, local = zh ? 0 : 1;
   const resolution = useCombatResolution(character, busy, props.onAction);
   const instance = session.instances[index];
-  const [choice, setChoice] = useState(''), [target, setTarget] = useState(instance.target);
+  const [choice, setChoice] = useState(''), [targetDraft, setTarget] = useState(instance.target);
   const [type, setType] = useState<DamageType>(), [units, setUnits] = useState('');
   const [critical, setCritical] = useState(false), [confirmed, setConfirmed] = useState(false);
   const [temporaryHpSelf, setTemporaryHpSelf] = useState(false);
@@ -50,6 +51,13 @@ export function StagedSpellDamage({ stages, ...props }: Props & { stages: SpellD
   const preset = useSpellPresetRoll(session.cast, critical);
   const combat = readCombatState(character.combat_state_json);
   const saveSession = combat.classState.spellSaves.find(entry => entry.cast.id === session.cast.id);
+  const typedTargets = stages.flatMap(stage => {
+    const name = stage.prismatic?.target ?? (stage.symbol?.event === 'activation' ? '' : stage.symbol?.target);
+    return name !== undefined && availableSpellDamageStages(session, [stage], index, name).length ? [name] : [];
+  });
+  const hasTypedTargets = !!(session.cast.prismaticSpray || session.cast.symbol);
+  const boundTarget = glyphCreature(session.cast);
+  const target = boundTarget ?? (hasTypedTargets && !typedTargets.includes(targetDraft) ? typedTargets[0] ?? '' : targetDraft);
   const stageOptions = availableSpellDamageStages(session, stages, index, target);
   const available = stageOptions.filter(stage => spellStageMatchesRecordedSave(stage, saveSession, target));
   const stage = available.find(entry => entry.id === choice) ?? available[0];
@@ -71,17 +79,22 @@ export function StagedSpellDamage({ stages, ...props }: Props & { stages: SpellD
   return <fieldset className="min-w-0 space-y-3 border-t border-success-edge pt-3" disabled={busy} data-testid={`spell-stage-instance-${index}`}>
     <legend className="font-semibold">{l(`伤害事件 ${index + 1}`, `Damage event ${index + 1}`)}</legend>
     {instance.damage ? <StageResult {...props} /> : !stage ? <div className="space-y-2">
-      <p>{stageOptions.length ? l('当前目标的豁免结果没有触发这些阶段。', 'This target’s save did not trigger the available phases.') : l('当前目标没有可用的伤害阶段。', 'No damage phase is available for this target.')}</p>
-      {!session.cast.twinTargets && <label className="block space-y-1">{l('目标名称', 'Target name')}<input data-testid="spell-stage-target" className={combatInput} maxLength={100} value={target} onChange={event => { setTarget(event.target.value); setConfirmed(false); }} /></label>}
+      <p>{session.cast.prismaticSpray ? l('完成目标的敏捷豁免后，若掷出伤害光束，可在这里掷伤害。', 'Resolve the target’s Dexterity save first. Its damaging rays can then be rolled here.') : session.cast.symbol ? l('结算光球内目标的体质豁免后，可掷死亡徽记的伤害。', 'Resolve a creature’s Constitution save before rolling Death Symbol damage.') : stageOptions.length ? l('当前目标的豁免结果没有触发这些阶段。', 'This target’s save did not trigger the available phases.') : l('当前目标没有可用的伤害阶段。', 'No damage phase is available for this target.')}</p>
+      {!boundTarget && !session.cast.twinTargets && !hasTypedTargets && <label className="block space-y-1">{l('目标名称', 'Target name')}<input data-testid="spell-stage-target" className={combatInput} maxLength={100} value={target} onChange={event => { setTarget(event.target.value); setConfirmed(false); }} /></label>}
     </div> : <>
-      {stages.length > 1 ? <label className="block space-y-1">{l('伤害阶段', 'Damage phase')}
+      {stages.length > 1 && !hasTypedTargets ? <label className="block space-y-1">{l('伤害阶段', 'Damage phase')}
         <select data-testid="spell-damage-stage" className={combatInput} value={stage.id} onChange={event => {
           setChoice(event.target.value); setType(undefined); setUnits(''); setCritical(false); setConfirmed(false); setTemporaryHpSelf(false); setAffinity(undefined); setMaximize(false);
         }}>
           {stages.map(entry => <option key={entry.id} value={entry.id} disabled={!available.includes(entry)}>{entry.label[local]}</option>)}
         </select>
       </label> : <p className="font-semibold">{stage.label[local]}</p>}
-      {stage.self || session.cast.twinTargets || temporaryHpSelf ? <p>{l('结算目标', 'Target')} · {stage.self || temporaryHpSelf ? character.name : target}</p> :
+      {session.cast.glyphRuneType ? <p>{l('爆炸范围内的受影响目标共用这组伤害骰。', 'Affected creatures share this damage roll.')}</p>
+        : hasTypedTargets ? <label className="block space-y-1">{l('结算目标', 'Target')}
+        <select data-testid={session.cast.symbol ? 'symbol-damage-target' : 'prismatic-ray-target'} className={combatInput} value={target} onChange={event => {
+          setTarget(event.target.value); setConfirmed(false); setAffinity(undefined); setMaximize(false);
+        }}>{typedTargets.map(name => <option key={name} value={name}>{name || l('初次触发时光球内的目标', 'Targets in the sphere at activation')}</option>)}</select></label>
+        : boundTarget || stage.self || session.cast.twinTargets || temporaryHpSelf ? <p>{l('结算目标', 'Target')} · {stage.self || temporaryHpSelf ? character.name : target}</p> :
         <label className="block space-y-1">{stage.chaos || stage.limit?.perTarget ? l('目标名称', 'Target name') : l('目标名称（多目标共用这组骰时留空）', 'Target name (leave blank to share this roll)')}
           <input data-testid="spell-stage-target" className={combatInput} maxLength={100} value={target} onChange={event => { setTarget(event.target.value); setConfirmed(false); }} />
         </label>}
@@ -155,7 +168,7 @@ function StageResult(props: Props) {
     <ElementalAffinityReceipt session={session} zh={zh} />
     <SpellPresetHealing {...props} />
     {!pending && !damage.stage?.result && parts.length > 0 && <SpellObjectDamage {...props} />}
-    {damage.applied ? <p>{l('目标卡已处理。', 'Applied on target sheet.')}</p> : !pending && !damage.stage?.result && parts.length > 0 &&
+    {damage.applied ? <p>{l('目标卡已处理。', 'Applied on target sheet.')}</p> : !pending && !damage.stage?.prismatic && !damage.stage?.symbolEvent && !damage.stage?.result && parts.length > 0 &&
       <button className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'spell-roll-applied', ...revision })}>{l('标记已在目标卡处理', 'Mark applied on target sheet')}</button>}
     {resolution.error && <p role="alert">{l('结算未保存，请刷新查看这组骰。', 'Not saved. Refresh to check this roll.')}</p>}
   </div>;

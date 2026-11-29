@@ -57,9 +57,9 @@ export function planSpellTempHp(character: CharacterRecord, combat: CombatState,
     return recordSpellTempHp(combat, current, cast, { self, amount: dice[0] + dice[1], dice, formula: '2d6' });
   }
   if (kind === 'turn') {
-    const stats = spellCastingSaveDC(character, cast.castingClass);
+    const stats = cast.glyphRelease?.caster ?? spellCastingSaveDC(character, cast.castingClass);
     if (!stats) return current;
-    const amount = Math.max(0, combatAbilityModifier(character, stats.castingAbility));
+    const amount = Math.max(0, cast.glyphRelease?.caster.modifier ?? combatAbilityModifier(character, stats.castingAbility));
     return recordSpellTempHp(combat, current, cast, { self, amount, dice: [], formula: String(amount), recurring: true });
   }
   const amount = kind === 'form' ? 10 : 50;
@@ -82,7 +82,7 @@ export function reconcileSpellTempHp(combat: CombatState, current: CharacterRunt
 }
 
 export function startHeroismTurn(combat: CombatState, runtime: CharacterRuntimeState) {
-  const record = combat.spellTempHp?.find(entry => entry.recurring && entry.self && entry.castId === combat.concentrationCastId && entry.status !== 'ended' && entry.seconds !== 0);
+  const record = combat.spellTempHp?.find(entry => entry.recurring && entry.self && (!entry.concentration || entry.castId === combat.concentrationCastId) && entry.status !== 'ended' && entry.seconds !== 0);
   return record && runtime.lifeStatus !== 'dead' ? offer(record, runtime) : runtime;
 }
 

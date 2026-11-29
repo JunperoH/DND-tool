@@ -1,5 +1,8 @@
 import { SpellTempHpCastFields } from './SpellTempHp';
 import { useSpellTempHpCast } from './useSpellTempHpCast';
+import { useGlyphInscription } from './SpellGlyphControls';
+import { useFaithfulHoundSetup } from './SpellFaithfulHoundControls';
+import { useSymbolInscription } from './SpellSymbolControls';
 import {requiresFogSpellTargets} from '../../../shared/spell-visible-targets';
 import {useDimensionDoor} from './useDimensionDoor';
 import {DimensionDoorChoice} from './DimensionDoorChoice';
@@ -116,7 +119,9 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
   const [twin, setTwin] = useState(emptyTwinDraft);
   const fogTargets=!!action.spell&&requiresFogSpellTargets(action.spell,combat)&&!isSaveMetamagic(metamagic)&&metamagic!=='twinned';
   const surgeTargets = (combat.classState.sorcerer.surge?.nextSave?.seconds??0)>0 && !!action.spell && !!spellSavingThrow(action.spell) && !isSaveMetamagic(metamagic) && metamagic!=='twinned';
-  const targetChoice = isSaveMetamagic(metamagic) ? spellTargets : (surgeTargets||fogTargets) ? {...spellTargets,targets:spellTargets.targets.map(target=>({...target,metamagic:false}))} : undefined;
+  const inscribesGlyph = action.spell?.spell_id === 'glyph-of-warding';
+  const inscribesSymbol = action.spell?.spell_id === 'symbol';
+  const targetChoice = inscribesSymbol || inscribesGlyph ? undefined : isSaveMetamagic(metamagic) ? spellTargets : (surgeTargets||fogTargets) ? {...spellTargets,targets:spellTargets.targets.map(target=>({...target,metamagic:false}))} : undefined;
   const [castingClass, setCastingClass] = useState('');
   const castLock = useRef(false);
   const critical = outcome === 'critical';
@@ -140,6 +145,9 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
   const focusSpell = spell && selectedSlot?.psionicSorcery ? psionicEffectiveSpell(spell) : spell && effectiveSource === 'artificer' ? withArtificerMaterialComponent(spell) : spell;
   const metamagicPreview = spell ? prepareCastMetamagic(character, focusSpell!, metamagic, { castLevel: spell.level ? selectedSlot?.level ?? spell.level : 0, twin: metamagic === 'twinned' ? twinChoice(twin) : undefined, extendedMode: metamagic === 'extended' ? extendedMode : undefined, targets: targetChoice, damageConversion: metamagic === 'transmuted' ? damageConversion : undefined }) : null;
   const heart=useHeartStorm(character,spell,metamagicPreview?.damageConversion);
+  const glyph = useGlyphInscription(spell?.spell_id, character, combat, selectedSlot, zh, busy);
+  const faithfulHound = useFaithfulHoundSetup(spell?.spell_id,zh,busy);
+  const symbol = useSymbolInscription(spell?.spell_id, zh, busy);
   const dimension=useDimensionDoor(character,spell?.spell_id,metamagic==='distant');
   const landing=useMistyStep(character,spell?.spell_id);
   const tempest=useTempestuousMagic(character,spell?.spell_id,spell?.level??0,metamagicPreview?.spell.casting_time??spell?.casting_time??'');
@@ -166,10 +174,10 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
     : l('本回合附赠动作施法只允许再施放单动作戏法。', 'A bonus action spell only allows other one-action cantrips this turn.');
   const wildActionBlocked=!!spell&&!!spellActionIssue(combat,metamagicPreview?.spell.casting_time??spell.casting_time??'',spellActionChoice(wildActionId));
   async function performCast() {
-    if (wildActionBlocked || markBlocked || spellTempHp.blocked || busy || cast || castLock.current || !spell || (!!spell.level && !selectedSlot?.remaining) || !canCastSource || !!shapeSpellIssue || metamagicBlocked || spellTimingIssue || featureCasting || artificerFocus.blocked || psionic.blocked) return;
+    if (wildActionBlocked || markBlocked || spellTempHp.blocked || busy || cast || castLock.current || !spell || (!!spell.level && !selectedSlot?.remaining) || !canCastSource || !!shapeSpellIssue || metamagicBlocked || spellTimingIssue || featureCasting || artificerFocus.blocked || symbol.blocked || glyph.blocked || faithfulHound.blocked || psionic.blocked) return;
     castLock.current = true;
     try {
-      if (await onAction(castCombatSpell(character, spell.spell_id, { ...spellActionChoice(wildActionId),slot: selectedSlot, presetId: trackedSpellRoll ? action.preset?.id : undefined, castingClass: selectedClass, dimensionDoor:dimension.choice, teleport:landing.choice, heartStorm:heart.choice, tempestuous:tempest.choice, artificerFocus: artificerFocus.choice, psionicMaterials:psionic.choice, metamagic: metamagic, extendedMode: metamagic === 'extended' ? extendedMode : undefined, targets: targetChoice, twin: metamagic === 'twinned' ? twinChoice(twin) : undefined, damageConversion: metamagicPreview?.damageConversion, targetMark: markChoice, temporaryHp: spellTempHp.choice }))) setCast(true);
+      if (await onAction(castCombatSpell(character, spell.spell_id, { ...spellActionChoice(wildActionId),slot: selectedSlot, presetId: trackedSpellRoll ? action.preset?.id : undefined, castingClass: selectedClass, symbol: symbol.choice, glyph: glyph.choice, faithfulHound: faithfulHound.choice, dimensionDoor:dimension.choice, teleport:landing.choice, heartStorm:heart.choice, tempestuous:tempest.choice, artificerFocus: artificerFocus.choice, psionicMaterials:psionic.choice, metamagic: metamagic, extendedMode: metamagic === 'extended' ? extendedMode : undefined, targets: targetChoice, twin: metamagic === 'twinned' ? twinChoice(twin) : undefined, damageConversion: metamagicPreview?.damageConversion, targetMark: markChoice, temporaryHp: spellTempHp.choice }))) setCast(true);
       else setError(l('施法未保存，请重试。', 'The cast was not saved. Please retry.'));
     } catch { setError(l('施法未保存，请重试。', 'The cast was not saved. Please retry.')); }
     finally { castLock.current = false; }
@@ -241,7 +249,10 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
       <h3 className="font-semibold">{l('施法消耗', 'Casting cost')}</h3>
       {markingSpell && <><MarkTargetFields spellId={spell.spell_id} character={character} value={markDraft} onChange={setMarkDraft} zh={zh} busy={busy || cast} /><TargetMarkLifecycle spellId={spell.spell_id} character={character} zh={zh} busy={busy} onAction={onAction} /></>}
       <p className="text-sm text-muted-foreground">{l('掷骰与施法分开结算。选择本次施放方式；重掷伤害不会再次扣费。', 'Resolve casting separately from rolls. Choose the casting method; rerolling damage never pays the casting cost again.')}</p>
-    {(surgeTargets||fogTargets)&&spell&&targetChoice&&<div className="space-y-2">{surgeTargets&&<p>{l('狂野浪涌将使本次法术的目标豁免具有劣势。','Wild Surge will impose disadvantage on saves against this spell.')}</p>}<SpellTargetControls character={character} spell={spell} value={targetChoice} onChange={setSpellTargets} zh={zh} busy={busy}/></div>}
+    {symbol.control}
+    {glyph.control}
+    {faithfulHound.control}
+    {!inscribesGlyph && !inscribesSymbol && (surgeTargets||fogTargets)&&spell&&targetChoice&&<div className="space-y-2">{surgeTargets&&<p>{l('狂野浪涌将使本次法术的目标豁免具有劣势。','Wild Surge will impose disadvantage on saves against this spell.')}</p>}<SpellTargetControls character={character} spell={spell} value={targetChoice} onChange={setSpellTargets} zh={zh} busy={busy}/></div>}
       {!featureCasting && <MetamagicControls castLevel={spell.level ? selectedSlot?.level ?? spell.level : 0} twin={twin} onTwinChange={setTwin} character={character} spell={focusSpell!} zh={zh} busy={busy || cast} value={metamagic} onChange={(value) => { setMetamagic(value); setExtendedMode(undefined); setDamageConversion({}); setSpellTargets(emptySpellTargets()); setTwin(emptyTwinDraft()); }} targets={spellTargets} onTargetsChange={setSpellTargets} extendedMode={extendedMode} onExtendedModeChange={setExtendedMode} damageConversion={damageConversion} onDamageConversionChange={setDamageConversion} />}
       {psionic.control}<ArtificerFocusControls character={character} draft={artificerFocus} zh={zh} busy={busy || cast}/>
       <DimensionDoorChoice character={character} draft={dimension} zh={zh}/><MistyStepChoice draft={landing} zh={zh}/><TempestuousControls character={character} onAction={onAction} draft={tempest} zh={zh} busy={busy}/>
@@ -254,7 +265,7 @@ export function ActionRoller({ action, initialKind, initialSetup, character, zh,
       {spellTimingIssue && <p className="text-sm">{spellTimingHint}</p>}
       {!cast&&(!!wildActionId||/^1 action$/i.test((metamagicPreview?.spell.casting_time??spell?.casting_time??'').trim()))&&<SpellActionChoice character={character} zh={zh} value={wildActionId} onChange={setWildActionId}/>}
       {!cast&&wildActionBlocked&&<p role="alert">{l('本次施法没有可用的所选动作，请选择有效来源或开始下一回合。','The selected action is unavailable for this cast. Choose an available source or start your next turn.')}</p>}
-      <button data-testid="cast-action" className={combatButton} disabled={wildActionBlocked || busy || cast || !canCastSource || !!shapeSpellIssue || (!!spell.level && !selectedSlot?.remaining) || featureCasting || isRaging(character) || cannotAct(character) || !!spellTimingIssue || metamagicBlocked || markBlocked || spellTempHp.blocked || artificerFocus.blocked || psionic.blocked || tempest.blocked || heart.blocked || landing.blocked || dimension.blocked} onClick={(e) => { if (e.detail < 2) void performCast(); }}>{cast ? selectedSlot?.psionicSorcery ? l('本次已消耗术法点','Sorcery points spent') : selectedSlot?.shadowDarkness ? l('本次已消耗2术法点','Spent 2 SP for this cast') : selectedSlot?.wizardCasting ? l('本次免位施法已记录','Slot-free cast recorded') : spell.level ? l('本次已扣除法术位','Slot spent for this cast') : l('本次已施放','Cast recorded') : selectedSlot?.psionicSorcery ? l(`施放并消耗${selectedSlot.level}术法点`,`Cast and spend ${selectedSlot.level} SP`) : selectedSlot?.shadowDarkness ? l('施放并消耗2术法点','Cast and spend 2 SP') : selectedSlot?.wizardCasting ? l('确认免位施放','Cast without a slot') : spell.level ? l('确认施放并扣除法术位','Cast and spend slot') : l('施放戏法','Cast cantrip')}</button>
+      <button data-testid="cast-action" className={combatButton} disabled={wildActionBlocked || busy || cast || !canCastSource || !!shapeSpellIssue || (!!spell.level && !selectedSlot?.remaining) || featureCasting || isRaging(character) || cannotAct(character) || !!spellTimingIssue || metamagicBlocked || markBlocked || spellTempHp.blocked || artificerFocus.blocked || symbol.blocked || glyph.blocked || faithfulHound.blocked || psionic.blocked || tempest.blocked || heart.blocked || landing.blocked || dimension.blocked} onClick={(e) => { if (e.detail < 2) void performCast(); }}>{cast ? selectedSlot?.psionicSorcery ? l('本次已消耗术法点','Sorcery points spent') : selectedSlot?.shadowDarkness ? l('本次已消耗2术法点','Spent 2 SP for this cast') : selectedSlot?.wizardCasting ? l('本次免位施法已记录','Slot-free cast recorded') : spell.level ? l('本次已扣除法术位','Slot spent for this cast') : l('本次已施放','Cast recorded') : selectedSlot?.psionicSorcery ? l(`施放并消耗${selectedSlot.level}术法点`,`Cast and spend ${selectedSlot.level} SP`) : selectedSlot?.shadowDarkness ? l('施放并消耗2术法点','Cast and spend 2 SP') : selectedSlot?.wizardCasting ? l('确认免位施放','Cast without a slot') : spell.level ? l('确认施放并扣除法术位','Cast and spend slot') : l('施放戏法','Cast cantrip')}</button>
       {unprepared && <p className="text-sm text-destructive" role="status">{l('尚未准备此法术，请先在法术页准备。', 'This spell is not prepared. Prepare it in Spells first.')}</p>}
     <SpellRollResults character={character} spellId={spell.spell_id} zh={zh} busy={busy} onAction={onAction} />
       <SpellSaveResults character={character} spellId={spell.spell_id} zh={zh} busy={busy} onAction={onAction} />

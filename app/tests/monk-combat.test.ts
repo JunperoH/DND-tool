@@ -157,6 +157,23 @@ assert.equal(linked.combat.classState.monk.stuns[0].dc, 16, 'stun uses the curre
 assert.equal(linked.combat.classState.monk.sequence!.strikes[0].damageId, linked.combat.history[0].id);
 console.log('PASS linked Stunning Strike: hit gate, no-ki rollback, combined Flurry damage/cost/target, current DC');
 
+const natural = fixture(5);
+natural.resolve({ability:'flurry-of-blows',afterAttack:true});
+const sequenceId = natural.combat.classState.monk.sequence!.id;
+const firstPunch = {ability:'monk-strike',sequenceId,index:0,kind:'attack',options:{},context:{attackTarget:{target:'Guard',creature:true}}} as const;
+natural.resolve(firstPunch, () => 1);
+assert.throws(() => natural.resolve({...firstPunch,kind:'damage',hit:true,options:{stunning:true}}), /natural 1 misses/);
+assert.equal(natural.runtime.featureResources['rule:monk:ki'].used, 1);
+natural.resolve({...firstPunch,kind:'miss'});
+assert.ok(natural.combat.classState.monk.sequence!.strikes[0].damageId);
+const secondPunch = {...firstPunch,index:1};
+natural.resolve(secondPunch, () => 20);
+assert.throws(() => natural.resolve({...secondPunch,kind:'miss'}), /natural 20/);
+assert.throws(() => natural.resolve({...secondPunch,kind:'damage',hit:true}), /natural 20/);
+natural.resolve({...secondPunch,kind:'damage',hit:true,options:{critical:true,stunning:true}});
+assert.equal(natural.combat.classState.monk.stuns[0].target, 'Guard');
+assert.equal(natural.runtime.featureResources['rule:monk:ki'].used, 2);
+
 const brawler = fixture(5, 9);
 brawler.character.classes[1].class_id = 'barbarian';
 brawler.character.features.push({ ...brawler.character.features[0], feature_id: 'brutal-critical-1-die' });
@@ -192,7 +209,8 @@ assert.equal(defense.combat.classState.monk.missile!.outcome, 'critical');
 assert.throws(() => defense.resolve(returned), /already resolved/);
 assert.throws(() => defense.resolve({ ...returned, weaponId: 'javelin', kind: 'damage', hit: true }), /original caught missile/);
 assert.throws(() => defense.resolve({ ...returned, kind: 'damage' }), /Confirm/);
-assert.throws(() => defense.resolve({ ...returned, kind: 'damage', hit: true, options: { stunning: true } }), /melee weapon attack/);
+assert.throws(() => defense.resolve({ ...returned, kind: 'damage', hit: true, options: { critical: true, stunning: true } }), /melee weapon attack/);
+assert.throws(() => defense.resolve({ ...returned, kind: 'damage', hit: true }), /natural 20 is critical/);
 defense.resolve({ ...returned, kind: 'damage', hit: true, options: { critical: true } });
 assert.equal(defense.combat.history[0].formula, '2d6 + 5');
 assert.equal(defense.runtime.featureResources['rule:monk:ki'].used, 1, 'return attack plus damage costs only one ki');

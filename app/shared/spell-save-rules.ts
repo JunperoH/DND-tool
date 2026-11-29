@@ -7,11 +7,12 @@ import { equipmentSpellSaveDcBonus } from './equipment-spell-dc.js';
 import { activeConditions } from './conditions.js';
 import type { CastMetamagic } from './spell-cast-state.js';
 import { SAVE_ABILITIES, type SpellTargetsChoice } from './spell-save-state.js';
+import { spellSaveAbilities } from './spell-save-triggers.js';
 
 type Spell = { id?: string | number; spell_id?: string; dc_json?: string | null; damage_json?: string | null; desc_en?: string | null; desc_zh?: string | null };
 // Audited installed 2014 descriptions distinguish damage effects from save buffs.
 const saveBenefitsOnly = new Set(['beacon-of-hope', 'fizban-platinum-shield', 'gaseous-form', 'guardian-of-nature', 'haste', 'heroes-feast', 'intellect-fortress']);
-const damageOnFirstSaveOnly = new Set(['holy-weapon', 'synaptic-static', 'wall-of-light']);
+const damageOnFirstSaveOnly = new Set(['holy-weapon', 'psychic-scream', 'sunburst', 'synaptic-static', 'wall-of-light']);
 const damageOnLaterSavesOnly = new Set(['phantasmal-killer', 'weird']);
 // Breath damage choices have no damage_json. Illusory Dragon's WIS fear save
 // and Tenser's end-of-spell CON save deal no damage, despite their other effects.
@@ -34,12 +35,14 @@ export function spellSavingThrow(spell: Spell) {
   if (saveBenefitsOnly.has(spellId)) return null;
   let data: { dc_type?: { index?: string }; dc_success?: string };
   try { data = JSON.parse(spell.dc_json ?? 'null'); } catch { return null; }
-  const ability = SAVE_ABILITIES.find((key) => key === data?.dc_type?.index);
+  const triggerAbilities = spellSaveAbilities(spellId, []);
+  const ability = SAVE_ABILITIES.find((key) => key === data?.dc_type?.index && (!triggerAbilities.length || triggerAbilities.includes(key))) ?? triggerAbilities[0];
   if (!ability) return null;
   const names = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'];
-  const abilities = spellId === 'synaptic-static' || spellId === 'enlarge-reduce' ? [ability]
+  const abilities = triggerAbilities.length ? [ability, ...triggerAbilities.filter(key => key !== ability)]
+    : ['synaptic-static', 'enlarge-reduce'].includes(spellId) ? [ability]
     : [...new Set([ability, ...SAVE_ABILITIES.filter((_, i) => new RegExp(`${names[i]} saving throw`, 'i').test(spell.desc_en ?? ''))])];
-  const recordedSuccess = data.dc_success === 'half' ? 'half' : data.dc_success === 'none' ? 'none' : 'other';
+  const recordedSuccess = data?.dc_success === 'half' ? 'half' : data?.dc_success === 'none' ? 'none' : 'other';
   const selfOnly = ['contact-other-plane', 'tenser-transformation'].includes(spellId);
   const damageSaves = auditedDamageSaves[spellId];
   const success = damageSaves?.[ability] ?? recordedSuccess;

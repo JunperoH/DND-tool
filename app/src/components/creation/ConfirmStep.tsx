@@ -49,6 +49,7 @@ import {
 } from '@/lib/rule-choice-selections';
 import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 import { fixedRacialSkillIds } from '@/lib/skill-choice-groups';
+import { isToolProficiencyChoice } from '@/lib/proficiency-selection';
 import {
   fixedBackgroundToolIds,
   fixedClassToolIds,
@@ -268,20 +269,8 @@ export default function ConfirmStep() {
     store.featureChoices,
     'language',
   );
-  const selectedChoiceTools = selectedChoicesByType(
-    store.featureChoices,
-    'equipment',
-  )
-    .filter((choice) => {
-      try {
-        const metadata = JSON.parse(choice.metadata_json ?? '{}') as {
-          category?: string
-        };
-        return metadata.category === 'tools';
-      } catch {
-        return false;
-      }
-    })
+  const selectedChoiceTools = Object.values(store.featureChoices).flat()
+    .filter(isToolProficiencyChoice)
     .map((choice) => choice.id);
   const chosenCompanions = selectedChoicesByType(
     store.featureChoices,

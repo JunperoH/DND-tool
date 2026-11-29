@@ -3,6 +3,7 @@ import { getDnd5eDb, queryAll } from '../db.js';
 import { equipmentCatalogQuery, equipmentRule } from '../equipment-rules.js';
 import { enhanceEquipment } from '../../shared/magic-equipment.js';
 import type { EquipmentData } from '../../src/engine/types.js';
+import { TOOL_PROFICIENCY_GEAR_IDS } from '../../src/lib/fixed-proficiencies.js';
 
 const router = Router();
 
@@ -21,8 +22,11 @@ router.get('/', (req, res) => {
   `;
   const params: unknown[] = [];
   if (category) {
-    sql += ' WHERE category = ?';
+    sql += category === 'tools'
+      ? ` WHERE (category = ? OR id IN (${TOOL_PROFICIENCY_GEAR_IDS.map(() => '?').join(', ')}))`
+      : ' WHERE category = ?';
     params.push(category as string);
+    if (category === 'tools') params.push(...TOOL_PROFICIENCY_GEAR_IDS);
   }
   if (includeMagic !== 'true' && !category) {
     sql += " WHERE category <> 'magic-item'";

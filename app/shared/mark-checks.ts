@@ -3,14 +3,20 @@ import type { CombatState } from './combat.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 import { cannotAct } from './conditions.js';
 import { markSearchSchema, type AbilityCheck } from './ability-check-state.js';
+import type { TargetMark } from './target-mark-state.js';
 import type { z } from 'zod';
+
+export function canCheckMarkedTarget(character: CharacterRecord, combat: CombatState, mark: TargetMark) {
+  return mark.state !== 'ended' && mark.remainingSeconds > 0 &&
+    combat.concentrationCastId === mark.cast.id && combat.concentration === mark.cast.spellId &&
+    character.spells.some(spell => spell.spell_id === mark.cast.spellId) && !cannotAct(character, combat) && !combat.classState.effects.rage;
+}
 
 /** Check eligibility at resolution, rather than trusting a selected UI bonus. */
 export function activeCheckMark(character: CharacterRecord, combat: CombatState, spellId: 'hex' | 'hunters-mark', castId: string, target: string) {
   const mark = combat.classState.targetMark;
-  if (!mark || mark.cast.id !== castId || mark.cast.spellId !== spellId || mark.target !== target || mark.state === 'ended'
-    || !mark.remainingSeconds || combat.concentrationCastId !== castId || combat.concentration !== spellId
-    || !character.spells.some(spell => spell.spell_id === spellId) || cannotAct(character, combat) || combat.classState.effects.rage) {
+  if (!mark || mark.cast.id !== castId || mark.cast.spellId !== spellId || mark.target !== target ||
+    !canCheckMarkedTarget(character, combat, mark)) {
     throw new CharacterRuntimeError('Choose the current target and still-active paid mark');
   }
   return mark;

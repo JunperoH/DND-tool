@@ -60,6 +60,10 @@ function TargetResult(props: Props & { effect: DruidTargetEffect }) {
   const run = (selection: ClassCombatSelection) => void resolution.run(selection);
   const event = readCombatState(character.combat_state_json).classState.events.find(event => event.id === resolution.lastId);
   const pending = effect.status === 'pending' || effect.status === 'pending-hit';
+  const combat = readCombatState(character.combat_state_json);
+  const paidBonus = !!effect.bonus?.attackId && !effect.bonus.damageId &&
+    effect.bonus.turn === combat.classState.turn && effect.shapeId === combat.classState.druid.shape?.id;
+  const invalidatedBonus = paidBonus && (!effect.applied || !effect.bonus?.eligible || effect.status === 'ended');
   const adjusted = ['bludgeoning', 'poison', 'psychic'].includes(damageType) ? 0 : Number(webDamage) * (damageType === 'fire' ? 2 : 1);
   return <article className="min-w-0 space-y-3 border-t border-border pt-3 text-sm" data-testid="druid-target-effect">
     <div><p className="break-words font-semibold">{effect.target} · {zh ? effect.name : effect.nameEn}</p><p className="mt-1">{druidTargetStatus[effect.status][zh ? 0 : 1]}</p></div>
@@ -77,7 +81,9 @@ function TargetResult(props: Props & { effect: DruidTargetEffect }) {
     </>}
     {effect.check && <p data-testid="target-check-result">{effect.check.reported ? l('已录入实际结果', 'Reported outcome') : `${effect.check.dice.join(', ')} ${effect.check.bonus >= 0 ? '+' : ''}${effect.check.bonus} = ${effect.check.total}`} · DC {effect.dc} · {effect.check.passed ? l('成功', 'Passed') : l('失败', 'Failed')}</p>}
     {!pending && <button className={combatButton} data-testid="apply-target-effect" disabled={busy || effect.applied} onClick={() => run({ ability: 'wild-shape-target-apply', id: effect.id })}>{effect.applied ? l('目标状态已同步', 'Target record updated') : l('确认已同步目标状态', 'Confirm target record updated')}</button>}
-    {effect.bonus && <BonusAttack {...props} />}
+    {invalidatedBonus ? <button className={combatButton} disabled={busy || !combat.classState.ownTurn || cannotAct(character, combat)}
+      onClick={() => run({ability: 'wild-shape-bonus-miss', shapeId: effect.shapeId, bonusId: effect.id})}>{l('放弃已掷的附赠攻击', 'Forgo the recorded bonus attack')}</button>
+      : effect.bonus && <BonusAttack {...props} />}
     {effect.status === 'active' && effect.kind !== 'prone' && <div className="space-y-2 border-t border-border pt-2">
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={actionConfirmed} onChange={e => setActionConfirmed(e.target.checked)} />{l('目标已使用动作尝试挣脱', 'Target used an action to attempt escape')}</label>
       {effect.kind === 'grapple' && <select className={combatInput} aria-label={l('挣脱检定属性', 'Escape check skill')} value={escapeMethod} onChange={e => setEscapeMethod(e.target.value as typeof escapeMethod)}><option value="athletics">{l('力量（运动）', 'Strength (Athletics)')}</option><option value="acrobatics">{l('敏捷（体操）', 'Dexterity (Acrobatics)')}</option></select>}
@@ -92,7 +98,7 @@ function TargetResult(props: Props & { effect: DruidTargetEffect }) {
     <div className="flex flex-wrap gap-2">{effect.status === 'active' || pending ? <>
       <button className={combatButton} disabled={busy} onClick={() => run({ ability: 'wild-shape-target-end', id: effect.id, reason: pending ? 'cancelled' : effect.kind === 'prone' ? 'stood-up' : effect.kind === 'grapple' ? 'released' : 'external' })}>{pending ? l('取消此待结算效果', 'Cancel pending effect') : effect.kind === 'prone' ? l('目标已起身', 'Target stood up') : effect.kind === 'grapple' ? l('释放抓抱', 'Release grapple') : l('束缚被其他效果解除', 'Restraint ended externally')}</button>
       {effect.kind === 'grapple' && !pending && <button className={combatButton} disabled={busy} onClick={() => run({ ability: 'wild-shape-target-end', id: effect.id, reason: 'out-of-reach' })}>{l('目标已离开触及范围', 'Target moved out of reach')}</button>}
-    </> : <button className={combatButton} disabled={busy} onClick={() => run({ ability: 'close-wild-shape-target', id: effect.id })}>{l('关闭已结算记录', 'Close resolved record')}</button>}</div>
+    </> : <button className={combatButton} disabled={busy || paidBonus} onClick={() => run({ ability: 'close-wild-shape-target', id: effect.id })}>{l('关闭已结算记录', 'Close resolved record')}</button>}</div>
     {event && <p role="status">{zh ? event.summary : event.summaryEn}</p>}
     {resolution.error && <p role="alert">{l('目标结果未保存，请检查骰点、当前状态或刷新后重试。', 'Target result was not saved. Check dice and current state, or refresh and retry.')}</p>}
   </article>;

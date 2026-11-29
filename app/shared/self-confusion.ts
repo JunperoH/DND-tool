@@ -46,6 +46,26 @@ export function endSelfConfusionTurn(combat:CombatState){
  }
 }
 
+export function manualConfusionTurnBoundary(combat: CombatState): 'start' | 'end' | null {
+  if (combat.turnMode !== 'manual') return null;
+  const areas = (combat.classState.sorcerer.surge?.areas ?? []).filter(area => selfConfusionActive(combat, area.cast.id));
+  if (!areas.length) return null;
+  const selfTarget = (area: typeof areas[number]) => combat.classState.spellSaves.find(session => session.cast.id === area.cast.id)?.targets[area.selfTargetIndex ?? 0];
+  const open = areas.filter(area => area.selfTurn === combat.classState.turn);
+  if (open.length) return open.every(area => selfTarget(area)?.confusionTurns?.some(row => row.ownTurn === area.selfTurn && row.applied)) ? 'end' : null;
+  return areas.every(area => !area.selfSaveDue && selfTarget(area)?.saves.at(-1)?.applied) ? 'start' : null;
+}
+
+export function finishManualConfusionTurn(combat: CombatState) {
+  if (manualConfusionTurnBoundary(combat) !== 'end') throw new CharacterRuntimeError('Resolve the current own-turn Confusion behavior first');
+  combat.classState.ownTurn = true;
+  endSelfConfusionTurn(combat);
+  for (const area of combat.classState.sorcerer.surge?.areas ?? []) {
+    if (area.cast.spellId === 'confusion' && area.selfTurn === combat.classState.turn) delete area.selfTurn;
+  }
+  combat.classState.ownTurn = false;
+}
+
 /** General sheet editing must not rewrite the saves/behavior that enforce the caster's restrictions. */
 export function preserveSelfConfusionEvidence(before:CombatState,edited:CombatState){
  const ids=new Set((before.classState.sorcerer.surge?.areas??[]).filter(a=>a.cast.spellId==='confusion'||a.cast.spellId==='grease').map(a=>a.cast.id));

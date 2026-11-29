@@ -29,7 +29,8 @@ export const druidHitProfiles: Record<string, Record<string, HitProfile>> = {
   'giant-spider': { Web: { web: true, creatureOnly: true } },
 };
 
-export const druidHitOptionsSchema = z.object({ strengthAttack: z.boolean().optional(), ...druidBattleOptions, creature: z.boolean(), flammable: z.boolean().default(false), charge: z.boolean(), targetProne: z.boolean(), within5: z.boolean(), grappleImmune: z.boolean(), restrainedImmune: z.boolean() });
+export const druidHitOptionsSchema = z.object({ strengthAttack: z.boolean().optional(), ...druidBattleOptions, creature: z.boolean(), flammable: z.boolean().default(false), charge: z.boolean(), targetProne: z.boolean(), within5: z.boolean(), grappleImmune: z.boolean(), restrainedImmune: z.boolean(),
+  targetNotCharmer: z.boolean().default(false), fearSourceVisible: z.boolean().default(false) });
 export const naturalPaymentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('action'), id: z.string().uuid(), index: z.number().int().min(0).max(3) }),
   z.object({ kind: z.literal('reaction') }),

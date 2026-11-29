@@ -191,6 +191,8 @@ export function resolveAttackAction(character: CharacterRecord, current: Charact
         runtime = result.runtime;
         result.record.name = `${name} · 第 ${selection.index + 1} 击 · ${result.record.name}`.slice(0, 180);
         result.record.nameEn = `${nameEn} · Attack ${selection.index + 1} · ${result.record.nameEn}`.slice(0, 180);
+        result.record.weaponSequence = { id: selection.sequenceId, source: selection.source, index: selection.index };
+        if (selection.kind === 'damage' && strike.attackId) result.record.weaponDamageOf = strike.attackId;
         if (selection.kind === 'attack') {
           strike.attackId = requestId; strike.markAttack = result.record.markAttack;
           strike.natural = attackNatural(result.record);

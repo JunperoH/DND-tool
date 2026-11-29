@@ -54,13 +54,19 @@ function damageReceipt(combat: CombatState, effect: Pick<DruidSpecial, 'target' 
     rows: [{ name, nameEn, damageType: effect.damageType, dice: rolled.dice, bonus: naturalDamage(effect.formula).bonus, total }] } satisfies RollRecord, ...combat.history].slice(0, 20);
   return result;
 }
-export function payFormAction(combat: CombatState, source: 'normal' | 'surge') {
-  if (hasteLethargy(combat)) fail('Haste lethargy prevents taking a form action');
+export function formActionIssue(combat: CombatState, source: 'normal' | 'surge') {
+  if (hasteLethargy(combat)) return 'Haste lethargy prevents taking a form action';
   const attacks = combat.classState.attacks;
-  if (attacks.action && !attacks.action.expired && attacks.action.strikes.some(s => !s.damageId)) fail('Finish the current Attack action first');
-  if (source === 'normal' ? attacks.normalUsed : !attacks.surgeAvailable) fail('That action is not available');
-  if (combat.classState.druid.singleAttacks.some(a => a.turn === combat.classState.turn && !a.damageId) || (combat.classState.druid.sequence?.turn === combat.classState.turn && combat.classState.druid.sequence.strikes.some(s => !s.damageId))) fail('Finish pending form attacks first');
-  if (source === 'normal') attacks.normalUsed = true; else attacks.surgeAvailable = false;
+  if (attacks.action && !attacks.action.expired && attacks.action.strikes.some(s => !s.damageId)) return 'Finish the current Attack action first';
+  if (source === 'normal' ? attacks.normalUsed : !attacks.surgeAvailable) return 'That action is not available';
+  if (combat.classState.druid.singleAttacks.some(a => a.turn === combat.classState.turn && !a.damageId) || (combat.classState.druid.sequence?.turn === combat.classState.turn && combat.classState.druid.sequence.strikes.some(s => !s.damageId))) return 'Finish pending form attacks first';
+  return null;
+}
+export function payFormAction(combat: CombatState, source: 'normal' | 'surge') {
+  const issue = formActionIssue(combat, source);
+  if (issue) fail(issue);
+  if (source === 'normal') combat.classState.attacks.normalUsed = true;
+  else combat.classState.attacks.surgeAvailable = false;
 }
 export function resolveDruidSpecial(character: CharacterRecord, combat: CombatState, raw: Selection, requestId: string, die: (sides: number) => number) {
   const input = schema.parse(raw), shape = activeDruidBodyId(combat) ? combat.classState.druid.shape : null;

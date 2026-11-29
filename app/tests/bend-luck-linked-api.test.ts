@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { trackedCreationBody } from './tracked-api-fixture.js';
 import {readCombatState} from '../shared/combat.js';
 import {currentPolymorphSave} from '../shared/surge-polymorph-save.js';
 import {rerollOwnSave} from '../shared/saving-throws.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use an isolated API');
 const ids:number[]=[];
-const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(path,method,body))});
 const read=async(id:number)=>JSON.parse(JSON.stringify(await(await req(`/characters/${id}`)).json(),(key,value)=>key==='generatedAt'?undefined:value));
 const state=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 async function create(name:string){

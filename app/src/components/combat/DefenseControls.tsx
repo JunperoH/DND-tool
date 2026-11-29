@@ -8,6 +8,7 @@ import { defenseProfiles, returnedMissileWeapon, type DefenseAbility, type Defen
 import { api, type EquipmentSummary } from '../../lib/api';
 import { DamageModifiers, type DamageOptions } from './DamageModifiers';
 import { WeaponActionControls } from './WeaponActionControls';
+import { FavoredWeaponControls } from './FavoredWeaponControls';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput, combatPrimary } from './styles';
 
@@ -75,6 +76,7 @@ function ReturnMissileControls({ character, zh, busy, onAction }: Props) {
     {returned && <WeaponActionControls key={returned.id} action={{ id: `returned:${missile.id}`, name: returned.name_zh || returned.name_en, nameEn: returned.name_en,
       sourceType: 'weapon', sourceId: returned.id, category: 'reaction', range: '20/60', description: '', descriptionEn: '', parts: [], beams: 1, weapon: returned,
     }} character={character} zh={zh} busy={busy} onAction={onAction} missile={missile} />}
+    {missile.attackId && <FavoredWeaponControls character={character} zh={zh} busy={busy} onAction={onAction} attackId={missile.attackId} />}
     {loadFailed && <p role="alert">{l('投射物列表未加载，请刷新后重试。', 'Missile list did not load; refresh to retry.')}</p>}
     <button className={combatButton} disabled={busy} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'return-missile', missileId: missile.id, kind: 'keep', options: {} }); }}>{missile.weaponId ? l('结束本次反应', 'Finish reaction') : l('不反射，结束反应', 'Keep missile & finish reaction')}</button>
     {resolution.error && <p role="alert">{l('更新未完成，请重试。', 'Update failed. Retry.')}</p>}

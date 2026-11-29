@@ -3,7 +3,7 @@ import {replaceGlimmerAttack} from './infiltrator-glimmer.js';
 import {rememberFoeSlayerRoll} from './foe-slayer.js';
 import { z } from 'zod';
 import type { CharacterRecord } from './character-document.js';
-import type { CombatState } from './combat.js';
+import type { CombatState, RollRecord } from './combat.js';
 import { applyCharacterRuntimeAction, CharacterRuntimeError, type CharacterRuntimeState } from './character-runtime.js';
 import { ownsSorcererOriginFeature } from './sorcerer-origin.js';
 
@@ -13,14 +13,21 @@ export const favoredSaveSelectionSchema = z.object({ ability:z.literal('favored-
   stillResolving:z.literal(true), failedSave:z.literal(true), rolls:z.tuple([z.number().int().min(1).max(4),z.number().int().min(1).max(4)]).optional() });
 export const ownsFavoredByGods = (character:CharacterRecord) => ownsSorcererOriginFeature(character,'divine-soul',1,FAVORED_BY_GODS);
 
+export function favoredSaveSource(record: RollRecord) {
+  const window = record.geniusSaveWindow;
+  return record.purpose === 'save' && window?.open && !record.favoredByGods &&
+    (window.dc === null || record.total < window.dc) ? window : undefined;
+}
+
 export function resolveFavoredSave(character:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:z.input<typeof favoredSaveSelectionSchema>,requestId:string,die:(sides:number)=>number) {
   const selection=favoredSaveSelectionSchema.parse(input);
   if(!ownsFavoredByGods(character) || current.lifeStatus==='dead') throw new CharacterRuntimeError('Favored by the Gods requires the actual Divine Soul feature');
   const original=combat.history.find(row=>row.id===selection.rollId);
   if(!original || original.purpose!=='save' || !original.geniusSaveWindow?.open || original.favoredByGods)
     throw new CharacterRuntimeError('This saving throw is no longer open for Favored by the Gods');
-  const dc=original.geniusSaveWindow.dc;
-  if(dc!==null && original.total>=dc) throw new CharacterRuntimeError('Favored by the Gods requires a failed saving throw');
+  const window = favoredSaveSource(original);
+  if (!window) throw new CharacterRuntimeError('Favored by the Gods requires a failed saving throw');
+  const dc = window.dc;
   const dice=selection.rolls ?? [die(4),die(4)];
   if(dice.some(n=>!Number.isInteger(n)||n<1||n>4))throw new CharacterRuntimeError('Enter two raw d4 results');
   const runtime=applyCharacterRuntimeAction(current,{type:'useFeatureResource',resourceId:FAVORED_BY_GODS_RESOURCE,amount:1});

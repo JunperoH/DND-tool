@@ -1,5 +1,6 @@
 import { inventoryItemKey } from '../../shared/inventory-identity';
 import { DIVINE_MAGIC, divineAffinityOwner } from '../../shared/sorcerer-origin';
+import { EYES_OF_THE_DARK } from '../../shared/shadow-magic';
 import { createComputedSnapshot } from '../../shared/computed-character';
 import type { ComputedCharacter } from '@/engine/types';
 import type { AbilityBonus, AbilityScores, LevelChoice } from '@/engine/types';
@@ -367,13 +368,14 @@ export function buildCharacterDocument({
     })));
   }
   for (const spell of grants) {
-    const selectedAsClassSpell = persistedSpells.has(spell.id);
+    const ordinary = persistedSpells.get(spell.id);
     persistedSpells.set(spell.id, {
       spell_id: spell.id,
       is_prepared: spell.prepared ? 1 : 0,
       is_always_prepared: spell.prepared ? 1 : 0,
-      casting_origin: selectedAsClassSpell ? 'class' : 'feature',
-      spellcasting_source: spell.spellcastingSource,
+      casting_origin: ordinary ? 'class' : 'feature',
+      spellcasting_source: spell.grantOwnerId === EYES_OF_THE_DARK && ordinary?.spellcasting_source
+        ? ordinary.spellcasting_source : spell.spellcastingSource,
       grant_owner_type: spell.grantOwnerType,
       grant_owner_id: spell.grantOwnerId,
     });

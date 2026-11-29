@@ -1,0 +1,6 @@
+/.dart_tool/
+/build/
+/windows/flutter/ephemeral/
+/assets/catalog.json
+/assets/*.png
+/assets/*.webp

@@ -11,8 +11,9 @@ import { martialArtsAvailable, martialArtsDie, UNARMED_STRIKE } from '../../../s
 import { classLevel, isRaging, parseCombatJson } from '../../../shared/combat-character';
 import { buildCombatActions } from '../../lib/combat-presets';
 import { WeaponActionControls } from './WeaponActionControls';
-import { combatButton, combatInput, combatPrimary } from './styles';
+import { combatInput, combatPrimary } from './styles';
 import { useCombatResolution } from './useCombatResolution';
+import { MonkStunningSave } from './MonkStunningSave';
 
 type Props = { character: CharacterRecord; zh: boolean; busy: boolean; onAction: (action: CharacterAction) => Promise<boolean> };
 export function MonkControls({ ability, character, zh, busy, onAction }: Props & { ability: MonkAbility }) {
@@ -97,13 +98,11 @@ export function MonkControls({ ability, character, zh, busy, onAction }: Props &
 export function MonkEffectsPanel({ character, zh, busy, onAction }: Props) {
   const { turnMode, classState: { monk } } = readCombatState(character.combat_state_json);
   const l = (cn: string, en: string) => zh ? cn : en;
-  const resolution = useCombatResolution(character, busy, onAction);
   if (!monk.dodge && !monk.step && !monk.emptyBodyRounds && !monk.stuns.length) return null;
   return <section className="space-y-2 rounded-lg border border-success-edge bg-success-surface p-4 text-sm" data-testid="monk-effects"><h3 className="font-bold">{l('武僧效果', 'Monk effects')}</h3>
     {monk.dodge && <p>{l('闪避：可见攻击者具有劣势，敏捷豁免具有优势。至下一回合开始；失能或速度为 0 时失效。', 'Dodge: visible attackers have disadvantage; DEX saves have advantage. Until your next turn; lost if incapacitated or speed is 0.')}</p>}
     {monk.step && <p>{l(`本回合${monk.step === 'dash' ? '疾走' : '撤离'}；跳跃距离加倍。`, `${monk.step === 'dash' ? 'Dash' : 'Disengage'} this turn; double jump distance.`)}</p>}
     {monk.emptyBodyRounds > 0 && <p>{turnMode === 'manual' ? l('空灵体：隐形，力场以外的伤害抗性；按桌上进度结束（最长 1 分钟）。', 'Empty Body: invisible, resistance except force; end at table timing (up to 1 minute).') : l(`空灵体：隐形，力场以外的伤害抗性；剩余 ${monk.emptyBodyRounds} 轮。`, `Empty Body: invisible, resistance to all damage except force; ${monk.emptyBodyRounds} rounds left.`)}</p>}
-    {monk.stuns.map((stun) => <div key={stun.id} className="space-y-2 border-t border-success-edge pt-2"><p><strong>{stun.target}</strong> · {l(`体质 DC ${stun.dc} · ${stun.save === 'pending' ? '待豁免' : '震慑'}`, `CON DC ${stun.dc} · ${stun.save === 'pending' ? 'Save pending' : 'Stunned'}`)}</p><p>{l('失败则持续至施术者下一回合结束；在目标角色卡应用状态。', 'On failure, lasts until the end of your next turn; apply the condition on the target sheet.')}</p>{stun.save === 'pending' && <div className="flex flex-wrap gap-2">{(['passed', 'failed'] as const).map((save) => <button key={save} className={combatButton} disabled={busy} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'monk-stun-save', effectId: stun.id, save }); }}>{save === 'passed' ? l('目标豁免成功', 'Target saved') : l('目标豁免失败', 'Target failed save')}</button>)}</div>}</div>)}
-    {resolution.error && <p role="alert">{l('更新未完成，请重试。', 'Update failed. Retry.')}</p>}
+    {monk.stuns.map(stun => <MonkStunningSave key={stun.id} stun={stun} {...{character, busy, zh, onAction}} />)}
   </section>;
 }

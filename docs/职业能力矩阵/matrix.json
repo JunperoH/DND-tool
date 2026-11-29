@@ -2686,7 +2686,7 @@
           },
           "dispatch": {
             "path": "app/shared/ability-checks.ts",
-            "anchor": "const toolBase =",
+            "anchor": "selection.tool ? resolveToolCheck(character, combat, attribute, selection.tool)",
             "kind": "implementation"
           },
           "rules": {

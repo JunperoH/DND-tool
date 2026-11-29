@@ -2,6 +2,7 @@ import type {CharacterRecord} from './character-document.js';
 import type {CombatState} from './combat.js';
 import {requireBombardmentAvailable} from './spell-bombardment.js';
 import {z} from 'zod';
+import { glyphCreature } from './spell-glyph-state.js';
 import type {SpellRollSession} from './spell-roll-state.js';
 import {CharacterRuntimeError} from './character-runtime.js';
 const target=z.object({name:z.string().trim().min(1).max(100),darts:z.number().int().min(1).max(11)});
@@ -21,6 +22,8 @@ export function resolveSurgeMissiles(c:CharacterRecord,combat:CombatState,sessio
  if(input.ability==='surge-missile-roll'){
   if(session.surgeMissiles||session.instances.some(i=>i.damage))throw new CharacterRuntimeError('The missiles for this casting were already resolved');
   const darts = magicMissileDarts(session);
+  const target = glyphCreature(session.cast);
+  if (target && (input.targets.length !== 1 || input.targets[0].name !== target)) throw new CharacterRuntimeError('Aim every stored missile at the creature that triggered the glyph');
   if(input.targets.reduce((n,t)=>n+t.darts,0)!==darts)throw new CharacterRuntimeError(`Allocate exactly ${darts===7?'seven':darts} missiles before rolling`);
   if(new Set(input.targets.map(t=>t.name.toLowerCase())).size!==input.targets.length)throw new CharacterRuntimeError('Combine missiles aimed at the same target');
   const maximized=!!session.cast.surgeDamageId;

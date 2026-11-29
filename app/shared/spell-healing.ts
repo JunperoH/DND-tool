@@ -8,6 +8,7 @@ import {combatAbilityModifier} from './combat-character.js';
 import {ownsSorcererOriginFeature} from './sorcerer-origin.js';
 import {cannotAct} from './conditions.js';
 import {SORCERY_POINTS} from './sorcerer-combat.js';
+import { glyphCreature } from './spell-glyph-state.js';
 export const EMPOWERED_HEALING='divine-soul--empowered-healing--lvl6';
 export const ownsEmpoweredHealing=(c:CharacterRecord)=>ownsSorcererOriginFeature(c,'divine-soul',6,EMPOWERED_HEALING);
 const common={castId:z.string().uuid(),index:z.number().int().min(0).max(5)},positive=z.number().int().min(1).max(8);
@@ -23,11 +24,12 @@ export const isHealingSelection=(s:{ability:string}):s is z.input<typeof schema>
 export function openSpellHealing(c:CharacterRecord,combat:CombatState,cast:SpellCastRecord){
  const definitions:Record<string,{count:number;sides:4|8;level:number;maxTargets:number}>={'cure-wounds':{count:1,sides:8,level:1,maxTargets:1},'healing-word':{count:1,sides:4,level:1,maxTargets:1},'mass-cure-wounds':{count:3,sides:8,level:5,maxTargets:6},'mass-healing-word':{count:1,sides:4,level:3,maxTargets:6}};
  const definition=definitions[cast.spellId];if(!definition)return;
- const ability=spellCastingSaveDC(c,cast.castingClass)?.castingAbility;
+ const ability=cast.glyphRelease?.caster.castingAbility ?? spellCastingSaveDC(c,cast.castingClass)?.castingAbility;
  if(!ability)throw new CharacterRuntimeError('Choose a healing spellcasting source');
  const sessions=combat.classState.sorcerer.healing;
  if(sessions.length>=40)throw new CharacterRuntimeError('Close older healing spell records first');
- sessions.unshift({sharedDice:false,maxTargets:definition.maxTargets,cast:structuredClone(cast),count:definition.count+cast.castLevel-definition.level,sides:definition.sides,bonus:combatAbilityModifier(c,ability),targets:(cast.twinTargets??(definition.maxTargets>1?[]:[''])).map(name=>({name,roll:null}))});
+ const boundTarget = glyphCreature(cast);
+ sessions.unshift({sharedDice:false,maxTargets:boundTarget ? 1 : definition.maxTargets,cast:structuredClone(cast),count:definition.count+cast.castLevel-definition.level,sides:definition.sides,bonus:cast.glyphRelease?.caster.modifier ?? combatAbilityModifier(c,ability),targets:(boundTarget ? [boundTarget] : cast.twinTargets??(definition.maxTargets>1?[]:[''])).map(name=>({name,roll:null}))});
 }
 export function resolveSpellHealing(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:z.input<typeof schema>,id:string,die:(sides:number)=>number){
  const s=schema.parse(input),sessions=combat.classState.sorcerer.healing,session=sessions.find(r=>r.cast.id===s.castId);

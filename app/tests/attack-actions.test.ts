@@ -146,6 +146,56 @@ start(combination);const combo={options:{sneak:true,allyNearby:true,smite:{pool:
 combination.resolve(strike(combination,0,'damage',combo));assert.equal(combination.runtime.spellSlotsUsed[0],1);
 assert.throws(()=>combination.resolve(strike(combination,1,'damage',combo)),/already used/);assert.equal(combination.runtime.spellSlotsUsed[0],1);
 assert.equal(combination.combat.classState.attacks.action!.strikes[1].damageId,null);
+{
+  const actor = fixture([{class_id:'rogue',level:3},{class_id:'paladin',level:2},{class_id:'monk',level:5}],
+    ['sneak-attack','divine-smite','monk-extra-attack','ki','stunning-strike']);
+  start(actor);
+  actor.resolve(strike(actor,0,'attack',{rolls:[14,20], options:{mode:'advantage'}, context:{attackTarget:{target:'Guard',creature:true}}}));
+  const hit = actor.combat.classState.attacks.action!.strikes[0];
+  assert.equal(hit.markAttack?.weaponRoll?.mode, 'advantage');
+  actor.resolve({ability:'apply-self-effect',kind:'spell',name:'Poisoned after the hit',conditions:['poisoned']});
+  const riders = strike(actor,0,'damage',{options:{mode:'disadvantage',critical:true,sneak:true,stunning:true,
+    smite:{pool:'regular',level:1,undeadOrFiend:true}}});
+  assert.throws(() => actor.resolve({...riders, stunTarget:'Bystander'} as ClassCombatSelection), /creature hit by this attack/);
+  assert.equal(actor.runtime.spellSlotsUsed[0], 0);
+  assert.equal(actor.runtime.featureResources['rule:monk:ki'].used, 0);
+  const receipt = actor.resolve(riders).combat.history[0];
+  assert.equal(receipt.weaponDamageOf, hit.attackId);
+  assert.equal(receipt.target, 'Guard');
+  assert.equal(receipt.mode, 'advantage');
+  assert.deepEqual(receipt.rows.map(row => [row.damageType,row.dice.length]), [['piercing',2],['piercing',4],['radiant',6]]);
+  assert.equal(actor.runtime.spellSlotsUsed[0], 1);
+  assert.equal(actor.runtime.featureResources['rule:monk:ki'].used, 1);
+  const stun = actor.combat.classState.monk.stuns[0];
+  assert.equal(stun.target, 'Guard');
+  assert.equal(stun.id, receipt.id);
+  actor.resolve(strike(actor,1,'attack',{weaponId:'dagger',options:{delivery:'ranged'},context:{attackTarget:{target:'Guard',creature:true}}}));
+  assert.throws(() => actor.resolve(strike(actor,1,'damage',{weaponId:'dagger',options:{delivery:'melee'}})), /original attack ability, delivery and grip/);
+  assert.throws(() => actor.resolve(strike(actor,1,'damage',{weaponId:'dagger',options:{smite:{pool:'regular',level:1}}})), /a melee weapon attack/);
+  assert.throws(() => actor.resolve(strike(actor,1,'damage',{weaponId:'dagger',options:{stunning:true}})), /a melee weapon attack/);
+  actor.resolve(strike(actor,1,'damage',{weaponId:'dagger'}));
+  assert.equal(actor.runtime.spellSlotsUsed[0], 1);
+  assert.equal(actor.runtime.featureResources['rule:monk:ki'].used, 1);
+  actor.setHp(0);
+  actor.runtime.lifeStatus = actor.character.life_status = 'dying';
+  const dice = [19,7];
+  actor.resolve({ability:'monk-stun-save',effectId:stun.id,save:'roll',mode:'disadvantage',bonus:1}, sides => {
+    assert.equal(sides,20); return dice.shift()!;
+  });
+  assert.equal(actor.combat.classState.monk.stuns[0].save, 'failed');
+  assert.equal(actor.combat.classState.monk.stuns[0].roll?.total, 8);
+  assert.deepEqual(actor.combat.history[0].rows[0].dice, [19,7]);
+  assert.throws(() => actor.resolve({ability:'monk-stun-save',effectId:stun.id,save:'roll'}), /not pending/);
+  actor.setHp(100);
+  actor.runtime.lifeStatus = actor.character.life_status = 'alive';
+  turn(actor);
+  actor.resolve({ability:'stunning-strike',weaponId:'unarmed-strike',hit:true,meleeAttack:true,target:'New guard',save:'pending'});
+  const pending = actor.combat.classState.monk.stuns.at(-1)!;
+  actor.resolve({ability:'monk-stun-save',effectId:pending.id,save:'roll',mode:'advantage',bonus:2}, () => 19);
+  assert.equal(actor.combat.history[0].total, 21);
+  assert.equal(actor.combat.classState.monk.stuns.some(row => row.id === pending.id), false);
+  assert.equal(actor.runtime.featureResources['rule:monk:ki'].used, 2);
+}
 const preset = {...newPreset(), name:'Flame rapier',sourceType:'weapon' as const,sourceId:'rapier',parts:[{...newPreset().parts[0],id:'flame',name:'Flame',count:1,die:6,bonus:0,damageType:'fire' as const}]};
 const presetFighter=fixture([{class_id:'fighter',level:5}],['extra-attack-1'],{combat_state_json:JSON.stringify({...emptyCombatState(),presets:[preset]})});
 start(presetFighter);presetFighter.resolve(strike(presetFighter,0,'attack',{presetId:preset.id}));

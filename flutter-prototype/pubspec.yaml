@@ -1,0 +1,22 @@
+name: dnd_v4_prototype
+description: Standalone Flutter prototype for the D&D V4 character console.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/catalog.json
+    - assets/demo.dnd5e.json
+    - assets/river-ruins.webp
+    - assets/charcoal-leather.webp
+    - assets/ledger-icon.png

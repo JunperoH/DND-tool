@@ -15,6 +15,8 @@ import { isClockworkSpell } from '../../shared/clockwork-spells'
 import { spellTimingError } from '../../shared/spell-timing'
 import { combatSpellMethods } from './combat-costs'
 import type { CombatAction } from './combat-presets'
+import { isTrackedSummon } from '../../shared/spell-summon-state'
+import { isTrackedWard } from '../../shared/spell-ward-state'
 
 export function quickSpellOptions(character: CharacterRecord, action: CombatAction) {
   const { spell } = action
@@ -41,6 +43,7 @@ export function quickSpellOptions(character: CharacterRecord, action: CombatActi
 }
 
 export function tableSpellTargets(character: CharacterRecord, spell: NonNullable<CombatAction['spell']>, zh: boolean) {
+  if (spell.spell_id === 'symbol' || spell.spell_id === 'glyph-of-warding' || isTrackedSummon(spell.spell_id) || isTrackedWard(spell.spell_id)) return;
   const save = spellSavingThrow(spell)
   if (!save || (save.selfOnly && !save.hasDamage)) return
   const choice: SpellTargetsChoice = {

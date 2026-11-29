@@ -28,6 +28,7 @@ export const defenseSelectionSchemas = [
   z.object({ ability: z.literal('superior-hunters-defense-evasion'), ...evasionShape }),
   weaponRollSelectionSchema.omit({ ability: true, kind: true, presetId: true, weaponId: true }).extend({
     ability: z.literal('return-missile'), missileId: z.string().uuid(), weaponId: z.string().max(160).optional(),
+    distanceFeet: z.number().min(0).max(60).optional(),
     kind: z.enum(['attack', 'damage', 'miss', 'keep']),
   }),
 ] as const;
@@ -66,6 +67,10 @@ export function resolveDefenseCombat(character: CharacterRecord, current: Charac
   const returned = returnedMissileWeapon(weapon);
   if (selection.options.delivery === 'melee') throw new CharacterRuntimeError('Return the missile with a ranged attack');
   if (selection.kind === 'damage' && !selection.hit) throw new CharacterRuntimeError('Confirm this returned missile hit');
+  if (missile.attackId && ((missile.outcome === 'miss' && selection.kind === 'damage') ||
+    (missile.outcome === 'critical' && (selection.kind === 'miss' || !selection.options.critical)))) {
+    throw new CharacterRuntimeError('A returned natural 1 misses and a natural 20 is critical');
+  }
   let runtime = missile.weaponId ? current : applyCharacterRuntimeAction(current, { type: 'useFeatureResource', resourceId: 'rule:monk:ki', amount: 1 });
   const spent = !missile.weaponId;
   missile.weaponId = weapon.id;
@@ -78,7 +83,10 @@ export function resolveDefenseCombat(character: CharacterRecord, current: Charac
   } else {
     const result = resolveWeaponRoll(character, runtime, combat, returned, { ...selection, context: bindFormWeaponAttack(combat, selection.context, missile.attackId), ability: 'weapon-roll', weaponId: weapon.id,
       kind: selection.kind, options: { ...selection.options, delivery: 'ranged' },
-    }, requestId, die, equipment, 'deflected-missile', missile.attackId);
+    }, requestId, die, equipment, selection.kind === 'attack' && (selection.distanceFeet ?? 0) > 20 ?
+      'long-range-deflected-missile' : 'deflected-missile', missile.attackId);
+    result.record.weaponSequence = {id: missile.id, source: 'missile', index: 0};
+    if (selection.kind === 'damage' && missile.attackId) result.record.weaponDamageOf = missile.attackId;
     runtime = result.runtime;
     if (selection.kind === 'attack') {
       missile.attackId = requestId; missile.markAttack = result.record.markAttack;

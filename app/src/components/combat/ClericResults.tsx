@@ -32,7 +32,11 @@ function ChannelTarget(props:Props & {area:ChannelArea;index:number;target:Chann
   const [result,setResult]=useState<'roll'|'passed'|'failed'|'immune'|''>(''),[bonus,setBonus]=useState(''),[mode,setMode]=useState<'normal'|'advantage'|'disadvantage'>('normal');
   const [damageModifier,setDamageModifier]=useState<'normal'|'resistant'|'vulnerable'|'immune'>('normal'),[drop,setDrop]=useState(false),[cr,setCr]=useState('');
   const invalid=busy || !result || (result==='roll' && (!bonus.trim() || !Number.isInteger(Number(bonus)) || Math.abs(Number(bonus))>100));
-  const resolve=()=>{};
+  const resolve=()=>{
+    if (invalid || !result) return;
+    void resolution.run({ability:'channel-save',effectId:area.id,index,result,
+      bonus:result==='roll'?Number(bonus):0,mode,damageModifier,dropHeld:drop});
+  };
   const pending=target.save==='pending' && target.outcome!=='ended';
   return <div className="space-y-2 rounded border border-border bg-card p-3" data-testid={`channel-target-${index}`}>
     <h4 className="font-semibold [overflow-wrap:anywhere]">{target.name} · {outcomes[target.outcome][zh?0:1]}{target.outcome==='damage'?` ${target.damage}`:''}</h4>
