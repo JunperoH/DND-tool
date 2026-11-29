@@ -20,6 +20,8 @@ var payload []byte
 
 var versionLabel = "dev"
 
+const runtimePrefix = "dnd-v4-flutter-"
+
 func main() {
 	if err := run(); err != nil {
 		if len(os.Args) > 1 && os.Args[1] == "--smoke-export" {
@@ -39,7 +41,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "dnd-v4-flutter-")
+	dataDir := os.Getenv("DND_FLUTTER_DATA_DIR")
+	if dataDir == "" {
+		dataDir = filepath.Join(filepath.Dir(self), "Data-Flutter")
+	}
+	dataDir, err = filepath.Abs(dataDir)
+	if err != nil {
+		return err
+	}
+	dir, err := makeRuntimeDirectory(dataDir)
 	if err != nil {
 		return err
 	}
@@ -56,13 +66,35 @@ func run() error {
 			return err
 		}
 	}
+	childTemp, err := os.MkdirTemp(dir, "tmp-")
+	if err != nil {
+		return err
+	}
 	command := exec.Command(filepath.Join(dir, "DndV4Flutter.exe"), os.Args[1:]...)
 	command.Dir = dir
-	if os.Getenv("DND_FLUTTER_DATA_DIR") == "" {
-		command.Env = append(os.Environ(), "DND_FLUTTER_DATA_DIR="+filepath.Join(filepath.Dir(self), "Data-Flutter"))
-	}
+	command.Env = append(os.Environ(),
+		"DND_FLUTTER_DATA_DIR="+dataDir,
+		"TEMP="+childTemp,
+		"TMP="+childTemp,
+	)
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	return command.Run()
+}
+
+func makeRuntimeDirectory(dataDir string) (string, error) {
+	dir, err := os.MkdirTemp("", runtimePrefix)
+	if err == nil {
+		return dir, nil
+	}
+	systemTempErr := fmt.Errorf("系统临时目录：%w", err)
+	if err := os.MkdirAll(dataDir, 0700); err != nil {
+		return "", errors.Join(systemTempErr, fmt.Errorf("角色数据目录：%w", err))
+	}
+	dir, err = os.MkdirTemp(dataDir, runtimePrefix)
+	if err != nil {
+		return "", errors.Join(systemTempErr, fmt.Errorf("角色数据目录：%w", err))
+	}
+	return dir, nil
 }
 
 func extract(dir string, entry *zip.File) error {
