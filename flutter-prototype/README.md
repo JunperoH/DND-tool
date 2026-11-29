@@ -1,6 +1,6 @@
 # D&D 5e V4 · Flutter 独立版
 
-Windows x64 便携版位于仓库的 `release/DND5e-V4-Flutter-win-x64.exe`。双击打开角色列表，可创建角色、导入 V4 的 `.dnd5e.json` 或从列表载入内置演示。
+从 [v0.4 Release](https://github.com/JunperoH/DND-tool/releases/tag/v0.4) 下载 Windows x64 便携版。双击打开角色列表，可创建角色、导入 V4 的 `.dnd5e.json` 或从列表载入内置演示。
 
 - 在角色页使用「编辑角色」或「升级」。向导包含 V4 的 11 个步骤，特性、专长、法术可按已选筛查。
 - 在「规则速查」按环位查找法术，按职业和子职查找特性，按类型和子类查找装备。
