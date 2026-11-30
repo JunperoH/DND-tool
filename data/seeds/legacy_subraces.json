@@ -1,0 +1,72 @@
+[
+  {
+    "source": "SCAG",
+    "page": 110,
+    "race": "halfling",
+    "en": "Ghostwise Halfling",
+    "zh": "灵语半身人",
+    "desc_en": "A halfling lineage with a Wisdom increase and short-range telepathy.",
+    "desc_zh": "具备感知加值和短距离心灵交流能力的半身人亚种。",
+    "bonuses": [{"ability": "wis", "bonus": 1}],
+    "traits": [
+      {
+        "en": "Silent Speech",
+        "zh": "无声言语",
+        "desc_en": "Speak telepathically to one creature at a time within 30 feet if you share a language.",
+        "desc_zh": "可与 30 尺内一个与你共通语言的生物进行心灵交流，一次仅限一个对象。"
+      }
+    ]
+  },
+  {
+    "source": "EGW",
+    "page": 163,
+    "race": "elf",
+    "en": "Pallid Elf",
+    "zh": "苍白精灵",
+    "desc_en": "A Wildemount elf lineage with a Wisdom increase, heightened perception of clues and motives, and innate moon magic.",
+    "desc_zh": "威尔德蒙特的精灵亚种，感知有所提升，擅于调查和洞悉，天生会施展月之魔法。",
+    "bonuses": [{"ability": "wis", "bonus": 1}],
+    "traits": [
+      {
+        "en": "Incisive Sense",
+        "zh": "敏锐洞察",
+        "desc_en": "You have advantage on Intelligence (Investigation) and Wisdom (Insight) checks.",
+        "desc_zh": "智力（调查）与感知（洞悉）检定具有优势。"
+      },
+      {
+        "en": "Blessing of the Moon Weaver",
+        "zh": "织月者的祝福",
+        "desc_en": "Learn Light. From level 3 you can also cast Sleep, and from level 5 you can cast Invisibility on yourself. Each of the latter spells is available once per long rest. These spells use Wisdom and require no materials.",
+        "desc_zh": "学会光亮术。3 级起可施放睡眠术，5 级起可对自己施放隐形术。后两项各可每长休施放一次。这些法术使用感知，免除材料成分。",
+        "spellcasting": "wis",
+        "spells": [[1, "Light"], [3, "Sleep"], [5, "Invisibility"]]
+      }
+    ]
+  },
+  {
+    "source": "EGW",
+    "page": 164,
+    "race": "halfling",
+    "en": "Lotusden Halfling",
+    "zh": "莲穴半身人",
+    "desc_en": "A Wildemount halfling lineage with a Wisdom increase, natural magic, and woodland movement.",
+    "desc_zh": "威尔德蒙特的半身人亚种，感知有所提升，拥有自然魔法并擅长在林间穿行。",
+    "bonuses": [{"ability": "wis", "bonus": 1}],
+    "traits": [
+      {
+        "en": "Child of the Wood",
+        "zh": "林地之子",
+        "desc_en": "Learn Druidcraft. From level 3 you can also cast Entangle, and from level 5 you can cast Spike Growth. Each of the latter spells is available once per long rest. These spells use Wisdom and require no materials.",
+        "desc_zh": "学会德鲁伊伎俩。3 级起可施放纠缠术，5 级起可施放荆棘丛生。后两项各可每长休施放一次。这些法术使用感知，免除材料成分。",
+        "spellcasting": "wis",
+        "spells": [[1, "Druidcraft"], [3, "Entangle"], [5, "Spike Growth"]]
+      },
+      {
+        "en": "Timberwalk",
+        "zh": "林间行者",
+        "desc_en": "Checks to track you have disadvantage. Nonmagical plants and undergrowth do not slow your movement through difficult terrain.",
+        "desc_zh": "追踪你的检定具有劣势。穿过非魔法植物和林下灌木形成的困难地形时，无需消耗额外移动力。"
+      }
+    ]
+  }
+]

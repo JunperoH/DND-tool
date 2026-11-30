@@ -1,5 +1,5 @@
-from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from combat_navigation import ready, show_cast_record
+from tracked_fixture import action_dice, tracked_creation_body
 import json,os,uuid,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -22,11 +22,19 @@ try:
    act(id,{'ability':'spell-manual-damage','castId':cast_id,'index':0,'effect':'Wish duplicates second-level Cure Wounds','damageTriggered':True,'groups':[{'type':'force','amount':0}],'presetRolls':[[7,2]]})
    context=browser.new_context(viewport={'width':1440 if lang=='zh' else 390,'height':1000 if lang=='zh' else 844});context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click();panel=page.get_by_test_id('combat-action-spell:wish').get_by_test_id('spell-preset-healing');expect(ready(panel, interact=False)).to_be_visible()
-   ready(panel.get_by_test_id('preset-healing-die-0-0')).check();ready(panel.get_by_test_id('preset-healing-confirm')).check();ready(panel.get_by_test_id('preset-healing-replacements')).fill('9');expect(ready(panel.get_by_test_id('empower-preset-healing'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('preset-healing-replacements')).fill('1');ready(panel.get_by_test_id('empower-preset-healing')).click();expect(ready(panel.get_by_test_id('preset-healing-empowered'), interact=False)).to_contain_text('7, 2');expect(ready(panel, interact=False)).to_contain_text('1, 2')
+   panel=show_cast_record(page).get_by_test_id('spell-preset-healing');expect(ready(panel, interact=False)).to_be_visible()
+   ready(panel.get_by_test_id('preset-healing-die-0-0')).check();ready(panel.get_by_test_id('preset-healing-confirm')).check()
+   before=api(f'/characters/{id}')
+   with action_dice(page,[9]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    panel.get_by_test_id('empower-preset-healing').click()
+   assert response.value.status==400,response.value.text()
+   assert api(f'/characters/{id}')['revision']==before['revision']
+   with action_dice(page,[1]):
+    panel.get_by_test_id('empower-preset-healing').click()
+   expect(ready(panel.get_by_test_id('preset-healing-empowered'), interact=False)).to_contain_text('7, 2');expect(ready(panel, interact=False)).to_contain_text('1, 2')
    ready(panel.get_by_label(l('治疗目标','Healing target'),exact=True)).fill('Ally');ready(panel.get_by_role('button',name=l('治疗已在目标卡处理','Healing applied on target sheet'),exact=True)).click();expect(ready(panel, interact=False)).to_contain_text(l('目标治疗已确认','Target healing confirmed'))
    result=api(f'/characters/{id}');roll=json.loads(result['combat_state_json'])['classState']['spellRolls'][0]['instances'][0]['damage'];assert roll['healing'][0]['total']==7 and roll['healingRevision']==2 and roll['total']==0 and roll['healingApplied']
-   page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click();expect(ready(panel.get_by_test_id('preset-healing-empowered'), interact=False)).to_contain_text('7, 2');ready(panel).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   page.reload(wait_until='networkidle');show_cast_record(page);expect(ready(panel.get_by_test_id('preset-healing-empowered'), interact=False)).to_contain_text('7, 2');ready(panel).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
    artifacts=Path(os.environ['TEMP'])/'dnd-combat-acceptance';artifacts.mkdir(exist_ok=True);page.screenshot(path=str(artifacts/f'preset-healing-{lang}.png'));assert not errors,errors;context.close()
   browser.close()
  print('PASS preset healing UI: original healing dice, selected lower reroll, invalid die, applied revision, bilingual mobile and reload')

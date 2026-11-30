@@ -54,6 +54,10 @@ class CreationCase:
     subrace_id: str = ""
     expansion_sources: tuple[str, ...] = ()
     catalog_companion: bool = False
+    equipment_option: str | None = None
+    expected_equipment: tuple[str, ...] = ()
+    level: int = 3
+    strixhaven_feats: bool = False
 
     @property
     def character_name(self) -> str:
@@ -82,6 +86,16 @@ LEGACY_CATALOG_CASES = [
                  "scc2021-lorehold-student", expansion_sources=("EGW", "SCC")),
     CreationCase("ranger", "Ranger", "beast-master", "Tiefling", "tiefling", "Outlander", "outlander",
                  catalog_companion=True),
+    CreationCase("fighter", "Fighter", "champion", "Elf", "elf", "Soldier", "soldier",
+                 "Pallid Elf", "egw2020-pallid-elf", expansion_sources=("EGW",)),
+    CreationCase("fighter", "Fighter", "champion", "Half-Elf", "half-elf", "Gladiator", "gladiator",
+                 "High Elf Weapon Training", "scag2015-half-elf-high-elf-weapon-training",
+                 expansion_sources=("SCAG",), equipment_option="Trident|三叉戟", expected_equipment=("trident",)),
+    CreationCase("fighter", "Fighter", "champion", "Tiefling", "tiefling", "Guild Merchant", "guild-merchant",
+                 "Feral, Hellfire", "scag2015-tiefling-feral-hellfire", expansion_sources=("SCAG",),
+                 equipment_option="Mule|骡", expected_equipment=("mule", "cart")),
+    CreationCase("fighter", "Fighter", "champion", "Human", "human", "Sage", "sage",
+                 "Human Variant", "variant-human", expansion_sources=("SCC",), level=4, strixhaven_feats=True),
 ]
 
 
@@ -343,7 +357,7 @@ def select_class(page: Page, case: CreationCase) -> None:
     card.click()
     level = content.locator("select").first
     expect(level).to_be_visible()
-    level.select_option("3")
+    level.select_option(str(case.level))
     expect(next_button(page)).to_be_enabled(timeout=10_000)
 
 
@@ -398,6 +412,17 @@ def select_features(page: Page, case: CreationCase) -> None:
 
 
 def select_feats(page: Page, case: CreationCase) -> None:
+    if case.strixhaven_feats:
+        content = current_content(page)
+        content.get_by_test_id("creation-feat-strixhaven-initiate").click()
+        content.get_by_test_id("feat-option-strixhaven-college-prismari").click()
+        content.get_by_test_id("feat-option-cha").click()
+        content.get_by_role("button", name="Choose a feat" if UI_LANGUAGE == "en" else "选择专长", exact=True).click()
+        mascot = content.get_by_test_id("creation-feat-strixhaven-mascot")
+        expect(mascot.first).to_be_disabled()
+        mascot.last.click()
+        expect(next_button(page)).to_be_enabled(timeout=15_000)
+        return
     supplemental_sources = {"scag2015": "SCAG", "egw2020": "EGW", "scc2021": "SCC", "dmg2014": "DMG"}
     if case.subrace_id == "variant-human":
         feat_cards = current_content(page).locator(
@@ -451,10 +476,12 @@ def select_spells(page: Page) -> None:
     raise AssertionError(f"spell step did not become valid: {status}")
 
 
-def choose_equipment_package(page: Page) -> None:
+def choose_equipment_package(page: Page, case: CreationCase | None = None) -> None:
     content = current_content(page)
     expect(content.get_by_role("tab", name=ui_label("装备包"), exact=True)).to_be_visible()
     groups = content.get_by_role("radiogroup")
+    equipment_option = case.equipment_option if case else None
+    matched_background_option = False
     for group_index in range(groups.count()):
         group = groups.nth(group_index)
         radios = group.get_by_role("radio")
@@ -463,10 +490,15 @@ def choose_equipment_package(page: Page) -> None:
         for radio_index in range(radios.count()):
             radio = radios.nth(radio_index)
             label = radio.locator("xpath=ancestor::label[1]")
-            category_button = label.get_by_role("button")
-            if category_button.count() == 0:
+            if equipment_option and re.search(equipment_option, label.inner_text(), re.I):
                 target = radio
+                matched_background_option = True
                 break
+            category_button = label.get_by_role("button")
+            if target is None and category_button.count() == 0:
+                target = radio
+                if not equipment_option:
+                    break
         (target or radios.first).click()
 
         dialog = page.get_by_role("dialog")
@@ -480,6 +512,7 @@ def choose_equipment_package(page: Page) -> None:
             confirm.click()
             expect(dialog.first).not_to_be_visible(timeout=5_000)
 
+    assert not equipment_option or matched_background_option
     expect(next_button(page)).to_be_enabled(timeout=15_000)
 
 
@@ -488,7 +521,7 @@ def assert_persisted(case: CreationCase, character: dict[str, Any]) -> None:
     assert character["background_id"] == case.background_id
     assert character["class_id"] == case.class_id
     assert character["subclass_id"] == case.subclass_id
-    assert character["level"] == 3
+    assert character["level"] == case.level
     if case.subrace_id:
         assert character["subrace_id"] == case.subrace_id
 
@@ -497,13 +530,45 @@ def assert_persisted(case: CreationCase, character: dict[str, Any]) -> None:
     assert snapshot["backgroundId"] == case.background_id
     assert snapshot["classes"] == [{
         "classId": case.class_id,
-        "level": 3,
+        "level": case.level,
         "subclassId": case.subclass_id,
     }]
     assert snapshot["equipmentMode"] == "package"
     assert snapshot["inventory"], "starting package was not persisted"
+    assert set(case.expected_equipment).issubset({item["equipment_id"] for item in character["inventory"]})
 
     feature_choices = snapshot["featureChoices"]
+    if case.strixhaven_feats:
+        prefix = "choice--legacy--strixhaven-initiate--"
+        assert feature_choices[prefix + "college"][0]["id"] == "strixhaven-college-prismari"
+        assert set(pick["id"] for pick in feature_choices[prefix + "prismari-cantrips"]).issubset(
+            {"fire-bolt", "prestidigitation", "ray-of-frost"},
+        )
+        assert len(feature_choices[prefix + "prismari-cantrips"]) == 2
+        assert character["features"] and {"strixhaven-initiate", "strixhaven-mascot"}.issubset(
+            {feature["feature_id"] for feature in character["features"]},
+        )
+        assert any(spell["spell_id"] == "find-familiar" and spell["grant_owner_id"] == "strixhaven-mascot"
+                   for spell in character["spells"])
+    if case.race_id == "owlin":
+        assert feature_choices["choice--legacy--owlin--size"][0]["id"] == "small"
+        assert feature_choices["choice--legacy--owlin--ability-profile"][0]["id"] == "two-and-one"
+    if case.background_id == "scc2021-lorehold-student":
+        assert any(feature["feature_id"] == "strixhaven-initiate" for feature in character["features"])
+        prefix = f"choice--legacy--{case.background_id}--initiate-"
+        assert len(feature_choices[prefix + "cantrips"]) == 2
+        assert len(feature_choices[prefix + "spell"]) == 1
+        ability = feature_choices[prefix + "ability"][0]["id"]
+        spell_ids = {pick["id"] for key in ("cantrips", "spell") for pick in feature_choices[prefix + key]}
+        grants = [spell for spell in character["spells"] if spell["grant_owner_id"] == case.background_id]
+        assert {spell["spell_id"] for spell in grants} == spell_ids
+        assert all(spell["spellcasting_source"] == ability and spell["casting_origin"] == "feature" for spell in grants)
+
+    if case.subrace_id == "egw2020-pallid-elf":
+        traits = [spell for spell in character["spells"] if spell["grant_owner_type"] == "race_trait"]
+        assert {spell["spell_id"] for spell in traits} == {"light", "sleep"}
+        assert all(spell["spellcasting_source"] == "wis" for spell in traits)
+
     special_counts = {
         "lore": ("choice--class-feature--bonus-proficiencies--3--1", 3),
         "knowledge": (
@@ -577,7 +642,7 @@ def run_case(page: Page, case: CreationCase, created_ids: list[int]) -> None:
     go_next(page, "法术")
     select_spells(page)
     go_next(page, "装备")
-    choose_equipment_package(page)
+    choose_equipment_package(page, case)
     go_next(page, "确认")
 
     content = current_content(page)

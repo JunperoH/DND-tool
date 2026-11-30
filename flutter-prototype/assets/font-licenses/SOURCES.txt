@@ -1,0 +1,9 @@
+Google Fonts source revision
+5026800714d07231937d92eb4cceabf06e05d74e
+
+https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl
+
+Geist: geist/Geist[wght].ttf
+Cinzel: cinzel/Cinzel[wght].ttf
+Noto Serif SC: notoserifsc/NotoSerifSC[wght].ttf
+JetBrains Mono: jetbrainsmono/JetBrainsMono[wght].ttf

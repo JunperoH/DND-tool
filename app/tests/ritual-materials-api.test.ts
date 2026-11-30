@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 import { RITUAL_MATERIALS } from '../shared/ritual-materials.js';
@@ -8,15 +9,15 @@ const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,head
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(record:{combat_state_json:string})=>readCombatState(record.combat_state_json);
 const latest=(record:{combat_state_json:string})=>combat(record).classState.wizardRituals[0];
-async function action(id:number,selection:ClassCombatSelection,status=200){const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};const response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());
+async function action(id:number,selection:ClassCombatSelection,status=200){const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};const response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);
  if(status!==200){const after=await read(id);for(const field of ['revision','combat_state_json','gold','spell_slots_used_json'])assert.equal(after[field],before[field],field);assert.deepEqual(after.inventory,before.inventory);}
  return {record:await response.json(),command};}
-async function put(id:number,body:unknown){const response=await req(`/characters/${id}`,'PUT',body);assert.equal(response.status,200,await response.clone().text());return read(id);}
-async function runtime(id:number,body:unknown){const response=await req(`/characters/${id}/actions`,'POST',body);assert.equal(response.status,200,await response.clone().text());return read(id);}
+async function put(id:number,body:unknown){const response=await req(`/characters/${id}`,'PUT',body);await assertHttpStatus(response, 200);return read(id);}
+async function runtime(id:number,body:unknown){const response=await req(`/characters/${id}/actions`,'POST',body);await assertHttpStatus(response, 200);return read(id);}
 async function create(){const response=await req('/characters','POST',{name:'Ritual material acceptance',race_id:'human',class_id:'wizard',level:7,max_hp:40,current_hp:40,
  _classes:[{class_id:'wizard',level:7}],_features:[{feature_id:'spellcasting-wizard',name:'Spellcasting'}],_spells:[...Object.keys(RITUAL_MATERIALS),'identify'].map(spell_id=>({spell_id,spellcasting_source:'wizard',is_prepared:0})),
  _inventory:[{custom_name:'Components A',quantity:2,notes:'Actual component value confirmed at use'},{custom_name:'Components B',quantity:3},{custom_name:'Reusable brazier',quantity:1}],gold:100});
- assert.equal(response.status,201,await response.clone().text());const id=(await response.json()).id;ids.push(id);return id;}
+ await assertHttpStatus(response, 201);const id=(await response.json()).id;ids.push(id);return id;}
 const choice=(itemKey:string,quantity=1)=>({items:[{itemKey,quantity}],requirementConfirmed:true as const});
 const begin=(spellId:string,materials?:ReturnType<typeof choice>):ClassCombatSelection=>({ability:'start-wizard-ritual',spellId,bookAndComponents:true,materials});
 const finish=(ritualId:string):ClassCombatSelection=>({ability:'finish-wizard-ritual',ritualId,maintainedCasting:true});
@@ -50,7 +51,7 @@ try{
  await action(copy,finish(latest(pending.record).id));assert.equal((await read(copy)).inventory[0].quantity,1);assert.equal((await read(portable)).inventory[0].quantity,2);
  // Existing unbound, in-progress records can supply components on completion, without restarting their timer.
  const legacyDoc=structuredClone(exported);const legacyState=JSON.parse(legacyDoc.character.combat_state_json);delete legacyState.classState.wizardRituals[0].materials;legacyDoc.character.combat_state_json=JSON.stringify(legacyState);
- const legacyResponse=await req('/characters/import','POST',legacyDoc);assert.equal(legacyResponse.status,201,await legacyResponse.clone().text());const legacy=(await legacyResponse.json()).id;ids.push(legacy);
+ const legacyResponse=await req('/characters/import','POST',legacyDoc);await assertHttpStatus(legacyResponse, 201);const legacy=(await legacyResponse.json()).id;ids.push(legacy);
  await action(legacy,finish(latest(pending.record).id),400);const legacyDone=await action(legacy,{...finish(latest(pending.record).id),materials:choice((await read(legacy)).inventory[0].instance_id)});assert.equal(legacyDone.record.inventory[0].quantity,1);
  const retained=await create(),retainedBefore=await read(retained),identify=await action(retained,begin('identify'));await action(retained,finish(latest(identify.record).id));assert.deepEqual((await read(retained)).inventory,retainedBefore.inventory,'non-consumed requirements are not automatically deducted');
  console.log('PASS Ritual materials API: all four consumed-component rituals, explicit stack/value attestation, atomic multi-stack consumption, availability/tamper failures, replay, early and interrupted use, no coin substitution/refund, retained implements, import and legacy completion');

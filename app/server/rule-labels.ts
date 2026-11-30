@@ -15,6 +15,7 @@ const TAG_LABELS: Array<[string, string, string]> = [
   ['vehicles-land', 'Vehicles (Land)', '载具（陆上）'],
   ['vehicles-water', 'Vehicles (Water)', '载具（水上）'],
   ['darkvision', 'Darkvision', '黑暗视觉'],
+  ['darkvision-120', 'Darkvision 120 ft.', '黑暗视觉 120 尺'],
   ['lesser-darkvision', 'Lesser Darkvision', '次等黑暗视觉'],
   ['superiordarkvision', 'Superior Darkvision', '卓越黑暗视觉'],
   ['blindsight', 'Blindsight', '盲视'],
@@ -73,6 +74,11 @@ export function getRuleLabels(db: Database): RuleLabel[] {
     UNION ALL SELECT id, name_en, name_zh FROM damage_types
     UNION ALL SELECT id, name_en, name_zh FROM conditions
   `)) add(row.id, row.name_en, row.name_zh);
+  if (queryAll(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='monsters'").length) {
+    for (const row of queryLabels(db, "SELECT id, name_en, name_zh FROM monsters WHERE source='scc2021'")) {
+      add(row.id, row.name_en, row.name_zh);
+    }
+  }
 
   for (const [id, en, zh] of TAG_LABELS) add(id, en, zh);
   for (const [alias, id] of Object.entries(TAG_ALIASES)) {

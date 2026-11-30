@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, show_history
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -59,6 +59,7 @@ try:
     if result==63:selection['area']={'location':'Courtyard'}
     action(id,selection)
    page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
+   cast_records=[]
    for twin in [False,True]:
     if twin:turn(id);open_all(page,id,en)
     hold=page.get_by_test_id('combat-action-spell:hold-person');ready(hold.get_by_test_id('quick-slot')).select_option('regular:2')
@@ -74,8 +75,24 @@ try:
     blocks=controls.get_by_test_id('sight-other-obstruction');ready(blocks.last).check();ready(eligible).check();expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(blocks.last).uncheck();ready(eligible).check();expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_enabled();assert record(id)['revision']==before['revision']
     click(page,hold.get_by_test_id('quick-cast'));saved=state(id)['classState']['spellCasts'][0];session=next(s for s in state(id)['classState']['spellSaves'] if s['cast']['id']==saved['id']);assert len(session['targets'])==(2 if twin else 1)
     for target in session['targets']:assert target['surgeVisual']['target']==target['name'];assert target['surgeVisual']['fog'][0]['relation']=='clear'
-    assert used(id)==(2 if twin else 0);expect(hold.get_by_test_id('spell-target-visual-evidence')).to_have_count(3 if twin else 1);overflow(page)
-   action(id,{'ability':'wild-surge-time','seconds':60,'elapsedInGame':True});open_all(page,id,en);ready(page.get_by_test_id('spell-target-visual-evidence').first, interact=False);expect(page.get_by_test_id('spell-target-visual-evidence')).to_have_count(3);overflow(page);assert not errors,errors;page.close()
+    assert used(id)==(2 if twin else 0)
+    cast=page.get_by_test_id('spell-cast-dialog').get_by_test_id('exact-cast-record').filter(visible=True)
+    expect(cast).to_have_attribute('data-cast-id',saved['id'])
+    expect(cast.get_by_test_id('spell-target-visual-evidence')).to_have_count(2 if twin else 1)
+    cast_records.append((saved['id'],2 if twin else 1))
+    overflow(page)
+   action(id,{'ability':'wild-surge-time','seconds':60,'elapsedInGame':True})
+   open_all(page,id,en);show_history(page)
+   cast_name=saved['nameEn' if en else 'name']
+   label=('Cast record · ' if en else '施法记录 · ')+cast_name
+   recents=page.get_by_test_id('combat-history').get_by_role('button',name=label,exact=True)
+   expect(recents).to_have_count(2)
+   for index,(cast_id,targets) in enumerate(reversed(cast_records)):
+    recents.nth(index).click()
+    expect(cast).to_have_attribute('data-cast-id',cast_id)
+    expect(cast.get_by_test_id('spell-target-visual-evidence')).to_have_count(targets)
+    close_cast_record(page)
+   overflow(page);assert not errors,errors;page.close()
   browser.close()
  print('PASS spell/twin 03 fog UI: zh/en 1440/390 independent target evidence, blocked/unknown/other obstruction, actual casting costs and persistent historical records')
 finally:

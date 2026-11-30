@@ -1,6 +1,8 @@
 // These lists describe saves by the same creature for one casting. Repeated
 // damage can still occur without another save (for example, Wall of Fire).
 const oneSave = new Set([
+  'sapping-sting', 'magnify-gravity', 'pulse-wave', 'gravity-sinkhole', 'gravity-fissure', 'time-ravage', 'vortex-warp',
+  'temporal-shunt', 'tether-essence', 'wither-and-bloom',
   'acid-splash', 'aganazzar-scorcher', 'abi-dalzim-horrid-wilting', 'animal-friendship', 'arms-of-hadar',
   'bane', 'banishment', 'blight', 'bones-of-the-earth', 'burning-hands', 'calm-emotions', 'catapult',
   'chain-lightning', 'charm-monster', 'charm-person', 'circle-of-death', 'command', 'cone-of-cold',
@@ -22,6 +24,7 @@ const oneSave = new Set([
 ]);
 
 const untilSuccess = new Set([
+  'reality-break',
   'blinding-smite', 'blindness-deafness', 'cause-fear', 'compulsion', 'confusion', 'crown-of-madness',
   'dominate-beast', 'dominate-monster', 'dominate-person', 'enemies-abound', 'eyebite', 'fear',
   'feeblemind', 'hideous-laughter', 'hold-monster', 'hold-person', 'holy-weapon', 'immolation',
@@ -33,6 +36,7 @@ const untilSuccess = new Set([
 const initiallyFailed = new Set(['bestow-curse', 'compelled-duel', 'flesh-to-stone']);
 
 const eachTrigger = new Set([
+  'dark-star', 'ravenous-void',
   'antipathy-sympathy', 'black-tentacles', 'blade-barrier', 'call-lightning', 'cloudkill', 'contagion',
   'control-water', 'control-winds', 'cordon-of-arrows', 'create-bonfire', 'dawn', 'delayed-blast-fireball',
   'draconic-transformation', 'dragon-breath', 'dust-devil', 'earthquake', 'flaming-sphere', 'forcecage',

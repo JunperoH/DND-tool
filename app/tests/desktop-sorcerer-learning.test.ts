@@ -3,6 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { desktopCombatView } from '../server/desktop-routes.js';
+import type { desktopWizardOptions } from '../server/desktop-wizard.js';
+import type { CharacterRecord, CharacterSaveDocument } from '../shared/character-document.js';
+import type { WizardSnapshot } from '../src/stores/character-creation.js';
 import { CLOCKWORK_MAGIC } from '../shared/clockwork-spells.js';
 import { PSIONIC_SPELLS } from '../shared/psionic-spells.js';
 import { FAVORED_BY_GODS } from '../shared/sorcerer-favored.js';
@@ -19,10 +23,12 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function call(method: DesktopCall['method'], path: string, body?: unknown, status = 200) {
+type CombatView = ReturnType<typeof desktopCombatView>;
+
+async function call<T = CharacterRecord>(method: DesktopCall['method'], path: string, body?: unknown, status = 200) {
   const result = await dispatchDesktopCall(app, {method, path: `/api${path}`, body});
   assert.equal(result.status, status, JSON.stringify(result.body));
-  return result.body as Record<string, any>;
+  return result.body as T;
 }
 
 const abilityScores = {str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 18};
@@ -47,7 +53,7 @@ async function action(id: number, selection: Record<string, unknown>, status = 2
   }, status);
 }
 
-const combat = (id: number) => call('GET', `/desktop/combat/${id}`);
+const combat = (id: number) => call<CombatView>('GET', `/desktop/combat/${id}`);
 const spellIds = (rows: {id: string}[]) => rows.map(row => row.id);
 
 try {
@@ -75,33 +81,33 @@ try {
   const oldCantrip = view.psionic.rows.find((row: {spell: string}) => row.spell === 'mind-sliver');
   assert.equal(oldCantrip.current, 'friends');
   assert.deepEqual(oldCantrip.levels, []);
-  const edit = await call('GET', `/desktop/wizard/${psionic.id}`);
-  const wizard = await call('POST', `/desktop/wizard/options?id=${psionic.id}`, edit.draft);
+  const edit = await call<{ draft: WizardSnapshot }>('GET', `/desktop/wizard/${psionic.id}`);
+  const wizard = await call<ReturnType<typeof desktopWizardOptions>>('POST', `/desktop/wizard/options?id=${psionic.id}`, edit.draft);
   assert.ok(spellIds(wizard.bonusSpells).includes('friends'));
   assert.ok(!spellIds(wizard.bonusSpells).includes('mind-sliver'));
   assert.ok(!spellIds(wizard.casters[0].spells).includes('friends'));
   assert.ok(!wizard.groups.some((group: Record<string, string>) => group.owner_id === PSIONIC_SPELLS && group.choice_type === 'Spell'));
 
-  const newWizard = await call('GET', '/desktop/wizard');
+  const newWizard = await call<{ draft: WizardSnapshot }>('GET', '/desktop/wizard');
   const clockworkDraft = {
     ...newWizard.draft, characterName: 'Clockwork wizard build', raceId: 'human', backgroundId: 'sage',
     abilityMode: 'manual', baseAbilityScores: abilityScores, skillProficiencies: ['deception', 'persuasion'],
     classes: [{classId: 'sorcerer', subclassId: 'clockwork-soul', level: 1}],
     selectedSpells: ['fire-bolt', 'mage-hand', 'minor-illusion', 'prestidigitation', 'thunderwave', 'magic-missile', 'alarm'],
   };
-  const clockworkOptions = await call('POST', '/desktop/wizard/options', clockworkDraft);
+  const clockworkOptions = await call<ReturnType<typeof desktopWizardOptions>>('POST', '/desktop/wizard/options', clockworkDraft);
   assert.ok(spellIds(clockworkOptions.bonusSpells).includes('alarm'));
   assert.ok(!spellIds(clockworkOptions.casters[0].spells).includes('alarm'));
-  const clockworkPayload = await call('POST', '/desktop/wizard/payload', {draft: clockworkDraft});
+  const clockworkPayload = await call<CharacterSaveDocument>('POST', '/desktop/wizard/payload', {draft: clockworkDraft});
   const clockwork = await call('POST', '/characters', clockworkPayload, 201);
   assert.equal(clockwork.spells.find((row: {spell_id: string}) => row.spell_id === 'alarm')?.grant_owner_id, CLOCKWORK_MAGIC);
-  const clockworkEdit = await call('GET', `/desktop/wizard/${clockwork.id}`);
+  const clockworkEdit = await call<{ draft: WizardSnapshot }>('GET', `/desktop/wizard/${clockwork.id}`);
   assert.ok(!clockworkEdit.draft.selectedSpells.includes('alarm'));
   const upgraded = {
     ...clockworkEdit.draft, classes: clockworkEdit.draft.classes.map((row: object) => ({...row, level: 2})),
     selectedSpells: [...clockworkEdit.draft.selectedSpells, 'mage-armor'],
   };
-  const upgradedPayload = await call('POST', '/desktop/wizard/payload', {draft: upgraded, id: clockwork.id});
+  const upgradedPayload = await call<CharacterSaveDocument>('POST', '/desktop/wizard/payload', {draft: upgraded, id: clockwork.id});
   await call('PUT', `/characters/${clockwork.id}`, upgradedPayload);
   view = (await combat(clockwork.id)).sorcererLearning;
   assert.equal(view.psionic, undefined);

@@ -3,12 +3,14 @@ import {confusionTurnSchema} from './confusion-turn-state.js';
 import type {CombatState} from './combat.js';
 import {surgeSightChoice} from './surge-sight-state.js';
 import { z } from 'zod';
-import { spellCastRecordSchema } from './spell-cast-state.js';
+import { isSpellAreaActive, spellCastRecordSchema } from './spell-cast-state.js';
 import { spellSaveRepeatRule } from './spell-save-repeat.js';
 import { availableSaveTriggers, spellSaveTriggers } from './spell-save-triggers.js';
 import { prismaticRayRollSchema } from './prismatic-spray.js';
 import { symbolAreaSchema, symbolEventSchema } from './spell-symbol.js';
 import { wardStateSchema } from './spell-ward-state.js';
+import { realityBreakAffects, realityBreakSavePhase, realityBreakTurnSchema } from './spell-reality-break.js';
+import { nathairMischiefId, nathairPulseSchema, nathairSaveTrigger } from './spell-nathair-mischief.js';
 
 export const SAVE_ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 export const spellTargetsChoiceSchema = z.object({
@@ -41,6 +43,8 @@ export const spellSaveDamageGroupSchema = z.object({
   amount: z.number().int().min(0).max(100000), resistant: z.boolean().default(false), vulnerable: z.boolean().default(false), immune: z.boolean().default(false),
 });
 export const spellTargetSaveSchema = z.object({
+  nathairPulseNumber: z.number().int().positive().optional(),
+  nathairDirection: z.number().int().min(1).max(8).optional(),
   prismatic: prismaticRayRollSchema.optional(),
   symbolEvent: symbolEventSchema.optional(),
   trigger: z.string().min(1).max(40).optional(),
@@ -58,10 +62,14 @@ export const spellTargetSaveSchema = z.object({
 export const spellSaveSessionSchema = z.object({
   cast: spellCastRecordSchema, profile: spellSaveProfileSchema,
   symbolArea: symbolAreaSchema.optional(),
+  nathairPulse: nathairPulseSchema.optional(),
   ward: wardStateSchema.optional(),
   glyphEffectEnded: z.literal(true).optional(),
   triggerVariant: z.string().min(1).max(40).optional(),
   targets: z.array(z.object({ confusionTurns:z.array(confusionTurnSchema).max(100).optional(), name: z.string().min(1).max(100), surgeSightSourceId:z.string().uuid().optional(),surgeVisual:surgeVisualEvidenceSchema.optional(), metamagic: z.enum(['careful', 'heightened']).nullable(),
+    voidEscape: z.object({ attempt: z.number().int().positive(), helper: z.string().max(100), total: z.number().int(), passed: z.boolean() }).optional(),
+    realityBreak: realityBreakTurnSchema.optional(),
+    nathairPulseNumber: z.number().int().positive().optional(),
     triggerProgress: z.record(z.string().min(1).max(40), z.object({
       number: z.number().int().min(1), result: z.enum(['passed', 'failed', 'immune']),
       sourceNumber: z.number().int().min(1).optional(),
@@ -83,8 +91,18 @@ export function recordedSpellSaveDamageRule(session: SpellSaveSession, save: Spe
 
 /** An unresolved original save remains recordable; these rules govern new follow-up saves. */
 export function spellTargetEffectIssue(session:SpellSaveSession,index:number,combat:CombatState){
+ if(session.cast.spellId===nathairMischiefId) return nathairSaveTrigger(session,index) ? null : 'nathair-pulse-needed' as const;
+ if(session.cast.spellId==='reality-break'){
+  const target=session.targets[index];
+  if(!target)return 'target-ended' as const;
+  if(target.saves.length&&!realityBreakAffects(target))return 'target-ended' as const;
+  const phase=realityBreakSavePhase(target);
+  if(!isSpellAreaActive(session,combat)&&phase!=='break-rift')return 'area-ended' as const;
+  return phase?null:'reality-break-wait' as const;
+ }
  if(session.glyphEffectEnded)return 'area-ended' as const;
  if(session.symbolArea?.phase==='ended')return 'area-ended' as const;
+ if(session.cast.spellId==='ravenous-void'&&!isSpellAreaActive(session,combat))return 'area-ended' as const;
  const rule=spellSaveRepeatRule(session.cast.spellId), saves=session.targets[index]?.saves??[];
  if(rule==='once')return 'single-save' as const;
  const last=saves.at(-1);

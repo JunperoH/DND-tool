@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 import json
 import os
 import uuid
@@ -39,8 +39,15 @@ try:
             panel=page.get_by_test_id('guardian-controls');expect(ready(panel, interact=False)).to_be_visible();expect(ready(panel.get_by_test_id('guardian-uses'), interact=False)).to_contain_text('5/5')
             ready(panel.get_by_test_id('guardian-target')).fill('Ogre');ready(panel.get_by_test_id('guardian-size')).select_option('Huge');ready(panel.get_by_test_id('guardian-trigger-confirm')).check()
             ready(panel.get_by_test_id('guardian-distance')).fill('31');expect(ready(panel.get_by_test_id('guardian-activate'), interact=False)).to_be_disabled()
-            ready(panel.get_by_test_id('guardian-distance')).fill('30');ready(panel.get_by_test_id('guardian-save-raw')).fill('1');button=panel.get_by_test_id('guardian-activate');before=read(id)['revision']
-            assert button.bounding_box()['height']>=44;ready(button).dblclick();expect(ready(panel.get_by_test_id('guardian-followup'), interact=False)).to_be_visible();assert read(id)['revision']==before+1
+            ready(panel.get_by_test_id('guardian-distance')).fill('30')
+            button=ready(panel.get_by_test_id('guardian-activate'))
+            before=read(id)['revision']
+            expect(button).to_be_visible()
+            assert button.bounding_box()['height']>=44
+            with action_dice(page,[1]):
+                button.dblclick()
+            expect(ready(panel.get_by_test_id('guardian-followup'), interact=False)).to_be_visible()
+            assert read(id)['revision']==before+1
             expect(ready(panel.get_by_test_id('guardian-uses'), interact=False)).to_contain_text('4/5')
             follow=panel.get_by_test_id('guardian-followup');ready(follow.get_by_test_id('guardian-destination')).fill('Beside me');ready(follow.get_by_test_id('guardian-move-confirm')).check()
             ready(follow.get_by_test_id('guardian-pull-distance')).fill('26');expect(ready(follow.get_by_test_id('guardian-pull'), interact=False)).to_be_disabled();ready(follow.get_by_test_id('guardian-pull-distance')).fill('25')
@@ -48,16 +55,15 @@ try:
                 ready(follow.get_by_test_id('guardian-pull')).click()
             assert saved.value.status == 200, saved.value.text()
             expect(ready(follow.get_by_test_id('guardian-weapon'), interact=False)).to_be_visible()
-            ready(follow.get_by_test_id('armor-gauntlet-free')).check();ready(follow.get_by_test_id('quick-options')).click()
-            ready(follow.get_by_label(l('实体骰录入','Physical dice'),exact=True)).check()
-            ready(follow.get_by_label(l('实体骰类型','Physical roll kind'),exact=True)).select_option('attack')
-            ready(follow.get_by_label(l('命中合计 · 包含加值的合计','Attack total · Total including modifiers'),exact=True)).fill('30')
-            before=read(id)['revision'];ready(follow.get_by_role('button',name=l('记录并结算','Record & resolve'),exact=True)).dblclick()
+            ready(follow.get_by_test_id('armor-gauntlet-free')).check()
+            before=read(id)['revision']
+            with action_dice(page,[30],field='manual',selection_key='weapon'):
+                ready(follow.get_by_test_id('quick-attack')).dblclick()
             expect(ready(follow.get_by_test_id('quick-attack'), interact=False)).to_be_disabled();assert read(id)['revision']==before+1
             ready(follow.get_by_label(l('本击命中情况','Strike outcome'),exact=True)).select_option('hit')
-            ready(follow.get_by_label(l('实体骰类型','Physical roll kind'),exact=True)).select_option('damage')
-            ready(follow.get_by_label(l('雷霆战拳 · 雷鸣 · 包含加值的合计','Thunder Gauntlets · Thunder · Total including modifiers'),exact=True)).fill('10')
-            ready(follow.get_by_role('button',name=l('记录并结算','Record & resolve'),exact=True)).click();expect(panel.get_by_test_id('guardian-followup')).to_have_count(0)
+            with action_dice(page,[10],field='manual',selection_key='weapon'):
+                ready(follow.get_by_test_id('quick-damage')).click()
+            expect(panel.get_by_test_id('guardian-followup')).to_have_count(0)
             expect(ready(panel.get_by_test_id('guardian-receipt').first, interact=False)).to_contain_text(l('伤害 10','Damage 10'))
             page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('guardian-receipt').first, interact=False)).to_contain_text(l('伤害 10','Damage 10'));expect(ready(panel.get_by_test_id('guardian-uses'), interact=False)).to_contain_text('4/5')
             ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()

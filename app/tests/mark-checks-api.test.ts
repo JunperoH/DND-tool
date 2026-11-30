@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 import { readCombatState } from '../shared/combat.js';
@@ -13,7 +14,7 @@ const combat = (record: { combat_state_json: string }) => readCombatState(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'feature_resources_json', 'spell_slots_used_json', 'pact_slots_used']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -27,7 +28,7 @@ try {
     const response=await req('/characters','POST',{name:'Mark check API acceptance',race_id:'human',class_id:cls,level,max_hp:50,current_hp:50,
       ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":18,"cha":18}',_classes:[{class_id:cls,level}],_features:[],
       _spells:[{spell_id:spell,spellcasting_source:cls,is_prepared:1}]});
-    assert.equal(response.status,201,await response.clone().text());const id=(await response.json()).id;ids.push(id);
+    await assertHttpStatus(response, 201);const id=(await response.json()).id;ids.push(id);
     const cast=await action(id,{ability:'cast-spell',spellId:spell,pool:spell==='hex'?'pact':'regular',slotLevel:spell==='hex'?2:1,
       targetMark:{target:'Guard',eligibleCreature:true,...(spell==='hex'?{hexAbility:'wis' as const}:{})}});
     const castId=cast.command.requestId;
@@ -43,10 +44,10 @@ try {
     assert.equal(replay.status,200);assert.equal((await replay.json()).revision,checked.record.revision);
     assert.equal((await req(`/characters/${id}/actions`,'POST',{...checked.command,requestId:crypto.randomUUID()})).status,409);
     const exported=await (await req(`/characters/${id}/export`)).json();
-    const imported=await req('/characters/import','POST',exported);assert.equal(imported.status,201,await imported.clone().text());
+    const imported=await req('/characters/import','POST',exported);await assertHttpStatus(imported, 201);
     const copy=(await imported.json()).id;ids.push(copy);
     assert.deepEqual(combat(await read(copy)).classState.abilityChecks.at(-1),check);
-    const rest=await req(`/characters/${copy}/actions`,'POST',{type:'shortRest'});assert.equal(rest.status,200,await rest.clone().text());
+    const rest=await req(`/characters/${copy}/actions`,'POST',{type:'shortRest'});await assertHttpStatus(rest, 200);
     assert.equal(combat(await read(copy)).classState.targetMark?.state,'ended');
     await action(copy,selection,400);
     assert.equal(combat(await read(copy)).classState.abilityChecks.at(-1)!.original.total,check.original.total,'rest preserves past evidence');

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,7 @@ const armor = (c: {combat_state_json: string}) => state(c).classState.artificer.
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -20,14 +21,14 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 try {
   const response = await req('/characters', 'POST', {name: 'Armor Model API', race_id: 'human', class_id: 'artificer', level: 8, max_hp: 50, current_hp: 50,
     ability_scores_json: '{"str":8,"dex":14,"con":14,"int":18,"wis":13,"cha":13}',
     _classes: [{class_id: 'artificer', subclass_id: 'armorer', level: 5}, {class_id: 'wizard', level: 3}],
     _features: ['armorer--arcane-armor--lvl3', 'armorer--tools-of-the-trade--lvl3', 'armorer--armor-model--lvl3', 'armorer--extra-attack--lvl5'].map(feature_id => ({feature_id, name: feature_id})),
     _inventory: [{equipment_id: 'plate-armor', quantity: 1, is_equipped: 1}, {equipment_id: 'smiths-tools', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); const id = c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c = await response.json(); const id = c.id; ids.push(id);
   const plate = c.inventory[0].instance_id, smith = c.inventory[1].instance_id;
   c = (await action(id, {ability: 'arcane-armor', itemKey: plate, toolKey: smith, toolsHeld: true, wearingArmor: true})).record;
   const identity = armor(c).current!.id;

@@ -12,11 +12,13 @@ import '../lib/desktop_preferences.dart';
 import '../lib/native_app.dart';
 import '../lib/native_wizard.dart';
 import '../lib/portrait_file.dart';
+import '../lib/profile.dart';
 import '../lib/rules_client.dart';
 import '../lib/theme.dart';
 import 'native_cleric_bard_test.dart' show press;
+import 'native_sorcerer_learning_test.dart' show pick;
 
-Future<void> _launch(
+Future<void> _mountWorkbench(
   WidgetTester tester,
   RulesClient worker, [
   DesktopPreferences? preference,
@@ -31,7 +33,495 @@ Future<void> _launch(
   await tester.pumpAndSettle();
 }
 
+Future<void> _launch(
+  WidgetTester tester,
+  RulesClient worker, [
+  DesktopPreferences? preference,
+]) async {
+  await _mountWorkbench(tester, worker, preference);
+  await tester.tap(find.byKey(const ValueKey('open-roster')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeLookup(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip(label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'V4 moves primary links to the bottom and restores a wizard draft',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 920);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final directory = Directory.systemTemp.createTempSync('dnd-v4-nav-test-');
+      final draftFile = File('${directory.path}/wizard-new.json');
+      addTearDown(() {
+        if (draftFile.existsSync()) draftFile.deleteSync();
+        directory.deleteSync();
+      });
+      final worker = _ReferenceWorker(wizardDirectory: directory.path);
+      await _mountWorkbench(tester, worker);
+      Finder key(String id) => find.byKey(ValueKey(id));
+      bool active(String id) =>
+          tester.widget<Semantics>(key(id)).properties.selected == true;
+      Future<void> click(String id) async {
+        await tester.tap(key(id));
+        await tester.pumpAndSettle();
+      }
+
+      final bottom = key('workbench-bottom-navigation');
+      expect(bottom, findsOneWidget);
+      expect(active('open-home'), isTrue);
+      expect(tester.getTopLeft(bottom).dy, greaterThan(850));
+      expect(find.byTooltip('规则速查').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('导入存档').hitTestable(), findsOneWidget);
+      await click('open-roster');
+      expect(active('open-roster'), isTrue);
+      tester.view.physicalSize = const Size(627, 920);
+      await tester.pumpAndSettle();
+      final search = find.widgetWithText(TextField, '搜索角色、玩家或职业');
+      final sort = find.ancestor(
+        of: find.text('角色排序方式'),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is DropdownButtonFormField,
+        ),
+      );
+      expect(
+        tester.getTopLeft(sort).dy,
+        greaterThan(tester.getBottomLeft(search).dy),
+      );
+      expect(find.byTooltip('切换羊皮浅色主题').hitTestable(), findsOneWidget);
+      await click('open-create');
+      expect(active('open-create'), isTrue);
+      expect(find.byType(NativeWizard), findsOneWidget);
+
+      await tester.tap(find.text('下一步'));
+      await tester.pump();
+      expect(draftFile.existsSync(), isFalse);
+      await click('open-home');
+      expect(active('open-home'), isTrue);
+      expect(find.byType(NativeWizard), findsNothing);
+      expect(jsonMap(draftFile.readAsStringSync())['step'], 1);
+
+      tester.view.physicalSize = const Size(1120, 920);
+      await tester.pumpAndSettle();
+      expect(bottom, findsNothing);
+      expect(key('workbench-wide-links'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(active('open-create'), isTrue);
+      expect(find.text('已恢复本机草稿。'), findsOneWidget);
+      expect(find.textContaining('当前步骤 · 种族'), findsOneWidget);
+      expect(
+        worker.paths.where((path) => path == '/desktop/wizard'),
+        hasLength(2),
+      );
+    },
+  );
+
+  testWidgets('leaving a wizard via the top bar checks an unwritable draft', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1120, 920));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final directory = Directory.systemTemp.createTempSync('dnd-v4-nav-test-');
+    addTearDown(directory.deleteSync);
+    final worker = _ReferenceWorker(
+      wizardDirectory: '${directory.path}/missing',
+    );
+    await _mountWorkbench(tester, worker);
+    await tester.tap(find.byKey(const ValueKey('open-create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下一步'));
+    await tester.pump(const Duration(milliseconds: 320));
+    final roster = find.byKey(const ValueKey('open-roster'));
+    await tester.tap(roster);
+    await tester.pumpAndSettle();
+    expect(find.text('无法保存草稿'), findsOneWidget);
+    await press(tester, '取消');
+    expect(find.byType(NativeWizard), findsOneWidget);
+    await tester.tap(roster);
+    await tester.pumpAndSettle();
+    await press(tester, '离开');
+    expect(find.byType(NativeWizard), findsNothing);
+    expect(tester.widget<Semantics>(roster).properties.selected, isTrue);
+  });
+
+  testWidgets(
+    'the pinned combat overview opens concentration and edits separate temporary HP',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1230, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final worker = _ReferenceWorker(showCombatOverview: true);
+      await _launch(tester, worker);
+      await press(tester, '打开角色');
+      Finder key(String value) => find.byKey(ValueKey(value));
+      Future<void> tap(String value) async {
+        await tester.tap(key(value));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('sheet-tab-1');
+      final overview = key('combat-overview');
+      final alert = key('pending-concentration-badge');
+      expect(key('combat-health-meter'), findsOneWidget);
+      expect(key('hp-amount'), findsNothing);
+      expect(alert, findsOneWidget);
+      final top = tester.getTopLeft(overview).dy;
+      await tester.drag(key('workbench-page-scroll'), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(overview).dy, top);
+      await tap('pending-concentration-badge');
+      expect(tester.widget<ChoiceChip>(key('sheet-tab-0')).selected, isTrue);
+      expect(find.text('受伤后的专注豁免'), findsOneWidget);
+
+      await tester.enterText(key('hp-amount'), '3');
+      await tester.pumpAndSettle();
+      await tap('edit-temp-hp');
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: key('temp-hp-amount'),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text,
+        isEmpty,
+      );
+      await tester.enterText(key('temp-hp-amount'), '7');
+      await tester.pumpAndSettle();
+      await tap('gain-temp-hp');
+      expect(worker.tempActions.single, {
+        'type': 'gainTempHp',
+        'amount': 7,
+        'replace': false,
+      });
+      expect(key('temp-hp-amount'), findsNothing);
+      expect(
+        find.descendant(of: overview, matching: find.text('+7')),
+        findsOneWidget,
+      );
+      await tap('edit-temp-hp');
+      await tap('clear-temp-hp');
+      expect(worker.tempActions.last, {'type': 'clearTempHp'});
+      expect(
+        find.descendant(of: overview, matching: find.text('+7')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: key('hp-amount'),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text,
+        '3',
+      );
+
+      await tap('sheet-tab-3');
+      await tap('overview-effects');
+      expect(tester.widget<ChoiceChip>(key('sheet-tab-0')).selected, isTrue);
+      expect(find.text('状态与进阶工具'), findsOneWidget);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(627, 920);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.binding.setSurfaceSize(null);
+      await tester.pumpAndSettle();
+      final armor = tester.getRect(key('overview-armor-class'));
+      final initiative = tester.getRect(key('overview-initiative'));
+      final speed = tester.getRect(key('overview-speed'));
+      final focus = tester.getRect(key('overview-concentration'));
+      expect(initiative.width, closeTo(armor.width, 0.1));
+      expect(speed.top, closeTo(armor.top, 0.1));
+      expect(focus.left, closeTo(armor.left, 0.1));
+      expect(focus.top, greaterThan(armor.bottom));
+
+      await tester.tap(find.byTooltip('关闭工作区'));
+      await tester.pumpAndSettle();
+      await tap('sheet-tab-1');
+      final portrait = find.descendant(
+        of: find.byType(Profile),
+        matching: find.byType(CharacterPortrait),
+      );
+      final level = find.descendant(
+        of: find.byType(Profile),
+        matching: find.text('Lv.1'),
+      );
+      expect(
+        tester.getTopLeft(level).dy,
+        greaterThan(tester.getBottomLeft(portrait).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'profile sets and resets a statistic through the shared actions',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1250, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final worker = _ReferenceWorker();
+      await _launch(tester, worker);
+      await press(tester, '打开角色');
+      await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+      await tester.pumpAndSettle();
+      final toggle = find.widgetWithText(ExpansionTile, '数值覆盖');
+      await tester.ensureVisible(toggle);
+      await tester.pump();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('override-panel-armorClass'));
+      final field = find.byKey(const ValueKey('override-armorClass'));
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, '17');
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: panel, matching: find.text('保存覆盖')));
+      await tester.pumpAndSettle();
+      expect(worker.statActions.single, {
+        'type': 'setOverride',
+        'key': 'armorClass',
+        'value': 17,
+      });
+      expect(find.text('自动 10 · 当前 17'), findsOneWidget);
+      await tester.tap(
+        find.descendant(of: panel, matching: find.text('恢复自动值')),
+      );
+      await tester.pumpAndSettle();
+      expect(worker.statActions.last, {
+        'type': 'resetOverride',
+        'key': 'armorClass',
+      });
+      expect(find.text('自动 10 · 当前 10'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'profile and quick skills select checks inline and keep a folded receipt',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1360, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final worker = _ReferenceWorker(withChecks: true);
+      await _launch(tester, worker);
+      await press(tester, '打开角色');
+      final profile = find.byKey(const ValueKey('sheet-tab-1'));
+      final battle = find.byKey(const ValueKey('sheet-tab-0'));
+      final check = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        '检定项目',
+      );
+      final roll = find.widgetWithText(FilledButton, '掷检定骰');
+
+      Future<void> tapVisible(Finder finder) async {
+        await Scrollable.ensureVisible(tester.element(finder), alignment: .4);
+        await tester.pumpAndSettle();
+        await tester.tap(finder.hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await tapVisible(profile);
+      await tapVisible(find.byKey(const ValueKey('profile-skill-athletics')));
+      expect(tester.widget<ChoiceChip>(battle).selected, isTrue);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '检定'))
+            .selected,
+        isTrue,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(check).initialValue,
+        'athletics',
+      );
+      expect(worker.checkPreviews.last, containsPair('expectedRevision', 1));
+      expect(find.text('额外检定加值'), findsNothing);
+      await tapVisible(roll);
+      expect(worker.checkRolls.single, containsPair('skill', 'athletics'));
+      expect(worker.checkRolls.single, containsPair('attribute', 'str'));
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(check).initialValue,
+        'athletics',
+      );
+      expect(find.text('运动 14'), findsOneWidget);
+      expect(find.textContaining('d20 12 · 总计 14'), findsNothing);
+      await tapVisible(find.byKey(const ValueKey('ability-check-records')));
+      expect(find.textContaining('d20 12 · 总计 14'), findsOneWidget);
+      expect(worker.checkPreviews.last, containsPair('expectedRevision', 2));
+
+      await tapVisible(profile);
+      await tapVisible(find.text('被动察觉'));
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(check).initialValue,
+        'perception',
+      );
+      await tapVisible(find.widgetWithText(OutlinedButton, '运动'));
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(check).initialValue,
+        'athletics',
+      );
+
+      await pick<String>(tester, '检定项目', '工具 · 盗贼工具');
+      final toolAttribute = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        '工具检定属性',
+      );
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(toolAttribute)
+            .initialValue,
+        'str',
+      );
+      expect(tester.widget<FilledButton>(roll).onPressed, isNull);
+      final confirmTool = find.text('已确认这套工具可以使用，属性和用途符合当前场景');
+      await tapVisible(confirmTool);
+      expect(tester.widget<FilledButton>(roll).onPressed, isNotNull);
+      await pick<String>(tester, '工具检定属性', '智力');
+      expect(tester.widget<FilledButton>(roll).onPressed, isNull);
+      await tapVisible(confirmTool);
+      await tapVisible(find.text('更多检定选项'));
+      final modifier = find.widgetWithText(TextFormField, '额外检定加值');
+      await Scrollable.ensureVisible(tester.element(modifier), alignment: .4);
+      await tester.enterText(modifier, '2');
+      await tester.pumpAndSettle();
+      expect(worker.checkPreviews.last, containsPair('extraReason', '手动加值'));
+      await tapVisible(roll);
+      expect(worker.checkRolls.last, containsPair('attribute', 'int'));
+      expect(worker.checkRolls.last, containsPair('extraBonus', 2));
+      expect(worker.checkRolls.last, containsPair('extraReason', '手动加值'));
+      expect(
+        find
+            .descendant(of: modifier, matching: find.byType(EditableText))
+            .evaluate()
+            .single
+            .widget,
+        isA<EditableText>().having(
+          (field) => field.controller.text,
+          'cleared modifier',
+          isEmpty,
+        ),
+      );
+      expect(
+        worker.checkRolls.last,
+        containsPair('tool', {'itemKey': 'tool-4', 'usable': true}),
+      );
+      expect(worker.checkRolls.last.containsKey('skill'), isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'sheet navigation and management stay available after scrolling',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1040, 520));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _launch(tester, _ReferenceWorker());
+      await press(tester, '打开角色');
+      final sheet = find.byKey(const ValueKey('sheet-sticky-header'));
+      final pageScroll = find.byKey(const ValueKey('workbench-page-scroll'));
+      final backpack = find.byKey(const ValueKey('sheet-tab-3'));
+      expect(
+        find.descendant(of: backpack, matching: find.text('1')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(sheet).dy;
+      await tester.drag(pageScroll, const Offset(0, -370));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CustomScrollView>(pageScroll).controller!.offset,
+        greaterThan(40),
+      );
+      expect(tester.getTopLeft(sheet).dy, top);
+
+      await tester.tap(find.byTooltip('角色管理菜单'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制角色'), findsOneWidget);
+      await press(tester, '短休 / 长休');
+      expect(find.text('休息与生命骰'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'sheet header keeps the V4 tools reachable at desktop and narrow widths',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1360, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _launch(tester, _ReferenceWorker(useMulticlass: true));
+      await press(tester, '打开角色');
+      final header = find.byKey(const ValueKey('sheet-sticky-header'));
+      final profile = find.byKey(const ValueKey('sheet-tab-1'));
+      final rules = find.byKey(const ValueKey('sheet-rule-lookup'));
+      final hint = find.byKey(const ValueKey('sheet-rule-lookup-key'));
+      expect(
+        find.descendant(
+          of: header,
+          matching: find.text('战士 / 勇士 Lv.3 · 游荡者 Lv.2'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: profile, matching: find.text('档案')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('sheet-tab-2')),
+          matching: find.text('法术'),
+        ),
+        findsOneWidget,
+      );
+      expect(hint, findsOneWidget);
+      expect(
+        tester.getCenter(profile).dy,
+        closeTo(tester.getCenter(rules).dy, 1),
+      );
+
+      await tester.tap(profile);
+      await tester.pumpAndSettle();
+      final athletics = find.byKey(const ValueKey('profile-skill-athletics'));
+      expect(
+        find.descendant(
+          of: athletics,
+          matching: find.byIcon(Icons.casino_outlined),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.binding.setSurfaceSize(const Size(520, 900));
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(rules).tooltip, contains('快捷键 /'));
+      expect(hint, findsNothing);
+      expect(
+        tester.getTopLeft(profile).dy,
+        greaterThan(tester.getCenter(rules).dy),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(rules);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      final search = find.descendant(
+        of: dialog,
+        matching: find.byType(EditableText),
+      );
+      expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue);
+      await _closeLookup(tester, '关闭速查');
+      expect(tester.widget<ChoiceChip>(profile).selected, isTrue);
+    },
+  );
+
   testWidgets(
     'V4 roster sorts and filters multiclass cards and edits, copies and exports their own records',
     (tester) async {
@@ -43,6 +533,7 @@ void main() {
       await _launch(tester, worker);
       final fighter = find.byKey(const ValueKey('roster-card-1'));
       final wizard = find.byKey(const ValueKey('roster-card-2'));
+      final bard = find.byKey(const ValueKey('roster-card-4'));
       Future<void> activate(Finder target) async {
         await tester.ensureVisible(target);
         await tester.tap(target);
@@ -66,14 +557,34 @@ void main() {
         tester.getTopLeft(wizard).dx,
         lessThan(tester.getTopLeft(fighter).dx),
       );
+      await activate(
+        find.ancestor(
+          of: find.text('角色排序方式'),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is DropdownButtonFormField,
+          ),
+        ),
+      );
+      await activate(find.text('按姓名排序').last);
+      expect(
+        tester.getTopLeft(bard).dx,
+        lessThan(tester.getTopLeft(fighter).dx),
+      );
+      expect(
+        tester.getTopLeft(fighter).dx,
+        lessThan(tester.getTopLeft(wizard).dx),
+      );
+      expect(find.widgetWithText(ChoiceChip, '吟游诗人'), findsOneWidget);
       await activate(find.widgetWithText(ChoiceChip, '吟游诗人'));
       expect(fighter, findsNothing);
       expect(wizard, findsOneWidget);
+      expect(bard, findsOneWidget);
 
-      final search = find.widgetWithText(TextField, '搜索角色');
-      await tester.enterText(search, 'Mira Wizard');
+      final search = find.widgetWithText(TextField, '搜索角色、玩家或职业');
+      await tester.enterText(search, 'Mira Wizard Half Elf');
       await tester.pumpAndSettle();
       expect(wizard, findsOneWidget);
+      expect(bard, findsNothing);
       const dialog = BasicMessageChannel<String>(
         'dnd.prototype.files',
         StringCodec(),
@@ -100,6 +611,23 @@ void main() {
       expect(worker.paths, contains('/desktop/wizard/2'));
     },
   );
+
+  testWidgets('V4 profile shows current spell numbers and build diagnostics', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _launch(tester, _ReferenceWorker(withProfileDiagnostics: true));
+    await press(tester, '打开角色');
+    await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('智力 · 攻 +6 · DC 16 (+2)'), findsOneWidget);
+    expect(find.textContaining('DC 11'), findsNothing);
+    final diagnostics = find.byKey(const ValueKey('profile-rule-diagnostics'));
+    await tester.ensureVisible(diagnostics);
+    expect(find.text('规则诊断'), findsOneWidget);
+    expect(find.text('角色未满足兼职业的属性要求。'), findsOneWidget);
+  });
 
   testWidgets(
     'V4 rule lookup searches across categories without leaving the sheet',
@@ -135,25 +663,120 @@ void main() {
       expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
       await tester.enterText(search, '短剑 phb');
       await tester.pumpAndSettle();
-      expect(find.text('短剑 · 装备'), findsOneWidget);
+      expect(find.text('短剑'), findsOneWidget);
+      expect(find.text('短剑条目详情'), findsNothing);
+      await press(tester, '短剑');
       expect(find.text('短剑条目详情'), findsOneWidget);
-      expect(worker.paths, contains('/rules/reference/equipment/shortsword'));
+      expect(
+        worker.paths,
+        contains('/rules/reference/equipment/shortsword?presentation=1'),
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(dialog, findsNothing);
 
-      await press(tester, '角色档案');
+      await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+      await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.slash);
       await tester.pumpAndSettle();
       expect(dialog, findsOneWidget);
-      await press(tester, '关闭速查');
+      await _closeLookup(tester, '关闭速查');
       expect(dialog, findsNothing);
       expect(
         tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '角色档案'))
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '档案'))
             .selected,
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    'lookup expands ring, class and equipment folders and opens matching paths during search',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1350, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final worker = _ReferenceWorker();
+      await _launch(tester, worker);
+      await press(tester, '打开角色');
+      await press(tester, '规则速查');
+      Future<void> tap(String key) async {
+        final target = find.byKey(ValueKey(key));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('rule-category-spell');
+      final cantrips = find.byKey(const ValueKey('rule-directory-spell:0'));
+      final third = find.byKey(const ValueKey('rule-directory-spell:3'));
+      expect(
+        tester.getTopLeft(cantrips).dy,
+        lessThan(tester.getTopLeft(third).dy),
+      );
+      expect(find.text('火球术'), findsNothing);
+      await tap('rule-directory-spell:3');
+      expect(find.text('火球术'), findsOneWidget);
+      await press(tester, '火球术');
+      expect(find.text('射程'), findsOneWidget);
+      expect(find.text('150尺'), findsOneWidget);
+      expect(find.text('言语、姿势、材料'), findsOneWidget);
+      expect(find.text('升环施法'), findsOneWidget);
+      expect(find.text('每升一环，伤害增加 1d6。'), findsOneWidget);
+
+      await tap('rule-category-feature');
+      await tap('rule-directory-feature:fighter');
+      await tap('rule-directory-feature:fighter:base');
+      expect(find.text('回气'), findsOneWidget);
+
+      await tap('rule-category-equipment');
+      expect(find.text('短剑'), findsNothing);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        '军用近战 武器',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('军用近战武器'), findsOneWidget);
+      expect(find.text('短剑'), findsOneWidget);
+      expect(
+        worker.paths,
+        isNot(contains('/rules/reference/equipment/shortsword?presentation=1')),
+      );
+      await press(tester, '短剑');
+      expect(find.text('短剑条目详情'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'lookup finds fractional CR and opens a complete monster card in a narrow window',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(620, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final worker = _ReferenceWorker();
+      await _launch(tester, worker);
+      await press(tester, '打开角色');
+      await tester.tap(find.byKey(const ValueKey('sheet-rule-lookup')));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      final search = find.descendant(
+        of: dialog,
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(search, 'CR 1/4');
+      await tester.pumpAndSettle();
+      await press(tester, '骨狼');
+      expect(find.text('中型 · 不死生物 · CR 1/4'), findsOneWidget);
+      expect(find.text('感官'), findsOneWidget);
+      expect(find.text('黑暗视觉 60 尺 · 被动察觉 13'), findsOneWidget);
+      expect(find.text('钝击'), findsOneWidget);
+      expect(find.text('中毒'), findsOneWidget);
+      expect(find.text('隐匿 +4'), findsOneWidget);
+      expect(find.text('动作'), findsWidgets);
+      expect(find.textContaining('啮咬 ', findRichText: true), findsWidgets);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -166,7 +789,8 @@ void main() {
       final preference = _MemoryPreference();
       await _launch(tester, worker, preference);
       await press(tester, '打开角色');
-      await press(tester, '角色档案');
+      await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Switch to English'));
       await tester.pumpAndSettle();
       expect(preference.language, DesktopLanguage.english);
@@ -190,27 +814,33 @@ void main() {
       addTearDown(
         () => messenger.setMockDecodedMessageHandler(fileDialog, null),
       );
-      await press(tester, 'Change portrait');
+      await tester.tap(find.text('Portrait').hitTestable());
+      await tester.pumpAndSettle();
       expect(dialogCommand, 'en\nportrait');
-      expect(find.text('Human'), findsOneWidget);
-      expect(find.text('Fighter'), findsOneWidget);
-      final strength = find.widgetWithText(OutlinedButton, 'Strength');
+      expect(find.textContaining('Human · Fighter'), findsOneWidget);
+      final strength = find.byKey(const ValueKey('profile-ability-str'));
       await tester.ensureVisible(strength);
       await tester.tap(strength);
       await tester.pumpAndSettle();
-      expect(find.text('Strength · 10'), findsOneWidget);
-      expect(find.text('Base score'), findsOneWidget);
+      expect(find.text('Strength breakdown'), findsOneWidget);
+      expect(find.text('Initial allocation'), findsOneWidget);
       expect(
         Localizations.localeOf(
-          tester.element(find.byType(AlertDialog)),
+          tester.element(find.byKey(const ValueKey('ability-score-breakdown'))),
         ).languageCode,
         'en',
       );
-      await press(tester, 'Close');
+      await tester.tap(strength);
+      await tester.pumpAndSettle();
 
       await press(tester, 'Inventory');
       expect(find.text('Shortsword ×1'), findsOneWidget);
-      final item = find.widgetWithText(ExpansionTile, 'Shortsword ×1');
+      final item = find
+          .ancestor(
+            of: find.text('Shortsword ×1'),
+            matching: find.byType(V4Panel),
+          )
+          .first;
       expect(
         find.descendant(of: item, matching: find.text('Equipped')),
         findsOneWidget,
@@ -224,12 +854,20 @@ void main() {
       );
       await tester.enterText(search, '短剑 weapons handbook');
       await tester.pumpAndSettle();
-      expect(find.text('Shortsword · Equipment'), findsOneWidget);
+      expect(find.text('Shortsword'), findsOneWidget);
+      await press(tester, 'Shortsword');
       expect(find.text('A light melee weapon.'), findsOneWidget);
-      expect(find.text('Weapons'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Weapons'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Player’s Handbook 2014'), findsOneWidget);
-      expect(find.text('Damage · 1d6'), findsOneWidget);
-      await press(tester, 'Close lookup');
+      expect(find.text('Damage'), findsOneWidget);
+      expect(find.text('1d6 · Piercing'), findsOneWidget);
+      await _closeLookup(tester, 'Close lookup');
       expect(
         tester
             .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Profile'))
@@ -239,7 +877,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _launch(tester, worker, preference);
-      expect(find.text('D&D 5e Character Manager'), findsOneWidget);
+      expect(find.text('D&D 5e Character Sheets'), findsOneWidget);
       await tester.tap(find.byTooltip('切换为中文'));
       await tester.pumpAndSettle();
       expect(preference.language, DesktopLanguage.chinese);
@@ -256,8 +894,14 @@ void main() {
     final preference = _MemoryPreference();
     await _launch(tester, worker, preference);
 
-    ThemeData shellTheme() =>
-        Theme.of(tester.element(find.text('D&D 5e 角色管理器', findRichText: true)));
+    ThemeData shellTheme() {
+      final sheet = find.byKey(const ValueKey('sheet-sticky-header'));
+      final target = sheet.evaluate().isNotEmpty
+          ? sheet
+          : find.text('D&D 5e 角色卡', findRichText: true);
+      return Theme.of(tester.element(target));
+    }
+
     Future<void> toggle(String tooltip) async {
       await tester.tap(find.byTooltip(tooltip));
       await tester.pumpAndSettle();
@@ -296,27 +940,31 @@ void main() {
     await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
 
-    await press(tester, '角色档案');
-    final score = find.widgetWithText(OutlinedButton, '力量');
+    await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+    await tester.pumpAndSettle();
+    final score = find.byKey(const ValueKey('profile-ability-str'));
     await tester.ensureVisible(score);
     await tester.tap(score);
     await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
-    final details = Theme.of(tester.element(dialog));
-    expect(details.dialogTheme.backgroundColor, const Color(0xfffffdf9));
+    final breakdown = find.byKey(const ValueKey('ability-score-breakdown'));
+    expect(breakdown, findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(worker.paths, contains('/desktop/profile/2/ability-history'));
+    expect(find.text('种族加值'), findsOneWidget);
+    expect(find.text('荒野形态属性值'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.text('初始属性')).style?.color,
+      tester.widget<Text>(find.text('初始分配')).style?.color,
       const Color(0xff66594a),
     );
-    await press(tester, '关闭');
+    await tester.tap(score);
+    await tester.pumpAndSettle();
+    expect(breakdown, findsNothing);
 
     await toggle('切换黑曜暗色主题');
     expect(shellTheme().scaffoldBackgroundColor, background);
     expect(preference.mode, ThemeMode.dark);
     expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '角色档案'))
-          .selected,
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '档案')).selected,
       isTrue,
     );
     await toggle('切换羊皮浅色主题');
@@ -398,8 +1046,24 @@ void main() {
     final worker = _ReferenceWorker();
     await _launch(tester, worker);
     await press(tester, '打开角色');
-    await press(tester, '角色档案');
-    await press(tester, '更换头像');
+    await tester.tap(find.byKey(const ValueKey('sheet-tab-1')));
+    await tester.pumpAndSettle();
+    final portraitPicker = find.text('更换头像');
+    final portraitWithPicker = find.ancestor(
+      of: portraitPicker,
+      matching: find.byType(CharacterPortrait),
+    );
+    expect(portraitWithPicker, findsOneWidget);
+    final portraitButton = find.ancestor(
+      of: portraitPicker,
+      matching: find.byWidgetPredicate((widget) => widget is TextButton),
+    );
+    expect(
+      tester.getBottomRight(portraitButton).dy,
+      closeTo(tester.getBottomRight(portraitWithPicker).dy, 2),
+    );
+    await tester.tap(portraitButton.hitTestable());
+    await tester.pumpAndSettle();
     expect(worker.portraitWrites, isEmpty);
 
     await tester.runAsync(() async {
@@ -427,9 +1091,7 @@ void main() {
       await invalid.writeAsString('fake PNG file');
       await expectLater(readPortrait(invalid.path), throwsFormatException);
       chosen = source.path;
-      final picker = find.text('更换头像');
-      await tester.ensureVisible(picker);
-      await tester.tap(picker);
+      await tester.tap(portraitButton.hitTestable());
       for (
         var attempt = 0;
         attempt < 800 && worker.portraitWrites.isEmpty;
@@ -457,7 +1119,8 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('角色头像已更新'), findsOneWidget);
-    await press(tester, '移除头像');
+    await tester.tap(find.text('移除头像').hitTestable());
+    await tester.pumpAndSettle();
     expect(worker.portraitWrites, hasLength(2));
     expect(worker.portraitWrites.last, isNull);
     expect(find.text('移除头像'), findsNothing);
@@ -505,12 +1168,13 @@ class _RosterWorker extends _ReferenceWorker {
     'name': '星辉',
     'player_name': 'Mira',
     'level': 5,
-    'race_id': 'human',
+    'race_id': 'half-elf',
     'class_id': 'wizard',
-    'raceName': {'zh': '人类', 'en': 'Human'},
+    'raceName': {'zh': '半精灵', 'en': 'Half-Elf'},
+    'nameOrder': {'zh': 2, 'en': 1},
     'classNames': [
-      {'zh': '法师', 'en': 'Wizard'},
-      {'zh': '吟游诗人', 'en': 'Bard'},
+      {'id': 'wizard', 'zh': '法师', 'en': 'Wizard'},
+      {'id': 'bard', 'zh': '吟游诗人', 'en': 'Bard'},
     ],
     'status': {'hp': 7, 'maxHp': 22, 'tempHp': 3, 'life': 'alive'},
   };
@@ -529,8 +1193,21 @@ class _RosterWorker extends _ReferenceWorker {
     paths.add(path);
     return switch (path) {
       '/characters?view=status' => [
-        _ReferenceWorker.character,
+        {
+          ..._ReferenceWorker.character,
+          'nameOrder': {'zh': 1, 'en': 2},
+        },
         wizard,
+        {
+          'id': 4,
+          'name': '阿达',
+          'level': 2,
+          'class_id': 'bard',
+          'nameOrder': {'zh': 0, 'en': 0},
+          'classNames': [
+            {'id': 'bard', 'zh': '吟游诗人', 'en': 'Bard'},
+          ],
+        },
         if (copied) {...wizard, 'id': 3, 'name': '星辉副本'},
       ],
       '/characters/2' => wizard,
@@ -560,11 +1237,62 @@ class _RosterWorker extends _ReferenceWorker {
 }
 
 class _ReferenceWorker implements RulesClient {
-  _ReferenceWorker({this.extraCharacter = false});
+  _ReferenceWorker({
+    this.extraCharacter = false,
+    this.showCombatOverview = false,
+    this.useMulticlass = false,
+    this.withChecks = false,
+    this.withProfileDiagnostics = false,
+    this.wizardDirectory,
+  });
 
   final bool extraCharacter;
+  final bool showCombatOverview;
+  final bool useMulticlass;
+  final bool withChecks;
+  final bool withProfileDiagnostics;
+  final String? wizardDirectory;
+  @override
+  String get dataDirectory => wizardDirectory ?? Directory.systemTemp.path;
+  final checkPreviews = <Json>[];
+  final checkRolls = <Json>[];
+  final checkRecords = <Json>[];
+
+  Json get firstCharacter => useMulticlass
+      ? {
+          ...character,
+          'level': 5,
+          'classes': const [
+            {
+              'class_id': 'fighter',
+              'class_name_zh': '战士',
+              'class_name_en': 'Fighter',
+              'subclass_id': 'champion',
+              'subclass_name_zh': '勇士',
+              'subclass_name_en': 'Champion',
+              'level': 3,
+            },
+            {'class_id': 'rogue', 'class_name_zh': '游荡者', 'level': 2},
+          ],
+        }
+      : withProfileDiagnostics
+      ? {
+          ...character,
+          'derived': {
+            'snapshot': {
+              'warnings': ['角色未满足兼职业的属性要求。'],
+              'spellcastingStats': [
+                {'ability': 'int', 'attackBonus': 3, 'saveDC': 11},
+              ],
+            },
+          },
+        }
+      : character;
   final paths = <String>[];
   final portraitWrites = <Object?>[];
+  final statActions = <Json>[];
+  final tempActions = <Json>[];
+  int tempHp = 0;
   static const character = {
     'id': 1,
     'revision': 1,
@@ -574,6 +1302,9 @@ class _ReferenceWorker implements RulesClient {
     'current_hp': 9,
     'race_id': 'human',
     'class_id': 'fighter',
+    'derived': {
+      'defaults': {'armorClass': 10},
+    },
     'input_json': {
       'baseAbilityScores': {'str': 10},
     },
@@ -589,6 +1320,55 @@ class _ReferenceWorker implements RulesClient {
     ],
   };
   static final other = {...character, 'id': 2, 'name': '主题切换验收'};
+
+  @override
+  Future<Json> command(
+    Json row,
+    String ability, [
+    Json selection = const {},
+  ]) async {
+    if (!withChecks || ability != 'roll-ability-check')
+      throw StateError('Unexpected resolution $ability');
+    checkRolls.add(selection);
+    final name = switch (selection['skill']) {
+      'athletics' => '运动',
+      'perception' => '察觉',
+      _ => '盗贼工具',
+    };
+    checkRecords.add({
+      ...selection,
+      'id': 'check-${checkRecords.length + 1}',
+      'name': name,
+      'outcome': 'pending',
+      'original': {
+        'id': 'result-${checkRecords.length + 1}',
+        'dice': [12],
+        'total': 14,
+      },
+    });
+    return {...row, 'revision': (row['revision'] as int) + 1};
+  }
+
+  @override
+  Future<Json> action(Json row, Json command) async {
+    if (command['type'] == 'clearTempHp' || command['type'] == 'gainTempHp') {
+      tempActions.add(command);
+      tempHp = command['amount'] as int? ?? 0;
+      return {
+        ...row,
+        'temp_hp': tempHp,
+        'revision': (row['revision'] as int) + 1,
+      };
+    }
+    statActions.add(command);
+    return {
+      ...row,
+      'custom_overrides_json': command['type'] == 'setOverride'
+          ? {command['key'] as String: command['value']}
+          : <String, dynamic>{},
+      'revision': (row['revision'] as int) + 1,
+    };
+  }
 
   @override
   Future<dynamic> call(
@@ -608,22 +1388,100 @@ class _ReferenceWorker implements RulesClient {
         'revision': revision! + 1,
       };
     }
+    if (path == '/desktop/combat/1/ability-check-plan' && withChecks) {
+      final selection = jsonMap(body);
+      checkPreviews.add(selection);
+      return {
+        'mode': 'normal',
+        'originalMode': 'normal',
+        'bonus': 2,
+        'floor': 1,
+      };
+    }
     return switch (path) {
-      '/characters?view=status' => [character, if (extraCharacter) other],
-      '/characters/1' => character,
+      '/characters?view=status' => [firstCharacter, if (extraCharacter) other],
+      '/characters/1' => firstCharacter,
       '/characters/2' => other,
+      '/desktop/wizard' => {
+        'draft': <String, dynamic>{'enabledExpansionSources': <String>[]},
+        'catalogue': <String, dynamic>{},
+      },
+      '/desktop/wizard/options' => <String, dynamic>{},
       '/desktop/inventory/1' => {
         'revision': 1,
         'totalWeight': 2,
         'capacity': 150,
       },
-      '/desktop/combat/1' => <String, dynamic>{},
+      '/desktop/combat/1' => <String, dynamic>{
+        if (withProfileDiagnostics)
+          'profileProjection': {
+            'spellcasting': [
+              {
+                'castingAbility': 'int',
+                'attackBonus': 6,
+                'dc': 16,
+                'equipmentBonus': 2,
+              },
+            ],
+          },
+        if (withChecks)
+          'checks': {
+            'abilityCheck': {'revision': checkRecords.length + 1},
+            'skills': {
+              'athletics': ['str', '运动', 'Athletics'],
+              'perception': ['wis', '察觉', 'Perception'],
+            },
+            'records': checkRecords.toList(),
+            'toolCheck': {
+              'options': [
+                {
+                  'itemKey': 'tool-4',
+                  'name': '盗贼工具',
+                  'nameEn': "Thieves' Tools",
+                },
+              ],
+            },
+          },
+        if (showCombatOverview) ...{
+          'vitals': {'hp': 9, 'maxHp': 9, 'tempHp': tempHp},
+          'concentration': 'fog-cloud',
+          'concentrationTracker': {
+            'options': [
+              {'id': 'fog-cloud', 'name': '云雾术', 'nameEn': 'Fog Cloud'},
+            ],
+          },
+          'concentrationCheck': {
+            'id': 'check-1',
+            'pending': true,
+            'status': 'unrolled',
+            'focusName': '云雾术',
+            'dc': 10,
+            'damage': 3,
+          },
+        },
+      },
       '/desktop/combat/2' => {
+        'profileProjection': {
+          'form': 'wild-shape',
+          'abilityScores': {'str': 18},
+        },
         'savingThrows': {
           'options': {
             'dex': {'modifier': 2, 'total': 2},
           },
         },
+      },
+      '/desktop/profile/1/ability-history' ||
+      '/desktop/profile/2/ability-history' => {
+        'initial': {'str': 10},
+        'calculated': {'str': 11},
+        'verified': true,
+        'changes': [
+          {
+            'kind': 'ancestry',
+            'amounts': {'str': 1},
+          },
+        ],
       },
       '/rules/reference?directory=1' => [
         {
@@ -633,6 +1491,35 @@ class _ReferenceWorker implements RulesClient {
           'name_en': 'Fireball',
           'level': 3,
           'source': 'phb',
+          'directory': [
+            {'id': '3', 'zh': '3环', 'en': 'Level 3', 'order': 3},
+          ],
+        },
+        {
+          'kind': 'spell',
+          'id': 'fire-bolt',
+          'name_zh': '火焰箭',
+          'name_en': 'Fire Bolt',
+          'level': 0,
+          'source': 'phb',
+          'directory': [
+            {'id': '0', 'zh': '戏法', 'en': 'Cantrips', 'order': 0},
+          ],
+        },
+        {
+          'kind': 'feature',
+          'id': 'second-wind',
+          'name_zh': '回气',
+          'name_en': 'Second Wind',
+          'directory': [
+            {'id': 'fighter', 'zh': '战士', 'en': 'Fighter'},
+            {
+              'id': 'base',
+              'zh': '基础职业特性',
+              'en': 'Base class features',
+              'order': -1,
+            },
+          ],
         },
         {
           'kind': 'equipment',
@@ -652,17 +1539,78 @@ class _ReferenceWorker implements RulesClient {
             },
           ],
         },
+        {
+          'kind': 'monster',
+          'id': 'test-skeletal-wolf',
+          'name_zh': '骨狼',
+          'name_en': 'Skeletal Wolf',
+          'cr': 0.25,
+        },
       ],
-      '/rules/reference/spell/fireball' => {
+      '/rules/reference/spell/fireball?presentation=1' => {
         'name_zh': '火球术',
         'description_zh': '火球术条目详情',
+        'presentation': {
+          'zh': {
+            'kind': 'rule',
+            'facts': [
+              {'label': '施法时间', 'value': '1个动作'},
+              {'label': '射程', 'value': '150尺'},
+              {'label': '成分', 'value': '言语、姿势、材料'},
+            ],
+            'blocks': [
+              {'kind': 'paragraph', 'text': '火球术条目详情'},
+            ],
+            'material': '蝙蝠粪和硫磺',
+            'upcast': '每升一环，伤害增加 1d6。',
+          },
+        },
       },
-      '/rules/reference/equipment/shortsword' => {
+      '/rules/reference/equipment/shortsword?presentation=1' => {
         'name_zh': '短剑',
         'name_en': 'Shortsword',
-        'description_zh': '短剑条目详情',
-        'description_en': 'A light melee weapon.',
-        'damage_dice': '1d6',
+        'presentation': {
+          'zh': {
+            'kind': 'rule',
+            'facts': [
+              {'label': '伤害', 'value': '1d6 · 穿刺'},
+            ],
+            'blocks': [
+              {'kind': 'paragraph', 'text': '短剑条目详情'},
+            ],
+          },
+          'en': {
+            'kind': 'rule',
+            'facts': [
+              {'label': 'Damage', 'value': '1d6 · Piercing'},
+            ],
+            'blocks': [
+              {'kind': 'paragraph', 'text': 'A light melee weapon.'},
+            ],
+          },
+        },
+      },
+      '/rules/reference/monster/test-skeletal-wolf?presentation=1' => {
+        'presentation': {
+          'zh': {
+            'kind': 'monster',
+            'summary': ['中型 · 不死生物 · CR 1/4', 'AC 12 · HP 11 (2d8 + 2)'],
+            'facts': [
+              {'label': '感官', 'value': '黑暗视觉 60 尺 · 被动察觉 13'},
+              {'label': '熟练项', 'value': '隐匿 +4'},
+              {'label': '伤害易伤', 'value': '钝击'},
+              {'label': '状态免疫', 'value': '中毒'},
+            ],
+            'sections': [
+              {
+                'label': '动作',
+                'entries': [
+                  {'name': '啮咬', 'desc': '对一个目标进行近战攻击。'},
+                ],
+              },
+            ],
+          },
+        },
       },
       _ => throw StateError('Unexpected test route $method $path'),
     };

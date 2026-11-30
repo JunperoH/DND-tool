@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import { UNARMED_STRIKE } from '../shared/martial-arts.js';
 import { DOMAIN_FEATURES } from '../shared/cleric-domain-effects.js';
@@ -12,14 +13,14 @@ async function req(path:string,method='GET',body?:unknown){return fetch(base+pat
 async function read(id:number){return (await req(`/characters/${id}`)).json();}
 const state=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 async function act(id:number,selection:ClassCombatSelection,status=200){const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};
-  const response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());
+  const response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);
   if(status!==200){const after=await read(id);for(const k of ['revision','combat_state_json','spell_slots_used_json','feature_resources_json','current_hp'])assert.deepEqual(after[k],before[k]);}
   return {record:await response.json(),command};}
 async function create(classId:string,level:number,features:string[],extra={},formId='brown-bear'){
   const response=await req('/characters','POST',{name:'Natural class acceptance',race_id:'human',class_id:'druid',level:level+2,max_hp:30,current_hp:21,
     ability_scores_json:'{"str":14,"dex":14,"con":14,"int":12,"wis":18,"cha":16}',_classes:[{class_id:'druid',level:2},{class_id:classId,level}],
     _features:[F.wildShape,F.circleForms,F.combatWildShape,...features].map(feature_id=>({feature_id,name:feature_id})),...extra});
-  assert.equal(response.status,201,await response.clone().text());const r=await response.json();ids.push(r.id);
+  await assertHttpStatus(response, 201);const r=await response.json();ids.push(r.id);
   await act(r.id,{ability:'wild-shape',formId,timing:'bonus',seen:true,mergeEquipment:true});return r.id as number;
 }
 async function attack(id:number,rolls=[20]){const c=await read(id),f=state(c).classState.druid.shape!,a=f.form.actions.find(a=>a.nameEn==='Bite')!;

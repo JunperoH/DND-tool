@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ const ritual = (c: {combat_state_json: string}) => state(c).classState.artificer
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -19,7 +20,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 const features = ['artificer--spellcasting--lvl1', 'spellcasting-wizard'].map(feature_id => ({feature_id, name: feature_id}));
 try {
   const response = await req('/characters', 'POST', {name: 'Artificer ritual API', race_id: 'human', class_id: 'artificer', level: 8, max_hp: 45, current_hp: 45,
@@ -27,7 +28,7 @@ try {
     _classes: [{class_id: 'artificer', level: 5}, {class_id: 'wizard', level: 3}], _features: features,
     _spells: [...['alarm', 'detect-magic', 'identify', 'magic-mouth'].map(spell_id => ({spell_id, spellcasting_source: 'artificer', is_prepared: 1})), {spell_id: 'comprehend-languages', spellcasting_source: 'wizard', is_prepared: 0}],
     _inventory: [{equipment_id: 'thieves-tools', quantity: 1}, {equipment_id: 'dagger', quantity: 1}, {custom_name: '100 gp pearl and owl feather', quantity: 1}, {custom_name: '10 gp jade dust and honeycomb', quantity: 2}]});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); const id = c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c = await response.json(); const id = c.id; ids.push(id);
   const tool = c.inventory[0].instance_id, pearl = c.inventory[2].instance_id, dust = c.inventory[3].instance_id;
   const focus = {itemKey: tool, held: true};
   const material = (itemKey: string) => ({...focus, materials: {requirementsConfirmed: true, items: [{itemKey, quantity: 1}]}});
@@ -108,10 +109,10 @@ try {
   assert.equal(ritual(c).status, 'interrupted'); await action(id, finish(), 400);
   c = (await action(id, begin('alarm'))).record; assert.equal(ritual(c).elapsed, 0);
   const toolId = c.inventory.find((i: {instance_id: string}) => i.instance_id === tool).id;
-  const removed = await req(`/characters/${id}/inventory/${toolId}`, 'DELETE'); assert.equal(removed.status, 200, await removed.clone().text());
+  const removed = await req(`/characters/${id}/inventory/${toolId}`, 'DELETE'); await assertHttpStatus(removed, 200);
   c = await read(id); assert.equal(ritual(c).status, 'interrupted'); assert.equal(state(c).concentration, '');
   const exportResponse = await req(`/characters/${id}/export`); assert.equal(exportResponse.status, 200);
-  const imported = await req('/characters/import', 'POST', await exportResponse.json()); assert.equal(imported.status, 201, await imported.clone().text()); const copy = await imported.json(); ids.push(copy.id);
+  const imported = await req('/characters/import', 'POST', await exportResponse.json()); await assertHttpStatus(imported, 201); const copy = await imported.json(); ids.push(copy.id);
   assert.deepEqual(state(copy).classState.artificer.rituals, state(c).classState.artificer.rituals);
   console.log('PASS artificer ritual API: exhausted slots, progress/finish/concentration, retained and consumed components, replay/rollback, target history, multiclass, rest/source/focus interruption, reload and import');
 } finally {for (const id of ids) await req(`/characters/${id}`, 'DELETE');}

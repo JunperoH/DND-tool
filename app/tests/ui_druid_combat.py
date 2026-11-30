@@ -13,7 +13,7 @@ ids = []
 features = ['wild-shape-cr-1-4-or-below-no-flying-or-swim-speed', 'wild-shape-cr-1-2-or-below-no-flying-speed',
             'moon--combat-wild-shape--lvl2', 'moon--circle-forms--lvl2', 'moon--primal-strike--lvl6']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -38,10 +38,11 @@ def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
     ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
     show_action(page, ability='wild-shape')
-def save(page, button):
-    with page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST') as response:
+def save(page, button, rolls=None, *, field='rolls'):
+    with action_dice(page, rolls, field=field), page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST') as response:
         ready(button).click()
     assert response.value.status == 200, response.value.text()
+    return response.value.request.post_data_json
 def overflow(page): assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
 
 try:
@@ -70,24 +71,20 @@ try:
         ready(natural.get_by_label('形态攻击目标', exact=True)).fill('食人魔')
         save(page, natural.get_by_role('button', name='开始多重攻击', exact=True))
         expect(ready(natural.get_by_test_id('natural-sequence'), interact=False)).to_be_visible()
-        ready(natural.get_by_label('形态攻击实体骰', exact=True)).fill('20')
-        save(page, natural.get_by_test_id('natural-strike-0').get_by_role('button', name='命中 +5', exact=True))
+        save(page, natural.get_by_test_id('natural-strike-0').get_by_role('button', name='命中 +5', exact=True), [20])
         expect(ready(natural.get_by_test_id('natural-strike-0'), interact=False)).to_contain_text('d20 = 20')
-        ready(natural.get_by_label('形态攻击实体骰', exact=True)).fill('3, 4')
-        save(page, natural.get_by_test_id('natural-strike-0').get_by_role('button', name='暴击伤害', exact=True))
+        save(page, natural.get_by_test_id('natural-strike-0').get_by_role('button', name='暴击伤害', exact=True), [3, 4])
         assert state(bear)['history'][0]['total'] == 11
         open_all(page, bear)
         expect(ready(natural.get_by_test_id('natural-strike-0'), interact=False)).to_contain_text('伤害已记录')
         expect(ready(natural.get_by_test_id('natural-strike-0').get_by_role('button', name='暴击伤害', exact=True), interact=False)).to_be_disabled()
         ready(natural.get_by_label('形态攻击目标', exact=True)).fill('地精')
-        ready(natural.get_by_label('形态攻击实体骰', exact=True)).fill('1')
-        save(page, natural.get_by_test_id('natural-strike-1').get_by_role('button', name='命中 +5', exact=True))
+        save(page, natural.get_by_test_id('natural-strike-1').get_by_role('button', name='命中 +5', exact=True), [1])
         expect(ready(natural.get_by_test_id('natural-strike-1').get_by_role('button', name='命中伤害', exact=True), interact=False)).to_be_disabled()
         save(page, natural.get_by_test_id('natural-strike-1').get_by_role('button', name='未命中／跳过', exact=True))
         api(f'/characters/{bear}/actions', 'POST', {'type': 'takeDamage', 'amount': 20}); turn(bear); open_all(page, bear)
         ready(controls.get_by_label('形态治疗法术位', exact=True)).select_option('regular:2')
-        ready(controls.get_by_label('形态治疗实体骰', exact=True)).fill('4, 5')
-        save(page, controls.get_by_test_id('heal-wild-shape'))
+        save(page, controls.get_by_test_id('heal-wild-shape'), [4, 5])
         expect(ready(controls.get_by_test_id('form-hp'), interact=False)).to_contain_text('23/34')
         assert state(bear)['history'][0]['total'] == 9 and json.loads(record(bear)['spell_slots_used_json'])[1] == 1
         overflow(page)
@@ -96,9 +93,10 @@ try:
         close_reference(page)
         ready(page.get_by_test_id('rest-controls').locator('summary')).click()
         pool = page.get_by_test_id('hit-dice-wild-shape:brown-bear')
-        expect(ready(pool, interact=False)).to_be_visible(); ready(pool.get_by_label('骰点', exact=True)).fill('4')
-        save(page, pool.get_by_role('button'))
-        expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('30')
+        expect(ready(pool, interact=False)).to_be_visible()
+        spent = save(page, pool.get_by_role('button'))
+        assert spent['classId'] == 'wild-shape:brown-bear' and 1 <= spent['roll'] <= 10
+        expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text(str(min(34, 23 + spent['roll'] + 3)))
         assert shape(bear)['hitDiceUsed'] == 1 and record(bear)['hit_dice_used'] == 0
         ready(page.get_by_test_id('long-rest')).click()
         expect(ready(page.get_by_test_id('recover-hit-dice-druid'), interact=False)).to_be_visible()
@@ -111,15 +109,13 @@ try:
         ready(controls.get_by_label('荒野形态选择', exact=True)).select_option('giant-spider')
         ready(controls.get_by_label('角色曾经见过这种野兽', exact=True)).check(); save(page, controls.get_by_test_id('assume-wild-shape'))
         ready(natural.get_by_label('形态攻击目标', exact=True)).fill('地精甲')
-        ready(natural.get_by_label('形态攻击实体骰', exact=True)).fill('4, 4')
-        save(page, natural.get_by_test_id('natural-giant-spider:action:0').get_by_role('button', name='暴击伤害', exact=True))
+        save(page, natural.get_by_test_id('natural-giant-spider:action:0').get_by_role('button', name='暴击伤害', exact=True), [4, 4])
         venom = page.get_by_test_id('venom-result'); expect(ready(venom, interact=False)).to_contain_text('2d8')
         turn(spider); open_all(page, spider)
         save(page, controls.get_by_test_id('end-wild-shape'))
         expect(ready(venom, interact=False)).to_be_visible()
         ready(venom.get_by_label('毒素豁免结果', exact=True)).select_option('passed')
-        ready(venom.get_by_label('毒素实体骰', exact=True)).fill('3, 4')
-        ready(venom.get_by_label('抗性', exact=True)).check(); save(page, venom.get_by_test_id('roll-venom'))
+        ready(venom.get_by_label('抗性', exact=True)).check(); save(page, venom.get_by_test_id('roll-venom'), [3, 4])
         expect(ready(venom.get_by_test_id('venom-damage'), interact=False)).to_contain_text('7 → 实际 1')
         ready(venom.get_by_label('本次毒伤使目标降至 0 生命', exact=True)).check(); save(page, venom.get_by_test_id('apply-venom'))
         expect(ready(venom, interact=False)).to_contain_text('中毒持续 1 小时')
@@ -134,14 +130,12 @@ try:
         ready(mc.get_by_label('Wild Shape form', exact=True)).select_option('giant-spider')
         ready(mc.get_by_label('My character has seen this beast before', exact=True)).check(); save(mobile, mc.get_by_test_id('assume-wild-shape'))
         mn = mc.get_by_test_id('natural-actions'); ready(mn.get_by_label('Form attack target', exact=True)).fill('Goblin B')
-        ready(mn.get_by_label('Physical form attack dice', exact=True)).fill('12')
         web = mn.get_by_test_id('natural-giant-spider:action:1')
-        save(mobile, web.get_by_role('button', name='Attack +5', exact=True))
+        save(mobile, web.get_by_role('button', name='Attack +5', exact=True), [12])
         expect(ready(web.get_by_role('button', name='Attack +5', exact=True), interact=False)).to_be_disabled()
         expect(ready(web.get_by_role('button', name='Check recharge', exact=True), interact=False)).to_be_disabled()
         turn(spider); open_all(mobile, spider, True)
-        ready(web.get_by_label('Physical recharge die', exact=True)).fill('5')
-        save(mobile, web.get_by_role('button', name='Check recharge', exact=True))
+        save(mobile, web.get_by_role('button', name='Check recharge', exact=True), 5, field='roll')
         expect(ready(web.get_by_test_id('form-recharge'), interact=False)).to_contain_text('Ready')
         overflow(mobile); ready(mc).scroll_into_view_if_needed()
         mobile.screenshot(path=str(artifacts / 'druid-mobile-en.png'), full_page=True)

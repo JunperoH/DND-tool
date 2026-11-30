@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 import json,os,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -17,10 +17,17 @@ try:
    for i in range(2):api(f'/characters/{id}/actions','POST',{'type':'recordDeathSave','outcome':'failure'})
    context=browser.new_context(viewport={'width':1440 if lang=='zh' else 390,'height':1000 if lang=='zh' else 844});context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')");page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(f'{UI}/characters/{id}',wait_until='networkidle');panel=page.get_by_test_id('favored-death')
-   ready(panel.get_by_test_id('death-roll-manual')).check();ready(panel.get_by_test_id('death-roll-die')).fill('21');expect(ready(panel.get_by_test_id('death-roll-submit'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('death-roll-die')).fill('4');ready(panel.get_by_test_id('death-roll-submit')).click()
+   before=api(f'/characters/{id}')
+   with action_dice(page,[21]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    ready(panel.get_by_test_id('death-roll-submit')).click()
+   assert response.value.status==400,response.value.text()
+   assert api(f'/characters/{id}')['revision']==before['revision']
+   with action_dice(page,[4]):
+    panel.get_by_test_id('death-roll-submit').click()
    expect(ready(panel.get_by_test_id('death-favor-use'), interact=False)).to_be_visible();assert api(f'/characters/{id}')['death_save_failures']==2
    page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('death-favor-use'), interact=False)).to_be_visible()
-   ready(panel.get_by_test_id('death-favor-manual')).check();ready(panel.get_by_test_id('death-favor-dice')).fill('4 4');ready(panel.get_by_test_id('death-favor-use')).click()
+   with action_dice(page,[4,4]):
+    panel.get_by_test_id('death-favor-use').click()
    expect(ready(panel.get_by_test_id('death-roll-result'), interact=False)).to_contain_text('12');expect(panel.get_by_test_id('death-favor-use')).to_have_count(0)
    result=api(f'/characters/{id}');assert result['life_status']=='dying' and result['death_save_failures']==2 and result['death_save_successes']==1
    page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('death-roll-result'), interact=False)).to_contain_text('4, 4');ready(panel).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

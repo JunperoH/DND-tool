@@ -9,6 +9,8 @@ import { formHasTrait, relentlessThreshold } from '../shared/druid-battle-state.
 import { formEquipmentMode } from '../shared/druid-equipment-state.js';
 import { naturalMelee } from '../shared/druid-economy.js';
 import { naturalHitProfile } from '../shared/druid-hit-effects.js';
+import { naturalAttackAbility } from '../shared/natural-class-combat.js';
+import { tranceMinimum } from '../shared/trance-order-state.js';
 import { venomProfiles } from '../shared/druid-rider-state.js';
 import { druidMovement } from '../shared/druid-view.js';
 import { hasteLethargy } from '../shared/haste-state.js';
@@ -55,6 +57,8 @@ export function desktopDruid(original: CharacterRecord, character: CharacterReco
     hit: naturalHitProfile(shape.form, entry),
     creatureOnly: /\bone creature\b/i.test(entry.descriptionEn) || shape.form.id === 'stirge',
     melee: naturalMelee(entry),
+    strengthChoice: entry.damage.length > 0 && naturalMelee(entry) && naturalAttackAbility(shape.form, entry) === null &&
+      (hasCombatFeature(character, 'barbarian', 1, 'rage') || hasCombatFeature(character, 'barbarian', 2, 'reckless-attack')),
     ignites: shape.form.id === 'fire-elemental' && entry.nameEn === 'Touch',
     venom: venom?.action === entry.nameEn ? venom : undefined,
   })) ?? [];
@@ -81,6 +85,7 @@ export function desktopDruid(original: CharacterRecord, character: CharacterReco
     canHeal: hasCombatFeature(original, 'druid', 2, DRUID_FEATURES.combatWildShape),
     formActionSources: active && action ? (['normal', 'surge'] as const).filter(source => !formActionIssue(combat, source)) : [],
     formActions,
+    attackMinimum: tranceMinimum(character, combat),
     packTactics: formHasTrait(shape?.form, 'Pack Tactics'),
     bloodFrenzy: formHasTrait(shape?.form, 'Blood Frenzy'),
     canUseOpportunity: active && !cannotAct(character, combat) && !combat.classState.reactionUsed && !isSurprised(combat),

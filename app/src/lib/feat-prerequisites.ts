@@ -1,4 +1,5 @@
 import type {FeatData} from '../engine/types.js'
+import { STRIXHAVEN_INITIATE } from '../engine/strixhaven.js'
 type FeatSummary=Pick<FeatData,'prerequisite_en'|'prerequisite_zh'|'ability_increase_json'>
 import {
   ABILITY_KEYS,
@@ -45,6 +46,8 @@ export interface FeatPrerequisiteContext {
   canCastSpell: boolean
   hasSpellcastingFeature?: boolean
   raceIds?: readonly string[]
+  characterLevel?: number
+  featIds?: readonly string[]
 }
 
 export interface FeatPrerequisiteResult {
@@ -130,6 +133,16 @@ export function checkFeatPrerequisites(
 ): FeatPrerequisiteResult {
   const prerequisite = feat.prerequisite_en?.trim() ?? ''
   if (!prerequisite) return { met: true, reasons: [] }
+
+  const collegeFeat = prerequisite.match(/^Level (\d+) and Strixhaven Initiate$/i)
+  if (collegeFeat) {
+    const minimum = Number(collegeFeat[1])
+    const reasons = [
+      ...((context.characterLevel ?? 0) < minimum ? [`需要角色达到 ${minimum} 级`] : []),
+      ...(!context.featIds?.includes(STRIXHAVEN_INITIATE) ? ['需要斯翠海文启蒙专长'] : []),
+    ]
+    return { met: reasons.length === 0, reasons }
+  }
 
   const abilityPair = prerequisite.match(
     /^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) or (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) (\d+) or higher$/i,

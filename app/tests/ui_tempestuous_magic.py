@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -54,10 +54,13 @@ try:
    row=page.get_by_test_id('combat-action-spell:thunderwave');panel=row.get_by_test_id('tempestuous-controls');ready(panel.get_by_test_id('tempestuous-enable')).check()
    ready(row.get_by_test_id('quick-slot')).select_option(index=1)
    expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('tempestuous-route')).fill('Ground to balcony');ready(panel.get_by_test_id('tempestuous-confirm')).check();ready(panel.get_by_test_id('tempestuous-timing')).select_option('before');ready(row.get_by_test_id('quick-cast')).click()
+   close_cast_record(page)
    expect(ready(panel.get_by_test_id('tempestuous-receipt'), interact=False)).to_contain_text('Ground to balcony');assert state(id)['classState']['attacks']['bonusUsed']
    ready(panel.get_by_test_id('tempestuous-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('tempestuous-en.png' if en else 'tempestuous-zh.png')))
    open_all(page,id,en);expect(ready(panel.get_by_test_id('tempestuous-receipt'), interact=False)).to_contain_text('Ground to balcony');assert 'primordial' in record(id)['derived']['snapshot']['languages']
-   turn(id);open_all(page,id,en);ready(row.get_by_test_id('quick-slot')).select_option(index=1);ready(row.get_by_test_id('quick-cast')).click();expect(ready(panel.get_by_test_id('tempestuous-after'), interact=False)).to_be_visible()
+   turn(id);open_all(page,id,en);ready(row.get_by_test_id('quick-slot')).select_option(index=1);ready(row.get_by_test_id('quick-cast')).click()
+   close_cast_record(page)
+   expect(ready(panel.get_by_test_id('tempestuous-after'), interact=False)).to_be_visible()
    open_all(page,id,en);expect(ready(panel.get_by_test_id('tempestuous-after'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('tempestuous-route')).fill('Balcony to ground');ready(panel.get_by_test_id('tempestuous-feet')).fill('7');ready(panel.get_by_test_id('tempestuous-confirm')).check();ready(panel.get_by_test_id('tempestuous-after')).click()
    expect(panel.get_by_test_id('tempestuous-after')).to_have_count(0);expect(ready(panel.get_by_test_id('tempestuous-receipt'), interact=False)).to_contain_text('Balcony to ground');assert state(id)['classState']['spellCasts'][0]['tempestuous']['timing']=='after'
    assert not errors,errors;page.close()

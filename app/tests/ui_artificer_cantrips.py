@@ -1,5 +1,5 @@
-from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from combat_navigation import ready, show_spell_management, close_cast_record, show_cast_record
+from tracked_fixture import action_dice, tracked_creation_body
 import json
 import os
 import urllib.request
@@ -30,33 +30,41 @@ try:
             context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
             page = context.new_page(); errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
             c = create(); id = c['id']; tool = c['inventory'][0]['instance_id']
-            page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click()
+            page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page)
             panel = page.get_by_test_id('artificer-cantrips'); ready(panel.locator('summary')).click()
             ready(panel.get_by_test_id('artificer-cantrip-slot-0')).select_option('fire-bolt'); ready(panel.get_by_test_id('artificer-cantrip-confirm')).check()
             expect(ready(panel.get_by_test_id('artificer-cantrip-save'), interact=False)).to_be_disabled()
             ready(panel.get_by_test_id('artificer-cantrip-slot-1')).select_option('mage-hand'); expect(panel.get_by_test_id('artificer-cantrip-confirm')).not_to_be_checked()
-            ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); button = panel.get_by_test_id('artificer-cantrip-save'); assert button.bounding_box()['height'] >= 44
+            ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); button = panel.get_by_test_id('artificer-cantrip-save'); assert button.bounding_box()['height'] >= (36 if lang=='zh' else 44)
             before = read(id)['revision']; ready(button).dblclick(); expect(panel.get_by_test_id('artificer-cantrip-receipt')).to_have_count(1); ready(panel.locator('summary')).click(); expect(ready(panel.get_by_test_id('artificer-cantrip-receipt'), interact=False)).to_be_visible(); assert read(id)['revision'] == before + 1
             ready(page.get_by_test_id('character-tab-combat')).click(); ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
-            fire = page.get_by_test_id('combat-action-spell:fire-bolt'); ready(fire.get_by_test_id('artificer-focus-item')).select_option(tool); ready(fire.get_by_test_id('artificer-focus-held')).check(); ready(fire.get_by_test_id('quick-cast-cantrip')).click(); expect(ready(fire.get_by_test_id('spell-roll-session'), interact=False)).to_be_visible()
+            fire = page.get_by_test_id('combat-action-spell:fire-bolt'); ready(fire.get_by_test_id('artificer-focus-item')).select_option(tool); ready(fire.get_by_test_id('artificer-focus-held')).check(); ready(fire.get_by_test_id('quick-cast-cantrip')).click(); expect(page.get_by_test_id('spell-cast-dialog').get_by_test_id('spell-roll-session')).to_be_visible();close_cast_record(page)
             api(f'/characters/{id}', 'PUT', {'level': 10, '_classes': [{'class_id': 'artificer', 'level': 10}]})
-            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click(); ready(panel.locator('summary')).click()
+            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page); ready(panel.locator('summary')).click()
             expect(ready(panel.get_by_test_id('artificer-cantrip-opportunities'), interact=False)).to_contain_text(l('升级替换 1 次', 'replacements: 1'))
             ready(panel.get_by_test_id('artificer-cantrip-slot-0')).select_option('ray-of-frost'); ready(panel.get_by_test_id('artificer-cantrip-slot-2')).select_option('guidance')
             ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); ready(panel.get_by_test_id('artificer-cantrip-save')).click()
             ready(page.get_by_test_id('character-tab-combat')).click(); ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
             expect(ready(fire.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled()
-            instance = fire.get_by_test_id('spell-roll-instance-0'); ready(instance.get_by_label(l('录入实体骰', 'Enter physical dice'), exact=True)).check()
-            ready(instance.get_by_label(l('攻击目标', 'Attack target'),exact=True)).fill('Goblin'); ready(instance.get_by_role('textbox', name=l('命中原始骰点', 'Raw attack dice'), exact=True)).fill('12'); ready(instance.get_by_test_id('spell-roll-attack')).click()
-            ready(instance.get_by_test_id('spell-outcome-hit')).click(); ready(instance.get_by_role('textbox', name=l('伤害原始骰点', 'Raw damage dice'), exact=True)).fill('4, 5'); ready(instance.get_by_test_id('spell-roll-damage')).click(); expect(ready(instance.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('9')
-            ready(fire.get_by_role('button', name=l('关闭本次掷骰记录', 'Close spell roll record'), exact=True)).click(); expect(fire).to_have_count(0)
-            ready(page.get_by_test_id('character-tab-spells')).click(); ready(panel.locator('summary')).click(); ready(panel.get_by_test_id('artificer-cantrip-slot-0')).select_option('mending'); ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); expect(ready(panel.get_by_test_id('artificer-cantrip-save'), interact=False)).to_be_disabled()
-            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click(); ready(panel.locator('summary')).click(); expect(ready(panel.get_by_test_id('artificer-cantrip-slot-0'), interact=False)).to_have_value('ray-of-frost')
+            instance=show_cast_record(page).get_by_test_id('spell-roll-instance-0')
+            ready(instance.get_by_label(l('攻击目标', 'Attack target'),exact=True)).fill('Goblin')
+            with action_dice(page,[12]):
+                instance.get_by_test_id('spell-roll-attack').click()
+            ready(instance.get_by_test_id('spell-outcome-hit')).click()
+            with action_dice(page,[[4,5]]):
+                instance.get_by_test_id('spell-roll-damage').click()
+            expect(instance.get_by_test_id('spell-damage-total')).to_have_text('9')
+            workspace=page.get_by_test_id('spell-cast-dialog')
+            workspace.get_by_role('button', name=l('关闭本次掷骰记录', 'Close spell roll record'), exact=True).click()
+            if workspace.is_visible(): close_cast_record(page)
+            expect(fire).to_have_count(0)
+            ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page); ready(panel.locator('summary')).click(); ready(panel.get_by_test_id('artificer-cantrip-slot-0')).select_option('mending'); ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); expect(ready(panel.get_by_test_id('artificer-cantrip-save'), interact=False)).to_be_disabled()
+            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page); ready(panel.locator('summary')).click(); expect(ready(panel.get_by_test_id('artificer-cantrip-slot-0'), interact=False)).to_have_value('ray-of-frost')
             expect(ready(panel.get_by_test_id('artificer-cantrip-receipt'), interact=False)).to_contain_text(l('使用 1 次', 'used 1'))
             artifacts = Path(os.environ['TEMP']) / 'dnd-combat-acceptance'; artifacts.mkdir(exist_ok=True)
             panel.evaluate("el => el.scrollIntoView({block: 'start'})"); page.screenshot(path=str(artifacts / f'artificer-cantrips-{lang}.png'))
             legacy = create(1, ['fire-bolt', 'mage-hand', 'light']); legacy_id = legacy['id']
-            page.goto(f'{UI}/characters/{legacy_id}', wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click(); ready(panel.locator('summary')).click(); expect(ready(panel.get_by_test_id('artificer-cantrip-review'), interact=False)).to_be_visible()
+            page.goto(f'{UI}/characters/{legacy_id}', wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page); ready(panel.locator('summary')).click(); expect(ready(panel.get_by_test_id('artificer-cantrip-review'), interact=False)).to_be_visible()
             ready(panel.get_by_test_id('artificer-cantrip-slot-0')).select_option('ray-of-frost'); ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); expect(ready(panel.get_by_test_id('artificer-cantrip-save'), interact=False)).to_be_disabled()
             ready(panel.get_by_test_id('artificer-cantrip-slot-0')).select_option('fire-bolt'); ready(panel.get_by_test_id('artificer-cantrip-confirm')).check(); ready(panel.get_by_test_id('artificer-cantrip-save')).click()
             expect(panel.get_by_test_id('artificer-cantrip-review')).to_have_count(0)

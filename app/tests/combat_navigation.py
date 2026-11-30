@@ -73,6 +73,14 @@ def show_turns(page):
         section.locator(':scope > summary').click()
 
 
+def show_effect_tools(page):
+    show_utility(page, 'effects')
+    section = page.get_by_test_id('class-effect-tools')
+    expect(section).to_be_visible()
+    if section.get_attribute('open') is None:
+        section.locator(':scope > summary').click()
+
+
 def show_initiative(page):
     dialog = page.get_by_role('dialog', name=re.compile('^(先攻|Initiative)$'))
     if not dialog.is_visible():
@@ -89,6 +97,41 @@ def show_history(page):
     toggle = page.get_by_test_id('toggle-combat-history')
     if toggle.is_visible() and toggle.get_attribute('aria-expanded') == 'false':
         toggle.click()
+
+
+def use_spell_from_rules(page, spell_id):
+    close_reference(page)
+    page.get_by_test_id(f'inspect-action-spell:{spell_id}').click()
+    inspector = page.get_by_test_id('combat-inspector')
+    inspector.get_by_test_id('inspector-use').click()
+    form = inspector.get_by_test_id(f'combat-action-spell:{spell_id}').filter(visible=True)
+    expect(form).to_be_visible()
+    return form
+
+
+def close_cast_record(page):
+    cast = page.get_by_test_id('spell-cast-dialog')
+    cast.get_by_role('button', name=re.compile(r"^(关闭施法结算|Close cast resolution)$")).click()
+    expect(cast).not_to_be_visible()
+
+
+def show_spell_management(page):
+    close_reference(page)
+    management = page.locator('#spell-management')
+    if management.get_attribute('open') is None:
+        management.locator(':scope > summary').click()
+
+
+def show_cast_record(page, spell=None):
+    show_history(page)
+    buttons = page.locator('button[aria-controls="spell-cast-workspace"]')
+    if spell is not None:
+        title = re.compile(r"^(施法记录|Cast record) · " + re.escape(spell) + r"$")
+        buttons = buttons.and_(page.get_by_role('button', name=title))
+    buttons.first.click()
+    record = page.get_by_test_id('spell-cast-dialog')
+    expect(record).to_be_visible()
+    return record
 
 
 def ready(locator, *, interact=True):
@@ -153,7 +196,9 @@ def ready(locator, *, interact=True):
             show_utility(page, 'resources')
         elif not location['inside']:
             close_reference(page)
-        for detail in locator.locator('xpath=ancestor::details[not(@open)]').all():
+        for detail in locator.locator('xpath=ancestor::details').all():
+            if detail.get_attribute('open') is not None:
+                continue
             if detail.evaluate("(node, target) => node.querySelector(':scope > summary')?.contains(target)", locator.element_handle()):
                 continue  # The caller is about to toggle this summary itself.
             detail.locator(':scope > summary').click()
@@ -170,7 +215,10 @@ def ready(locator, *, interact=True):
     if reveal_existing():
         return locator
     for utility in ['resources', 'checks', 'saves', 'effects', 'concentration']:
-        show_utility(page, utility)
+        if utility == 'effects':
+            show_effect_tools(page)
+        else:
+            show_utility(page, utility)
         if reveal_existing():
             return locator
     close_reference(page)

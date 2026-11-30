@@ -33,6 +33,10 @@
 | `feature:ancestral-guardian--spirit-shield--lvl6`<br>精魂之盾 | 6 | ancestral-guardian | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:ancestral-guardian--consult-the-spirits--lvl10`<br>问道精魂 | 10 | ancestral-guardian | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:ancestral-guardian--vengeful-ancestors--lvl14`<br>先祖复仇 | 14 | ancestral-guardian | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:battlerager--battlerager-armor--lvl3`<br>战狂护甲 | 3 | battlerager | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:battlerager--reckless-abandon--lvl6`<br>鲁莽放纵 | 6 | battlerager | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:battlerager--battlerager-charge--lvl10`<br>战狂冲锋 | 10 | battlerager | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:battlerager--spiked-retribution--lvl14`<br>尖刺反伤 | 14 | battlerager | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:beast--form-of-the-beast--lvl3`<br>野兽之形 | 3 | beast | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:beast--bestial-soul--lvl6`<br>兽性之魂 | 6 | beast | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:beast--infectious-fury--lvl10`<br>怒火侵蚀 | 10 | beast | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |

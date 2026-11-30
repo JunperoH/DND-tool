@@ -8,7 +8,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'character.dart';
 import 'desktop_language.dart';
 import 'desktop_preferences.dart';
-import 'native_ability_check.dart';
 import 'native_combat.dart';
 import 'native_features.dart';
 import 'native_home.dart';
@@ -16,6 +15,8 @@ import 'native_initiative.dart';
 import 'native_inventory.dart';
 import 'native_reference.dart';
 import 'native_roster.dart';
+import 'native_sheet_header.dart';
+import 'native_stat_overrides.dart';
 import 'native_ui.dart';
 import 'native_wizard.dart';
 import 'profile.dart';
@@ -133,14 +134,19 @@ class _Workbench extends StatefulWidget {
 
 class _WorkbenchState extends State<_Workbench> {
   static const files = SaveFiles();
-  _Page page = _Page.roster;
+  _Page page = _Page.home;
   Json? character;
   late int? recentCharacter = widget.preferences?.loadRecentCharacter();
   bool busy = false;
   bool advancing = false;
   int? wizardStep;
+  var wizardKey = GlobalKey<NativeWizardState>();
   _Page wizardReturn = _Page.roster;
   int tab = 0;
+  int restRequest = 0;
+  ({int sequence, String skill})? checkRequest;
+  final tabOffsets = <int, double>{};
+  final visitedSheetTabs = <int>{};
   String? error;
   late Future<dynamic> roster = _getRoster();
   final scroll = ScrollController();
@@ -159,10 +165,22 @@ class _WorkbenchState extends State<_Workbench> {
     if (scroll.hasClients) scroll.jumpTo(0);
   }
 
-  void _selectTab(int value) {
+  void _selectTab(int value, {bool showTop = false}) {
     if (tab == value) return;
+    if (scroll.hasClients) tabOffsets[tab] = scroll.offset;
     _top();
-    setState(() => tab = value);
+    setState(() {
+      visitedSheetTabs.add(tab);
+      tab = value;
+      restRequest = 0;
+    });
+    final offset = showTop ? 0.0 : tabOffsets[value] ?? 0.0;
+    if (offset > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && page == _Page.sheet && tab == value && scroll.hasClients)
+          scroll.jumpTo(offset.clamp(0.0, scroll.position.maxScrollExtent));
+      });
+    }
   }
 
   void _goto(_Page next) {
@@ -204,6 +222,10 @@ class _WorkbenchState extends State<_Workbench> {
     setState(() {
       character = value;
       tab = initialTab;
+      restRequest = 0;
+      checkRequest = null;
+      tabOffsets.clear();
+      visitedSheetTabs.clear();
       recentCharacter = value['id'] as int?;
     });
     if (recentCharacter case final id?) {
@@ -324,6 +346,7 @@ class _WorkbenchState extends State<_Workbench> {
 
   void _wizard({bool create = false, bool advance = false, int? start}) {
     setState(() {
+      wizardKey = GlobalKey<NativeWizardState>();
       advancing = advance;
       wizardStep = start;
       wizardReturn = create ? _Page.roster : page;
@@ -332,25 +355,75 @@ class _WorkbenchState extends State<_Workbench> {
     _goto(_Page.wizard);
   }
 
+  void _navigate(VoidCallback destination) {
+    if (busy) return;
+    final wizard = wizardKey.currentState;
+    if (page == _Page.wizard && wizard != null) {
+      unawaited(wizard.leave(destination: destination));
+    } else {
+      destination();
+    }
+  }
+
+  void _createFromNavigation() {
+    if (page == _Page.wizard && character == null) return;
+    _navigate(() => _wizard(create: true));
+  }
+
+  void _showPage(_Page next) {
+    if (page != next) _navigate(() => _goto(next));
+  }
+
   void _lookup() {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     showDialog<void>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l('规则速查', 'Rules lookup')),
-        content: SizedBox(
-          width: 960,
-          child: SingleChildScrollView(
+      builder: (dialog) {
+        final height = (MediaQuery.sizeOf(dialog).height * .88 - 69).clamp(
+          0.0,
+          635.0,
+        );
+        return AlertDialog(
+          semanticLabel: l('规则速查', 'Rules lookup'),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
+          clipBehavior: Clip.antiAlias,
+          backgroundColor: dialog.v4Color(panel),
+          titlePadding: EdgeInsets.zero,
+          contentPadding: EdgeInsets.zero,
+          title: DecoratedBox(
+            decoration: BoxDecoration(
+              color: dialog.v4Color(popover),
+              border: Border(bottom: BorderSide(color: dialog.v4Color(frame))),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l('规则速查', 'Rules lookup'),
+                      style: v4HeadingStyle(18),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: l('关闭速查', 'Close lookup'),
+                    onPressed: () => Navigator.of(dialog).pop(),
+                    icon: const Icon(Icons.close, size: 19),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          content: SizedBox(
+            width: 768,
+            height: height,
             child: NativeReference(engine: widget.engine, quick: true),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(),
-            child: Text(l('关闭速查', 'Close lookup')),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -381,10 +454,22 @@ class _WorkbenchState extends State<_Workbench> {
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
-      const SingleActivator(LogicalKeyboardKey.keyO, control: true): _import,
-      const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
-          _wizard(create: true),
-      const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+      const SingleActivator(
+        LogicalKeyboardKey.keyO,
+        control: true,
+        includeRepeats: false,
+      ): () =>
+          _navigate(_import),
+      const SingleActivator(
+        LogicalKeyboardKey.keyN,
+        control: true,
+        includeRepeats: false,
+      ): _createFromNavigation,
+      const SingleActivator(
+        LogicalKeyboardKey.keyS,
+        control: true,
+        includeRepeats: false,
+      ): () {
         if (page == _Page.sheet) _export();
       },
     },
@@ -393,241 +478,435 @@ class _WorkbenchState extends State<_Workbench> {
       onKeyEvent: _lookupShortcut,
       child: Scaffold(
         body: SafeArea(
-          child: Column(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.v4Color(recess),
-                  border: Border(
-                    bottom: BorderSide(color: context.v4Color(hairline)),
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final compact = bounds.maxWidth < 768;
+              final showNavigation = page != _Page.sheet;
+              return Column(
+                children: [
+                  if (showNavigation) _topBar(compact),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        const Positioned.fill(child: V4WorkbenchBackdrop()),
+                        Positioned.fill(
+                          key: const ValueKey('workbench-content'),
+                          child: _currentPage(),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: l('首页', 'Home'),
-                        onPressed: busy || page == _Page.wizard
-                            ? null
-                            : () => _goto(_Page.home),
-                        icon: Image.asset(
-                          'assets/ledger-icon.png',
-                          width: 27,
-                          height: 27,
+                  if (showNavigation && compact)
+                    DecoratedBox(
+                      key: const ValueKey('workbench-bottom-navigation'),
+                      decoration: BoxDecoration(
+                        color: context.v4Color(recess),
+                        border: Border(
+                          top: BorderSide(color: context.v4Color(hairline)),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l('D&D 5e 角色管理器', 'D&D 5e Character Manager'),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: busy || page == _Page.wizard
-                            ? null
-                            : () => _goto(_Page.roster),
-                        child: Text(l('角色列表', 'Characters')),
-                      ),
-                      TextButton(
-                        onPressed: busy || page == _Page.wizard
-                            ? null
-                            : page == _Page.sheet
-                            ? _lookup
-                            : () => _goto(_Page.reference),
-                        child: Text(l('规则速查', 'Rules lookup')),
-                      ),
-                      TextButton(
-                        onPressed: busy || page == _Page.wizard
-                            ? null
-                            : _import,
-                        child: Text(l('导入存档', 'Import save')),
-                      ),
-                      IconButton(
-                        onPressed: widget.toggleTheme,
-                        icon: Icon(
-                          Theme.of(context).brightness == Brightness.light
-                              ? Icons.dark_mode_outlined
-                              : Icons.light_mode_outlined,
-                        ),
-                        tooltip:
-                            Theme.of(context).brightness == Brightness.light
-                            ? l('切换黑曜暗色主题', 'Switch to obsidian dark theme')
-                            : l('切换羊皮浅色主题', 'Switch to parchment light theme'),
-                      ),
-                      IconButton(
-                        onPressed: widget.toggleLanguage,
-                        tooltip: l('Switch to English', '切换为中文'),
-                        icon: Text(l('EN', '中文')),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Stack(
-                  children: [
-                    if (Theme.of(context).brightness == Brightness.dark)
-                      Positioned.fill(
-                        key: const ValueKey('workbench-texture'),
-                        child: IgnorePointer(
-                          child: Opacity(
-                            opacity: .18,
-                            child: Image.asset(
-                              'assets/charcoal-leather.webp',
-                              repeat: ImageRepeat.repeat,
-                              alignment: Alignment.topLeft,
-                            ),
-                          ),
-                        ),
-                      ),
-                    Positioned.fill(
-                      key: const ValueKey('workbench-content'),
-                      child: Scrollbar(
-                        controller: scroll,
-                        child: SingleChildScrollView(
-                          controller: scroll,
-                          padding: const EdgeInsets.fromLTRB(22, 17, 22, 26),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 1370),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (busy)
-                                    const LinearProgressIndicator(minHeight: 2),
-                                  if (error != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 10,
-                                      ),
-                                      child: V4Panel(
-                                        child: note(error!, color: danger),
-                                      ),
-                                    ),
-                                  switch (page) {
-                                    _Page.home => NativeHome(
-                                      roster: roster,
-                                      lastOpened: recentCharacter,
-                                      busy: busy,
-                                      showRoster: () => _goto(_Page.roster),
-                                      create: () => _wizard(create: true),
-                                      open: (id, {profile = false}) =>
-                                          _openRecord(
-                                            id,
-                                            initialTab: profile ? 1 : 0,
-                                          ),
-                                    ),
-                                    _Page.roster => _roster(),
-                                    _Page.sheet => _sheet(character!),
-                                    _Page.reference => NativeReference(
-                                      engine: widget.engine,
-                                    ),
-                                    _Page.wizard => NativeWizard(
-                                      engine: widget.engine,
-                                      character: character,
-                                      advancing: advancing,
-                                      initialStep: wizardStep,
-                                      onSaved: _open,
-                                      onCancel: () => _goto(wizardReturn),
-                                    ),
-                                  },
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
+                        child: _primaryNavigation(stacked: true),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
     ),
   );
 
-  Widget _roster() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _rosterBanner(),
-      const SizedBox(height: 12),
-      FutureBuilder(
+  Widget _topBar(bool compact) => DecoratedBox(
+    key: const ValueKey('workbench-topbar'),
+    decoration: BoxDecoration(
+      color: context.v4Color(recess),
+      border: Border(bottom: BorderSide(color: context.v4Color(hairline))),
+    ),
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1312),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24),
+          child: SizedBox(
+            height: 58,
+            child: Row(
+              children: [
+                Expanded(child: _brand()),
+                if (!compact) ...[
+                  const SizedBox(width: 8),
+                  _primaryNavigation(stacked: false),
+                  const SizedBox(width: 12),
+                ],
+                IconButton(
+                  style: _sheetIconStyle,
+                  icon: const Icon(Icons.menu_book_outlined, size: 18),
+                  tooltip: l('规则速查', 'Rules lookup'),
+                  onPressed: busy ? null : () => _showPage(_Page.reference),
+                ),
+                IconButton(
+                  style: _sheetIconStyle,
+                  icon: const Icon(Icons.file_upload_outlined, size: 18),
+                  tooltip: l('导入存档', 'Import save'),
+                  onPressed: busy ? null : () => _navigate(_import),
+                ),
+                _themeButton(compact: true),
+                _languageButton(compact: true),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _brand() => Tooltip(
+    message: l('首页', 'Home'),
+    child: TextButton(
+      onPressed: busy ? null : () => _showPage(_Page.home),
+      style: TextButton.styleFrom(
+        foregroundColor: context.v4Color(ink),
+        padding: EdgeInsets.zero,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: context.v4Color(frame)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [context.v4Color(raised), context.v4Color(recess)],
+              ),
+            ),
+            child: Image.asset('assets/ledger-icon.png', width: 22, height: 22),
+          ),
+          const SizedBox(width: 9),
+          Flexible(
+            child: Text(
+              l('D&D 5e 角色卡', 'D&D 5e Character Sheets'),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              style: v4HeadingStyle(16),
+            ),
+          ),
+          if (_desktopVersion.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            const Tag(_desktopVersion, numeric: true),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  Widget _primaryNavigation({required bool stacked}) {
+    final active = switch (page) {
+      _Page.wizard when character != null => _Page.roster,
+      _ => page,
+    };
+    final routes = [
+      (_Page.home, 'open-home', l('首页', 'Home'), Icons.explore_outlined),
+      (
+        _Page.roster,
+        'open-roster',
+        l('角色列表', 'Characters'),
+        Icons.article_outlined,
+      ),
+      (
+        _Page.wizard,
+        'open-create',
+        l('创建角色', 'Create'),
+        Icons.person_add_alt_1_outlined,
+      ),
+    ];
+    final colors = Theme.of(context).colorScheme;
+    final buttons = [
+      for (final (route, key, label, icon) in routes)
+        Semantics(
+          key: ValueKey(key),
+          selected: active == route,
+          child: TextButton(
+            onPressed: busy
+                ? null
+                : route == _Page.wizard
+                ? _createFromNavigation
+                : () => _showPage(route),
+            style: TextButton.styleFrom(
+              foregroundColor: active == route
+                  ? (stacked ? colors.primary : colors.onSecondaryContainer)
+                  : context.v4Color(muted),
+              backgroundColor: active == route
+                  ? (stacked
+                        ? colors.primary.withValues(alpha: .1)
+                        : colors.secondaryContainer)
+                  : null,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(7),
+              ),
+              minimumSize: Size(0, stacked ? 52 : 36),
+              padding: EdgeInsets.symmetric(horizontal: stacked ? 4 : 12),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: TextStyle(
+                fontSize: stacked ? 12 : 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Flex(
+              direction: stacked ? Axis.vertical : Axis.horizontal,
+              mainAxisSize: MainAxisSize.min,
+              spacing: stacked ? 3 : 7,
+              children: [
+                Icon(icon, size: stacked ? 18 : 16),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
+    return Semantics(
+      key: ValueKey(
+        stacked ? 'workbench-compact-links' : 'workbench-wide-links',
+      ),
+      container: true,
+      label: l('主导航', 'Primary navigation'),
+      child: Row(
+        mainAxisSize: stacked ? MainAxisSize.max : MainAxisSize.min,
+        spacing: 4,
+        children: [
+          for (final button in buttons)
+            if (stacked) Expanded(child: button) else button,
+        ],
+      ),
+    );
+  }
+
+  Widget _pageScroll(Widget content, {Widget? header}) => Scrollbar(
+    controller: scroll,
+    child: CustomScrollView(
+      key: const ValueKey('workbench-page-scroll'),
+      controller: scroll,
+      slivers: [
+        if (header != null) PinnedHeaderSliver(child: header),
+        SliverPadding(
+          padding: header == null
+              ? EdgeInsets.symmetric(
+                  horizontal: MediaQuery.sizeOf(context).width < 640 ? 16 : 24,
+                  vertical: 24,
+                )
+              : EdgeInsets.symmetric(
+                  horizontal: (MediaQuery.sizeOf(context).width * .02).clamp(
+                    10.4,
+                    24.0,
+                  ),
+                ).copyWith(top: 14, bottom: 72),
+          sliver: SliverToBoxAdapter(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: header == null ? 1370 : 1424,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (busy) const LinearProgressIndicator(minHeight: 2),
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: V4Panel(child: note(error!, color: danger)),
+                      ),
+                    content,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _currentPage() => switch (page) {
+    _Page.home => _pageScroll(
+      NativeHome(
+        roster: roster,
+        lastOpened: recentCharacter,
+        busy: busy,
+        showRoster: () => _goto(_Page.roster),
+        create: () => _wizard(create: true),
+        open: (id, {profile = false}) =>
+            _openRecord(id, initialTab: profile ? 1 : 0),
+      ),
+    ),
+    _Page.roster => _pageScroll(_roster()),
+    _Page.sheet => _characterSheet(character!),
+    _Page.reference => _pageScroll(NativeReference(engine: widget.engine)),
+    _Page.wizard => NativeWizard(
+      key: wizardKey,
+      engine: widget.engine,
+      character: character,
+      advancing: advancing,
+      initialStep: wizardStep,
+      onSaved: _open,
+      onCancel: () => _goto(wizardReturn),
+    ),
+  };
+
+  Widget _roster() => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 1152),
+      child: FutureBuilder(
         future: roster,
         builder: (context, snapshot) {
-          if (snapshot.hasError)
-            return V4Panel(child: note('${snapshot.error}', color: danger));
-          if (!snapshot.hasData) return const LinearProgressIndicator();
           final rows = records(snapshot.data);
-          if (rows.isEmpty)
-            return V4Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PanelTitle(Icons.people_outline, l('角色列表', 'Characters')),
-                  const SizedBox(height: 9),
-                  note(
-                    l(
-                      '创建新角色，或导入现有 V4 角色存档。',
-                      'Create a character or import an existing V4 save.',
-                    ),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _rosterHeader(snapshot.hasData ? rows.length : null),
+              const SizedBox(height: 18),
+              if (snapshot.hasError)
+                V4Panel(
+                  child: Column(
+                    children: [
+                      note(
+                        l(
+                          '角色列表未能载入，请检查本地服务后重试。',
+                          'Characters could not be loaded. Check the local service and try again.',
+                        ),
+                        color: danger,
+                      ),
+                      const SizedBox(height: 8),
+                      actionButton(
+                        l('重新载入', 'Reload characters'),
+                        () => setState(() => roster = _getRoster()),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 9),
-                  actionButton(
-                    l('载入演示角色', 'Load demo character'),
-                    busy ? null : _demo,
-                  ),
-                ],
-              ),
-            );
-          return NativeRoster(
-            rows: rows,
-            busy: busy,
-            open: (row) => _openRecord(row['id']),
-            edit: _editRoster,
-            copy: _copyRoster,
-            export: _export,
-            remove: _remove,
+                )
+              else if (!snapshot.hasData)
+                const LinearProgressIndicator()
+              else if (rows.isEmpty)
+                _emptyRoster()
+              else
+                NativeRoster(
+                  rows: rows,
+                  busy: busy,
+                  open: (row) => _openRecord(row['id']),
+                  edit: _editRoster,
+                  copy: _copyRoster,
+                  export: _export,
+                ),
+            ],
           );
         },
       ),
-    ],
+    ),
   );
 
-  Widget _rosterBanner() => V4ArtworkPanel(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _rosterHeader(int? count) => V4Panel(
+    padding: const EdgeInsets.all(20),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 20,
+      runSpacing: 10,
       children: [
-        heading(
-          l('角色管理', 'Character management'),
-          subtitle: l('D&D 5e · 2014 规则', 'D&D 5e · 2014 rules'),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 9,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const V4Icon(Icons.article_outlined, color: brass, size: 22),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    l('角色列表', 'Characters'),
+                    style: v4HeadingStyle(24),
+                  ),
+                ),
+                if (count != null) Tag('$count', color: brass, numeric: true),
+              ],
+            ),
+            const SizedBox(height: 4),
+            note(
+              l(
+                '查看、复制或继续编辑已经保存的角色；也可以导入由本工具导出的角色 JSON。',
+                'Review, copy, or continue editing saved characters, or import a character JSON exported by this tool.',
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
         Wrap(
-          spacing: 8,
+          spacing: 7,
           runSpacing: 7,
           children: [
-            actionButton(
-              l('创建角色', 'Create character'),
-              busy ? null : () => _wizard(create: true),
-              primary: true,
+            OutlinedButton.icon(
+              onPressed: busy ? null : _import,
+              icon: const Icon(Icons.file_upload_outlined, size: 16),
+              label: Text(l('导入 JSON', 'Import JSON')),
             ),
+            _newCharacterButton(),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _emptyRoster() => V4Panel(
+    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 45),
+    child: Column(
+      children: [
+        const V4Icon(Icons.article_outlined, color: brass, size: 34),
+        const SizedBox(height: 10),
+        Text(
+          l('还没有保存的角色', 'No saved characters yet'),
+          style: v4HeadingStyle(20),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l(
+            '从规则来源开始，按步骤完成第一张角色卡；保存后可在这里继续升级、复制或导出。',
+            'Choose your rules and build your first character. Return here to level up, copy, or export it.',
+          ),
+          style: TextStyle(color: context.v4Color(muted)),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 15),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 7,
+          runSpacing: 7,
+          children: [
+            _newCharacterButton(),
             actionButton(
-              l('导入现有存档', 'Import existing save'),
-              busy ? null : _import,
+              l('载入演示角色', 'Load demo character'),
+              busy ? null : _demo,
             ),
           ],
         ),
       ],
     ),
+  );
+
+  Widget _newCharacterButton() => FilledButton.icon(
+    onPressed: busy ? null : () => _wizard(create: true),
+    icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+    label: Text(l('创建角色', 'Create character')),
   );
 
   Future<void> _editRoster(Json row) => _run(() async {
@@ -642,7 +921,7 @@ class _WorkbenchState extends State<_Workbench> {
     _wizard(start: 2);
   });
 
-  Future<void> _copyRoster(Json row) => _run(() async {
+  Future<void> _copyRoster(Json row, {bool openCopy = false}) => _run(() async {
     final copy = jsonMap(
       await widget.engine.call(
         '/characters/${row['id']}/copy',
@@ -651,7 +930,11 @@ class _WorkbenchState extends State<_Workbench> {
       ),
     );
     if (!mounted) return;
-    setState(() => roster = _getRoster());
+    if (openCopy) {
+      _open(copy);
+    } else {
+      setState(() => roster = _getRoster());
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(l('已复制角色 ${copy['name']}', 'Copied as ${copy['name']}')),
@@ -672,7 +955,13 @@ class _WorkbenchState extends State<_Workbench> {
       return;
     await _run(() async {
       await widget.engine.call('/characters/${row['id']}', method: 'DELETE');
-      if (mounted) setState(() => roster = _getRoster());
+      if (!mounted) return;
+      if (page == _Page.sheet && character?['id'] == row['id']) {
+        setState(() => character = null);
+        _goto(_Page.roster);
+      } else {
+        setState(() => roster = _getRoster());
+      }
     });
   }
 
@@ -692,175 +981,306 @@ class _WorkbenchState extends State<_Workbench> {
     );
   }
 
-  Widget _sheet(Json row) {
-    final model = _profile(row);
-    final tabs = [
-      l('战斗', 'Combat'),
-      l('角色档案', 'Profile'),
-      l('法术簿', 'Spellbook'),
-      l('背包', 'Inventory'),
-      l('特性', 'Features'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CharacterBanner(character: model, catalog: widget.catalog),
-        const SizedBox(height: 10),
-        V4Panel(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 7,
-            children: [
-              actionButton(
-                l('编辑角色', 'Edit character'),
-                busy ? null : () => _wizard(),
-              ),
-              actionButton(
-                l('升级', 'Level up'),
-                busy || model.level >= 20 ? null : () => _wizard(advance: true),
-              ),
-              actionButton(l('导出存档', 'Export save'), busy ? null : _export),
-              actionButton(
-                l('修改笔记', 'Edit notes'),
-                busy ? null : () => _editNotes(row),
-              ),
-              Tag('${l('护甲', 'AC')} ${model.armor}'),
-              actionButton(
-                '${l('先攻', 'Initiative')} ${signed(model.initiative)}',
-                busy ? null : () => _initiative(row['id']),
-              ),
-              Tag(
-                '${l('生命', 'HP')} ${model.hp}/${model.maxHp}',
-                color: success,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        V4Panel(
-          padding: const EdgeInsets.all(8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 5,
-            children: [
-              for (final (i, label) in tabs.indexed)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: tab == i,
-                  onSelected: (_) => _selectTab(i),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        switch (tab) {
-          1 => Profile(
-            character: model,
-            catalog: widget.catalog,
-            portraitControls: Wrap(
-              spacing: 8,
-              runSpacing: 7,
-              children: [
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.photo_camera_outlined, size: 17),
-                  label: Text(l('更换头像', 'Change portrait')),
-                  onPressed: busy ? null : _choosePortrait,
-                ),
-                if (row['portrait_data_url'] != null)
-                  actionButton(
-                    l('移除头像', 'Remove portrait'),
-                    busy
-                        ? null
-                        : () async {
-                            if (await _patch({'portrait_data_url': null}) &&
-                                mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(l('头像已移除', 'Portrait removed')),
-                                ),
-                              );
-                            }
-                          },
-                  ),
-              ],
+  Widget _themeButton({bool compact = false}) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return IconButton(
+      onPressed: widget.toggleTheme,
+      style: compact ? _sheetIconStyle : null,
+      icon: Icon(
+        light ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+        size: 19,
+      ),
+      tooltip: light
+          ? l('切换黑曜暗色主题', 'Switch to obsidian dark theme')
+          : l('切换羊皮浅色主题', 'Switch to parchment light theme'),
+    );
+  }
+
+  Widget _languageButton({bool compact = false}) => IconButton(
+    onPressed: widget.toggleLanguage,
+    style: compact ? _sheetIconStyle : null,
+    tooltip: l('Switch to English', '切换为中文'),
+    icon: Text(l('EN', '中文')),
+  );
+
+  ButtonStyle get _sheetIconStyle => IconButton.styleFrom(
+    minimumSize: const Size.square(34),
+    padding: EdgeInsets.zero,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
+  Widget _sheetHeader(Json row, Character model, Widget overview) {
+    return NativeSheetHeader(
+      character: model,
+      catalog: widget.catalog,
+      record: row,
+      tab: tab,
+      onTab: _selectTab,
+      back: busy ? null : () => _goto(_Page.roster),
+      overview: overview,
+      utilities: ({required compact, required showShortcut}) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!compact)
+            IconButton(
+              onPressed: busy ? null : () => _goto(_Page.home),
+              tooltip: l('首页', 'Home'),
+              icon: const Icon(Icons.home_outlined, size: 19),
             ),
-            onRollSkill: busy
-                ? null
-                : (skill) => _startSkillCheck(row['id'], skill),
+          if (compact)
+            IconButton(
+              key: const ValueKey('sheet-rule-lookup'),
+              onPressed: busy ? null : _lookup,
+              style: _sheetIconStyle,
+              tooltip: l('规则速查（快捷键 /）', 'Rules lookup (press /)'),
+              icon: const V4Icon(
+                Icons.menu_book_outlined,
+                color: brass,
+                size: 16,
+              ),
+            )
+          else
+            Tooltip(
+              message: l('规则速查（快捷键 /）', 'Rules lookup (press /)'),
+              child: OutlinedButton(
+                key: const ValueKey('sheet-rule-lookup'),
+                onPressed: busy ? null : _lookup,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const V4Icon(
+                      Icons.menu_book_outlined,
+                      color: brass,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(l('规则速查', 'Rules lookup')),
+                    if (showShortcut) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        key: const ValueKey('sheet-rule-lookup-key'),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: context.v4Color(recess),
+                          border: Border.all(color: context.v4Color(hairline)),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: V4Text(
+                          '/',
+                          color: muted,
+                          style: v4NumericStyle(10),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          _themeButton(compact: compact),
+          _languageButton(compact: compact),
+          PopupMenuButton<String>(
+            enabled: !busy,
+            style: compact ? _sheetIconStyle : null,
+            tooltip: l('角色管理菜单', 'Manage character'),
+            icon: const Icon(Icons.more_horiz, size: 20),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'edit',
+                child: Text(l('编辑角色', 'Edit character')),
+              ),
+              PopupMenuItem(
+                value: 'advance',
+                enabled: model.level < 20,
+                child: Text(l('升级', 'Level up')),
+              ),
+              PopupMenuItem(
+                value: 'rest',
+                child: Text(l('短休 / 长休', 'Short / Long Rest')),
+              ),
+              PopupMenuItem(
+                value: 'notes',
+                child: Text(l('修改笔记', 'Edit notes')),
+              ),
+              PopupMenuItem(
+                value: 'copy',
+                child: Text(l('复制角色', 'Copy character')),
+              ),
+              PopupMenuItem(
+                value: 'export',
+                child: Text(l('导出存档', 'Export save')),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'delete',
+                child: V4Text(l('删除角色', 'Delete character'), color: danger),
+              ),
+            ],
+            onSelected: (action) {
+              switch (action) {
+                case 'edit':
+                  _wizard(start: 2);
+                case 'advance':
+                  _wizard(advance: true);
+                case 'rest':
+                  _openCombatAtTop();
+                  setState(() => restRequest++);
+                case 'notes':
+                  _editNotes(row);
+                case 'copy':
+                  _copyRoster(row, openCopy: true);
+                case 'export':
+                  _export();
+                case 'delete':
+                  _remove(row);
+              }
+            },
           ),
-          3 => NativeInventory(
-            key: ValueKey(row['id']),
-            command: _command,
-            character: row,
-            engine: widget.engine,
-            action: _action,
-            busy: busy,
+        ],
+      ),
+    );
+  }
+
+  void _openCombatAtTop() {
+    if (tab == 0) {
+      _top();
+    } else {
+      _selectTab(0, showTop: true);
+    }
+  }
+
+  Widget _characterSheet(Json row) {
+    final model = _profile(row);
+    return NativeCombat(
+      key: ValueKey(row['id']),
+      engine: widget.engine,
+      character: row,
+      action: _action,
+      command: _command,
+      reincarnate: _reincarnate,
+      repairSorcererLearning: _repairSorcererLearning,
+      editCharacter: _wizard,
+      patch: _patch,
+      busy: busy,
+      spellbook: tab == 2,
+      battleVisible: tab == 0,
+      restRequest: restRequest,
+      checkRequest: checkRequest,
+      openSpellbook: () => _selectTab(2),
+      openCombat: _openCombatAtTop,
+      onInitiative: busy ? null : () => _initiative(row['id']),
+      overviewStats: model,
+      sheetLayout: (overview, combat, view) => _pageScroll(
+        _sheetTab(row, model, combat, jsonMap(view['profileProjection'])),
+        header: _sheetHeader(row, model, overview),
+      ),
+    );
+  }
+
+  Widget _sheetTab(
+    Json row,
+    Character model,
+    Widget combat,
+    Json profileProjection,
+  ) {
+    Widget panel(int section) => switch (section) {
+      1 => Profile(
+        key: ValueKey(row['id']),
+        character: model,
+        catalog: widget.catalog,
+        projection: profileProjection,
+        loadAbilityHistory: () async => jsonMap(
+          await widget.engine.call(
+            '/desktop/profile/${row['id']}/ability-history',
           ),
-          4 => NativeFeatures(
-            key: ValueKey(row['id']),
-            character: row,
-            engine: widget.engine,
-          ),
-          _ => NativeCombat(
-            key: ValueKey(row['id']),
-            engine: widget.engine,
-            character: row,
-            action: _action,
-            command: _command,
-            reincarnate: _reincarnate,
-            repairSorcererLearning: _repairSorcererLearning,
-            editCharacter: _wizard,
-            patch: _patch,
-            busy: busy,
-            spellbook: tab == 2,
-            openSpellbook: () => _selectTab(2),
-            openCombat: () => _selectTab(0),
-          ),
-        },
+        ),
+        managementControls: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            FilledButton.icon(
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: Text(l('编辑角色', 'Edit character')),
+              onPressed: busy ? null : () => _wizard(start: 2),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.copy_outlined, size: 16),
+              label: Text(l('复制', 'Copy')),
+              onPressed: busy ? null : () => _copyRoster(row, openCopy: true),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.download_outlined, size: 16),
+              label: Text(l('导出', 'Export')),
+              onPressed: busy ? null : _export,
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.delete_outline, size: 16),
+              label: V4Text(l('删除', 'Delete'), color: danger),
+              onPressed: busy ? null : () => _remove(row),
+            ),
+          ],
+        ),
+        onChoosePortrait: _choosePortrait,
+        portraitBusy: busy,
+        onRemovePortrait: row['portrait_data_url'] == null
+            ? null
+            : () async {
+                if (await _patch({'portrait_data_url': null}) && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l('头像已移除', 'Portrait removed'))),
+                  );
+                }
+              },
+        onRollSkill: busy ? null : _startSkillCheck,
+        overrideControls: NativeStatOverrides(
+          key: ValueKey(row['id']),
+          character: model,
+          busy: busy,
+          action: _action,
+        ),
+      ),
+      3 => NativeInventory(
+        key: ValueKey(row['id']),
+        command: _command,
+        character: row,
+        engine: widget.engine,
+        action: _action,
+        busy: busy,
+      ),
+      4 => NativeFeatures(
+        key: ValueKey(row['id']),
+        character: row,
+        engine: widget.engine,
+      ),
+      _ => combat,
+    };
+    return Stack(
+      children: [
+        combat,
+        for (final section in const [1, 3, 4])
+          if (section == tab || visitedSheetTabs.contains(section))
+            Visibility(
+              key: ValueKey(section),
+              maintainState: true,
+              visible: section == tab,
+              child: panel(section),
+            ),
       ],
     );
   }
 
-  Future<void> _startSkillCheck(Object? id, String skill) async {
-    final path = '/desktop/combat/$id';
-    Json? checks;
-    final loaded = await _run(() async {
-      final view = jsonMap(await widget.engine.call(path));
-      checks = jsonMap(view['checks']);
-      if (jsonMap(checks?['abilityCheck'])['blocked'] == true)
-        throw StateError(
-          l(
-            '当前角色状态无法进行检定。',
-            'The character cannot make a check in their current state.',
-          ),
-        );
-      if (!jsonMap(checks?['skills']).containsKey(skill))
-        throw StateError(
-          l('没有找到该技能的检定规则。', 'No check rules were found for that skill.'),
-        );
+  void _startSkillCheck(String skill) {
+    _selectTab(0);
+    setState(() {
+      checkRequest = (
+        sequence: (checkRequest?.sequence ?? 0) + 1,
+        skill: skill,
+      );
     });
-    if (!loaded || !mounted || character?['id'] != id) return;
-    await openAbilityCheck(
-      context,
-      checks: checks!,
-      initial: skill,
-      preview: (selection) async => jsonMap(
-        await widget.engine.call(
-          '$path/ability-check-plan',
-          method: 'POST',
-          body: selection,
-        ),
-      ),
-      command: (ability, selection) async {
-        if (!mounted || character?['id'] != id) return false;
-        final ok = await _command(ability, selection);
-        if (ok && mounted) {
-          _top();
-          setState(() => tab = 0);
-        }
-        return ok;
-      },
-    );
   }
 
   Future<void> _initiative(Object? id) async {

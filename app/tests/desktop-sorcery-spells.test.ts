@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { desktopSpellSettlement } from '../server/desktop-spell-settlement.js';
 import type { DesktopCall } from '../server/desktop-transport.js';
+import type { CharacterRecord, CharacterSaveDocument } from '../shared/character-document.js';
+import type { WizardSnapshot } from '../src/stores/character-creation.js';
 import { EYES_OF_THE_DARK } from '../shared/shadow-magic.js';
 import { HEART_STORM } from '../shared/heart-storm.js';
 import { PSIONIC_SPELLS } from '../shared/psionic-spells.js';
@@ -22,16 +25,38 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function call(method: DesktopCall['method'], path: string, body?: unknown, status = 200) {
+type SorceryView = {
+  casts: ReturnType<typeof desktopSpellSettlement>[];
+  concentration: string;
+  eyesOfTheDark: { active?: { remainingSeconds: number }; last?: unknown };
+  spells: Array<{ spellId: string; sources: string[]; tempestuous?: { issue: string | null }; heartStormBase?: number; psionicMaterial?: string }>;
+  spellCasting: { baseSorceryPoints: number; inventory: Array<{ retained: boolean; itemKey: string }> };
+  classActions: { sorcerer: { alliedHealing: {
+    ready: boolean; spells: Record<string, { targets?: number; count?: number }>;
+    records: Array<{ original: number[]; values: number[]; id: string; applied: boolean }>;
+  } } };
+};
+type WizardOptions = {
+  automaticSpellIds: string[];
+  bonusSpells: Array<{ replaceable: boolean }>;
+  casters: Array<{ spells: Array<{ id: string; level: number }>; cantrips: number; known: number }>;
+};
+
+async function call<T = CharacterRecord>(method: DesktopCall['method'], path: string, body?: unknown, status = 200) {
   const result = await dispatchDesktopCall(app, {method, path: `/api${path}`, body});
   assert.equal(result.status, status, JSON.stringify(result.body));
-  return result.body as Record<string, any>;
+  return result.body as T;
 }
 
 const abilityScores = {str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 16};
 const sorcererClass = (subclass_id: string, level: number) => ({class_id: 'sorcerer', subclass_id, level});
-const combat = (id: number) => call('GET', `/desktop/combat/${id}`);
-const spell = (view: Record<string, any>, id: string) => view.spells.find((row: {spellId: string}) => row.spellId === id);
+const combat = (id: number) => call<SorceryView>('GET', `/desktop/combat/${id}`);
+const wizard = (path = '/desktop/wizard') => call<{ draft: WizardSnapshot }>('GET', path);
+function spell(view: SorceryView, id: string) {
+  const record = view.spells.find(row => row.spellId === id);
+  assert.ok(record, `Missing spell ${id}`);
+  return record;
+}
 
 async function create(subclass: string, level: number, features: readonly string[], spells: string[], details = {}) {
   return call('POST', '/characters', {
@@ -61,7 +86,7 @@ try {
   });
   const known = await combat(storm.id);
   assert.deepEqual(spell(known, 'chromatic-orb').tempestuous, {issue: null});
-  assert.ok(spell(known, 'misty-step').tempestuous.issue);
+  assert.ok(spell(known, 'misty-step').tempestuous?.issue);
   assert.equal(spell(known, 'fire-bolt').tempestuous, undefined);
   assert.equal(spell(known, 'chromatic-orb').heartStormBase, 3);
   const orb = {ability: 'cast-spell', spellId: 'chromatic-orb', pool: 'regular', slotLevel: 1};
@@ -73,6 +98,7 @@ try {
     targets: [{name: 'Guard', resistant: true}, {name: 'Ogre', vulnerable: true}],
   }});
   let view = await combat(storm.id), cast = view.casts.find((row: {id: string}) => row.id === castId);
+  assert.ok(cast?.heartStorm && cast.rolls);
   assert.deepEqual(cast.heartStorm.targets.map((row: {damage: number}) => row.damage), [1, 6]);
   assert.deepEqual(cast.rolls.profile.damageChoices, ['lightning']);
   assert.equal(cast.canTempestuousAfterCast, true);
@@ -81,18 +107,19 @@ try {
   await action(storm.id, {ability: 'tempestuous-after-cast', castId, feet: 4, route: 'Steps to floor',
     movementAvailable: true, immediatelyAfterCasting: true});
   view = await combat(storm.id); cast = view.casts.find((row: {id: string}) => row.id === castId);
-  assert.equal(cast.tempestuous.timing, 'after');
+  assert.ok(cast);
+  assert.equal(cast.tempestuous?.timing, 'after');
   assert.equal(cast.canTempestuousAfterCast, false);
   const twin = await action(storm.id, {...orb, metamagic: 'twinned', twin: {targets: ['Guard', 'Mage'], eligibleCreatures: true}});
   await action(storm.id, {ability: 'tempestuous-after-cast', castId: twin.castId, feet: 6, route: 'Floor to stairs',
     movementAvailable: true, immediatelyAfterCasting: true});
   cast = (await combat(storm.id)).casts[0];
-  assert.equal(cast.twin.cast.tempestuous.feet, 6);
-  assert.deepEqual(cast.twin.cast.tempestuous, cast.rolls.cast.tempestuous);
+  assert.equal(cast.twin?.cast.tempestuous?.feet, 6);
+  assert.deepEqual(cast.twin?.cast.tempestuous, cast.rolls?.cast.tempestuous);
   const late = await action(storm.id, orb);
   assert.equal((await combat(storm.id)).casts[0].canTempestuousAfterCast, true);
   await action(storm.id, {ability: 'cast-spell', spellId: 'fire-bolt'});
-  assert.equal((await combat(storm.id)).casts.find((row: {id: string}) => row.id === late.castId).canTempestuousAfterCast, false);
+  assert.equal((await combat(storm.id)).casts.find(row => row.id === late.castId)?.canTempestuousAfterCast, false);
 
   const shadow = await create('shadow-magic', 3, [EYES_OF_THE_DARK], ['blur']);
   assert.deepEqual((await combat(shadow.id)).eyesOfTheDark, {enabled: true});
@@ -105,21 +132,21 @@ try {
   assert.deepEqual(view.eyesOfTheDark.active, {castId: eyes.castId, remainingSeconds: 600});
   assert.deepEqual(view.eyesOfTheDark.last, {castId: eyes.castId, points: 2, level: 2});
   await action(shadow.id, {ability: 'shadow-darkness-time', seconds: 60, elapsedInGame: true});
-  assert.equal((await combat(shadow.id)).eyesOfTheDark.active.remainingSeconds, 540);
+  assert.equal((await combat(shadow.id)).eyesOfTheDark.active?.remainingSeconds, 540);
 
-  const initial = (await call('GET', '/desktop/wizard')).draft;
+  const initial = (await wizard()).draft;
   const darkDraft = {...initial, abilityMode: 'manual', baseAbilityScores: abilityScores, characterName: 'Shadow wizard build', raceId: 'human',
     backgroundId: 'sage', classes: [{classId: 'sorcerer', subclassId: 'shadow-magic', level: 3}],
     selectedSpells: ['fire-bolt', 'mage-hand', 'minor-illusion', 'prestidigitation', 'thunderwave', 'magic-missile', 'shield', 'misty-step', 'darkness']};
-  const darkOptions = await call('POST', '/desktop/wizard/options', darkDraft);
+  const darkOptions = await call<WizardOptions>('POST', '/desktop/wizard/options', darkDraft);
   assert.deepEqual(darkOptions.automaticSpellIds, ['darkness']);
   assert.equal(darkOptions.bonusSpells[0].replaceable, false);
-  const document = await call('POST', '/desktop/wizard/payload', {draft: darkDraft});
+  const document = await call<CharacterSaveDocument>('POST', '/desktop/wizard/payload', {draft: darkDraft});
   const built = await call('POST', '/characters', document, 201);
-  assert.equal(built.spells.find((row: {spell_id: string}) => row.spell_id === 'darkness').grant_owner_id, EYES_OF_THE_DARK);
-  assert.ok(!(await call('GET', `/desktop/wizard/${built.id}`)).draft.selectedSpells.includes('darkness'));
+  assert.equal(built.spells.find(row => row.spell_id === 'darkness')?.grant_owner_id, EYES_OF_THE_DARK);
+  assert.ok(!(await wizard(`/desktop/wizard/${built.id}`)).draft.selectedSpells.includes('darkness'));
   const multiclass = {...darkDraft, classes: [...darkDraft.classes, {classId: 'warlock', subclassId: 'fiend', level: 3}]};
-  const multiclassOptions = await call('POST', '/desktop/wizard/options', multiclass);
+  const multiclassOptions = await call<WizardOptions>('POST', '/desktop/wizard/options', multiclass);
   const [sorcerer, warlock] = multiclassOptions.casters;
   assert.ok(!multiclassOptions.automaticSpellIds.includes('darkness'));
   assert.ok(warlock.spells.some((row: {id: string}) => row.id === 'darkness'));
@@ -131,9 +158,9 @@ try {
   multiclass.selectedSpells = ['darkness', ...exclusive(sorcerer, warlock, true, sorcerer.cantrips),
     ...exclusive(sorcerer, warlock, false, sorcerer.known), ...exclusive(warlock, sorcerer, true, warlock.cantrips),
     ...exclusive(warlock, sorcerer, false, warlock.known - 1)];
-  const multiclassDocument = await call('POST', '/desktop/wizard/payload', {draft: multiclass});
+  const multiclassDocument = await call<CharacterSaveDocument>('POST', '/desktop/wizard/payload', {draft: multiclass});
   const both = await call('POST', '/characters', multiclassDocument, 201);
-  assert.equal(both.spells.find((row: {spell_id: string}) => row.spell_id === 'darkness').spellcasting_source, 'warlock');
+  assert.equal(both.spells.find(row => row.spell_id === 'darkness')?.spellcasting_source, 'warlock');
   assert.deepEqual(spell(await combat(both.id), 'darkness').sources, ['sorcerer', 'warlock']);
   await action(shadow.id, {ability: 'shadow-darkness-time', seconds: 540, elapsedInGame: true});
   view = await combat(shadow.id);
@@ -146,14 +173,14 @@ try {
   await call('PUT', `/characters/${psionic.id}`, {level: 10, _classes: [sorcererClass('aberrant-mind', 10)]});
   await action(psionic.id, {ability: 'psionic-replace', at: 10, slot: 'telekinesis', spell: 'legend-lore'});
   view = await combat(psionic.id);
-  assert.match(spell(view, 'legend-lore').psionicMaterial, /incense/);
+  assert.match(spell(view, 'legend-lore').psionicMaterial ?? '', /incense/);
   assert.equal(view.spellCasting.baseSorceryPoints, 10);
   const stack = view.spellCasting.inventory[0];
   assert.equal(stack.retained, true);
   const paid = await action(psionic.id, {ability: 'cast-spell', spellId: 'legend-lore', psionicSorcery: true,
     castingClass: 'sorcerer', slotLevel: 5, psionicMaterials: {requirementsConfirmed: true, items: [{itemKey: stack.itemKey, quantity: 1}]}});
   assert.equal(paid.record.inventory[0].quantity, 1);
-  assert.equal((await combat(psionic.id)).casts[0].psionicMaterials[0].quantity, 1);
+  assert.equal((await combat(psionic.id)).casts[0].psionicMaterials?.[0].quantity, 1);
   const healer = await create('divine-soul', 6, ['divine-soul--empowered-healing--lvl6', 'divine-soul--divine-magic--lvl1'], ['cure-wounds'], {
     combat_state_json: JSON.stringify({...emptyCombatState(), turnMode: 'tracked'}),
   });

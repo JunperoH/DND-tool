@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record
 """Create Divine Soul from visible controls and verify cleric-list and affinity provenance."""
 import json, os, re
 from pathlib import Path
@@ -28,7 +28,7 @@ try:
   ready(page.get_by_test_id('creation-spell-healing-word')).click()
   grant=page.get_by_test_id('divine-magic-choice')
   expect(ready(grant.get_by_test_id('choice-spell-aid'), interact=False)).to_be_visible()
-  ready(grant.locator('button.ring-primary')).click()
+  grant.get_by_role('button',name='清除',exact=True).click()
   expect(ready(grant, interact=False)).to_contain_text('0/1')
   ready(grant.get_by_test_id('choice-spell-aid')).click()
   m.select_spells(page)
@@ -59,7 +59,8 @@ try:
   aid=page.get_by_test_id('combat-action-spell:aid')
   expect(ready(aid.get_by_test_id('quick-cast'), interact=False)).to_be_enabled(timeout=15000)
   ready(aid.get_by_test_id('quick-cast')).click()
-  expect(ready(aid, interact=False)).to_contain_text('已施放')
+  expect(page.get_by_test_id('spell-cast-dialog')).to_contain_text('已施放')
+  close_cast_record(page)
   after=m.request_json(f'/characters/{id}')
   casts=json.loads(after['combat_state_json'])['classState']['spellCasts']
   assert casts[-1]['spellId']=='aid' and casts[-1]['castingClass']=='sorcerer',casts
@@ -74,8 +75,9 @@ try:
   page.screenshot(path=str(artifacts/'sorcerer-learning-mobile.png'))
   ready(page.get_by_role('button',name='切换为中文',exact=True)).click()
   page.set_viewport_size({'width':1440,'height':1000})
-  ready(learning.get_by_role('link',name='编辑角色与法术',exact=True)).click()
-  page.wait_for_url(re.compile(r'/characters/\d+/edit$'))
+  page.get_by_test_id('character-tab-abilities').click()
+  page.locator(f'a[href="/characters/{id}/edit?step=class"]').click()
+  page.wait_for_url(re.compile(r'/characters/\d+/edit(?:\?|$)'))
   ready(page.locator('nav button').filter(has_text=re.compile(r'法术'))).click()
   expect(ready(page.get_by_test_id('creation-spell-healing-word'), interact=False)).to_be_visible(timeout=15000)
   ready(page.get_by_test_id('creation-spell-healing-word')).click()

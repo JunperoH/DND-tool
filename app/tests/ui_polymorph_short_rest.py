@@ -48,7 +48,7 @@ try:
    ready(page.get_by_test_id('hp-amount')).fill('1')
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(page.get_by_test_id('take-damage')).click()
    assert response.value.status==200,response.value.text();expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('2')
-   rests=page.get_by_test_id('rest-controls');ready(rests.locator(':scope > summary')).click();pool=rests.get_by_test_id('hit-dice-polymorph:'+pending['cast']['id']);expect(ready(pool, interact=False)).to_contain_text('Sheep' if en else '绵羊')
+   rests=page.get_by_test_id('rest-controls');ready(rests.locator(':scope > details > summary')).click();pool=rests.get_by_test_id('hit-dice-polymorph:'+pending['cast']['id']);expect(ready(pool, interact=False)).to_contain_text('Sheep' if en else '绵羊')
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(pool.get_by_role('button')).click()
    assert response.value.status==200,response.value.text();expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('3');assert record(id)['current_hp']==21 and record(id)['hit_dice_used']==4
    ready(rests.get_by_test_id('short-rest')).click();expect(ready(rests.get_by_test_id('sorcery-rest-preview'), interact=False)).to_contain_text('4')

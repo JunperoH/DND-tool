@@ -4,10 +4,10 @@ import 'character.dart';
 import 'desktop_language.dart';
 import 'native_ability_check.dart';
 import 'native_cleric_domains.dart';
-import 'native_mark_checks.dart';
 import 'native_ranger_choices.dart';
 import 'native_sorcery_spell_effects.dart';
 import 'native_spell_settlement.dart';
+import 'native_spell_hit_dice.dart';
 import 'native_spell_effects.dart';
 import 'native_spell_glyph.dart';
 import 'native_spell_summon.dart';
@@ -15,6 +15,14 @@ import 'native_spell_ward.dart';
 import 'native_spell_faithful_hound.dart';
 import 'native_spell_weapon.dart';
 import 'native_spell_receipts.dart';
+import 'native_spell_result_actions.dart';
+import 'native_spell_save_damage.dart';
+import 'native_spell_save_targets.dart';
+import 'native_spell_void_escape.dart';
+import 'native_spell_reality_break.dart';
+import 'native_spell_nathair.dart';
+import 'native_target_save.dart';
+import 'native_target_mark.dart';
 import 'native_ui.dart';
 import 'theme.dart';
 
@@ -28,15 +36,18 @@ class NativeCastSettlement extends StatelessWidget {
     this.checks = const {},
     this.checkPreview,
     this.checkGenius = const {},
+    this.openHunterCheck,
     this.showHeading = true,
+    this.compact = false,
     this.language = DesktopLanguage.chinese,
   });
   final Json cast;
   final SettleSpell command;
-  final bool busy, showHeading;
+  final bool busy, showHeading, compact;
   final ValueChanged<String>? onOpenCast;
   final Json checks, checkGenius;
   final AbilityCheckPreview? checkPreview;
+  final VoidCallback? openHunterCheck;
   final DesktopLanguage language;
 
   String l(String zh, String en) => language.text(zh, en);
@@ -82,6 +93,7 @@ class NativeCastSettlement extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rolls = jsonMap(cast['rolls']);
+    final empowered = jsonMap(rolls['empowered']);
     final glyph = jsonMap(cast['glyph']);
     final glyphRelease = jsonMap(cast['glyphRelease']);
     final summon = jsonMap(cast['summon']);
@@ -95,15 +107,19 @@ class NativeCastSettlement extends StatelessWidget {
     final mark = jsonMap(cast['mark']);
     final temporaryHp = jsonMap(cast['temporaryHp']);
     final profile = jsonMap(rolls['profile']);
+    final rules =
+        (language.isEnglish ? profile['rulesEn'] : null) ?? profile['rules'];
+    final cost = (language.isEnglish ? cast['costEn'] : null) ?? cast['cost'];
     final stages = records(cast['stages']);
     final instances = records(rolls['instances']);
     final saveTargets = records(saves['targets']);
     final lateSave = jsonMap(cast['lateSaveProfile']);
     final missileCount = integer(cast['missileCount']);
     final affinityUsed = jsonMap(rolls['affinityUsed']);
-    final damage = [
-      for (final instance in instances)
-        if (instance['damage'] != null) jsonMap(instance['damage']),
+    final damage = <SpellSaveDamageSource>[
+      for (final (index, instance) in instances.indexed)
+        if (instance['damage'] case final Json roll)
+          if (roll['id'] is String) (index: index, roll: roll),
     ];
 
     return V4Panel(
@@ -111,14 +127,20 @@ class NativeCastSettlement extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showHeading) ...[
-            heading(
-              name(cast),
-              subtitle:
-                  '${(language.isEnglish ? cast['costEn'] : null) ?? cast['cost'] ?? ''}',
-            ),
+            heading(name(cast), subtitle: '${cost ?? ''}'),
             const Divider(),
-          ] else if ((language.isEnglish ? cast['costEn'] : cast['cost'])
-              case final String cost when cost.isNotEmpty)
+          ] else if (compact)
+            Semantics(
+              liveRegion: true,
+              child: Tag(
+                [
+                  l('已施放', 'Cast'),
+                  if (cost is String && cost.isNotEmpty) cost,
+                ].join(' · '),
+                color: success,
+              ),
+            )
+          else if (cost is String && cost.isNotEmpty)
             note(cost),
           if (glyph.isNotEmpty)
             NativeSpellGlyph(
@@ -168,8 +190,7 @@ class NativeCastSettlement extends StatelessWidget {
               command: command,
               busy: busy,
             ),
-          if (profile['rules'] case final String rules when rules.isNotEmpty)
-            note(rules),
+          if (!compact && rules is String && rules.isNotEmpty) note(rules),
           if (affinityUsed.isNotEmpty)
             Tag(
               l(
@@ -184,52 +205,49 @@ class NativeCastSettlement extends StatelessWidget {
           if (saves['symbolArea'] != null)
             _symbolArea(context, jsonMap(saves['symbolArea'])),
           if (saves.isNotEmpty) ...[
-            PanelTitle(
-              Icons.shield_outlined,
-              l('目标豁免', 'Target saving throws'),
-              color: arcane,
-            ),
-            for (final (index, target) in saveTargets.indexed)
-              _targetSave(
-                context,
-                jsonMap(saves['profile']),
-                target,
-                index,
-                damage,
-                cast['prismaticSpray'] == true ||
-                    cast['symbol'] != null ||
-                    stages.isNotEmpty ||
-                    (profile.isNotEmpty && profile['kind'] != 'manual'),
+            if (saves['nathair'] is Map)
+              NativeNathairArea(
+                flow: jsonMap(saves['nathair']),
+                command: _send,
+                busy: busy,
+                language: language,
               ),
+            if (saves['nathair'] == null ||
+                saveTargets.any(
+                  (target) =>
+                      target['issue'] != 'nathair-pulse-needed' ||
+                      records(target['saves']).isNotEmpty,
+                ))
+              PanelTitle(
+                Icons.shield_outlined,
+                l('目标豁免', 'Target saving throws'),
+                color: arcane,
+              ),
+            for (final (index, target) in saveTargets.indexed)
+              if (saves['nathair'] == null ||
+                  target['issue'] != 'nathair-pulse-needed' ||
+                  records(target['saves']).isNotEmpty)
+                _targetSave(
+                  jsonMap(saves['profile']),
+                  target,
+                  index,
+                  damage,
+                  cast['prismaticSpray'] == true ||
+                      cast['spellId'] == 'reality-break' ||
+                      cast['symbol'] != null ||
+                      stages.isNotEmpty ||
+                      (profile.isNotEmpty && profile['kind'] != 'manual'),
+                ),
             if (saves['canAddTarget'] == true)
-              actionButton(
-                l('添加目标', 'Add target'),
-                busy
-                    ? null
-                    : () => _settle(
-                        context,
-                        'spell-save-add-target',
-                        {},
-                        addSpellSaveTarget(
-                          context,
-                          saveTargets.map((target) => '${target['name']}'),
-                        ),
-                      ),
+              NativeAdditionalSpellSaveTarget(
+                key: const ValueKey('spell-save-add-target'),
+                existing: saveTargets.map((target) => '${target['name']}'),
+                busy: busy,
+                command: _send,
+                language: language,
               ),
             const Divider(),
           ],
-          if (lateSave.isNotEmpty && saves.isEmpty)
-            actionButton(
-              l('补录豁免目标', 'Add missing saving throw targets'),
-              busy
-                  ? null
-                  : () => _settle(
-                      context,
-                      'spell-roll-targets',
-                      {},
-                      spellRollTargets(context, cast, lateSave),
-                    ),
-            ),
           if (missileCount > 0)
             MissileSettlement(
               cast: cast,
@@ -264,6 +282,14 @@ class NativeCastSettlement extends StatelessWidget {
                       ? const {}
                       : jsonMap(weaponAttacks[index]),
                 ),
+            if (empowered.isNotEmpty)
+              note(
+                l(
+                  '本次强效已支付 1 术法点，已重掷 ${empowered['used']}/${empowered['limit']} 颗。',
+                  'Empowered Spell paid 1 sorcery point for this cast. Rerolled ${empowered['used']}/${empowered['limit']} dice.',
+                ),
+                color: arcane,
+              ),
             for (final next in records(cast['nextDamage']))
               actionButton(
                 next['twinTarget'] == null
@@ -281,24 +307,34 @@ class NativeCastSettlement extends StatelessWidget {
                       }),
               ),
           ],
-          if (healing.isNotEmpty) _healing(context, healing),
+          if (lateSave.isNotEmpty && saves.isEmpty)
+            NativeSpellRollTargets(
+              cast: cast,
+              profile: lateSave,
+              busy: busy,
+              command: _send,
+              language: language,
+              compact: compact,
+            ),
+          if (healing.isNotEmpty) _healing(healing),
           if (twin.isNotEmpty) _twin(context, twin),
           if (cast['canResumeDamage'] == true)
             actionButton(
               l('补建已施放的伤害结算', 'Restore damage tracking for this cast'),
               busy ? null : () => _send('resume-spell-rolls'),
             ),
-          if (mark.isNotEmpty || cast['canBindMark'] == true)
-            _mark(context, mark),
-          if (mark.isNotEmpty || records(cast['markChecks']).isNotEmpty)
-            NativeMarkChecks(
+          if (mark.isNotEmpty ||
+              cast['canBindMark'] == true ||
+              records(cast['markChecks']).isNotEmpty)
+            NativeTargetMark(
               cast: cast,
-              mark: mark,
               busy: busy,
               command: command,
+              language: language,
               checks: checks,
               checkPreview: checkPreview,
-              geniusPlan: checkGenius,
+              checkGenius: checkGenius,
+              openHunterCheck: openHunterCheck,
             ),
           if (rolls.isEmpty &&
               glyph.isEmpty &&
@@ -587,187 +623,23 @@ class NativeCastSettlement extends StatelessWidget {
     ],
   );
 
-  Widget _mark(BuildContext context, Json mark) {
-    final hex = cast['spellId'] == 'hex';
-    final name = mark['target'];
-    final bound = mark.isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(),
-        PanelTitle(
-          Icons.my_location,
-          hex ? l('妖术标记', 'Hex') : l('猎人印记', 'Hunter’s Mark'),
-          color: arcane,
-        ),
-        if (bound)
-          note(
-            l(
-              '$name · ${{'active': '标记中', 'down': '目标已倒下', 'ended': '标记结束'}[mark['state']]}',
-              '$name · ${{'active': 'Marked', 'down': 'Target is down', 'ended': 'Mark ended'}[mark['state']]}',
-            ),
-          ),
-        if (bound && hex)
-          note(
-            l(
-              '${abilities[mark['hexAbility']]}检定具有劣势。',
-              'The target has disadvantage on ${abilityName('${mark['hexAbility']}', language)} checks.',
-            ),
-          ),
-        Wrap(
-          spacing: 7,
-          runSpacing: 7,
-          children: [
-            if (cast['canBindMark'] == true || cast['canTransferMark'] == true)
-              actionButton(
-                bound ? l('转移标记', 'Move mark') : l('标记目标', 'Mark target'),
-                busy
-                    ? null
-                    : () => _settle(
-                        context,
-                        bound ? 'transfer-target-mark' : 'bind-target-mark',
-                        {},
-                        _markTarget(context, mark, hex),
-                      ),
-                primary: true,
-              ),
-            if (mark['state'] == 'active')
-              actionButton(
-                l('目标降至 0 生命', 'Target dropped to 0 HP'),
-                busy
-                    ? null
-                    : () async {
-                        if (await confirm(
-                              context,
-                              l('标记目标', 'Marked target'),
-                              l(
-                                '确认 $name 已实际降至 0 生命。',
-                                'Confirm $name dropped to 0 HP.',
-                              ),
-                              action: l('记录', 'Record'),
-                            ) &&
-                            context.mounted) {
-                          await _send('mark-target-down', {
-                            'target': name,
-                            'actualZeroHp': true,
-                          });
-                        }
-                      },
-              ),
-            if (bound && mark['state'] != 'ended')
-              actionButton(
-                l('结束标记与专注', 'End mark and concentration'),
-                busy
-                    ? null
-                    : () async {
-                        if (await confirm(
-                              context,
-                              l('结束标记', 'End mark'),
-                              l(
-                                '确认结束本次法术的专注。',
-                                'Confirm that concentration on this spell has ended.',
-                              ),
-                              action: l('结束', 'End'),
-                            ) &&
-                            context.mounted) {
-                          await _send('end-target-mark', {
-                            'reason': 'voluntary',
-                          });
-                        }
-                      },
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Future<Json?> _markTarget(BuildContext context, Json mark, bool hex) {
-    var target = '',
-        ability = '${mark['hexAbility'] ?? 'str'}',
-        eligible = false,
-        charmer = false;
-    return settlementDialog(
-      context,
-      title: mark.isEmpty ? l('设定标记', 'Set mark') : l('转移标记', 'Move mark'),
-      submit: l('确认标记', 'Confirm mark'),
-      fields: (refresh) => [
-        if (mark.isNotEmpty)
-          note(
-            l(
-              '在当前回合消耗附赠动作转移标记。',
-              'Moving the mark spends a bonus action on your current turn.',
-            ),
-          ),
-        settlementInput(l('新的标记目标', 'New marked target'), (value) {
-          target = value.trim();
-          eligible = false;
-          refresh();
-        }),
-        if (hex && mark.isEmpty)
-          selector(
-            l('目标具有检定劣势的属性', 'Ability checks made with disadvantage'),
-            ability,
-            {for (final id in abilities.keys) id: abilityName(id, language)},
-            (value) {
-              ability = value ?? 'str';
-              refresh();
-            },
-          ),
-        if (hex && mark.isNotEmpty)
-          note(
-            l(
-              '沿用 ${abilities[ability]} 检定劣势。',
-              'The target keeps disadvantage on ${abilityName(ability, language)} checks.',
-            ),
-          ),
-        settlementCheck(
-          l('目标是范围内符合条件的生物', 'This is an eligible creature within range'),
-          eligible,
-          (value) {
-            eligible = value;
-            refresh();
-          },
-        ),
-        if (cast['charmed'] == true)
-          settlementCheck(
-            l(
-              '目标不是魅惑来源',
-              'The target is not the source of your Charmed condition',
-            ),
-            charmer,
-            (value) {
-              charmer = value;
-              refresh();
-            },
-          ),
-      ],
-      selection: () =>
-          target.isNotEmpty &&
-              target != mark['target'] &&
-              eligible &&
-              (cast['charmed'] != true || charmer)
-          ? {
-              'choice': {
-                'target': target,
-                'eligibleCreature': true,
-                'respectsCharmed': charmer,
-                if (hex) 'hexAbility': ability,
-              },
-            }
-          : null,
-    );
-  }
-
   Widget _targetSave(
-    BuildContext context,
     Json profile,
     Json target,
     int index,
-    List<Json> damage,
+    List<SpellSaveDamageSource> damage,
     bool inAppDamage,
   ) {
     final saves = records(target['saves']);
+    final latest = saves.lastOrNull;
+    final earlier = saves.length > 1
+        ? saves.sublist(0, saves.length - 1)
+        : const <Json>[];
+    final completed = earlier.where((save) => save['applied'] == true);
+    final next = integer(target['nextNumber'], integer(latest?['number']) + 1);
+    final canSave =
+        target['issue'] == null &&
+        saves.every((save) => save['applied'] == true);
     final specialised =
         records(target['triggers']).isNotEmpty ||
         saves.any((save) => save['trigger'] != null);
@@ -810,54 +682,93 @@ class NativeCastSettlement extends StatelessWidget {
             color: arcane,
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-          if (target['issue'] == null) ...[
-            if (target['majestyDisadvantage'] == true)
-              note(
-                l(
-                  '绝对统御 · 本回合对你的法术豁免具有劣势。',
-                  'Unbreakable Majesty · This target has disadvantage on saves against your spells this turn.',
-                ),
+          if (target['majestyDisadvantage'] == true)
+            note(
+              l(
+                '绝对统御 · 本回合对你的法术豁免具有劣势。',
+                'Unbreakable Majesty · This target has disadvantage on saves against your spells this turn.',
               ),
-            if (jsonList(target['houndIds']).isNotEmpty)
-              note(
-                l(
-                  '凶兆猎犬 · 该目标对你的法术豁免具有劣势。',
-                  'Hound of Ill Omen · This target has disadvantage on saves against your spells.',
-                ),
-              ),
-            actionButton(
-              saves.isEmpty
-                  ? l('结算目标豁免', 'Resolve target save')
-                  : l('再次结算目标豁免', 'Resolve another save'),
-              busy
-                  ? null
-                  : () => _settle(context, 'spell-target-save', {
-                      'index': index,
-                    }, spellSaveChoice(context, target, profile)),
             ),
-          ],
+          if (jsonList(target['houndIds']).isNotEmpty)
+            note(
+              l(
+                '凶兆猎犬 · 该目标对你的法术豁免具有劣势。',
+                'Hound of Ill Omen · This target has disadvantage on saves against your spells.',
+              ),
+            ),
           if (issue != null) note(issue),
-          for (final save in saves)
-            _saveReceipt(context, save, index, damage, inAppDamage),
+          if (target['realityBreakFlow'] is Map)
+            NativeRealityBreakTurn(
+              flow: jsonMap(target['realityBreakFlow']),
+              language: language,
+              busy: busy,
+              command: (ability, fields) =>
+                  _send(ability, {'index': index, ...fields}),
+            ),
+          for (final save in earlier.where((save) => save['applied'] != true))
+            _saveReceipt(save, index, damage, inAppDamage),
+          if (latest != null) _saveReceipt(latest, index, damage, inAppDamage),
+          if (canSave)
+            NativeTargetSave(
+              key: ValueKey((cast['id'], index, target['name'], next)),
+              target: target,
+              profile: profile,
+              number: next,
+              compact: compact,
+              symbol: cast['symbol'] != null,
+              surgeDisadvantage: cast['surgeSaveId'] != null,
+              busy: busy,
+              language: language,
+              onResolve: (fields) => _send('spell-target-save', {
+                'index': index,
+                ...fields,
+                if (target['nathairPulseNumber'] != null)
+                  'areaPulse': target['nathairPulseNumber'],
+              }),
+            ),
+          if (cast['spellId'] == 'ravenous-void')
+            NativeSpellVoidEscape(
+              target: target,
+              dc: integer(profile['dc']),
+              busy: busy,
+              language: language,
+              onRoll: (fields) =>
+                  _send('spell-void-escape', {'index': index, ...fields}),
+            ),
+          if (completed.isNotEmpty)
+            ExpansionTile(
+              key: ValueKey((cast['id'], index, 'prior-saves')),
+              tilePadding: EdgeInsets.zero,
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              title: Text(l('先前豁免记录', 'Earlier saves')),
+              children: [
+                for (final save in completed)
+                  _saveReceipt(save, index, damage, inAppDamage),
+              ],
+            ),
         ],
       ),
     );
   }
 
   Widget _saveReceipt(
-    BuildContext context,
     Json save,
     int index,
-    List<Json> damage,
+    List<SpellSaveDamageSource> damage,
     bool inAppDamage,
   ) {
     final rule = jsonMap(save['damageRule']);
     final finalOnly =
-        rule['requiresFinal'] == true || rule['success'] == 'other';
+        rule['requiresFinal'] == true ||
+        save['result'] == 'passed' && rule['success'] == 'other';
     final avoidsDamage =
         save['result'] == 'passed' && rule['success'] == 'none' && !finalOnly;
     final fields = {'index': index, 'saveId': save['id']};
-    final sources = jsonList(save['damageSources']);
+    final sourceIds = jsonList(save['damageSources']);
+    final sources = damage
+        .where((source) => sourceIds.contains(source.roll['id']))
+        .toList();
+    final receipt = jsonMap(save['damage']);
     final pendingDamage =
         rule.isNotEmpty &&
         !avoidsDamage &&
@@ -870,11 +781,21 @@ class NativeCastSettlement extends StatelessWidget {
       'passed': l('成功', 'Passed'),
     }[save['result']];
     final trigger = jsonMap(save['triggerReceipt']);
+    final direction = jsonMap(trigger['direction']);
     final count = jsonMap(trigger['count']);
     final rays = jsonMap(trigger['rays']);
     final rayDamagePending = rays['hasDamage'] == true && pendingDamage;
     final symbolDamagePending = save['symbolEvent'] != null && pendingDamage;
     final runeDamagePending = cast['glyphRuneType'] != null && pendingDamage;
+    final riftDamagePending = save['trigger'] == 'break-rift' && pendingDamage;
+    final requiresSource =
+        save['damageSourceRequired'] == true ||
+        rayDamagePending ||
+        symbolDamagePending ||
+        runeDamagePending ||
+        riftDamagePending;
+    final manualAllowed =
+        !requiresSource && (!inAppDamage || finalOnly || sources.isNotEmpty);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -888,6 +809,12 @@ class NativeCastSettlement extends StatelessWidget {
           note(label),
         if (pairedRuleText(trigger['event'], language) case final String event)
           note(event, color: arcane),
+        if (pairedRuleText(direction['label'], language)
+            case final String label)
+          note(
+            '${l('随机移动', 'Random movement')} · d8 = ${direction['face']} · $label',
+            color: arcane,
+          ),
         if (count.isNotEmpty)
           note(
             l(
@@ -933,67 +860,60 @@ class NativeCastSettlement extends StatelessWidget {
           note(l('角色已倒地。', 'The character is already Prone.')),
         if (save['selfConsequence'] == 'prone-immune')
           note(l('当前形态免疫倒地。', 'The current form is immune to Prone.')),
-        if (save['damage'] != null)
-          Tag(
+        if (jsonList(save['dice']).isNotEmpty)
+          note(
             l(
-              '${jsonMap(save['damage'])['total']} 伤害',
-              '${jsonMap(save['damage'])['total']} damage',
+              "d20 ${jsonList(save['dice']).join(', ')} · 加值 ${signed(integer(save['bonus']))} · ${settlementModeLabels(language)[save['mode']] ?? ''}",
+              "d20 ${jsonList(save['dice']).join(', ')} · Modifier ${signed(integer(save['bonus']))} · ${settlementModeLabels(language)[save['mode']] ?? ''}",
             ),
+          ),
+        if (receipt.isNotEmpty) ...[
+          Tag(
+            l('${receipt['total']} 伤害', '${receipt['total']} damage'),
             color: danger,
           ),
+          for (final group in records(receipt['groups']))
+            note(
+              "${damageName(group['type'], language)} · ${group['amount']} → ${group['total']}",
+            ),
+        ],
+        if (save['note'] case final String text)
+          if (text.isNotEmpty) note(text),
         if (avoidsDamage && save['damage'] == null)
           note(
             l('本次豁免成功，目标免受伤害。', 'The target succeeded and takes no damage.'),
           ),
         if (pendingDamage)
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (!finalOnly)
-                for (final roll in damage.where(
-                  (roll) => sources.contains(roll['id']),
-                ))
-                  actionButton(
-                    l(
-                      '登记 ${roll['total']} 伤害',
-                      'Record ${roll['total']} damage',
-                    ),
-                    busy
-                        ? null
-                        : () => _settle(
-                            context,
-                            'spell-save-damage',
-                            fields,
-                            spellSaveDamageAmounts(context, save, roll),
-                          ),
-                  ),
-              if (rays.isEmpty &&
-                  !symbolDamagePending &&
-                  (!inAppDamage || finalOnly))
-                actionButton(
-                  l('登记实际伤害', 'Record actual damage'),
-                  busy
-                      ? null
-                      : () => _settle(
-                          context,
-                          'spell-save-damage',
-                          fields,
-                          spellDamageAmounts(context, afterSave: true),
-                        ),
-                ),
-            ],
+          NativeSpellSaveDamage(
+            key: ValueKey((cast['id'], index, save['id'], 'damage')),
+            save: save,
+            sources: sources,
+            manualAllowed: manualAllowed,
+            finalOnly: finalOnly,
+            autoSelect:
+                jsonMap(jsonMap(cast['rolls'])['profile'])['kind'] == 'save',
+            conversion: jsonMap(cast['damageConversion']),
+            busy: busy,
+            language: language,
+            onRecord: (choice) =>
+                _send('spell-save-damage', {...fields, ...choice}),
           ),
-        if (rayDamagePending && sources.isEmpty)
-          note(l('请先掷出该目标的光束伤害。', 'Roll this target’s ray damage first.'))
-        else if (pendingDamage && inAppDamage && !finalOnly && sources.isEmpty)
-          note(l('请先掷出与这次豁免对应的伤害。', 'Roll the damage for this save first.')),
-        if (save['applied'] != true)
-          actionButton(
-            l('效果已应用', 'Mark effect applied'),
-            busy || rayDamagePending || symbolDamagePending || runeDamagePending
-                ? null
-                : () => _send('spell-save-applied', fields),
+        if (save['applied'] == true)
+          note(l('已在目标卡处理。', 'Applied on the target sheet.'), color: success)
+        else
+          NativeSpellSaveApplied(
+            key: ValueKey((cast['id'], index, save['id'], 'applied')),
+            blocked:
+                rayDamagePending ||
+                symbolDamagePending ||
+                runeDamagePending ||
+                riftDamagePending,
+            busy: busy,
+            language: language,
+            onApply: (text) => _send('spell-save-applied', {
+              ...fields,
+              if (text.isNotEmpty) 'note': text,
+            }),
           ),
       ],
     );
@@ -1251,36 +1171,26 @@ class NativeCastSettlement extends StatelessWidget {
                   busy ? null : roll,
                   primary: true,
                 ),
-              if (hit.isNotEmpty && outcome != 'miss')
-                for (final grave in graves.where(
-                  (row) => row['status'] == 'active',
-                ))
-                  actionButton(
-                    l('往墓之途 · 确认首次命中', 'Path to the Grave · Confirm first hit'),
-                    busy
-                        ? null
-                        : () async {
-                            if (await confirm(
-                                  context,
-                                  l('绑定往墓之途', 'Apply Path to the Grave'),
-                                  l(
-                                    '确认这是诅咒后对 ${grave['target']} 的首次攻击命中。',
-                                    'Confirm this is the first attack to hit ${grave['target']} after the curse.',
-                                  ),
-                                  action: l('绑定命中', 'Confirm hit'),
-                                ) &&
-                                context.mounted) {
-                              await _send('spell-grave-hit', {
-                                ...fields,
-                                'attackId': hit['id'],
-                                'graveId': grave['id'],
-                                'firstHit': true,
-                              });
-                            }
-                          },
-                  ),
+              if (hit.isNotEmpty && outcome != 'miss' && graves.isNotEmpty)
+                NativeSpellGrave(
+                  key: ValueKey((cast['id'], index, hit['id'])),
+                  instance: index,
+                  attack: hit,
+                  damage: const {},
+                  curses: graves,
+                  command: _send,
+                  busy: busy,
+                  language: language,
+                ),
             ] else if (stages.isNotEmpty)
               _stageButtons(context, stages, index, hasRecordedTargets)
+            else if (cast['spellId'] == 'reality-break')
+              note(
+                l(
+                  '在目标回合开始掷 d10，完成分支要求后可掷伤害。',
+                  'Roll the d10 at the start of the target’s turn, then complete its effect before rolling damage.',
+                ),
+              )
             else if (cast['prismaticSpray'] == true)
               note(
                 l(
@@ -1306,7 +1216,6 @@ class NativeCastSettlement extends StatelessWidget {
                         fields,
                         spellDamageAmounts(
                           context,
-                          afterSave: false,
                           maximized: cast['surgeDamageId'] != null,
                           preset: records(jsonMap(cast['preset'])['parts']),
                           convertedFrom:
@@ -1435,15 +1344,8 @@ class NativeCastSettlement extends StatelessWidget {
         damage['locked'] != true &&
         damage['applied'] != true &&
         damage['empowered'] != true &&
-        integer(cast['empowerLimit']) > 0 &&
         (stage['chaos'] != true ||
-            index == records(jsonMap(cast['rolls'])['instances']).length - 1) &&
-        records(damage['parts']).any(
-          (row) =>
-              RegExp(r'^spell-base(?::\d+)?$').hasMatch('${row['id']}') &&
-              row['maximized'] != true &&
-              records(row['dice']).any((die) => die['rerolled'] != true),
-        );
+            index == records(jsonMap(cast['rolls'])['instances']).length - 1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1451,11 +1353,27 @@ class NativeCastSettlement extends StatelessWidget {
           '${damage['total']} · ${_stageName(stage)}',
           color: temporaryHp ? success : danger,
         ),
-        for (final part in records(damage['parts']))
+        NativeSpellDamageDice(
+          key: ValueKey((cast['id'], index, damage['id'], damage['revision'])),
+          damage: damage,
+          remaining: canEmpower ? integer(cast['empowerLimit']) : 0,
+          paid: jsonMap(cast['rolls'])['empowered'] != null,
+          typePending: pending.isNotEmpty,
+          busy: busy,
+          language: language,
+          onEmpower: (dice) =>
+              _send('spell-empower', {...fields, 'dice': dice}),
+        ),
+        if (damage['applied'] == true)
+          note(
+            l('已在目标卡落实伤害。', 'Damage applied on the target sheet.'),
+            color: success,
+          )
+        else if (damage['locked'] == true)
           note(
             l(
-              '${pending.isNotEmpty ? '待选类型' : damageNames[part['type']] ?? part['type']} · ${records(part['dice']).map((entry) => entry['value']).join('+')} = ${part['total']}',
-              '${pending.isNotEmpty ? 'Choose a type' : damageName(part['type'], language)} · ${records(part['dice']).map((entry) => entry['value']).join('+')} = ${part['total']}',
+              '已用于目标伤害，重掷窗口已关闭。',
+              'Used for target damage. Rerolls are closed.',
             ),
           ),
         NativeSpellDamageExtras(
@@ -1482,23 +1400,17 @@ class NativeCastSettlement extends StatelessWidget {
             ),
             color: danger,
           ),
+          note(
+            l(
+              '已合并同类型伤害并处理目标抗性、免疫和易伤。',
+              'Same-type damage and the target’s resistance, immunity and vulnerability are included.',
+            ),
+          ),
           for (final group in records(graveResult['groups']))
             note(
-              '${damageNames[group['type']] ?? group['type']} · ${group['base']} → ${group['total']}',
+              '${damageName(group['type'], language)} · ${group['base']} → ${group['total']}',
             ),
         ],
-        if (canEmpower)
-          actionButton(
-            l('强效法术 · 选择重掷骰', 'Empowered Spell · Choose dice to reroll'),
-            busy
-                ? null
-                : () => _settle(
-                    context,
-                    'spell-empower',
-                    fields,
-                    _empower(context, damage),
-                  ),
-          ),
         for (final choice in bombardment)
           actionButton(
             l(
@@ -1539,24 +1451,20 @@ class NativeCastSettlement extends StatelessWidget {
         ] else if (!temporaryHp &&
             damage['applied'] != true &&
             records(damage['parts']).isNotEmpty) ...[
-          if (damage['locked'] != true)
-            for (final grave in graves)
-              actionButton(
-                l(
-                  '往墓之途 · 结算 ${grave['target']} 的易伤',
-                  'Path to the Grave · Resolve vulnerability for ${grave['target']}',
-                ),
-                busy
-                    ? null
-                    : () => _settle(
-                        context,
-                        'spell-grave-damage',
-                        fields,
-                        _graveDamage(context, damage, hit, grave),
-                      ),
-              ),
+          if (damage['locked'] != true && graves.isNotEmpty)
+            NativeSpellGrave(
+              key: ValueKey((cast['id'], index, hit['id'], damage['id'])),
+              instance: index,
+              attack: hit,
+              damage: damage,
+              curses: graves,
+              command: _send,
+              busy: busy,
+              language: language,
+            ),
           if (stage['prismatic'] != true &&
               stage['symbolEvent'] == null &&
+              jsonMap(stage['save'])['trigger'] != 'break-rift' &&
               (!boundGrave || graveResult.isNotEmpty))
             actionButton(
               l('已应用伤害', 'Mark damage applied'),
@@ -1567,117 +1475,11 @@ class NativeCastSettlement extends StatelessWidget {
     );
   }
 
-  Future<Json?> _graveDamage(
-    BuildContext context,
-    Json damage,
-    Json hit,
-    Json grave,
-  ) {
-    final defenses = <String, String>{};
-    final types = records(
-      damage['parts'],
-    ).map((part) => '${part['type']}').toSet();
-    final needsHit = grave['status'] == 'active';
-    var firstHit = false;
-    return settlementDialog(
-      context,
-      title: l(
-        '${grave['target']} · 往墓之途',
-        '${grave['target']} · Path to the Grave',
-      ),
-      submit: l('结算易伤', 'Resolve vulnerability'),
-      fields: (refresh) => [
-        if (needsHit)
-          settlementCheck(
-            l(
-              '这是诅咒后对目标的首次攻击命中',
-              'This is the first attack to hit the target after the curse',
-            ),
-            firstHit,
-            (value) {
-              firstHit = value;
-              refresh();
-            },
-          ),
-        for (final type in types)
-          graveDefense(type, defenses[type], (value) {
-            defenses[type] = value ?? 'normal';
-            refresh();
-          }),
-      ],
-      selection: () => !needsHit || firstHit
-          ? {
-              'choice': {
-                'graveId': grave['id'],
-                'attackId': hit['id'],
-                'firstHit': firstHit,
-                'modifiers': graveModifiers(defenses),
-              },
-            }
-          : null,
-    );
-  }
-
-  Future<Json?> _empower(BuildContext context, Json damage) {
-    final limit = integer(cast['empowerLimit']);
-    final parts = records(damage['parts']);
-    final selected = <(int, int)>{};
-    return settlementDialog(
-      context,
-      title: l('强效法术', 'Empowered Spell'),
-      submit: l('重掷所选的骰', 'Reroll selected dice'),
-      fields: (refresh) => [
-        note(
-          l(
-            '可重掷 ${selected.length} / $limit 颗，使用新的结果。',
-            'Selected ${selected.length} / $limit dice. You must use the new results.',
-          ),
-        ),
-        for (final (index, part) in parts.indexed)
-          if (RegExp(r'^spell-base(?::\d+)?$').hasMatch('${part['id']}') &&
-              part['maximized'] != true)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  '${damageNames[part['type']] ?? part['type']} · d${part['sides']}',
-                ),
-                for (final (dieIndex, die) in records(part['dice']).indexed)
-                  FilterChip(
-                    label: Text('${die['value']}'),
-                    selected: selected.contains((index, dieIndex)),
-                    onSelected:
-                        die['rerolled'] == true ||
-                            selected.length >= limit &&
-                                !selected.contains((index, dieIndex))
-                        ? null
-                        : (value) {
-                            if (value) {
-                              selected.add((index, dieIndex));
-                            } else {
-                              selected.remove((index, dieIndex));
-                            }
-                            refresh();
-                          },
-                  ),
-              ],
-            ),
-      ],
-      selection: () => selected.isEmpty
-          ? null
-          : {
-              'dice': [
-                for (final (part, die) in selected) {'part': part, 'die': die},
-              ],
-            },
-    );
-  }
-
-  Widget _healing(BuildContext context, Json healing) {
+  Widget _healing(Json healing) {
     final targets = records(healing['targets']);
     final canEmpower = jsonList(cast['healingEmpower']);
+    final usesHitDice =
+        cast['spellId'] == 'wither-and-bloom' && healing['sides'] == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1687,12 +1489,20 @@ class NativeCastSettlement extends StatelessWidget {
           l('法术治疗', 'Spell healing'),
           color: success,
         ),
-        note(
-          l(
-            '${healing['count']}d${healing['sides']} · 法术调整 ${healing['bonus']}',
-            '${healing['count']}d${healing['sides']} · Spellcasting modifier ${healing['bonus']}',
+        if (usesHitDice)
+          note(
+            l(
+              '一名范围内的生物可消耗至多 ${healing['count']} 枚生命骰，治疗总值加一次法术调整 ${healing['bonus']}。',
+              'One creature in the area can spend up to ${healing['count']} Hit Dice. Add the spellcasting modifier ${healing['bonus']} once.',
+            ),
+          )
+        else
+          note(
+            l(
+              '${healing['count']}d${healing['sides']} · 法术调整 ${healing['bonus']}',
+              '${healing['count']}d${healing['sides']} · Spellcasting modifier ${healing['bonus']}',
+            ),
           ),
-        ),
         if (healing['sharedDice'] == true)
           note(
             l(
@@ -1701,35 +1511,48 @@ class NativeCastSettlement extends StatelessWidget {
             ),
           ),
         if (integer(healing['maxTargets']) > 1 && targets.isEmpty)
-          actionButton(
-            l('选择治疗目标', 'Choose healing target'),
-            busy
-                ? null
-                : () => _settle(
-                    context,
-                    'choose-healing-targets',
-                    {},
-                    healingTargets(context, healing),
-                  ),
+          NativeSpellHealingTargets(
+            key: ValueKey((cast['id'], 'healing-targets')),
+            maxTargets: integer(healing['maxTargets']),
+            busy: busy,
+            language: language,
+            onSubmit: (fields) => _send('choose-healing-targets', fields),
           ),
         for (final (index, row) in targets.indexed) ...[
-          if (row['roll'] == null &&
+          if (usesHitDice && row['roll'] == null)
+            NativeSpellHitDice(
+              key: ValueKey((cast['id'], 'hit-dice-healing')),
+              limit: integer(healing['count']),
+              pools: records(cast['healingHitDicePools']),
+              busy: busy,
+              language: language,
+              onRoll: (fields) => _send('roll-wither-and-bloom-healing', {
+                'index': index,
+                ...fields,
+              }),
+            )
+          else if (row['roll'] == null &&
               (healing['sharedDice'] != true || index == 0))
-            actionButton(
-              row['name'] == ''
-                  ? l('掷治疗骰', 'Roll healing')
-                  : l('${row['name']} · 掷治疗骰', '${row['name']} · Roll healing'),
-              busy
-                  ? null
-                  : () => _settle(context, 'roll-spell-healing', {
-                      'index': index,
-                    }, healingRollTarget(context, row)),
+            NativeSpellHealingTargets(
+              key: ValueKey((cast['id'], 'healing-roll', index, row['name'])),
+              initialTarget: '${row['name'] ?? ''}',
+              busy: busy,
+              language: language,
+              onSubmit: (fields) =>
+                  _send('roll-spell-healing', {'index': index, ...fields}),
+            )
+          else if (row['roll'] == null)
+            note(
+              l(
+                '${row['name']} · 等待共享治疗骰',
+                '${row['name']} · Waiting for the shared healing roll',
+              ),
             ),
           if (row['roll'] != null)
             _healingReceipt(
-              context,
               row,
               index,
+              integer(healing['bonus']),
               canEmpower.elementAtOrNull(index) == true,
             ),
         ],
@@ -1737,111 +1560,99 @@ class NativeCastSettlement extends StatelessWidget {
     );
   }
 
-  Widget _healingReceipt(
-    BuildContext context,
-    Json target,
-    int index,
-    bool canEmpower,
-  ) {
+  Widget _healingReceipt(Json target, int index, int bonus, bool canEmpower) {
     final roll = jsonMap(target['roll']);
     final values = jsonList(roll['values']);
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        note(
-          l(
-            '${target['name']} · ${roll['total']} 治疗${values.isEmpty ? '' : ' · 骰点 ${values.join(' / ')}'}',
-            '${target['name']} · ${roll['total']} healing${values.isEmpty ? '' : ' · Dice ${values.join(' / ')}'}',
-          ),
-          color: success,
-        ),
-        if (roll['empowered'] == true)
-          note(
-            l(
-              '强效治疗原骰 · ${jsonList(roll['original']).join(' / ')}',
-              'Empowered Healing original dice · ${jsonList(roll['original']).join(' / ')}',
-            ),
-          ),
-        if (canEmpower)
-          actionButton(
-            l('强效治疗 · 重掷选定骰', 'Empowered Healing · Reroll selected dice'),
-            busy ? null : () => _empowerHealing(context, target, index),
-            primary: true,
-          ),
-        if (target['applied'] == true || roll['applied'] == true)
-          const V4Icon(Icons.check, color: success)
-        else
-          actionButton(
-            l('应用治疗', 'Apply healing'),
-            busy
-                ? null
-                : () => _send('apply-spell-healing', {
-                    'index': index,
-                    'rollId': roll['id'],
-                    'appliedOnTarget': true,
-                  }),
-          ),
-      ],
-    );
-  }
+    final hitDice = jsonMap(roll['hitDice']);
+    final sides = jsonList(hitDice['sides']);
+    final self = hitDice['self'] == true;
+    final alliedHitDice = hitDice['self'] == false;
+    String dieLabel(int i, Object? value) {
+      final size = sides.elementAtOrNull(i);
+      return size == null ? '$value' : 'd$size $value';
+    }
 
-  Future<void> _empowerHealing(
-    BuildContext context,
-    Json target,
-    int index,
-  ) async {
-    final roll = jsonMap(target['roll']);
-    final dice = jsonList(roll['values']);
-    final picked = <int>{};
-    var stillResolving = false;
-    final fields = await settlementDialog(
-      context,
-      title: l(
-        '${target['name']} · 强效治疗',
-        '${target['name']} · Empowered Healing',
+    final applied = target['applied'] == true || roll['applied'] == true;
+    return V4Panel(
+      padding: const EdgeInsets.all(9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 7,
+        children: [
+          note(
+            '${target['name']} · [${[for (final (i, value) in values.indexed) dieLabel(i, value)].join(', ')}] ${bonus < 0 ? '−' : '+'} ${bonus.abs()} = ${roll['total']}',
+            color: success,
+          ),
+          if (roll['empowered'] == true)
+            note(
+              l(
+                '强效治疗原骰 · ${jsonList(roll['original']).join(' / ')}',
+                'Empowered Healing original dice · ${jsonList(roll['original']).join(' / ')}',
+              ),
+            ),
+          if (canEmpower &&
+              !applied &&
+              roll['empowered'] != true &&
+              values.isNotEmpty)
+            NativeHealingReroll<int>(
+              key: ValueKey((cast['id'], index, roll['id'])),
+              dice: {
+                for (final (i, die) in values.indexed)
+                  i: l(
+                    '第 ${i + 1} 骰 · ${dieLabel(i, die)}',
+                    'Die ${i + 1} · ${dieLabel(i, die)}',
+                  ),
+              },
+              description: l(
+                '强效治疗 · 选择本次治疗骰，消耗 1 术法点，每回合一次。使用重掷后的结果。',
+                'Empowered Healing · Choose dice from this healing roll for 1 sorcery point, once per turn. Use the new results.',
+              ),
+              confirmation: alliedHitDice
+                  ? l(
+                      '掷骰的是 5 尺内的盟友，本次治疗还未应用',
+                      'An ally within 5 feet is rolling and the healing has not been applied',
+                    )
+                  : l(
+                      '治疗仍在结算，尚未应用到目标卡',
+                      'Still resolving these healing dice. Healing has not been applied.',
+                    ),
+              action: l('消耗 1 术法点并重掷', 'Use Empowered Healing'),
+              busy: busy,
+              language: language,
+              onReroll: (dice) => _send('empower-spell-healing', {
+                'index': index,
+                'rollId': roll['id'],
+                'stillResolving': true,
+                'dice': dice,
+                if (alliedHitDice) 'allyWithinFiveFeet': true,
+              }),
+            ),
+          if (applied)
+            note(
+              self
+                  ? l(
+                      '已恢复 ${hitDice['restored']} 点生命。',
+                      'Restored ${hitDice['restored']} hit points.',
+                    )
+                  : l('已在目标卡恢复生命。', 'Healing applied on the target sheet.'),
+              color: success,
+            )
+          else
+            actionButton(
+              self
+                  ? l('恢复自己的生命', 'Restore my hit points')
+                  : l('应用治疗', 'Confirm healing on the target sheet'),
+              busy
+                  ? null
+                  : () => _send('apply-spell-healing', {
+                      'index': index,
+                      'rollId': roll['id'],
+                      'appliedOnTarget': true,
+                    }),
+            ),
+        ],
       ),
-      submit: l('消耗 1 术法点并重掷', 'Spend 1 sorcery point and reroll'),
-      fields: (refresh) => [
-        note(
-          l(
-            '每回合可使用一次，选择的骰使用新结果。',
-            'Once per turn. Selected dice use the new results.',
-          ),
-        ),
-        for (final (index, die) in dice.indexed)
-          settlementCheck(
-            l('第 ${index + 1} 骰 · $die', 'Die ${index + 1} · $die'),
-            picked.contains(index),
-            (value) {
-              value ? picked.add(index) : picked.remove(index);
-              refresh();
-            },
-          ),
-        settlementCheck(
-          l(
-            '治疗仍在结算，尚未应用到目标卡',
-            'This healing roll is still being resolved and has not been applied',
-          ),
-          stillResolving,
-          (value) {
-            stillResolving = value;
-            refresh();
-          },
-        ),
-      ],
-      selection: () => stillResolving && picked.isNotEmpty
-          ? {
-              'index': index,
-              'rollId': roll['id'],
-              'stillResolving': true,
-              'dice': picked.toList()..sort(),
-            }
-          : null,
     );
-    if (context.mounted && fields != null)
-      await _send('empower-spell-healing', fields);
   }
 
   Widget _twin(BuildContext context, Json twin) => Column(

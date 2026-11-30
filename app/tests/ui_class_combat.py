@@ -13,7 +13,7 @@ ids = []
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -56,9 +56,8 @@ try:
         ready(sneak.get_by_label('本次武器攻击已命中', exact=True)).check()
         ready(sneak.get_by_label('本次暴击', exact=True)).check()
         expect(ready(sneak, interact=False)).to_contain_text('6d6')
-        ready(sneak.get_by_label('使用实体骰', exact=True)).check()
-        ready(sneak.get_by_label('附加伤害合计', exact=True)).fill('24')
-        ready(sneak.get_by_test_id('resolve-class-action')).dblclick()
+        with action_dice(page,24,field='damage'):
+            ready(sneak.get_by_test_id('resolve-class-action')).dblclick()
         expect(ready(sneak, interact=False)).to_contain_text('附加 24 点伤害')
         expect(ready(sneak.get_by_test_id('resolve-class-action'), interact=False)).to_be_disabled()
         state = json.loads(api(f'/characters/{rogue}')['combat_state_json'])
@@ -68,7 +67,7 @@ try:
         no_overflow(page)
         page.screenshot(path=str(artifacts / 'class-rogue-desktop.png'), full_page=True)
         page.reload(wait_until='networkidle')
-        expect(ready(page.get_by_test_id('class-action-log'), interact=False)).to_contain_text('附加 24 点伤害')
+        expect(ready(page.get_by_test_id('class-action-log'), interact=False)).to_contain_text('偷袭 · 伤害 24')
 
         ready(page.get_by_role('button', name='Switch to English', exact=True)).click()
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -113,10 +112,9 @@ try:
         expect(ready(surge.get_by_test_id('resolve-class-action'), interact=False)).to_be_enabled()
         indomitable = page.get_by_test_id('class-controls-indomitable')
         ready(indomitable.get_by_label('Saving throw ability', exact=True)).select_option('str')
-        ready(indomitable.get_by_label('Use physical dice', exact=True)).check()
-        ready(indomitable.get_by_label('Raw die result', exact=True)).fill('7')
         ready(indomitable.get_by_label('This save failed; use the new result', exact=True)).check()
-        ready(indomitable.get_by_test_id('resolve-class-action')).click()
+        with action_dice(page,7,field='roll'):
+            ready(indomitable.get_by_test_id('resolve-class-action')).click()
         expect(ready(indomitable, interact=False)).to_contain_text('save rerolled: 16')
         ready(indomitable).scroll_into_view_if_needed()
         no_overflow(page)

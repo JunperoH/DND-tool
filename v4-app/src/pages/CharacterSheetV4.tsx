@@ -25,7 +25,6 @@ import { characterLifeStatus } from '@shared/character-runtime'
 import { readCombatState as readCombatForStats, type CombatState } from '@shared/combat'
 import { effectiveCarryingCapacity } from '@shared/creature-size'
 import { projectDruidCharacter } from '@shared/druid-view'
-import { equipmentSpellSaveDcBonus } from '@shared/equipment-spell-dc'
 import { polymorphFormFor } from '@shared/polymorph-view-state'
 import { hasPsychicDefenses } from '@shared/psychic-defenses'
 import type { ReincarnationAction } from '@shared/reincarnation-action'
@@ -33,7 +32,7 @@ import { fleshSpeed } from '@shared/revelation-flesh'
 import { shadowVisions } from '@shared/shadow-magic'
 import { activeUmbral, UMBRAL_RESISTANCES } from '@shared/shadow-transform'
 import { divineFlightSpeed, dragonFlightSpeed } from '@shared/sorcerer-movement'
-import { spellAbilityStatistics } from '@shared/spell-save-rules'
+import { profileSpellcastingStatistics } from '@shared/spell-save-rules'
 import { castingSources } from '@shared/spell-source'
 import { surgeFlightSpeed } from '@shared/surge-flight'
 import { windSoulFlight } from '@shared/wind-soul'
@@ -58,7 +57,6 @@ import { SpellbookTabV4 } from '@v4/components/SpellbookTabV4'
 import { useTheme } from '@v4/context/ThemeContext'
 import { useToast } from '@v4/context/ToastContext'
 
-const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 const CLASS_TRANSLATION_KEYS: Record<string, string> = {
   barbarian: 'wizard.classBarbarian',
   bard: 'wizard.classBard',
@@ -384,25 +382,15 @@ function CharacterConsoleV4({ id }: { id: string | undefined }) {
   const backgroundLabel = isZh ? character.background_name_zh || character.background_name_en : character.background_name_en || character.background_name_zh
   const shownBackground = backgroundLabel || (character.background_id === 'custom' ? t('charView.customBackground') : null)
 
-  const spellDcBonus = equipmentSpellSaveDcBonus(activeCharacter)
-  const spellAbilities = new Set([
-    ...(activeCharacter.derived?.snapshot.spellcastingStats ?? []).map(s => s.ability),
-    ...[...activeCharacter.classes.map(e => e.spellcasting_ability), activeSnapshot?.spellcastingAbility].filter(
-      (k): k is AbilityKey => ABILITY_KEYS.includes(k as AbilityKey),
-    ),
-  ])
-
-  const spellStatsNodes = spellAbilities.size > 0 ? (
+  const spellStats = profileSpellcastingStatistics(activeCharacter, activeSnapshot)
+  const spellStatsNodes = spellStats.length ? (
     <>
-      {[...spellAbilities].map(key => {
-        const { attackBonus, dc } = spellAbilityStatistics(activeCharacter, key, spellDcBonus)
-        return (
-          <span key={key} className="v4-pill v4-pill--arcane v4-mono">
-            {t(`character.${key}`)} · {l('攻', 'Atk')} {signed(attackBonus)} · DC {dc}
-            {spellDcBonus > 0 ? ` (+${spellDcBonus})` : ''}
-          </span>
-        )
-      })}
+      {spellStats.map(({ castingAbility, attackBonus, dc, equipmentBonus }) => (
+        <span key={castingAbility} className="v4-pill v4-pill--arcane v4-mono">
+          {t(`character.${castingAbility}`)} · {l('攻', 'Atk')} {signed(attackBonus)} · DC {dc}
+          {equipmentBonus > 0 ? ` (+${equipmentBonus})` : ''}
+        </span>
+      ))}
     </>
   ) : null
 

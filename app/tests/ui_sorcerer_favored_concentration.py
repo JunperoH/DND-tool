@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 import json,os,uuid,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -20,8 +20,17 @@ try:
    act(id,{'ability':'cast-spell','spellId':'bless','castingClass':'sorcerer','pool':'regular','slotLevel':1});act(id,{'ability':'receive-damage','amount':1})
    context=browser.new_context(viewport={'width':1440 if lang=='zh' else 390,'height':1000 if lang=='zh' else 844});context.add_init_script(f"localStorage.setItem('dnd-language','{lang}')")
    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   panel=page.get_by_test_id('concentration-check');ready(panel.get_by_test_id('concentration-manual')).check();ready(panel.get_by_test_id('concentration-dice')).fill('1');ready(panel.get_by_test_id('roll-concentration-save')).click()
-   favor=panel.get_by_test_id('concentration-favored');expect(ready(favor, interact=False)).to_be_visible();ready(favor.get_by_test_id('concentration-favored-confirm')).check();ready(favor.get_by_test_id('concentration-favored-manual')).check();ready(favor.get_by_test_id('concentration-favored-dice')).fill('4 5');expect(ready(favor.get_by_test_id('concentration-favored-apply'), interact=False)).to_be_disabled();ready(favor.get_by_test_id('concentration-favored-dice')).fill('4 4');ready(favor.get_by_test_id('concentration-favored-apply')).click()
+   panel=page.get_by_test_id('concentration-check')
+   with action_dice(page,[1]):
+    ready(panel.get_by_test_id('roll-concentration-save')).click()
+   favor=panel.get_by_test_id('concentration-favored');expect(ready(favor, interact=False)).to_be_visible();ready(favor.get_by_test_id('concentration-favored-confirm')).check()
+   before=api(f'/characters/{id}')
+   with action_dice(page,[4,5]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    favor.get_by_test_id('concentration-favored-apply').click()
+   assert response.value.status==400,response.value.text()
+   assert api(f'/characters/{id}')['revision']==before['revision']
+   with action_dice(page,[4,4]):
+    favor.get_by_test_id('concentration-favored-apply').click()
    expect(ready(panel, interact=False)).to_contain_text(l('专注保持','Concentration maintained'));expect(ready(panel.get_by_test_id('concentration-favored-receipt'), interact=False)).to_contain_text('4, 4')
    result=api(f'/characters/{id}');state=json.loads(result['combat_state_json']);assert state['concentration']=='bless' and result['current_hp']==79
    page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('concentration-favored-receipt'), interact=False)).to_contain_text('4, 4');ready(panel).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

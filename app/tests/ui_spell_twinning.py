@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """Selected Metamagic travels with a real cast; only isolated characters are used."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -17,7 +17,7 @@ for i, option in enumerate(options):
     level = 3 if i < 2 else 10 if i == 2 else 17
     picks.append({'choice_id': f'choice--core--metamagic--{level}', 'option_type': 'class_feature', 'option_id': feature(option), 'owner_type': 'class_feature', 'owner_id': 'metamagic-'+str(1 if i < 2 else 2 if i == 2 else 3), 'class_id': 'sorcerer', 'level': level})
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -55,6 +55,14 @@ def caster(cls,level,spells,**extra):
     return create(level,class_id=cls,_classes=[{'class_id':cls,'level':level}],_features=[],_rule_choices=[],_spells=[{'spell_id':s,'spellcasting_source':cls,'is_prepared':1} for s in spells],**extra)
 def rolls(id): return state(id)['classState']['spellRolls'][-1]
 
+def roll(button, dice, *, field='rolls'):
+    button = ready(button)
+    page = button.page
+    with action_dice(page, dice, field=field), page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST') as response:
+        button.click()
+    assert response.value.ok, response.value.text()
+
+
 def twins(view,a='甲',b='乙',zh=True):
     ready(view.get_by_label('孪生目标 1' if zh else 'Twin target 1',exact=True)).fill(a)
     ready(view.get_by_label('孪生目标 2' if zh else 'Twin target 2',exact=True)).fill(b)
@@ -73,53 +81,66 @@ try:
         expect(ready(haste.get_by_test_id('metamagic-cost'), interact=False)).to_contain_text('3 术法点')
         ready(haste.get_by_test_id('quick-slot')).select_option('regular:5'); expect(ready(haste.get_by_test_id('metamagic-cost'), interact=False)).to_contain_text('5 术法点')
         ready(haste.get_by_test_id('quick-slot')).select_option('regular:3'); ready(haste.get_by_test_id('quick-cast')).dblclick()
-        expect(ready(haste.get_by_test_id('spell-twin-session'), interact=False)).to_be_visible(); assert used(id)==3 and state(id)['concentration']=='haste'
+        cast=page.get_by_test_id('spell-cast-dialog').get_by_test_id('exact-cast-record').filter(visible=True)
+        expect(cast.get_by_test_id('spell-twin-session')).to_be_visible(); assert used(id)==3 and state(id)['concentration']=='haste'
         for index in [0,1]:
-            target=haste.get_by_test_id(f'spell-twin-target-{index}'); ready(target.get_by_label('目标效果或未生效原因',exact=True)).fill('已在目标卡记录速度翻倍、AC +2')
+            target=cast.get_by_test_id(f'spell-twin-target-{index}'); ready(target.get_by_label('目标效果或未生效原因',exact=True)).fill('已在目标卡记录速度翻倍、AC +2')
             ready(target.get_by_test_id('spell-twin-apply')).dblclick(); expect(ready(target.get_by_test_id('twin-target-result'), interact=False)).to_contain_text('AC +2')
-        assert used(id)==3; ready(haste.get_by_test_id('spell-twin-session')).scroll_into_view_if_needed(); no_overflow(page)
+        assert used(id)==3; ready(cast.get_by_test_id('spell-twin-session')).scroll_into_view_if_needed(); no_overflow(page)
         page.screenshot(path=str(artifacts/'spell-twinning-haste-desktop.png'))
         saved=state(id)['classState']['spellTwins']; open_all(page,id); assert state(id)['classState']['spellTwins']==saved
+        show_cast_record(page)
+        expect(cast.get_by_test_id('twin-target-result')).to_have_count(2)
 
         turn(id); open_all(page,id)
         hold=row(page,'hold-person'); choose(hold,'twinned','regular:3')
         expect(ready(hold.get_by_test_id('quick-cast'), interact=False)).to_be_disabled(); expect(ready(hold, interact=False)).to_contain_text('不能孪生')
         ready(hold.get_by_test_id('quick-slot')).select_option('regular:2'); twins(hold,'目标甲','目标乙'); ready(hold.get_by_test_id('quick-cast')).click()
-        expect(ready(hold.get_by_test_id('spell-save-session'), interact=False)).to_be_visible(); expect(hold.get_by_text('添加其他受影响目标',exact=True)).to_have_count(0)
-        for index,raw in [(0,'20'),(1,'1')]:
-            target=hold.get_by_test_id(f'spell-save-target-{index}'); ready(target.get_by_label('录入实体骰',exact=True)).check()
-            ready(target.get_by_label('1 颗 d20 原始点数',exact=True)).fill(raw); ready(target.get_by_test_id('spell-save-submit')).click()
+        expect(cast.get_by_test_id('spell-save-session')).to_be_visible(); expect(cast.get_by_text('添加其他受影响目标',exact=True)).to_have_count(0)
+        for index,raw in [(0,20),(1,1)]:
+            target=cast.get_by_test_id(f'spell-save-target-{index}')
+            roll(target.get_by_test_id('spell-save-submit'), [raw])
             expect(ready(target.get_by_test_id('spell-target-last-save'), interact=False)).to_contain_text('豁免成功' if index==0 else '豁免失败')
         assert used(id)==5
         turn(id); open_all(page,id)
         ray=row(page,'ray-of-frost'); choose(ray,'twinned'); twins(ray,'目标甲','目标乙'); ready(ray.get_by_test_id('quick-cast-cantrip')).dblclick()
-        for index,raw in [(0,'20'),(1,'1')]:
-            view=ray.get_by_test_id(f'spell-roll-instance-{index}'); expect(ready(view.get_by_text('攻击目标：'+('目标甲' if index==0 else '目标乙'), exact=True), interact=False)).to_be_visible()
-            expect(view.get_by_label('攻击目标',exact=True)).to_have_count(0); ready(view.get_by_label('录入实体骰',exact=True)).check()
-            ready(view.get_by_label('命中原始骰点',exact=True)).fill(raw); ready(view.get_by_test_id('spell-roll-attack')).click()
-        first=ray.get_by_test_id('spell-roll-instance-0'); ready(first.get_by_label('伤害原始骰点',exact=True)).fill('1,1,1,1,1,1,1,1'); ready(first.get_by_test_id('spell-roll-damage')).click()
-        expect(ready(first.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('8'); expect(ready(ray.get_by_test_id('spell-roll-instance-1'), interact=False)).to_contain_text('未命中')
+        for index,raw in [(0,20),(1,1)]:
+            view=cast.get_by_test_id(f'spell-roll-instance-{index}'); expect(ready(view.get_by_text('攻击目标 · '+('目标甲' if index==0 else '目标乙'), exact=True), interact=False)).to_be_visible()
+            expect(view.get_by_label('攻击目标',exact=True)).to_have_count(0)
+            roll(view.get_by_test_id('spell-roll-attack'), [raw])
+        first=cast.get_by_test_id('spell-roll-instance-0')
+        roll(first.get_by_test_id('spell-roll-damage'), [[1]*8])
+        expect(ready(first.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('8'); expect(ready(cast.get_by_test_id('spell-roll-instance-1'), interact=False)).to_contain_text('未命中')
         assert used(id)==6
         # The other target can use the same cast's Seeking, without another casting payment.
-        second=ray.get_by_test_id('spell-roll-instance-1'); ready(second.get_by_label('录入追踪实体骰',exact=True)).check()
-        ready(second.get_by_label('追踪的新 d20 点数',exact=True)).fill('15'); ready(second.get_by_test_id('spell-seek')).click(); ready(second.get_by_test_id('spell-outcome-hit')).click()
-        ready(second.get_by_label('伤害原始骰点',exact=True)).fill('2,2,2,2'); ready(second.get_by_test_id('spell-roll-damage')).click()
+        second=cast.get_by_test_id('spell-roll-instance-1')
+        roll(second.get_by_test_id('spell-seek'), 15, field='roll')
+        ready(second.get_by_test_id('spell-outcome-hit')).click()
+        roll(second.get_by_test_id('spell-roll-damage'), [[2]*4])
         expect(ready(second.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('8'); assert used(id)==8
 
         # Mobile English uses the same two locked targets; low-level Eldritch Blast is eligible.
         page.add_init_script("localStorage.setItem('dnd-language','en')"); page.set_viewport_size({'width':390,'height':844})
         page.goto(f'{UI}/characters/{low}',wait_until='networkidle'); ready(page.get_by_role('button',name='All',exact=True)).click()
         blast=row(page,'eldritch-blast'); choose(blast,'twinned'); twins(blast,'Enemy A','Enemy B',False)
-        ready(blast.get_by_test_id('quick-cast-cantrip')).dblclick(); expect(ready(blast.get_by_test_id('spell-roll-instance-1'), interact=False)).to_be_visible(); assert used(low)==1
-        ready(blast.get_by_test_id('spell-roll-session')).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'spell-twinning-attacks-mobile.png'))
+        ready(blast.get_by_test_id('quick-cast-cantrip')).dblclick(); expect(cast.get_by_test_id('spell-roll-instance-1')).to_be_visible(); assert used(low)==1
+        ready(cast.get_by_test_id('spell-roll-session')).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'spell-twinning-attacks-mobile.png'))
+        page.keyboard.press('Escape')
         invalid=row(page,'fire-bolt'); choose(invalid,'twinned'); expect(ready(invalid.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled(); expect(ready(invalid, interact=False)).to_contain_text('target objects')
         # The advanced spell entry has the same dynamic cost and target controls.
         turn(id)
         page.goto(f'{UI}/characters/{id}',wait_until='networkidle'); ready(page.get_by_role('button',name='All',exact=True)).click()
-        haste=row(page,'haste'); ready(haste.get_by_test_id('action-details')).click()
-        dialog=page.get_by_role('dialog'); ready(dialog.get_by_test_id('cast-metamagic')).select_option('twinned'); ready(dialog.get_by_label('Choose spell slot',exact=True)).select_option('regular:5')
-        twins(dialog,'Ally C','Ally D',False); expect(ready(dialog.get_by_test_id('metamagic-cost'), interact=False)).to_contain_text('5 sorcery points')
-        ready(dialog.get_by_test_id('cast-action')).click(); expect(dialog.get_by_test_id('spell-twin-session')).to_have_count(2); assert used(id)==13
+        page.get_by_test_id('inspect-action-spell:haste').click()
+        inspector=page.get_by_test_id('combat-inspector')
+        inspector.get_by_test_id('inspector-use').click()
+        choose(inspector,'twinned','regular:5')
+        twins(inspector,'Ally C','Ally D',False); expect(inspector.get_by_test_id('metamagic-cost')).to_contain_text('5 sorcery points')
+        inspector.get_by_test_id('quick-cast').click()
+        expect(cast.get_by_test_id('spell-twin-target-0')).to_contain_text('Ally C')
+        expect(cast.get_by_test_id('spell-twin-target-1')).to_contain_text('Ally D')
+        haste_casts=[s for s in state(id)['classState']['spellTwins'] if s['cast']['spellId']=='haste']
+        assert used(id)==13 and len(haste_casts)==2
+        assert [t['name'] for t in haste_casts[1]['targets']]==['Ally C','Ally D']
         no_overflow(page); assert not errors,errors; browser.close()
     print('Twinned UI: inline and advanced casting, live slot cost, invalid upcasts/objects, two independent attacks/saves, Seeking, paid effect receipts, reload, double click and bilingual mobile passed')
 finally:

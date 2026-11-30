@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {houndSaveDisadvantage} from '../shared/hound-state.js';
 import {readCombatState} from '../shared/combat.js';
@@ -6,13 +7,13 @@ const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Erro
 const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
-async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Dragon Wings acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'shadow-magic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'shadow-magic',level}],_features:['shadow-magic--hound-of-ill-omen--lvl6','font-of-magic','metamagic','metamagic-extended-spell'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Dragon Wings acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'shadow-magic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'shadow-magic',level}],_features:['shadow-magic--hound-of-ill-omen--lvl6','font-of-magic','metamagic','metamagic-extended-spell'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);return id;}
 
 
 
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 const spent=(r:{feature_resources_json:string})=>JSON.parse(r.feature_resources_json)['rule:sorcerer:font-of-magic'].used;
-async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());const after=await read(id);if(status!==200)for(const key of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json'])assert.equal(after[key],before[key]);return {after,command};}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);const after=await read(id);if(status!==200)for(const key of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json'])assert.equal(after[key],before[key]);return {after,command};}
 async function turn(id:number){await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});}
 
 const pets=(r:{combat_state_json:string})=>combat(r).classState.sorcerer.hounds!;

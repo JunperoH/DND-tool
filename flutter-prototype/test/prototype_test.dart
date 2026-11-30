@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dnd_v4_prototype/character.dart';
 import 'package:dnd_v4_prototype/combat.dart';
 import 'package:dnd_v4_prototype/prototype_app.dart';
 import 'package:dnd_v4_prototype/save_files.dart';
+import 'package:dnd_v4_prototype/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Combat demo({int Function(int)? dice}) => Combat(
@@ -26,6 +29,39 @@ class TestFiles extends SaveFiles {
 }
 
 void main() {
+  testWidgets('V4 text roles have bundled fonts for offline use', (
+    tester,
+  ) async {
+    expect(v4Theme().textTheme.bodyMedium?.fontFamily, 'Geist');
+    expect(v4HeadingStyle(24).fontFamily, 'Cinzel');
+    expect(v4HeadingStyle(24).fontFamilyFallback?.first, 'Noto Serif SC');
+    expect(v4NumericStyle(14).fontFamily, 'JetBrains Mono');
+
+    await tester.runAsync(() async {
+      final fonts = jsonList(
+        jsonDecode(await rootBundle.loadString('FontManifest.json')),
+      );
+      for (final (family, basename) in const [
+        ('Geist', 'Geist'),
+        ('Cinzel', 'Cinzel'),
+        ('Noto Serif SC', 'NotoSerifSC'),
+        ('JetBrains Mono', 'JetBrainsMono'),
+      ]) {
+        final entry = fonts
+            .map(jsonMap)
+            .singleWhere((font) => font['family'] == family);
+        final asset =
+            jsonMap(jsonList(entry['fonts']).single)['asset'] as String;
+        final data = await rootBundle.load(asset);
+        expect(data.getUint32(0), anyOf(0x00010000, 0x4f54544f));
+        final license = await rootBundle.loadString(
+          'assets/font-licenses/$basename-OFL.txt',
+        );
+        expect(license, contains('SIL OPEN FONT LICENSE'));
+      }
+    });
+  });
+
   test('Each Eldritch Blast attack owns its own immediate damage roll', () {
     final dice = [14, 7, 1, 20, 6, 7].iterator;
     final combat = demo(
@@ -109,10 +145,11 @@ void main() {
       await tester.pumpWidget(V4App(model: Future.value(combat), files: files));
       await tester.pumpAndSettle();
       expect(find.text('伊莱恩'), findsOneWidget);
-      await tester.tap(find.text('魅力'));
+      final charisma = find.byKey(const ValueKey('profile-ability-cha'));
+      await tester.tap(charisma);
       await tester.pumpAndSettle();
       expect(find.text('术士 Lv.4 提升'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(charisma);
       await tester.pumpAndSettle();
       await tester.tap(find.text('法术簿'));
       await tester.pumpAndSettle();

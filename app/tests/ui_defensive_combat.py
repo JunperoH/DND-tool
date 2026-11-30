@@ -11,7 +11,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -36,10 +36,10 @@ try:
         page.goto(f'{UI}/characters/{id}', wait_until='networkidle')
         deflect = page.get_by_test_id('class-controls-deflect-missiles')
         ready(deflect.get_by_label('减免前伤害（尚未扣血）', exact=True)).fill('20')
-        ready(deflect.get_by_label('拨挡 d10（留空自动掷骰）', exact=True)).fill('6')
         ready(deflect.get_by_label('飞弹能单手接住，且我有一只空手；减至 0 时接住', exact=True)).check()
         ready(deflect.get_by_label('本次被远程武器攻击命中，反应可用', exact=True)).check()
-        ready(deflect.get_by_test_id('resolve-class-action')).dblclick()
+        with action_dice(page,6,field='roll'):
+            ready(deflect.get_by_test_id('resolve-class-action')).dblclick()
         returned = deflect.get_by_test_id('return-missile')
         expect(ready(returned, interact=False)).to_contain_text('气 10/10')
         expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('100')
@@ -52,9 +52,8 @@ try:
         expect(ready(returned.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         ready(returned.get_by_label('本击命中情况', exact=True)).select_option('critical')
         ready(returned.get_by_test_id('quick-options')).click()
-        ready(returned.get_by_label('实体骰录入', exact=True)).check()
-        ready(returned.get_by_role('spinbutton')).fill('17')
-        ready(returned.get_by_role('button', name='记录并结算', exact=True)).dblclick()
+        with action_dice(page,[17],field='manual'):
+            ready(returned.get_by_test_id('quick-damage')).dblclick()
         expect(ready(returned, interact=False)).to_contain_text('反射已结算')
         expect(ready(returned, interact=False)).to_contain_text('气 9/10')
         expect(ready(returned.get_by_test_id('quick-result'), interact=False)).to_contain_text('17')

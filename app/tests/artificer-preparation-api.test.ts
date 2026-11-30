@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 async function rest(id: number, type = 'longRest') {return command(id, {type, requestId: randomUUID(), expectedRevision: (await read(id)).revision});}
 const features = ['artificer--spellcasting--lvl1', 'alchemist--alchemist-spells--lvl3', 'artificer--infuse-item--lvl2', 'tcoe2020--artificer-infusion-enhanced-weapon'].map(feature_id => ({feature_id, name: feature_id}));
 try {
@@ -30,7 +31,7 @@ try {
     _classes: [{class_id: 'artificer', subclass_id: 'alchemist', level: 5}, {class_id: 'sorcerer', level: 3}], _features: features,
     _spells: [{spell_id: 'web', spellcasting_source: 'sorcerer', is_prepared: 0}],
     _inventory: [{equipment_id: 'thieves-tools', quantity: 1}, {equipment_id: 'dagger', quantity: 1}, {equipment_id: 'handaxe', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); ids.push(c.id); const id = c.id;
+  await assertHttpStatus(response, 201); let c = await response.json(); ids.push(c.id); const id = c.id;
   assert.ok(c.spells.some((s: {spell_id: string}) => s.spell_id === 'healing-word')); assert.ok(isArtificerPrepared(c, 'healing-word'));
   const focus = {itemKey: c.inventory[0].instance_id, held: true};
   const prepare = (spells: string[], extra = {}) => ({ability: 'prepare-artificer-spells', spells, focus, tinkered: true, expectedRest: state(c).classState.artificer.preparation.rests, ...extra});
@@ -92,7 +93,7 @@ try {
   await action(id, {ability: 'cast-spell', spellId: 'alarm', slotLevel: 1}, 400);
   assert.deepEqual(state(c).classState.artificer.preparation.prepared, ['alarm']);
   const exportResponse = await req(`/characters/${id}/export`); assert.equal(exportResponse.status, 200);
-  const imported = await req('/characters/import', 'POST', await exportResponse.json()); assert.equal(imported.status, 201, await imported.clone().text()); const copy = await imported.json(); ids.push(copy.id);
+  const imported = await req('/characters/import', 'POST', await exportResponse.json()); await assertHttpStatus(imported, 201); const copy = await imported.json(); ids.push(copy.id);
   assert.deepEqual(state(copy).classState.artificer.preparation, state(c).classState.artificer.preparation);
   const copied = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copied.status, 201); const clone = await copied.json(); ids.push(clone.id);
   assert.deepEqual(state(clone).classState.artificer.preparation, state(c).classState.artificer.preparation);

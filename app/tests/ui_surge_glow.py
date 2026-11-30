@@ -64,7 +64,7 @@ try:
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('glow-turn')).click()
    assert response.value.status==200,response.value.text();expect(ready(panel.get_by_test_id('glow-target'), interact=False)).to_contain_text('Blindness ended' if en else '目盲已结束')
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('glow-sync')).click()
-   assert response.value.status==200,response.value.text();open_all(page,id,en);assert not errors,errors;overflow(page);panel.screenshot(path=str(artifacts/f'glow-{en}.png'));page.close()
+   assert response.value.status==200,response.value.text();open_all(page,id,en);assert not errors,errors;overflow(page);ready(panel).screenshot(path=str(artifacts/f'glow-{en}.png'));page.close()
   browser.close()
  print('PASS glow UI: scope, target turn-end, blindness, light expiry, next-turn ending, synchronization and bilingual layout')
 finally:

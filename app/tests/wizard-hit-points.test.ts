@@ -21,11 +21,11 @@ assert.equal(hitPointMethod(state().classes[0], 1), 'fixed');
 store.setClassHitPointMethod(0, 2, 'manual');
 for (const value of [0, -1, 1.5, 7, NaN]) {
   store.setClassHitDieRoll(0, 2, value);
-  assert.match(hitPointValidation(state().classes, dice)!, /2 级生命骰/);
+  assert.match(hitPointValidation(state().classes, dice)!, /2 级的 d6 生命骰/);
 }
 store.setClassHitDieRoll(0, 2, 6);
 store.setClassHitPointMethod(0, 3, 'roll');
-assert.match(hitPointValidation(state().classes, dice)!, /3 级生命骰/);
+assert.match(hitPointValidation(state().classes, dice)!, /3 级的 d6 生命骰/);
 store.setClassHitDieRoll(0, 3, 5);
 store.setClassHitPointMethod(1, 2, 'manual');
 store.setClassHitDieRoll(1, 2, 1);

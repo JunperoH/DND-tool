@@ -9,6 +9,7 @@ import { parseJson } from './types.js';
 import type { SelectedRuleOptionData } from './rule-interpreter.js';
 import { resolveOptionFeatureIds } from './rule-sources.js';
 import { localizeFeature } from '../lib/feature-localization.js';
+import { inheritedRaceTraitIds } from './ancestry.js';
 
 /**
  * Collect all features from race, subrace, classes, subclasses, and background.
@@ -58,14 +59,13 @@ export async function collectFeatures(
 
   // 1. Race traits
   const race = await provider.getRace(raceId);
-  const raceTraits = parseJson<string[]>(race.traits_json, []);
-  for (const traitId of raceTraits) {
+  const subrace = subraceId ? await provider.getSubrace(subraceId) : undefined;
+  for (const traitId of inheritedRaceTraitIds(race, subrace)) {
     await addRaceTrait(traitId, 'race');
   }
 
   // 2. Subrace traits
-  if (subraceId) {
-    const subrace = await provider.getSubrace(subraceId);
+  if (subrace) {
     const subTraits = parseJson<string[]>(subrace.traits_json, []);
     for (const traitId of subTraits) {
       await addRaceTrait(traitId, 'subrace');

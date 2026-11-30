@@ -41,11 +41,11 @@ import {
 import { applyRacialBonuses } from '@/engine/ability-scores';
 import { abilityModifier } from '@/engine/types';
 import type { AbilityBonus, AbilityScores, ClassData } from '@/engine/types';
-import { fetchDefaultRacialBonuses } from '@/lib/racial';
+import { fetchDefaultRacialBonuses, racialAbilitySelectionKey } from '@/lib/racial';
 import { selectedOptionIdsByType } from '@/lib/rule-choice-selections';
 import { isManagedSorcererSpellOwner, sorcererBonusSpells } from '@/lib/sorcerer-bonus-spells';
-import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 import { activeRaceChoices } from '@/lib/race-choice-groups';
+import { choiceOptionsForSelections } from '@/engine/choice-conditions';
 import {
   matchesSpellSearch,
   SPELL_SCHOOL_ZH,
@@ -146,6 +146,7 @@ export default function SpellStep() {
     racialBonusMode,
     raceId,
     subraceId,
+    backgroundId,
     featureChoices,
     levelChoices,
     toggleFeatureChoice,
@@ -177,11 +178,7 @@ export default function SpellStep() {
   const [classFilter, setClassFilter] = useState('');
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
-  const racialAbilityChoiceKey = selectedOptionIdsByType(
-    featureChoices,
-    'ability_score',
-    RACE_CHOICE_OWNER_TYPES,
-  ).sort().join(',');
+  const racialAbilityChoiceKey = racialAbilitySelectionKey(featureChoices);
   const racialBonusKey = racialBonusMode === 'default' && raceId
     ? `${raceId}:${subraceId ?? ''}:${racialAbilityChoiceKey}`
     : null;
@@ -310,7 +307,7 @@ export default function SpellStep() {
       .join(','),
     [casterInfos],
   );
-  const spellLoadKey = `${casterClassIds}|${spellLoadAttempt}`;
+  const spellLoadKey = `${casterClassIds}|${backgroundId}|${spellLoadAttempt}`;
   const spells = spellResult?.key === spellLoadKey
     ? spellResult.spells
     : EMPTY_SPELLS;
@@ -328,6 +325,7 @@ export default function SpellStep() {
       casters.map((caster) => api.getSpells({
         class: caster.classId,
         subclass: caster.subclassId,
+        background: backgroundId,
       })),
     )
       .then((results) => {
@@ -366,7 +364,7 @@ export default function SpellStep() {
       });
 
     return () => { cancelled = true; };
-  }, [casterClassIds, casterInfos, spellLoadAttempt, spellLoadKey]);
+  }, [backgroundId, casterClassIds, casterInfos, spellLoadKey]);
 
   const selectedFeatIds = useMemo(
     () => [...new Set([
@@ -384,6 +382,7 @@ export default function SpellStep() {
       (item) => `${item.classId}:${item.level}:${item.subclassId ?? ''}`,
     ),
     ...selectedFeatIds,
+    ...selectedOptionIdsByType(featureChoices, 'college').sort(),
     ...casterInfos.map(caster => `${caster.classId}:spell-level:${caster.maxSpellLevel}`),
     ...selectedOptionIdsByType(featureChoices, 'class_feature').filter(divineAffinityOwner).sort(),
     databaseLoadAttempt,
@@ -430,7 +429,10 @@ export default function SpellStep() {
       );
       for (const feat of featDetails) {
         for (const choice of feat.choices ?? []) {
-          if (choice.choice_type === 'Spell') entries.push({ choice });
+          if (choice.choice_type === 'Spell'
+            && choiceOptionsForSelections(choice.options ?? [], choice.condition_json, featureChoices) !== null) {
+            entries.push({ choice });
+          }
         }
       }
 

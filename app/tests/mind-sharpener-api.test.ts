@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -19,13 +20,13 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 async function create(level = 2) {
   const response = await req('/characters', 'POST', {name: 'Mind Sharpener API', race_id: 'human', class_id: 'artificer', level: level + 1, max_hp: 500, current_hp: 500,
     ability_scores_json: '{"str":13,"dex":14,"con":14,"int":18,"wis":13,"cha":13}', _classes: [{class_id: 'artificer', level}, {class_id: 'warlock', level: 1}],
     _features: [INFUSE_ITEM, MIND, ...(level >= 7 ? ['artificer--flash-of-genius--lvl7'] : [])].map(feature_id => ({feature_id, name: feature_id})),
     _spells: [{spell_id: 'hex', spellcasting_source: 'warlock'}], _inventory: [{equipment_id: 'robes', quantity: 1, is_equipped: 1}, {equipment_id: 'shield', quantity: 1, is_equipped: 0}]});
-  assert.equal(response.status, 201, await response.clone().text()); const c = await response.json(); ids.push(c.id);
+  await assertHttpStatus(response, 201); const c = await response.json(); ids.push(c.id);
   const rested = await command(c.id, {type: 'longRest'}), restId = state(rested).classState.artificer.infusions.restId;
   await action(c.id, {ability: 'infuse-item', kind: 'mind-sharpener', restId, itemKey: rested.inventory[1].instance_id, touched: true, nonmagical: true}, 400);
   await action(c.id, {ability: 'infuse-item', kind: 'mind-sharpener', restId, itemKey: rested.inventory[0].instance_id, touched: true, nonmagical: true});
@@ -68,9 +69,9 @@ try {
   const edited = await patch(id, {combat_state_json: JSON.stringify(forged)}); assert.equal(item(edited).charges, 2); assert.equal(state(edited).classState.artificer.infusions.dawn, 2);
   for (const level of [10, 2, 10]) {const changed = await patch(id, {level: level + 1, _classes: [{class_id: 'artificer', level}, {class_id: 'warlock', level: 1}]}); assert.equal(item(changed).charges, 2);}
   const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported);
-  assert.equal(imported.status, 201, await imported.clone().text()); const copy = await imported.json(); ids.push(copy.id);
+  await assertHttpStatus(imported, 201); const copy = await imported.json(); ids.push(copy.id);
   assert.equal(item(copy).charges, 2); assert.equal(state(copy).classState.artificer.infusions.dawn, 2); assert.equal(state(copy).classState.concentrationChecks[0].result!.mindSharpener!.chargesRemaining, 3);
-  const copied = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copied.status, 201, await copied.clone().text()); const duplicate = await copied.json(); ids.push(duplicate.id);
+  const copied = await req(`/characters/${id}/copy`, 'POST'); await assertHttpStatus(copied, 201); const duplicate = await copied.json(); ids.push(duplicate.id);
   assert.equal(item(duplicate).charges, 2); assert.equal(state(duplicate).classState.artificer.infusions.dawn, 2);
   assert.deepEqual(state(duplicate).classState.concentrationChecks, state(copy).classState.concentrationChecks);
   const lateId = await create(), c = await read(lateId);

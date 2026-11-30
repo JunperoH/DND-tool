@@ -84,7 +84,7 @@ function SentinelControls(props: Props) {
   const canRelentless = !!combat.classState.effects.rage && hasCombatFeature(character, 'barbarian', 11, 'relentless-rage');
   const [type, setType] = useState<Exclude<typeof DAMAGE_TYPES[number], 'healing'> | ''>('');
   const [flags, setFlags] = useState<Modifiers>({ resistant: false, vulnerable: false, immune: false });
-  const blocked = busy || cannotAct(character, combat) || combat.classState.reactionUsed || !remaining(character, 'sentinel-death-door') || !confirmed || (self ? !validNumber(damage, 0, 100000) : !target.trim()) || (false && !validNumber('', 1, 20));
+  const blocked = busy || cannotAct(character, combat) || combat.classState.reactionUsed || !remaining(character, 'sentinel-death-door') || !confirmed || (self ? !validNumber(damage, 0, 100000) : !target.trim());
   return <div className="min-w-0 space-y-2 text-sm" data-testid="cleric-battle-sentinel-death-door">
     <p>{l(`剩余 ${remaining(character, 'sentinel-death-door')} 次 · 反应 · 暴击转为普通命中`, `${remaining(character, 'sentinel-death-door')} uses left · Reaction · Turn a critical into a normal hit`)}</p>
     <label className="block space-y-1"><span>{l('哨卫保护对象', 'Sentinel recipient')}</span><select aria-label={l('哨卫保护对象', 'Sentinel recipient')} className={combatInput} value={self ? 'self' : 'other'} onChange={(e) => { setSelf(e.target.value === 'self'); setConfirmed(false); }}><option value="self">{l('自己', 'Myself')}</option><option value="other">{l('其他生物', 'Another creature')}</option></select></label>
@@ -97,7 +97,7 @@ function SentinelControls(props: Props) {
     </> : <label className="block space-y-1"><span>{l('哨卫目标', 'Sentinel target')}</span><input className={combatInput} maxLength={100} value={target} onChange={(e) => setTarget(e.target.value)} /></label>}
     <label className="flex min-h-11 items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /><span>{self ? l('我刚被暴击命中，尚未扣血，且反应可用', 'I was just critically hit, damage is not applied yet, and my reaction is available') : l('30 尺内我能看见的目标刚被暴击命中，且反应可用', 'A visible creature within 30 ft was just critically hit; my reaction is available')}</span></label>
     <button className={combatPrimary} data-testid="resolve-sentinel" disabled={!!blocked} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'sentinel-death-door', self, target: self ? undefined : target.trim(), criticalHit: true, reactionAvailable: true, visibleWithin30: !self,
-      normalDamage: self ? Number(damage) : undefined, relentless: self && relentless, relentlessRoll: self && relentless && false ? 0 : undefined, damageType: self && type ? type : undefined, ...(self && type ? flags : {}) }).then((ok) => { if (ok) setConfirmed(false); }); }}>{l('取消暴击并扣次', 'Cancel critical and spend use')}</button>
+      normalDamage: self ? Number(damage) : undefined, relentless: self && relentless, damageType: self && type ? type : undefined, ...(self && type ? flags : {}) }).then((ok) => { if (ok) setConfirmed(false); }); }}>{l('取消暴击并扣次', 'Cancel critical and spend use')}</button>
     <Notice resolution={resolution} zh={zh} /><ClericBattleResults {...props} kind="sentinel" />
   </div>;
 }

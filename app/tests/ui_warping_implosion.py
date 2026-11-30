@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -50,9 +50,13 @@ try:
   for en in [False,True]:
    id=create(18,subclass_id='aberrant-mind',_classes=[{'class_id':'sorcerer','subclass_id':'aberrant-mind','level':18}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','aberrant-mind--warping-implosion--lvl18']],_spells=[],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);panel=page.get_by_test_id('implosion-controls')
-   ready(panel.get_by_test_id('implosion-from')).fill('Bridge');ready(panel.get_by_test_id('implosion-to')).fill('Balcony');ready(panel.get_by_test_id('implosion-targets')).fill('Guard');ready(panel.get_by_test_id('implosion-dice')).fill('3 5 7');ready(panel.get_by_test_id('implosion-confirm')).check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('implosion-use')).click()
-   assert used(id)==0;target=panel.get_by_test_id('implosion-target-0');ready(target.get_by_test_id('implosion-save-dice')).fill('1');expect(ready(target.get_by_test_id('implosion-save'), interact=False)).to_be_disabled();ready(target.get_by_test_id('implosion-pull')).fill('Near bridge');ready(target.get_by_test_id('implosion-closest')).check();ready(target.get_by_test_id('implosion-save')).click();expect(ready(target, interact=False)).to_contain_text('15');ready(target.get_by_test_id('implosion-applied')).click();expect(ready(target.get_by_test_id('implosion-applied'), interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('implosion-from')).fill('Bridge');ready(panel.get_by_test_id('implosion-to')).fill('Balcony');ready(panel.get_by_test_id('implosion-targets')).fill('Guard');ready(panel.get_by_test_id('implosion-confirm')).check()
+   with action_dice(page,[3,5,7]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+    ready(panel.get_by_test_id('implosion-use')).click()
+   assert used(id)==0;target=panel.get_by_test_id('implosion-target-0');expect(ready(target.get_by_test_id('implosion-save'), interact=False)).to_be_disabled();ready(target.get_by_test_id('implosion-pull')).fill('Near bridge');ready(target.get_by_test_id('implosion-closest')).check()
+   with action_dice(page,[1]):
+    ready(target.get_by_test_id('implosion-save')).click()
+   expect(ready(target, interact=False)).to_contain_text('15');ready(target.get_by_test_id('implosion-applied')).click();expect(ready(target.get_by_test_id('implosion-applied'), interact=False)).to_be_disabled()
    open_all(page,id,en);expect(ready(target, interact=False)).to_contain_text('Near bridge');expect(ready(target.get_by_test_id('implosion-applied'), interact=False)).to_be_disabled();ready(target).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('implosion-en.png' if en else 'implosion-zh.png')));assert not errors,errors;page.close()
   browser.close()
  print('PASS Warping Implosion UI: zh/en desktop/mobile teleport, physical dice, save/pull, applied record and refresh')

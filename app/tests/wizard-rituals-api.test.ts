@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -11,12 +12,12 @@ const combat=(record:{combat_state_json:string})=>readCombatState(record.combat_
 const rituals=(record:{combat_state_json:string})=>combat(record).classState.wizardRituals;
 async function action(id:number,selection:ClassCombatSelection,status=200){
  const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};
- const response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());
+ const response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);
  if(status!==200){const after=await read(id);for(const field of ['revision','combat_state_json','spell_slots_used_json','current_hp'])assert.equal(after[field],before[field],`rollback ${field}`);}
  return {record:await response.json(),command};
 }
-async function runtime(id:number,body:unknown){const response=await req(`/characters/${id}/actions`,'POST',body);assert.equal(response.status,200,await response.clone().text());return response.json();}
-async function put(id:number,body:unknown){const response=await req(`/characters/${id}`,'PUT',body);assert.equal(response.status,200,await response.clone().text());return read(id);}
+async function runtime(id:number,body:unknown){const response=await req(`/characters/${id}/actions`,'POST',body);await assertHttpStatus(response, 200);return response.json();}
+async function put(id:number,body:unknown){const response=await req(`/characters/${id}`,'PUT',body);await assertHttpStatus(response, 200);return read(id);}
 async function create(level=1,classes=[{class_id:'wizard',level}],custom=false){
  const response=await req('/characters','POST',{name:'Wizard ritual acceptance',race_id:'human',class_id:'wizard',level:classes.reduce((n,c)=>n+c.level,0),max_hp:40,current_hp:40,
   ability_scores_json:'{"str":14,"dex":14,"con":14,"int":18,"wis":14,"cha":16}',spell_slots_total_json:'[2,0,0,0,0,0,0,0,0]',spell_slots_used_json:'[2,0,0,0,0,0,0,0,0]',

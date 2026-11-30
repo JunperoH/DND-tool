@@ -30,10 +30,21 @@ void main() {
   testWidgets(
     'English saving throw details send only the signed modifier',
     (tester) async {
-      await setup(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(627, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.runAsync(() async {
+        final geist = FontLoader('Geist')
+          ..addFont(rootBundle.load('assets/fonts/Geist-Variable.ttf'));
+        final mono = FontLoader('JetBrains Mono')
+          ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Variable.ttf'));
+        await Future.wait([geist.load(), mono.load()]);
+      });
       final commands = Commands();
       await tester.pumpWidget(
         MaterialApp(
+          theme: v4Theme(),
           locale: const Locale('en'),
           localizationsDelegates: const [DesktopLanguage.delegate],
           home: Scaffold(
@@ -45,6 +56,10 @@ void main() {
           ),
         ),
       );
+      final first = find.byKey(const ValueKey('quick-save-str'));
+      final last = find.byKey(const ValueKey('quick-save-cha'));
+      expect(tester.getTopLeft(last).dy, tester.getTopLeft(first).dy);
+      expect(find.byTooltip('Advanced save'), findsOneWidget);
       await tester.tap(find.byTooltip('Dexterity save details'));
       await tester.pumpAndSettle();
       expect(find.text('Ability modifier'), findsOneWidget);

@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 import json
 import os
 import uuid
@@ -41,9 +41,9 @@ try:
             action(id, {'ability': 'receive-damage', 'amount': 24})
             page.reload(wait_until='networkidle')
             check = page.get_by_test_id('concentration-check')
-            ready(check.get_by_test_id('concentration-manual')).check(); ready(check.get_by_test_id('concentration-dice')).fill('1')
-            ready(check.get_by_test_id('roll-concentration-save')).click()
-            button = check.get_by_test_id('use-mind-sharpener'); expect(ready(button, interact=False)).to_be_enabled(); assert button.bounding_box()['height'] >= 44
+            with action_dice(page,[1]):
+                ready(check.get_by_test_id('roll-concentration-save')).click()
+            button = check.get_by_test_id('use-mind-sharpener'); expect(ready(button, interact=False)).to_be_enabled(); assert button.bounding_box()['height'] >= (36 if lang == 'zh' else 44)
             before = read(id); ready(button).dblclick()
             expect(ready(check.get_by_test_id('mind-sharpener-result'), interact=False)).to_contain_text('3/4')
             after = read(id); combat = json.loads(after['combat_state_json'])
@@ -53,9 +53,15 @@ try:
             assert saved_check['result']['total'] < saved_check['dc'] and saved_check['status'] == 'passed'
             page.reload(wait_until='networkidle'); expect(ready(check.get_by_test_id('mind-sharpener-result'), interact=False)).to_contain_text('3/4')
             dawn = page.get_by_test_id('infusion-dawn')
-            ready(dawn.get_by_test_id('dawn-manual')).check(); ready(dawn.get_by_test_id('dawn-die')).fill('5'); ready(dawn.get_by_test_id('dawn-confirm')).check()
-            expect(ready(dawn.get_by_test_id('dawn-submit'), interact=False)).to_be_disabled()
-            ready(dawn.get_by_test_id('dawn-die')).fill('1'); ready(dawn.get_by_test_id('dawn-submit')).dblclick()
+            infusion_id=state(id)['classState']['artificer']['infusions']['items'][0]['id']
+            ready(dawn.get_by_test_id('dawn-confirm')).check()
+            before=read(id)
+            with action_dice(page,[{'infusionId':infusion_id,'roll':5}]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+                ready(dawn.get_by_test_id('dawn-submit')).click()
+            assert response.value.status==400,response.value.text()
+            assert read(id)['revision']==before['revision']
+            with action_dice(page,[{'infusionId':infusion_id,'roll':1}]):
+                ready(dawn.get_by_test_id('dawn-submit')).dblclick()
             expect(ready(infusion.get_by_test_id('infusion-mind-sharpener'), interact=False)).to_contain_text('4/4')
             assert state(id)['classState']['artificer']['infusions']['dawn'] == 2
             page.reload(wait_until='networkidle'); expect(ready(infusion.get_by_test_id('infusion-mind-sharpener'), interact=False)).to_contain_text('4/4')

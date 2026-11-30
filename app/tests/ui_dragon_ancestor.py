@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -56,9 +56,8 @@ try:
             ready(form.get_by_test_id('dragon-interaction-confirm')).check();expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
             ready(form.get_by_test_id('dragon-interaction-target')).fill('Ancient silver dragon')
             expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('+11')
-            ready(form.get_by_label('Enter physical check dice' if en else '录入本次实体骰',exact=True)).check()
-            ready(form.get_by_label('Raw d20 results (1 dice)' if en else '原始 d20 点数（1 颗）',exact=True)).fill('10')
-            ready(form.get_by_test_id('roll-ability-check')).click()
+            with action_dice(page, [10]):
+                ready(form.get_by_test_id('roll-ability-check')).click()
             result=page.get_by_test_id('ability-check-result').first
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('21')
             expect(ready(result.get_by_test_id('check-dragon-evidence'), interact=False)).to_contain_text('+3')

@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_reference
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -52,8 +52,22 @@ try:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
    modifiers=page.get_by_test_id('damage-modifiers');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True)).select_option('fire')
-   panel=modifiers.get_by_test_id('strength-grave-controls');ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-rolls')).fill('1');ready(page.get_by_test_id('hp-amount')).fill('5');ready(page.get_by_test_id('take-damage')).click();expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('failed' if en else '失败');assert record(id)['current_hp']==0
-   runtime(id,{'type':'heal','amount':5});page.reload(wait_until='networkidle');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True)).select_option('fire');ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-rolls')).fill('20');ready(panel.get_by_test_id('strength-grave-bonus')).fill('1');ready(panel.get_by_test_id('strength-grave-reason')).fill('Bless physical d4 = 1');ready(page.get_by_test_id('hp-amount')).fill('5');ready(page.get_by_test_id('take-damage')).click();expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('success' if en else '成功');assert record(id)['current_hp']==1;expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('28')
+   panel=modifiers.get_by_test_id('strength-grave-controls')
+   ready(panel.get_by_test_id('strength-grave-enable')).check()
+   close_reference(page)
+   ready(page.get_by_test_id('hp-amount')).fill('5')
+   with action_dice(page,[1],selection_key='strengthGrave'):
+    page.get_by_test_id('take-damage').click()
+   expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('failed' if en else '失败')
+   assert record(id)['current_hp']==0
+   runtime(id,{'type':'heal','amount':5});page.reload(wait_until='networkidle');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_role('combobox',name='Damage type' if en else '伤害类型',exact=True)).select_option('fire');ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-bonus')).fill('1');ready(panel.get_by_test_id('strength-grave-reason')).fill('Bless physical d4 = 1')
+   close_reference(page)
+   ready(page.get_by_test_id('hp-amount')).fill('5')
+   with action_dice(page,[20],selection_key='strengthGrave'):
+    page.get_by_test_id('take-damage').click()
+   expect(ready(panel.get_by_test_id('strength-grave-result'), interact=False)).to_contain_text('success' if en else '成功')
+   assert record(id)['current_hp']==1
+   expect(panel.get_by_test_id('strength-grave-result')).to_contain_text('28')
    ready(panel.get_by_test_id('strength-grave-enable')).uncheck();expect(ready(panel.get_by_test_id('strength-grave-enable'), interact=False)).to_be_disabled();ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('strength-grave-en.png' if en else 'strength-grave-zh.png')))
    page.reload(wait_until='networkidle');ready(modifiers.locator('summary')).click();expect(ready(panel.get_by_test_id('strength-grave-availability'), interact=False)).to_contain_text('long rest' if en else '长休');assert not errors,errors;page.close()
   browser.close()

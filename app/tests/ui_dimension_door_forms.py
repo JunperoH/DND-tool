@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -68,16 +68,19 @@ try:
     expect(ready(panel.get_by_test_id('dimension-companion-receipt'), interact=False)).to_contain_text('24');overflow(page)
     check=page.get_by_test_id('concentration-check')
     expect(ready(check.get_by_test_id('concentration-mode-preview'), interact=False)).to_contain_text('2d20')
-    ready(check.get_by_test_id('concentration-manual')).check();ready(check.get_by_test_id('concentration-dice')).fill('1')
-    expect(ready(check.get_by_test_id('roll-concentration-save'), interact=False)).to_be_disabled()
-    ready(check.get_by_test_id('concentration-dice')).fill('1 20')
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as saved:ready(check.get_by_test_id('roll-concentration-save')).click()
+    before=record(companion)
+    with action_dice(page,[1]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as rejected:
+     ready(check.get_by_test_id('roll-concentration-save')).click()
+    assert rejected.value.status==400,rejected.value.text()
+    assert record(companion)['revision']==before['revision']
+    with action_dice(page,[1,20]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as saved:
+     ready(check.get_by_test_id('roll-concentration-save')).click()
     assert saved.value.status==200,saved.value.text()
     settled=state(companion)['classState']['concentrationChecks'][0]
     assert settled['spell'] and settled['status']=='passed' and settled['result']['mode']=='advantage'
     assert record(companion)['current_hp']==90 and state(companion)['concentration']=='invisibility'
     overflow(page)
-    panel.screenshot(path=str(artifacts/f'dimension-nested-body-{en}-{width}.png'))
+    ready(panel).screenshot(path=str(artifacts/f'dimension-nested-body-{en}-{width}.png'))
     page.reload(wait_until='networkidle');ready(page.get_by_test_id('movement-controls').locator(':scope > summary')).click();panel=page.get_by_test_id('dimension-companion-controls');ready(panel.locator(':scope > summary')).click();expect(ready(panel.get_by_test_id('dimension-companion-receipt'), interact=False)).to_contain_text('24');page.close()
   browser.close()
  print('PASS Dimension Door nested body UI: imported sheep over actual wolf, current Small body accepted, 24 force damage through both pools, original 90 HP, reverted War Caster two-d20 save, dual receipts/reload, bilingual desktop/mobile')

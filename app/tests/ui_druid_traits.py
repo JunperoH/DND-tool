@@ -10,7 +10,7 @@ ids = []
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 features = ['wild-shape-cr-1-4-or-below-no-flying-or-swim-speed', 'moon--combat-wild-shape--lvl2', 'moon--circle-forms--lvl2', 'moon--elemental-wild-shape--lvl10']
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -24,8 +24,9 @@ def create(form):
     r = api('/characters', 'POST', {'name':'形态特性验收', 'race_id':'human', 'class_id':'druid', 'level':10, 'max_hp':30, 'current_hp':21,
         '_classes':[{'class_id':'druid','level':10}], '_features':[{'feature_id':f,'name':f} for f in features]})
     ids.append(r['id']); act(r['id'], {'ability':'wild-shape', 'formId':form, 'timing':'bonus', 'seen':True, 'mergeEquipment':True}); turn(r['id']); return r['id']
-def save(page, button):
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method == 'POST') as response: ready(button).click()
+def save(page, button, rolls=None, *, field='rolls'):
+    with action_dice(page, rolls, field=field), page.expect_response(lambda r:'/actions' in r.url and r.request.method == 'POST') as response:
+        ready(button).click()
     assert response.value.status == 200, response.value.text()
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click()
@@ -65,18 +66,17 @@ try:
         ready(exposure.get_by_label('上述遇水实际发生，尚未扣除生命',exact=True)).check(); save(page,exposure.get_by_role('button',name='结算遇水伤害',exact=True))
         expect(exposure).to_have_count(0); assert record(fire)['current_hp'] == 18 and shape(fire) is None
         open_all(page, stirge); natural = page.get_by_test_id('natural-actions'); ready(natural.get_by_label('形态攻击目标',exact=True)).fill('守卫甲')
-        ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('20')
         blood_action = next(a for a in shape(stirge)['form']['actions'] if a['nameEn']=='Blood Drain')
-        attack = page.get_by_test_id('natural-'+blood_action['id']); save(page, attack.get_by_role('button',name='命中 +5',exact=True))
-        ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('3, 4'); save(page,attack.get_by_role('button',name='暴击伤害',exact=True))
+        attack = page.get_by_test_id('natural-'+blood_action['id']); save(page, attack.get_by_role('button',name='命中 +5',exact=True), [20])
+        save(page,attack.get_by_role('button',name='暴击伤害',exact=True), [3, 4])
         drain = page.get_by_test_id('druid-drain-result'); expect(ready(drain, interact=False)).to_contain_text('已附着；不能攻击')
         expect(ready(attack.get_by_role('button',name='命中 +5',exact=True), interact=False)).to_be_disabled(); apply(page,drain)
-        turn(stirge); open_all(page,stirge); ready(drain.get_by_label('吸血实体 d4',exact=True)).fill('4')
-        save(page,drain.get_by_role('button',name='结算回合开始失血',exact=True)); expect(ready(drain.get_by_test_id('drain-hp-loss'), interact=False)).to_contain_text('7 HP'); apply(page,drain)
+        turn(stirge); open_all(page,stirge)
+        save(page,drain.get_by_role('button',name='结算回合开始失血',exact=True), 4, field='roll'); expect(ready(drain.get_by_test_id('drain-hp-loss'), interact=False)).to_contain_text('7 HP'); apply(page,drain)
         turn(stirge); act(stirge, {'ability':'end-wild-shape'})
         en = browser.new_context(viewport={'width':390,'height':844}); en.add_init_script("localStorage.setItem('dnd-language','en')"); mobile=en.new_page(); mobile.on('pageerror',lambda e:errors.append(str(e)))
         open_all(mobile,stirge,True); loss=mobile.get_by_test_id('druid-drain-result'); expect(ready(loss, interact=False)).to_contain_text('Form ended; attachment ended')
-        apply(mobile,loss); ready(loss.get_by_label('Physical Blood Drain d4',exact=True)).fill('3'); save(mobile,loss.get_by_role('button',name='Resolve turn-start blood loss',exact=True)); apply(mobile,loss)
+        apply(mobile,loss); save(mobile,loss.get_by_role('button',name='Resolve turn-start blood loss',exact=True), 3, field='roll'); apply(mobile,loss)
         expect(ready(loss, interact=False)).to_contain_text('Ongoing blood loss: 13 HP'); expect(ready(loss.get_by_test_id('drain-hp-loss'), interact=False)).to_contain_text('already applied')
         ready(loss).scroll_into_view_if_needed(); mobile.screenshot(path=str(artifacts/'druid-drain-mobile-en.png'))
         assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Mobile overflow'

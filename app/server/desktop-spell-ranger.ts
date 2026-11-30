@@ -70,6 +70,12 @@ function rangerPlan(character: CharacterRecord, combat: CombatState) {
   return {favored, slayer, attack, damage, after};
 }
 
+export function desktopNaturalRanger(
+  character: CharacterRecord, combat: CombatState, hit: MarkAttackSnapshot, type: DicePart['damageType'],
+) {
+  return rangerPlan(character, combat).damage(hit, type)?.favored;
+}
+
 export function desktopSpellRanger(character: CharacterRecord, combat: CombatState, rolls: SpellRollSession | undefined) {
   if (rolls?.profile.kind !== 'attack') return undefined;
   const plan = rangerPlan(character, combat);

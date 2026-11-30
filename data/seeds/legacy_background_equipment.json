@@ -1,0 +1,395 @@
+{
+  "items": {
+    "prayer-wheel": [
+      "Prayer Wheel",
+      "祈祷转轮"
+    ],
+    "devotional-incense-stick": [
+      "Stick of Incense",
+      "香枝"
+    ],
+    "colored-liquid-bottle": [
+      "Stoppered Bottle of Colored Liquid",
+      "装有彩色液体的塞口瓶"
+    ],
+    "weighted-dice": [
+      "Weighted Dice",
+      "加重骰子"
+    ],
+    "marked-playing-cards": [
+      "Marked Playing Cards",
+      "做过记号的纸牌"
+    ],
+    "imaginary-noble-signet": [
+      "Imaginary Noble’s Signet Ring",
+      "虚构贵族的印戒"
+    ],
+    "admirer-favor": [
+      "Admirer’s Favor",
+      "仰慕者的信物"
+    ],
+    "guild-introduction-letter": [
+      "Guild Letter of Introduction",
+      "公会介绍信"
+    ],
+    "uthgardt-totem-token": [
+      "Uthgardt Totem Token",
+      "乌斯伽特图腾信物"
+    ],
+    "uthgardt-tribal-tattoos": [
+      "Uthgardt Tribal Tattoos",
+      "乌斯伽特部落刺青"
+    ],
+    "waterdhavian-noble-brooch": [
+      "Waterdhavian Noble’s Brooch",
+      "深水城贵族胸针"
+    ]
+  },
+  "backgrounds": {
+    "acolyte": {
+      "fixed": [
+        {
+          "equipment": "devotional-incense-stick",
+          "quantity": 5
+        },
+        {
+          "equipment": "vestments",
+          "quantity": 1
+        }
+      ],
+      "options": [
+        {
+          "key": "holy-symbol",
+          "desc": "Holy symbol",
+          "desc_zh": "圣徽",
+          "items": [
+            {
+              "category": "holy-symbols",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "key": "devotional-object",
+          "desc": "Prayer book or prayer wheel",
+          "desc_zh": "祈祷书或祈祷转轮",
+          "items": [
+            {
+              "equipment": "book",
+              "quantity": 1
+            },
+            {
+              "equipment": "prayer-wheel",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "charlatan": {
+      "options": [
+        {
+          "key": "con-tools",
+          "desc": "Tools of the chosen con",
+          "desc_zh": "行骗工具",
+          "items": [
+            {
+              "equipment": "colored-liquid-bottle",
+              "quantity": 10
+            },
+            {
+              "equipment": "weighted-dice",
+              "quantity": 1
+            },
+            {
+              "equipment": "marked-playing-cards",
+              "quantity": 1
+            },
+            {
+              "equipment": "imaginary-noble-signet",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "entertainer": {
+      "fixed": [
+        {
+          "equipment": "admirer-favor",
+          "quantity": 1
+        }
+      ],
+      "options": [
+        {
+          "key": "instrument",
+          "desc": "Musical instrument",
+          "desc_zh": "乐器",
+          "items": [
+            {
+              "category": "musical-instruments",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "gladiator": {
+      "fixed": [
+        {
+          "equipment": "admirer-favor",
+          "quantity": 1
+        }
+      ],
+      "options": [
+        {
+          "key": "equipment-replacement",
+          "desc": "Musical instrument or an unusual weapon",
+          "desc_zh": "乐器或少见武器",
+          "items": [
+            {
+              "category": "musical-instruments",
+              "quantity": 1
+            },
+            {
+              "equipment": "trident",
+              "quantity": 1
+            },
+            {
+              "equipment": "net",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "folk-hero": {
+      "options": [
+        {
+          "key": "artisan-tools",
+          "desc": "Artisan’s tools",
+          "desc_zh": "工匠工具",
+          "items": [
+            {
+              "category": "artisans-tools",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "guild-artisan": {
+      "fixed": [
+        {
+          "equipment": "guild-introduction-letter",
+          "quantity": 1
+        }
+      ],
+      "options": [
+        {
+          "key": "artisan-tools",
+          "desc": "Artisan’s tools",
+          "desc_zh": "工匠工具",
+          "items": [
+            {
+              "category": "artisans-tools",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "guild-merchant": {
+      "fixed": [
+        {
+          "equipment": "guild-introduction-letter",
+          "quantity": 1
+        }
+      ],
+      "options": [
+        {
+          "key": "merchant-gear",
+          "desc": "Artisan’s tools or a mule and cart",
+          "desc_zh": "工匠工具或骡子与货车",
+          "items": [
+            {
+              "category": "artisans-tools",
+              "quantity": 1
+            },
+            {
+              "group": [
+                {
+                  "equipment": "mule",
+                  "quantity": 1
+                },
+                {
+                  "equipment": "cart",
+                  "quantity": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "soldier": {
+      "options": [
+        {
+          "key": "gaming-kit",
+          "desc": "Bone dice or a deck of cards",
+          "desc_zh": "骨骰或一副纸牌",
+          "items": [
+            {
+              "equipment": "dice-set",
+              "quantity": 1
+            },
+            {
+              "equipment": "playing-card-set",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scag2015-clan-crafter": {
+      "options": [
+        {
+          "key": "artisan-tools",
+          "desc": "Artisan’s tools",
+          "desc_zh": "工匠工具",
+          "items": [
+            {
+              "category": "artisans-tools",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scag2015-far-traveler": {
+      "options": [
+        {
+          "key": "travel-gear",
+          "desc": "Musical instrument or gaming set",
+          "desc_zh": "乐器或游戏器具",
+          "items": [
+            {
+              "category": "musical-instruments",
+              "quantity": 1
+            },
+            {
+              "category": "gaming-sets",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scag2015-inheritor": {
+      "options": [
+        {
+          "key": "leisure-gear",
+          "desc": "Gaming set or musical instrument",
+          "desc_zh": "游戏器具或乐器",
+          "items": [
+            {
+              "category": "gaming-sets",
+              "quantity": 1
+            },
+            {
+              "category": "musical-instruments",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scag2015-mercenary-veteran": {
+      "options": [
+        {
+          "key": "gaming-set",
+          "desc": "Gaming set",
+          "desc_zh": "游戏器具",
+          "items": [
+            {
+              "category": "gaming-sets",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scag2015-uthgardt-tribe-member": {
+      "options": [
+        {
+          "key": "tribal-token",
+          "desc": "Totem token or tribal tattoos",
+          "desc_zh": "图腾信物或部落刺青",
+          "items": [
+            {
+              "equipment": "uthgardt-totem-token",
+              "quantity": 1
+            },
+            {
+              "equipment": "uthgardt-tribal-tattoos",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scag2015-waterdhavian-noble": {
+      "options": [
+        {
+          "key": "family-insignia",
+          "desc": "Signet ring or brooch",
+          "desc_zh": "印戒或胸针",
+          "items": [
+            {
+              "equipment": "signet-ring",
+              "quantity": 1
+            },
+            {
+              "equipment": "waterdhavian-noble-brooch",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "egw2020-grinner": {
+      "options": [
+        {
+          "key": "instrument",
+          "desc": "Musical instrument",
+          "desc_zh": "乐器",
+          "items": [
+            {
+              "category": "musical-instruments",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    },
+    "scc2021-prismari-student": {
+      "options": [
+        {
+          "key": "artisan-or-musician",
+          "desc": "Artisan’s tools or a musical instrument",
+          "desc_zh": "工匠工具或乐器",
+          "items": [
+            {
+              "category": "artisans-tools",
+              "quantity": 1
+            },
+            {
+              "category": "musical-instruments",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

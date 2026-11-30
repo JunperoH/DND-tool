@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_reference, show_utility
 import json
 import os
 import uuid
@@ -64,7 +64,13 @@ try:
             ready(field.get_by_test_id('defensive-field-replace')).check(); ready(field.get_by_test_id('defensive-field-use')).click()
             expect(ready(page.get_by_test_id('hp-temp'), interact=False)).to_have_text('5')
             # Equal-value replacement through the existing HP UI is a different source.
-            ready(page.get_by_test_id('temp-hp-amount')).fill('5'); ready(page.get_by_label(l('替换现有临时生命值', 'Replace current temporary HP'), exact=True)).check()
+            show_utility(page, 'effects')
+            page.get_by_label(l('替换现有临时生命值', 'Replace current temporary HP'), exact=True).check()
+            close_reference(page)
+            amount=page.get_by_test_id('temp-hp-amount')
+            if not amount.is_visible():
+                page.get_by_role('button',name=l('调整临时生命', 'Adjust temporary HP'),exact=True).click()
+            amount.fill('5')
             ready(page.get_by_role('button', name=l('获得临时生命值', 'Gain Temporary HP'), exact=True)).click()
             expect(ready(field.get_by_test_id('defensive-field-receipt').first, interact=False)).to_contain_text(l('被其他临时生命替换', 'Replaced by temporary HP'))
             ready(armor.get_by_test_id('arcane-armor-voluntary')).check(); ready(armor.get_by_test_id('arcane-armor-wear')).click()

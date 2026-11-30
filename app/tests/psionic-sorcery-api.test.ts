@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {castMetamagicProfiles as M} from '../shared/spell-metamagic.js';
 import {inventoryItemKey} from '../shared/inventory-identity.js';
@@ -9,11 +10,11 @@ const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
-async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Telepathic Speech acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'aberrant-mind',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'aberrant-mind',level}],_features:['font-of-magic',PSIONIC_SPELLS,'aberrant-mind--psionic-sorcery--lvl6'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Telepathic Speech acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'aberrant-mind',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'aberrant-mind',level}],_features:['font-of-magic',PSIONIC_SPELLS,'aberrant-mind--psionic-sorcery--lvl6'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);return id;}
 
 
 
-async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json'])assert.equal(after[k],before[k]);return {after,command};}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json'])assert.equal(after[k],before[k]);return {after,command};}
 const cast=(spellId='arms-of-hadar',slotLevel=1)=>({ability:'cast-spell',spellId,slotLevel,psionicSorcery:true,castingClass:'sorcerer'});
 const used=(c:{feature_resources_json:string})=>JSON.parse(c.feature_resources_json)['rule:sorcerer:font-of-magic'].used;
 try{
@@ -29,7 +30,7 @@ try{
  const empty=await create(6);await req(`/characters/${empty}/actions`,'POST',{type:'useFeatureResource',resourceId:'rule:sorcerer:font-of-magic',amount:6});await act(empty,cast(),400);
  const low=await create(5);await act(low,cast(),400);
  const costly=await create(7);const pricey=await act(costly,cast('summon-aberration',4));assert.equal(used(pricey.after),4);assert.equal(combat(pricey.after).classState.spellCasts[0].effective.material,null);assert.ok(combat(pricey.after).concentration);
- const material=await create(9,{_inventory:[{equipment_id:'rations-1-day',custom_name:'Incense worth 250 gp',quantity:2}]});const r=await req(`/characters/${material}`,'PUT',{level:10,_classes:[{class_id:'sorcerer',subclass_id:'aberrant-mind',level:10}]});assert.equal(r.status,200,await r.clone().text());await act(material,{ability:'psionic-replace',at:10,slot:'telekinesis',spell:'legend-lore'});await act(material,cast('legend-lore',5),400);
+ const material=await create(9,{_inventory:[{equipment_id:'rations-1-day',custom_name:'Incense worth 250 gp',quantity:2}]});const r=await req(`/characters/${material}`,'PUT',{level:10,_classes:[{class_id:'sorcerer',subclass_id:'aberrant-mind',level:10}]});await assertHttpStatus(r, 200);await act(material,{ability:'psionic-replace',at:10,slot:'telekinesis',spell:'legend-lore'});await act(material,cast('legend-lore',5),400);
  const inventory=(await read(material)).inventory;const itemKey=inventoryItemKey(inventory[0],0);
  const paid=await act(material,{...cast('legend-lore',5),psionicMaterials:{requirementsConfirmed:true,items:[{itemKey,quantity:1}]}});assert.equal(paid.after.inventory[0].quantity,1);assert.equal(used(paid.after),5);const record=combat(paid.after).classState.spellCasts[0];assert.deepEqual(JSON.parse(record.effective.components!),['M']);assert.ok(!record.effective.material?.includes('ivory'));assert.equal(record.psionicMaterials?.length,1);
  await act(material,{ability:'next-turn'});await act(material,{ability:'start-own-turn'});await req(`/characters/${material}/actions`,'POST',{type:'useFeatureResource',resourceId:'rule:sorcerer:font-of-magic',amount:5});const unchanged=(await read(material)).inventory[0].quantity;

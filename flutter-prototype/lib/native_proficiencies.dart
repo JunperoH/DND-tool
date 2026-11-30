@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'character.dart';
 import 'desktop_language.dart';
+import 'native_skill_overview.dart';
 import 'native_ui.dart';
 import 'theme.dart';
 
@@ -29,6 +30,21 @@ class NativeWizardProficiencies extends StatelessWidget {
     final segments = '$value'.split(':');
     if (segments.length < 2) return '$value';
     final id = segments[1];
+    if (segments.first == 'replacement')
+      return l('重复熟练替代', 'Duplicate proficiency replacement');
+    if (segments.first == 'half') {
+      return id == 'remarkable-athlete'
+          ? l('杰出运动员', 'Remarkable Athlete')
+          : l('万事通', 'Jack of All Trades');
+    }
+    if (segments.first == 'expertise') {
+      final row = records(
+        catalog['classes'],
+      ).where((row) => row['id'] == id).firstOrNull;
+      final name = ruleName(row ?? {'id': id}, language: language);
+      final level = segments.last;
+      return l('$name $level 级专精', '$name level $level expertise');
+    }
     if (segments.first == 'class_feature') {
       final feature = records(options['sections'])
           .expand((row) => records(row['features']))
@@ -59,6 +75,7 @@ class NativeWizardProficiencies extends StatelessWidget {
     required List<Json> picks,
     Set<String> duplicateIds = const {},
     Set<String> unavailable = const {},
+    Map<Object?, Json> skillNames = const {},
     List<Widget> description = const [],
     bool isExpertise = false,
   }) {
@@ -103,8 +120,21 @@ class NativeWizardProficiencies extends StatelessWidget {
             children: [
               for (final entry in byId.entries)
                 FilterChip(
-                  label: Text(
-                    '${ruleName(entry.value, language: language)}${isExpertise && entry.value['optionType'] == 'tool_expertise' ? l(' · 工具', ' · Tool') : ''}',
+                  label: Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${ruleName(entry.value, language: language)}${isExpertise && entry.value['optionType'] == 'tool_expertise' ? l(' · 工具', ' · Tool') : ''}',
+                      ),
+                      if (skillNames[entry.key]?['ability_id']
+                          case final String ability)
+                        V4Text(
+                          abilityName(ability, language),
+                          color: muted,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                    ],
                   ),
                   tooltip: duplicateIds.contains(entry.key)
                       ? l(
@@ -175,63 +205,163 @@ class NativeWizardProficiencies extends StatelessWidget {
     final allExpertise = expertise
         .expand((group) => _ids(group['choiceId'] as String))
         .toSet();
+    final skillGroups = groups
+        .where((row) => row['optionType'] == 'skill')
+        .toList();
+    final toolGroups = groups.where((row) => row['optionType'] != 'skill');
+    final selectedSkills = skillGroups.fold(
+      0,
+      (count, group) => count + _ids(group['choiceId'] as String).length,
+    );
+    final skillLimit = skillGroups.fold(
+      0,
+      (count, group) => count + integer(group['maxPicks']),
+    );
+    final skillNames = {
+      for (final row in records(catalog['skills'])) row['id']: row,
+    };
+    final tools = records(options['proficientTools']);
+    Widget classGroup(Json group) => _picks(
+      language: language,
+      title: name(group),
+      id: group['choiceId'] as String,
+      limit: integer(group['maxPicks']),
+      skillNames: group['optionType'] == 'skill' ? skillNames : const {},
+      duplicateIds: {
+        for (final source in records(
+          ordinary[group['optionType'] == 'skill' ? 'skill' : 'tool'],
+        ))
+          if (source['sourceId'] !=
+              'class:${group['classId']}:${group['choiceId']}')
+            ...jsonList(source['proficiencyIds']).whereType<String>(),
+      },
+      picks: [
+        for (final item in records(group['options']))
+          {
+            'id': item['option_id'],
+            'choiceId': group['choiceId'],
+            'ownerType': 'class',
+            'ownerId': group['ownerId'],
+            'classId': group['classId'],
+            'optionType': item['option_type'],
+            'level': 1,
+            'name_en': item['name_en'] ?? item['option_id'],
+            'name_zh': item['name_zh'],
+            'metadata_json': item['metadata_json'],
+          },
+      ],
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 9,
       children: [
         V4Panel(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
             children: [
               heading(l('技能与熟练项', 'Skills and proficiencies')),
-              if (groups.isEmpty)
-                note(
-                  l(
-                    '当前职业没有额外的技能或工具选择。',
-                    'These classes grant no additional skill or tool choices.',
-                  ),
-                ),
-              if (groups.isNotEmpty)
-                note(
-                  l(
-                    '从职业提供的名额中选择。重复获得的熟练可在下方选择同类替代项。',
-                    'Choose from the options granted by your classes. Replace duplicate proficiencies below with another proficiency of the same type.',
-                  ),
-                ),
               if (busy) const LinearProgressIndicator(),
+              for (final (type, title) in [
+                ('background:', l('背景技能', 'Background skills')),
+                ('race:', l('种族技能', 'Racial skills')),
+              ])
+                for (final source in records(
+                  ordinary['skill'],
+                ).where((row) => '${row['sourceId']}'.startsWith(type)))
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(title),
+                      for (final id in jsonList(source['proficiencyIds']))
+                        Tag(name(skillNames[id] ?? {'id': id}), color: success),
+                    ],
+                  ),
             ],
           ),
         ),
-        for (final group in groups)
-          Padding(
-            padding: const EdgeInsets.only(top: 9),
-            child: _picks(
-              language: language,
-              title: name(group),
-              id: group['choiceId'] as String,
-              limit: integer(group['maxPicks']),
-              duplicateIds: {
-                for (final source in records(
-                  ordinary[group['optionType'] == 'skill' ? 'skill' : 'tool'],
-                ))
-                  if (source['sourceId'] !=
-                      'class:${group['classId']}:${group['choiceId']}')
-                    ...jsonList(source['proficiencyIds']).whereType<String>(),
-              },
-              picks: [
-                for (final item in records(group['options']))
-                  {
-                    'id': item['option_id'],
-                    'choiceId': group['choiceId'],
-                    'ownerType': 'class',
-                    'ownerId': group['ownerId'],
-                    'classId': group['classId'],
-                    'optionType': item['option_type'],
-                    'level': 1,
-                    'name_en': item['name_en'] ?? item['option_id'],
-                    'name_zh': item['name_zh'],
-                    'metadata_json': item['metadata_json'],
-                  },
+        V4Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 7,
+            children: [
+              heading(l('职业技能选择', 'Class skill choices')),
+              if (skillGroups.isEmpty)
+                note(
+                  l(
+                    '当前职业没有可选技能。',
+                    'These classes grant no additional skill choices.',
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Tag(
+                      l(
+                        '已选 $selectedSkills/$skillLimit',
+                        '$selectedSkills/$skillLimit selected',
+                      ),
+                    ),
+                    if (selectedSkills > 0)
+                      actionButton(
+                        l('清空职业技能', 'Clear class skills'),
+                        busy
+                            ? null
+                            : () {
+                                final next = {...choices};
+                                for (final group in skillGroups) {
+                                  next.remove(group['choiceId']);
+                                }
+                                onChange(next);
+                              },
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        for (final group in skillGroups) classGroup(group),
+        if (toolGroups.isNotEmpty) ...[
+          V4Panel(child: heading(l('职业工具与乐器', 'Class tools and instruments'))),
+          for (final group in toolGroups) classGroup(group),
+        ],
+        if (tools.isNotEmpty)
+          V4Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                heading(l('当前工具熟练', 'Current tool proficiencies')),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final tool in tools)
+                      Tag(
+                        '${name(tool)} · ${allExpertise.contains(tool['id']) ? l('双倍熟练', 'Expertise') : l('有熟练', 'Proficient')}',
+                        color: allExpertise.contains(tool['id'])
+                            ? arcane
+                            : success,
+                      ),
+                  ],
+                ),
               ],
+            ),
+          ),
+        if (replacements.isNotEmpty)
+          V4Panel(
+            child: heading(
+              l('重复熟练替代', 'Replace duplicate proficiencies'),
+              subtitle: l(
+                '同一种熟练来自多个来源时，每个重复项可换成一项尚未获得的同类熟练。',
+                'When multiple sources grant the same proficiency, replace each duplicate with a proficiency of the same type you do not have.',
+              ),
             ),
           ),
         for (final group in replacements)
@@ -274,42 +404,11 @@ class NativeWizardProficiencies extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(height: 9),
-        V4Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              heading(l('当前熟练', 'Current proficiencies')),
-              for (final (label, key) in [
-                (l('技能', 'Skills'), 'proficientSkills'),
-                (l('工具', 'Tools'), 'proficientTools'),
-              ]) ...[
-                const SizedBox(height: 8),
-                note(label),
-                if (records(options[key]).isEmpty)
-                  note(
-                    key == 'proficientSkills'
-                        ? l('尚无已获得的技能熟练。', 'No skill proficiencies yet.')
-                        : l('尚无已获得的工具熟练。', 'No tool proficiencies yet.'),
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 5,
-                    children: [
-                      for (final proficiency in records(options[key]))
-                        Tag(
-                          '${name(proficiency)}${allExpertise.contains(proficiency['id']) ? l(' · 专精', ' · Expertise') : ''}',
-                          color: allExpertise.contains(proficiency['id'])
-                              ? arcane
-                              : success,
-                        ),
-                    ],
-                  ),
-              ],
-            ],
+        if (jsonMap(options['skillOverview']).isNotEmpty)
+          NativeSkillOverview(
+            overview: jsonMap(options['skillOverview']),
+            sourceName: (value) => _source(value, language),
           ),
-        ),
       ],
     );
   }

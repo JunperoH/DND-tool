@@ -8,7 +8,7 @@ assert ':3001' not in API and ':5173' not in UI
 ids=[]
 artifacts=Path(os.environ.get('TEMP','.'))/'dnd-combat-acceptance'
 artifacts.mkdir(parents=True,exist_ok=True)
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path,method='GET',body=None):
     body = tracked_creation_body(path, method, body)
@@ -35,8 +35,9 @@ try:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for en,width in [(False,1440),(True,390),(False,390),(True,1440)]:
    id=create();page=browser.new_page(viewport={'width':width,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('surge-controls');ready(panel.get_by_test_id('surge-percent')).fill('85')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('surge-roll')).click()
+   panel=page.get_by_test_id('surge-controls')
+   with action_dice(page,[85]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    ready(panel.get_by_test_id('surge-roll')).click()
    assert response.value.status==200,response.value.text()
    expect(ready(panel.get_by_test_id('surge-resolution'), interact=False)).to_contain_text('verbal component' if en else '言语成分');expect(panel.get_by_test_id('surge-roll')).to_have_count(0)
    assert state(id)['classState']['sorcerer']['surge']['records'][0]['applied']

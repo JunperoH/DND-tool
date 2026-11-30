@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { desktopCombatView } from '../server/desktop-routes.js';
+import type { CharacterRecord } from '../shared/character-document.js';
 import type { DesktopCall } from '../server/desktop-transport.js';
 import { DRUID_FEATURES as F } from '../shared/wild-shape-forms.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
@@ -18,10 +20,13 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function call(method: DesktopCall['method'], path: string, body?: unknown, status = 200) {
+type CombatView = ReturnType<typeof desktopCombatView>;
+type NaturalPlan = ReturnType<typeof import('../server/desktop-druid-natural.js').desktopNaturalDamage>;
+
+async function call<T = CharacterRecord>(method: DesktopCall['method'], path: string, body?: unknown, status = 200) {
   const result = await dispatchDesktopCall(app, {method, path: `/api${path}`, body: trackedCreationBody(path, method, body)});
   assert.equal(result.status, status, JSON.stringify(result.body));
-  return result.body as Record<string, any>;
+  return result.body as T;
 }
 function create() {
   return call('POST', '/characters', {
@@ -42,7 +47,7 @@ async function turn(id: number) {
   await action(id, {ability: 'next-turn'});
   await action(id, {ability: 'start-own-turn'});
 }
-const fetchCombat = (id: number) => call('GET', `/desktop/combat/${id}`);
+const fetchCombat = (id: number) => call<CombatView>('GET', `/desktop/combat/${id}`);
 
 try {
   await initDatabases();
@@ -51,11 +56,17 @@ try {
   const controls = async () => (await view()).classActions.druidControls;
   const initial = await controls();
   const [staff, rations] = initial.inventory as {itemKey: string}[];
-  const equipment = (plan: Record<string, any>, key: string) => plan.inventory.find((row: {itemKey: string}) => row.itemKey === key);
+  function equipment(plan: CombatView['classActions']['druidControls'], key: string) {
+    const item = plan.inventory.find(row => row.itemKey === key);
+    assert.ok(item);
+    return item;
+  }
   await action(actor.id, {ability: 'wild-shape', formId: 'wolf', timing: 'bonus', seen: true, equipmentChoices: [
     {itemKey: rations.itemKey, mode: 'dropped'},
   ]});
   const beforeHeal = await view();
+  assert.equal(beforeHeal.profileProjection.form, 'wild-shape');
+  assert.equal(beforeHeal.profileProjection.abilityScores.str, 12);
   const shapeId = beforeHeal.classActions.druid.shape.id;
   assert.equal(equipment(beforeHeal.classActions.druidControls, staff.itemKey).mode, 'merged');
   assert.equal(equipment(beforeHeal.classActions.druidControls, rations.itemKey).mode, 'dropped');
@@ -65,6 +76,11 @@ try {
   assert.deepEqual(beforeHeal.classActions.druidControls.transform, ['action']);
   await action(actor.id, {ability: 'receive-damage', amount: 8, damageType: 'force'});
   await turn(actor.id);
+  const searchFixture = process.env.DND_FLUTTER_SHAPE_ACTION_FIXTURE;
+  const activeFormView = await view();
+  assert.ok(activeFormView.actions.some(row => row.classAbility === 'wild-shape' && row.category === 'bonus'));
+  assert.ok(activeFormView.classActions.druidControls.formActions.some(row => row.name === '啮咬' && row.melee));
+  const activeFormActor = searchFixture ? await call('GET', `/characters/${actor.id}`) : undefined;
   await action(actor.id, {ability: 'combat-wild-shape-healing', pool: 'regular', slotLevel: 2, rolls: [1, 2]});
   const healed = await view();
   assert.equal(healed.classActions.druid.shape.currentHp, 6);
@@ -76,9 +92,68 @@ try {
   await turn(actor.id);
   await action(actor.id, {ability: 'recover-form-equipment', itemKey: rations.itemKey, shapeId, interactionConfirmed: true}, 400);
   await action(actor.id, {ability: 'end-wild-shape'});
+  const endedFormView = await view();
+  assert.equal(endedFormView.profileProjection.form, undefined);
+  assert.deepEqual(endedFormView.classActions.druidControls.formActions, []);
+  if (searchFixture && activeFormActor) {
+    const catalogue = await call<unknown>('GET', `/characters/${actor.id}/wild-shape-forms`);
+    writeFileSync(searchFixture, JSON.stringify({
+      character: activeFormActor,
+      active: activeFormView,
+      ended: endedFormView,
+      catalogue,
+    }));
+  }
   assert.equal(equipment(await controls(), rations.itemKey).mode, 'dropped');
   await action(actor.id, {ability: 'recover-form-equipment', itemKey: rations.itemKey, shapeId: null, interactionConfirmed: true});
   assert.equal(equipment(await controls(), rations.itemKey).mode, 'retained');
+
+  const paladin = await call('POST', '/characters', {
+    name: 'Desktop natural damage preview', race_id: 'human', class_id: 'druid', subclass_id: 'moon', level: 4,
+    max_hp: 28, current_hp: 28, ability_scores_json: '{"str":13,"dex":12,"con":14,"int":10,"wis":14,"cha":14}',
+    _classes: [{class_id: 'druid', subclass_id: 'moon', level: 2}, {class_id: 'paladin', level: 2}],
+    _features: [F.wildShape, F.circleForms, F.combatWildShape, 'divine-smite'].map(feature_id => ({feature_id, name: feature_id})),
+  }, 201);
+  await action(paladin.id, {ability: 'wild-shape', formId: 'wolf', timing: 'bonus', seen: true, mergeEquipment: true});
+  const paladinShape = (await fetchCombat(paladin.id)).classActions.druid.shape;
+  const paladinBite = paladinShape.form.actions.find(row => row.nameEn === 'Bite');
+  assert.ok(paladinBite);
+  const selection = {shapeId: paladinShape.id, actionId: paladinBite.id, target: 'Crypt Guard'};
+  const previewPath = `/desktop/combat/${paladin.id}/natural-damage-plan`;
+  // The derived view is regenerated on every read. Compare the stored character fields.
+  const persisted = (character: CharacterRecord) => {
+    const record = { ...character };
+    delete record.derived;
+    return record;
+  };
+  const beforeHit = await call('GET', `/characters/${paladin.id}`);
+  const fresh = await call<NaturalPlan>('POST', previewPath, selection);
+  assert.equal(fresh.normal?.parts[0].count, 2);
+  assert.equal(fresh.critical?.parts[0].count, 4);
+  assert.deepEqual(persisted(await call('GET', `/characters/${paladin.id}`)), persisted(beforeHit));
+
+  await action(paladin.id, {ability: 'wild-shape-roll', ...selection, kind: 'attack', rolls: [20]});
+  const captured = (await fetchCombat(paladin.id)).classActions.druid.singleAttacks.at(-1);
+  assert.ok(captured);
+  const damage = {...selection, singleId: captured.id,
+    classOptions: {smite: {pool: 'regular', level: 1, undeadOrFiend: true}}};
+  const locked = await call('GET', `/characters/${paladin.id}`);
+  const plan = await call<NaturalPlan>('POST', previewPath, {...damage, expectedRevision: locked.revision});
+  assert.equal(plan.normal, undefined);
+  assert.equal(plan.critical?.ready, true);
+  assert.deepEqual(plan.critical?.parts.map(part => [part.damageType, part.count, part.die]), [
+    ['piercing', 4, 4], ['radiant', 6, 8],
+  ]);
+  await call('POST', previewPath, {...damage, target: 'Another Guard'}, 400);
+  await call('POST', previewPath, {...damage, expectedRevision: locked.revision - 1}, 409);
+  assert.deepEqual(persisted(await call('GET', `/characters/${paladin.id}`)), persisted(locked));
+  await action(paladin.id, {ability: 'wild-shape-roll', ...damage, kind: 'damage', hit: true, rolls: Array(10).fill(1)});
+  const previewCompared = await fetchCombat(paladin.id);
+  assert.equal(previewCompared.history[0].critical, true);
+  assert.deepEqual(previewCompared.history[0].rows.map(row => [row.damageType, row.dice.length]),
+    plan.critical?.parts.map(part => [part.damageType, part.count]));
+  assert.equal(JSON.parse((await call('GET', `/characters/${paladin.id}`)).spell_slots_used_json)[0], 1);
+  await call('POST', previewPath, damage, 400);
 
   const earth = await create();
   const earthView = () => fetchCombat(earth.id);
@@ -303,7 +378,26 @@ try {
   await action(hyena.id, {ability: 'wild-shape-roll', shapeId: hyenaShape, actionId: jaw.id,
     singleId: followUp.druid.singleAttacks[0].id, kind: 'damage', hit: true, target: 'Guard B', rolls: [1, 2, 3, 4]});
   assert.equal((await fetchCombat(hyena.id)).history[0].total, 13);
-  console.log('Desktop Wild Shape: gear, healing, Whelm, Web, venom, Pounce, Ink Cloud, Freeze, water exposure, Blood Drain and Rampage passed');
+  const retired = await create();
+  await action(retired.id, {ability: 'wild-shape', formId: 'wolf', timing: 'action', seen: true, mergeEquipment: true});
+  const retained = (await fetchCombat(retired.id)).classActions.druid.shape;
+  const retiredCharacter = await call('PUT', `/characters/${retired.id}`, {
+    _classes: [{class_id: 'fighter', level: 10}], _features: [],
+  });
+  const retiredView = await fetchCombat(retired.id);
+  assert.equal(retiredView.classActions.druid.shape.id, retained.id);
+  assert.equal(retiredView.classActions.druidControls.limits.enabled, false);
+  assert.equal(retiredView.classActions.druidControls.active, true);
+  assert.equal(retiredView.actions.some((row) => row.classAbility === 'wild-shape'), false);
+  if (process.env.DND_FLUTTER_RETAINED_SHAPE_FIXTURE) {
+    const portable = await call<unknown>('GET', `/characters/${retired.id}/export`);
+    writeFileSync(process.env.DND_FLUTTER_RETAINED_SHAPE_FIXTURE, JSON.stringify({
+      character: retiredCharacter, view: retiredView, portable,
+    }));
+  }
+  await action(retired.id, {ability: 'end-wild-shape'});
+  assert.equal((await fetchCombat(retired.id)).classActions.druid.shape, null);
+  console.log('Desktop Wild Shape: retained form after changing class, gear, healing, Whelm, Web, venom, Pounce, Ink Cloud, Freeze, water exposure, Blood Drain and Rampage passed');
 } finally {
   closeDatabases();
   rmSync(directory, {recursive: true, force: true});

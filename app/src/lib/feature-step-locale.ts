@@ -1,5 +1,5 @@
 import type { FeatSummary } from './api'
-import { ruleSourceLabel } from './source-labels'
+import { ruleSourceLabel } from './source-labels.js'
 
 const MESSAGES: Record<string, string> = {
   '请先选择职业': 'Choose a class first.',
@@ -65,7 +65,7 @@ export function featureChoiceWarning(message: string, locale: string): string {
 
 const ABILITY_NAMES: Record<string, string> = { 力量: 'Strength', 敏捷: 'Dexterity', 体质: 'Constitution', 智力: 'Intelligence', 感知: 'Wisdom', 魅力: 'Charisma' }
 
-export function featPrerequisiteMessage(reason: string, feat: FeatSummary, locale: string): string {
+export function featPrerequisiteMessage(reason: string, feat: Pick<FeatSummary, 'prerequisite_en'>, locale: string): string {
   if (locale.startsWith('zh')) return reason
   const pair = reason.match(/^需要(.+)或(.+)达到 (\d+)$/u)
   if (pair) return `Requires ${ABILITY_NAMES[pair[1]] ?? pair[1]} or ${ABILITY_NAMES[pair[2]] ?? pair[2]} ${pair[3]} or higher.`

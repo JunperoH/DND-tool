@@ -251,7 +251,7 @@ export function normalizeRuleGrant(
       id: RACIAL_TRAIT_ID_ALIASES[slug] ?? slug,
     };
   }
-  if (type === 'class_feature') {
+  if (type === 'class_feature' || type === 'feat') {
     return { category: 'feature', id: rawId };
   }
   if (type === 'archetype feature') {
@@ -638,6 +638,7 @@ export function interpretRuleSources(
     activeIds.add(ruleSlug(source.ownerId));
   }
   for (const option of context.selectedOptions ?? []) {
+    if (option.optionType === 'college') continue;
     for (const alias of optionActiveAliases(option)) activeIds.add(alias);
   }
   if (Object.keys(context.classLevels).length > 1) {

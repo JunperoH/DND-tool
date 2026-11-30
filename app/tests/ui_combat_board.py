@@ -5,6 +5,7 @@ import re
 import urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from tracked_fixture import action_dice
 from combat_navigation import close_reference, show_action, show_history, show_turns
 
 API = os.environ['API_BASE_URL']
@@ -106,9 +107,6 @@ try:
         expect(weapon_card).to_be_visible()
         assert unarmed_card.bounding_box()['y'] > weapon_card.bounding_box()['y']
         assert weapon_card.bounding_box()['height'] < 160
-        dice = page.get_by_test_id('combat-dice-preference')
-        if dice.get_attribute('aria-pressed') == 'true':
-            dice.click()
         before_weapon=api(f'/characters/{character_id}')
         weapon_row=open_action('weapon:longsword')
         expect(weapon_row.get_by_test_id('quick-attack')).to_be_enabled()
@@ -124,8 +122,6 @@ try:
         page.screenshot(path=str(artifacts / 'desktop-overview.png'))
         page.screenshot(path=str(artifacts / 'desktop.png'), full_page=True)
         # Built-in spell attacks use their cast and per-beam target records.
-        if dice.get_attribute('aria-pressed') == 'false':
-            dice.click()
         expect(blast_card).to_contain_text('2 × 1d10 +4')
         blast_row=open_action('spell:eldritch-blast')
         blast_row.get_by_test_id('quick-cast-cantrip').click()
@@ -136,17 +132,18 @@ try:
         blast_receipt.click()
         first=cast.get_by_test_id('spell-roll-instance-0').filter(visible=True)
         second=cast.get_by_test_id('spell-roll-instance-1').filter(visible=True)
-        first.get_by_label('录入实体骰',exact=True).check()
         expect(first.get_by_role('textbox',name='攻击目标',exact=True)).not_to_be_visible()
-        first.get_by_role('textbox',name='命中原始骰点',exact=True).fill('20')
         expect(first.get_by_test_id('spell-roll-attack')).to_be_enabled()
-        first.get_by_test_id('spell-roll-attack').dblclick()
+        with action_dice(page, [20]), page.expect_response(lambda reply: '/actions' in reply.url and reply.request.method == 'POST') as hit:
+            first.get_by_test_id('spell-roll-attack').dblclick()
+        assert hit.value.ok, hit.value.text()
         if first.get_by_test_id('spell-outcome-critical').is_visible():
             first.get_by_test_id('spell-outcome-critical').click()
         expect(first).to_contain_text('暴击：伤害骰加倍')
         expect(second.get_by_test_id('spell-roll-attack')).to_be_visible()
-        first.get_by_role('textbox',name='伤害原始骰点',exact=True).fill('5,8')
-        first.get_by_test_id('spell-roll-damage').dblclick()
+        with action_dice(page, [[5,8]]), page.expect_response(lambda reply: '/actions' in reply.url and reply.request.method == 'POST') as damage:
+            first.get_by_test_id('spell-roll-damage').dblclick()
+        assert damage.value.ok, damage.value.text()
         expect(first.get_by_test_id('spell-damage-total')).to_have_text('17')
         expect(timeline).to_contain_text('17')
         show_history(page)
@@ -331,9 +328,9 @@ try:
         resource_row=open_action('feature:second-wind')
         bubble=page.get_by_test_id('combat-inspector')
         assert bubble.evaluate('(e)=>e.scrollWidth<=e.clientWidth')
-        resource_row.get_by_label('Use physical dice').check()
-        resource_row.get_by_label('Raw die result').fill('6')
-        resource_row.get_by_test_id('resolve-class-action').dblclick()
+        with action_dice(page, 6, field='roll'), page.expect_response(lambda reply: '/actions' in reply.url and reply.request.method == 'POST') as resource_use:
+            resource_row.get_by_test_id('resolve-class-action').dblclick()
+        assert resource_use.value.ok, resource_use.value.text()
         expect(resource_row).to_contain_text('Remaining 0/1')
         expect(resource_row.get_by_test_id('resolve-class-action')).to_be_disabled()
         expect(bubble).to_be_visible()

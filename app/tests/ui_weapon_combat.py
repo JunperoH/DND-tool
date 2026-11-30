@@ -13,7 +13,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -67,10 +67,8 @@ try:
         ready(weapon.get_by_label('命中情况', exact=True)).select_option('critical')
         expect(ready(weapon.get_by_test_id('quick-damage'), interact=False)).to_contain_text('6d6')
         expect(ready(weapon.get_by_test_id('quick-damage'), interact=False)).to_contain_text('6d8')
-        ready(weapon.get_by_label('实体骰录入', exact=True)).check()
-        for field, value in zip(weapon.get_by_role('spinbutton').all(), ['15', '5', '24', '30'], strict=True):
-            ready(field).fill(value)
-        ready(weapon.get_by_role('button', name='记录并结算', exact=True)).dblclick()
+        with action_dice(page,[15,5,24,30],field='manual'):
+            ready(weapon.get_by_test_id('quick-damage')).dblclick()
         expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_contain_text('74')
         assert len(state()['history']) == 1, 'Double click must settle the combined roll once'
         assert [row['bonus'] for row in state()['history'][0]['rows']] == [7, 0, 0, 0]
@@ -107,12 +105,13 @@ try:
         page.reload(wait_until='networkidle')
         ready(modifiers.locator('summary')).click()
         ready(modifiers.get_by_label('伤害类型', exact=True)).select_option('fire')
-        ready(modifiers.get_by_label('坚韧狂暴 d20（留空自动掷骰）', exact=True)).fill('2')
         ready(page.get_by_test_id('hp-amount')).fill('5')
-        ready(page.get_by_test_id('take-damage')).click()
+        with action_dice(page,2,field='relentlessRoll'):
+            ready(page.get_by_test_id('take-damage')).click()
         expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('1')
         assert state()['classState']['effects']['relentlessUses'] == 1
-        expect(ready(page.get_by_test_id('class-action-log'), interact=False)).to_contain_text('DC 10')
+        expect(ready(page.get_by_test_id('class-action-log'), interact=False)).to_contain_text('坚韧狂暴 · 检定 10')
+        assert any('DC 10' in event['summary'] for event in state()['classState']['events'])
         ready(page.get_by_role('button', name='Switch to English', exact=True)).click()
         page.set_viewport_size({'width': 390, 'height': 844})
         page.reload(wait_until='networkidle')
@@ -138,9 +137,11 @@ try:
         api(f'/characters/{id}', 'PUT', {'combat_state_json': json.dumps(listed)})
         page.reload(wait_until='networkidle')
         ready(preset.get_by_role('button', name='Unfavorite 细剑附伤组合', exact=True)).click()
-        expect(ready(page.get_by_role('button', name='Show all actions', exact=True), interact=False)).to_be_visible()
+        ready(page.get_by_role('button', name='Favorites', exact=True)).click()
+        expect(page.get_by_text('No favorites yet. Star an action to add it here.', exact=True)).to_be_visible()
         page.reload(wait_until='networkidle')
-        expect(ready(page.get_by_role('button', name='Show all actions', exact=True), interact=False)).to_be_visible()
+        ready(page.get_by_role('button', name='Favorites', exact=True)).click()
+        expect(page.get_by_text('No favorites yet. Star an action to add it here.', exact=True)).to_be_visible()
         assert state()['favorites'] == [] and state()['favoritesConfigured']
         assert not errors, errors
         browser.close()

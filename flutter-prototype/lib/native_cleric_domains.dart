@@ -638,12 +638,17 @@ class NativeClericDomains extends StatelessWidget {
 Widget graveDefense(
   String type,
   String? value,
-  ValueChanged<String?> changed,
-) => selector('${damageNames[type] ?? type}防御', value ?? 'normal', const {
-  'normal': '无抗性／已有易伤',
-  'resistant': '抗性',
-  'immune': '免疫',
-}, changed);
+  ValueChanged<String?>? changed, {
+  DesktopLanguage language = DesktopLanguage.chinese,
+}) {
+  final l = language.text;
+  final name = damageName(type, language);
+  return selector<String>(l('${name}防御', '$name defense'), value ?? 'normal', {
+    'normal': l('无抗性／已有易伤', 'No resistance or already vulnerable'),
+    'resistant': l('抗性', 'Resistance'),
+    'immune': l('免疫', 'Immunity'),
+  }, changed);
+}
 
 List<Json> graveModifiers(Map<String, String> defenses) => [
   for (final entry in defenses.entries)

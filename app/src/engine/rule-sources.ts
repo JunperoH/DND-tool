@@ -10,10 +10,15 @@ import type {
   RuleSourceData,
   SelectedRuleOptionData,
 } from './rule-interpreter.js';
+import { classifyRuleEffectTarget, normalizeRuleGrant } from './rule-interpreter.js';
+import { inheritedRaceTraitIds, subraceOverrides } from './ancestry.js';
+import { backgroundCollege, initiateSpells, selectedCollege, STRIXHAVEN_INITIATE, STRIXHAVEN_MASCOT } from './strixhaven.js';
 
 export interface CollectedRuleSources {
   sources: RuleSourceData[];
   activeIds: string[];
+  backgroundFeatIds: string[];
+  selectedSpellGrants: Array<{ id: string; spellcastingSource: string; grantOwnerType: string; grantOwnerId: string }>;
 }
 
 const STRUCTURED_FEATURE_CHOICE_TYPES = new Set([
@@ -120,8 +125,15 @@ export async function collectRuleSources(
   };
 
   const race = await provider.getRace(input.raceId);
-  addSource('race', race.id, totalLevel, race);
-  for (const traitId of parseJson<string[]>(race.traits_json, [])) {
+  const subrace = input.subraceId ? await provider.getSubrace(input.subraceId) : undefined;
+  const overrides = subraceOverrides(subrace);
+  addSource('race', race.id, totalLevel, {
+    grants: race.grants?.filter(grant => grant.granted_type.toLowerCase() !== 'racial trait'
+      || !overrides.replaceTraits?.includes(normalizeRuleGrant(grant)?.id ?? grant.granted_id)),
+    effects: race.effects?.filter(effect => !overrides.replaceAbilityBonuses
+      || classifyRuleEffectTarget(effect.target) !== 'ability'),
+  });
+  for (const traitId of inheritedRaceTraitIds(race, subrace)) {
     try {
       const trait = await provider.getRaceTrait(traitId);
       addSource('race_trait', trait.id, totalLevel, trait);
@@ -130,8 +142,7 @@ export async function collectRuleSources(
     }
   }
 
-  if (input.subraceId) {
-    const subrace = await provider.getSubrace(input.subraceId);
+  if (subrace) {
     addSource('subrace', subrace.id, totalLevel, subrace);
     for (const traitId of parseJson<string[]>(subrace.traits_json, [])) {
       try {
@@ -232,7 +243,30 @@ export async function collectRuleSources(
     }
   }
 
+  const backgroundFeatIds: string[] = [];
+  const selectedSpellGrants: CollectedRuleSources['selectedSpellGrants'] = [];
+  const picks: Record<string, { id: string }[]> = {};
+  for (const option of options) (picks[option.choiceId] ??= []).push({ id: option.optionId });
+  const background = input.backgroundId && !input.customBackground
+    ? await provider.getBackground(input.backgroundId).catch(() => null)
+    : null;
+  if (background) {
+    for (const grant of background.grants ?? []) {
+      if (grant.granted_type === 'feat' && !grant.optional && !grant.condition_json && grant.level <= totalLevel) {
+        backgroundFeatIds.push(grant.granted_id);
+      }
+    }
+    if (backgroundFeatIds.includes(STRIXHAVEN_INITIATE)) {
+      const college = backgroundCollege(input.backgroundId);
+      if (college) activeIds.add(college);
+      const groups = (background.choices ?? []).filter(choice => choice.level <= totalLevel);
+      for (const spell of initiateSpells(groups, picks)) {
+        selectedSpellGrants.push({ ...spell, grantOwnerType: 'background', grantOwnerId: input.backgroundId });
+      }
+    }
+  }
   const featIds = new Set([
+    ...backgroundFeatIds,
     ...(input.selectedFeatIds ?? []),
     ...input.levelChoices
       .filter((choice) => choice.type === 'feat' && choice.featId)
@@ -242,21 +276,33 @@ export async function collectRuleSources(
       .map((option) => option.optionId),
   ]);
   for (const featId of featIds) {
+    if (featId === STRIXHAVEN_MASCOT && (!featIds.has(STRIXHAVEN_INITIATE) || totalLevel < 4)) continue;
     try {
       const feat = await provider.getFeat(featId);
       addSource('feat', featId, totalLevel, feat);
+      if (featId === STRIXHAVEN_INITIATE && !backgroundFeatIds.includes(STRIXHAVEN_INITIATE)) {
+        const college = selectedCollege(feat.choices ?? [], picks);
+        if (college) {
+          activeIds.add(college);
+          for (const spell of initiateSpells(feat.choices ?? [], picks)) {
+            selectedSpellGrants.push({ ...spell, grantOwnerType: 'feat', grantOwnerId: STRIXHAVEN_INITIATE });
+          }
+        }
+      }
     } catch {
       activeIds.add(featId);
     }
   }
 
   for (const option of options) {
-    activeIds.add(option.optionId);
+    if (option.optionType !== 'college') activeIds.add(option.optionId);
     if (option.ownerId) activeIds.add(option.ownerId);
   }
 
   return {
     sources: [...sources.values()],
     activeIds: [...activeIds],
+    backgroundFeatIds,
+    selectedSpellGrants,
   };
 }

@@ -48,8 +48,10 @@ try:
                 assert api('/characters') == before
                 expect(ready(page.locator('input[type="file"]'), interact=False)).to_have_value('')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            expect(ready(page.locator('article').first, interact=False)).to_contain_text('等级 2' if lang == 'zh' else 'Level 2')
-            if lang == 'en': expect(page.locator('article').first).not_to_contain_text('等级')
+            card=page.locator(f"a[href='/characters/{original['id']}']")
+            expect(card.locator('.sigil span')).to_have_text('2')
+            expect(card).to_contain_text('奇械师' if lang == 'zh' else 'Artificer')
+            if lang == 'en': expect(card).not_to_contain_text('奇械师')
             artifacts = Path(os.environ['TEMP']) / 'dnd-combat-acceptance'; artifacts.mkdir(exist_ok=True)
             page.screenshot(path=str(artifacts / f'infusion-learning-validation-{lang}.png'))
             with page.expect_response(lambda response: response.url.endswith('/api/characters/import')) as pending:

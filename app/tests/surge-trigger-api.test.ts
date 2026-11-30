@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
@@ -7,7 +8,7 @@ const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,head
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(c:{combat_state_json:string})=>readCombatState(c.combat_state_json);
 const surge=(c:{combat_state_json:string})=>combat(c).classState.sorcerer.surge!;
-async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};const response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());const after=await read(id);if(status!==200)for(const key of ['revision','combat_state_json','spell_slots_used_json','feature_resources_json'])assert.equal(after[key],before[key]);return after;}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};const response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);const after=await read(id);if(status!==200)for(const key of ['revision','combat_state_json','spell_slots_used_json','feature_resources_json'])assert.equal(after[key],before[key]);return after;}
 try{
  for(const level of [3,14]){
   const response=await req('/characters','POST',{name:'Surge trigger audit',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level,max_hp:50,current_hp:50,ability_scores_json:'{"str":10,"dex":10,"con":12,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level}],_features:['font-of-magic','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1',...(level===14?['wild-magic--controlled-chaos--lvl14']:[])].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','shield'].map(spell_id=>({spell_id,casting_origin:'class',spellcasting_source:'sorcerer'}))});assert.equal(response.status,201);const id=(await response.json()).id;ids.push(id);

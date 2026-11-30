@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_spell_management
 """Psionic Spells level-up replacement in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -52,11 +52,11 @@ try:
    api(f'/characters/{id}','PUT',{'level':2,'_classes':[{'class_id':'sorcerer','subclass_id':'aberrant-mind','level':2}]})
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'))
-   page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('tab',name='Spells' if en else '法术',exact=True)).click()
+   page.goto(f'{UI}/characters/{id}',wait_until='networkidle');page.get_by_test_id('character-tab-spells').click();show_spell_management(page)
    panel=page.get_by_test_id('psionic-learning');ready(panel.locator('summary')).click();ready(panel.get_by_test_id('psionic-slot')).select_option('arms-of-hadar');ready(panel.get_by_test_id('psionic-new')).select_option('charm-person')
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('psionic-replace')).click()
    assert state(id)['classState']['sorcerer']['psionic']['changes'][0]['to']=='charm-person'
-   page.reload(wait_until='networkidle');ready(page.get_by_role('tab',name='Spells' if en else '法术',exact=True)).click();ready(panel.locator('summary')).click();expect(ready(panel, interact=False)).to_contain_text('No unused' if en else '当前没有');expect(ready(panel, interact=False)).to_contain_text('Charm Person' if en else '魅惑类人');overflow(page);ready(panel).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/('psionic-en.png' if en else 'psionic-zh.png')))
+   page.reload(wait_until='networkidle');page.get_by_test_id('character-tab-spells').click();show_spell_management(page);ready(panel.locator('summary')).click();expect(ready(panel, interact=False)).to_contain_text('No unused' if en else '当前没有');expect(ready(panel, interact=False)).to_contain_text('Charm Person' if en else '魅惑类人');overflow(page);ready(panel).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/('psionic-en.png' if en else 'psionic-zh.png')))
    assert not errors,errors;page.close()
   browser.close()
  print('PASS Psionic Spells UI: zh/en desktop/mobile level-up replacement, refresh and spent opportunity')

@@ -84,6 +84,54 @@ const cast = (f: ReturnType<typeof c>, spellId: string, level: number, extra = {
 };
 const damage = (f: ReturnType<typeof c>, rolls: number[][], index = 0) => f.resolve({ ability: 'spell-roll-damage', castId: session(f).cast.id, index, rolls });
 
+{
+  const spellId = 'ravenous-void';
+  const f = c('wizard', 17, [spellId, 'detect-magic'], {
+    _classes: [{ class_id: 'wizard', subclass_id: 'graviturgy', level: 17 }],
+  });
+  cast(f, spellId, 9, {castingClass: 'wizard'});
+  const receipt = session(f).cast, castId = receipt.id;
+  const view = () => desktopSpellSettlement(f.character, f.combat, receipt);
+  const pull = { ability: 'spell-target-save', castId, index: 0, number: 1, saveAbility: 'str',
+    result: 'passed', trigger: 'void-pull', triggerConfirmed: true } as const;
+  const roll = { ability: 'spell-stage-damage', castId, index: 0, target: 'Intruder',
+    stageId: 'void-contact', damageTriggered: true } as const;
+  assert.equal(view().lateSaveProfile?.ability, 'str');
+  f.resolve({ability: 'spell-roll-targets', castId, targets: ['Intruder'], eligibleTargets: true});
+  f.resolve(pull);
+  const save = view().saves!.targets[0].saves[0];
+  assert.equal(save.damageRule, null);
+  f.resolve({ability: 'spell-save-applied', castId, index: 0, saveId: save.id});
+  assert.throws(() => f.resolve({ability: 'spell-manual-damage', castId, index: 0, effect: 'Sphere',
+    damageTriggered: true, groups: [{type: 'force', amount: 1}]}), /confirmed Ravenous Void event/);
+  const dice: number[] = [];
+  f.resolve(roll, sides => {dice.push(sides); return 6;});
+  assert.deepEqual(dice, [10, 10, 10, 10, 10]);
+  const damage = session(f).instances[0].damage!;
+  assert.equal(damage.total, 30);
+  assert.equal(damage.stage?.save, undefined);
+  assert.equal(damage.parts[0].type, 'force');
+  f.resolve({ability: 'spell-roll-applied', castId, index: 0, damageId: damage.id, expectedDamageRevision: 1});
+  assert.equal(view().nextDamage.length, 1);
+  f.resolve({ability: 'spell-manual-next', castId, expectedCount: 1});
+  const escape = {ability: 'spell-void-escape', castId, index: 0, attempt: 1, actionConfirmed: true} as const;
+  f.resolve(escape, sides => {assert.equal(sides, 20); return 1;});
+  assert.deepEqual(view().saves!.targets[0].voidEscape, {attempt: 1, helper: 'Intruder', total: 1, passed: false});
+  assert.throws(() => f.resolve(escape), /already resolved/);
+  const checkFaces = [1, 17];
+  f.resolve({...escape, attempt: 2, helper: 'Ally', mode: 'advantage', bonus: 2}, () => checkFaces.shift()!);
+  assert.deepEqual(view().saves!.targets[0].voidEscape, {attempt: 2, helper: 'Ally', total: 19, passed: true});
+  assert.equal(f.combat.history[0].purpose, 'check');
+  assert.equal(view().saves!.targets[0].saves.length, 1);
+  assert.equal(f.runtime.spellSlotsUsed[8], 1);
+  f.resolve({ability: 'cast-spell', spellId: 'detect-magic', castingClass: 'wizard', pool: 'regular', slotLevel: 1});
+  assert.equal(view().saves!.targets[0].voidEscapeAvailable, false);
+  assert.deepEqual(view().stages[0].instances[1], []);
+  assert.throws(() => f.resolve({...escape, attempt: 3}), /active Ravenous Void/);
+  assert.throws(() => f.resolve({...pull, number: 2}), /Ravenous Void has ended/);
+  assert.throws(() => f.resolve({...roll, index: 1}), /no longer concentrating/);
+}
+
 // The reported spell gets an actual paid-cast damage record and correctly halves a successful STR save.
 const hadar = c(); cast(hadar, 'arms-of-hadar', 1);
 assert.equal(session(hadar).profile.parts[0].count, 2); assert.equal(session(hadar).profile.parts[0].sides, 6);
@@ -283,11 +331,258 @@ const actor = c('sorcerer', 20, []);
 const counts = { attack: 0, save: 0, manual: 0, noDamage: 0 };
 let checkedStageRolls = 0;
 let checkedApplications = 0;
+const repeatCoverage = { spells: 0, checks: 0, triggers: 0 };
 const saveMismatches = new Set<string>();
 const die = (sides: number) => Math.min(3, sides);
 const fixturePath = process.env.DND_FLUTTER_SPELL_FIXTURE;
 const nativeCases: { spellId: string; phase: string; cast: ReturnType<typeof desktopSpellSettlement>; index?: number; target?: string; units?: number; type?: string }[] = [];
 const recordNative = (entry: typeof nativeCases[number]) => nativeCases.push(structuredClone(entry));
+
+{
+  const spellId = 'nathair-mischief';
+  const f = c('bard', 5, [spellId, 'detect-magic']);
+  f.character.combat_state_json = JSON.stringify({...f.combat, turnMode: 'tracked'});
+  cast(f, spellId, 2, {castingClass: 'bard'});
+  const receipt = f.combat.classState.spellCasts.at(-1)!;
+  const castId = receipt.id;
+  const view = () => desktopSpellSettlement(f.character, f.combat, receipt);
+  const area = () => view().saves!.nathair!;
+  const snapshot = (phase: string, type?: string) => {
+    if (fixturePath) recordNative({spellId, phase, cast: view(), index: 0, type});
+  };
+  const roll = (number: number, face: number, event: Extract<ClassCombatSelection, {ability: 'spell-nathair-pulse'}>['event']) =>
+    f.resolve({ability: 'spell-nathair-pulse', castId, number, event}, sides => { assert.equal(sides, 4); return face; });
+  const target = (number: number, name: string, inCube = true) =>
+    f.resolve({ability: 'spell-nathair-target', castId, number, name, inCube, confirmed: true});
+  const save = (areaPulse: number, saveAbility: 'wis' | 'dex', result: 'passed' | 'failed', index = 0) =>
+    f.resolve({ability: 'spell-target-save', castId, index, areaPulse, saveAbility, result,
+      number: view().saves!.targets[index].nextNumber}, sides => {assert.equal(sides, 8); return 6;});
+  const apply = (index = 0) => f.resolve({ability: 'spell-save-applied', castId, index, saveId: view().saves!.targets[index].saves.at(-1)!.id});
+  const nextTurn = () => {
+    f.resolve({ability: 'next-turn'});
+    f.resolve({ability: 'start-own-turn'});
+  };
+  const stay = {kind: 'stay', turnStarted: true} as const;
+  const place = {kind: 'place', center: 'North gate', visibleInRange: true} as const;
+  assert.equal(view().saves?.targets.length, 0);
+  assert.equal(area().canRoll, true);
+  snapshot('nathair-place');
+  roll(1, 1, place);
+  assert.equal(area().effect?.id, 'pie');
+  assert.equal(area().canRoll, false);
+  assert.throws(() => roll(1, 2, place), /current area saves/);
+  snapshot('nathair-register');
+  target(1, 'Scout');
+  assert.throws(() => target(1, 'scout'), /already recorded/);
+  target(1, 'Sentry');
+  target(1, 'Sentry', false);
+  assert.equal(view().saves!.targets[1].issue, 'nathair-pulse-needed');
+  assert.deepEqual(view().saves!.targets[0].triggers.map(phase => phase.id), ['pie']);
+  snapshot('target-trigger', 'pie');
+  assert.throws(() => save(1, 'dex', 'passed'), /available spell trigger/);
+  save(1, 'wis', 'failed');
+  assert.throws(() => target(1, 'Scout', false), /without a recorded save/);
+  nextTurn();
+  assert.throws(() => roll(2, 2, stay), /current area saves/);
+  apply();
+  snapshot('nathair-move');
+  assert.throws(() => roll(2, 2, {kind: 'move', center: 'East stair', feet: 11, turnStarted: true}));
+  roll(2, 2, {kind: 'move', center: 'East stair', feet: 10, turnStarted: true});
+  assert.equal(area().pulse?.center, 'East stair');
+  assert.equal(area().pulse?.movement, 10);
+  assert.equal(view().saves!.targets[0].issue, 'nathair-pulse-needed');
+  assert.throws(() => target(1, 'Scout'), /current Mischievous Surge/);
+  target(2, 'Scout');
+  assert.throws(() => save(1, 'dex', 'passed'), /current Mischievous Surge/);
+  snapshot('target-trigger', 'flowers');
+  save(2, 'dex', 'passed');
+  apply();
+  nextTurn();
+  roll(3, 3, stay);
+  assert.equal(area().pulse?.center, 'East stair');
+  target(3, 'Scout');
+  snapshot('target-trigger', 'giggling');
+  save(3, 'wis', 'failed');
+  assert.deepEqual(view().saves!.targets[0].saves.at(-1)?.triggerReceipt?.direction, {face: 6, label: ['西南', 'Southwest']});
+  snapshot('nathair-direction');
+  apply();
+  nextTurn();
+  roll(4, 4, stay);
+  assert.equal(area().effect?.id, 'molasses');
+  assert.equal(area().canRegister, false);
+  assert.throws(() => target(4, 'Scout'), /current Mischievous Surge/);
+  assert.deepEqual(view().saves!.targets[0].triggers, []);
+  snapshot('nathair-terrain');
+  f.resolve({ability: 'cast-spell', spellId: 'detect-magic', castingClass: 'bard', pool: 'regular', slotLevel: 1});
+  assert.equal(area().canRoll, false);
+  assert.equal(area().canClose, true);
+  assert.equal(f.runtime.spellSlotsUsed[1], 1);
+  repeatCoverage.spells++;
+  repeatCoverage.checks += 2;
+  repeatCoverage.triggers += 3;
+}
+
+{
+  const spellId = 'reality-break';
+  const targets = {targets: [{name: 'Target', metamagic: false}], eligibleTargets: true};
+  const caster = () => c('wizard', 17, [spellId, 'detect-magic'], {
+    _classes: [{class_id: 'wizard', subclass_id: 'chronurgy', level: 17}],
+  });
+  const f = caster();
+  assert.throws(() => cast(f, spellId, 8, {castingClass: 'wizard', targets: {...targets, targets: [...targets.targets, {name: 'Other', metamagic: false}]}}), /affects one creature/);
+  cast(f, spellId, 8, {castingClass: 'wizard', targets});
+  const receipt = session(f).cast, castId = receipt.id;
+  const view = () => desktopSpellSettlement(f.character, f.combat, receipt);
+  const snapshot = (phase: string, index = 0, type?: string) => {
+    if (fixturePath) recordNative({spellId, phase, cast: view(), index, type, ...(phase.startsWith('stage:') ? {target: 'Target'} : {})});
+  };
+  const target = () => view().saves!.targets[0];
+  const resolveTarget = (trigger: string, saveAbility: 'wis' | 'dex', result: 'failed' | 'passed' | 'immune') =>
+    f.resolve({ability: 'spell-target-save', castId, index: 0, number: target().nextNumber, saveAbility, trigger, triggerConfirmed: true, result});
+  const applySave = () => f.resolve({ability: 'spell-save-applied', castId, index: 0, saveId: target().saves.at(-1)!.id});
+  const start = {ability: 'spell-reality-break-turn', castId, index: 0, turnStarted: true} as const;
+  assert.throws(() => f.resolve({...start, number: 1}), /Finish the previous Reality Break/);
+  snapshot('target-save');
+  resolveTarget('break-initial', 'wis', 'failed');
+  assert.throws(() => f.resolve({...start, number: 1}), /Finish the previous Reality Break/);
+  applySave();
+  assert.equal(target().issue, 'reality-break-wait');
+  assert.throws(() => resolveTarget('break-repeat', 'wis', 'passed'), /available spell trigger/);
+  assert.throws(() => f.resolve({ability: 'close-spell-rolls', castId, resolvedOrCancelled: true}), /pending results/);
+  snapshot('reality-break-turn');
+  repeatCoverage.spells++;
+  repeatCoverage.checks++;
+  repeatCoverage.triggers++;
+
+  const expected = [
+    ['psychic', 6], ['psychic', 6], ['force', 8], ['force', 8], ['force', 8],
+    ['force', 10], ['force', 10], ['force', 10], ['cold', 10], ['cold', 10],
+  ] as const;
+  let instance = 0;
+  for (const [offset, [type, count]] of expected.entries()) {
+    const face = offset + 1;
+    f.resolve({...start, number: face}, sides => {assert.equal(sides, 10); return face;});
+    assert.equal(f.combat.history[0].total, face);
+    assert.equal(target().realityBreakFlow?.turn?.face, face);
+    assert.throws(() => f.resolve({...start, number: face}), /Finish the previous Reality Break/);
+    assert.throws(() => resolveTarget('break-repeat', 'wis', 'passed'), /available spell trigger/);
+    const turn = target().realityBreakFlow!.turn!;
+    if (face >= 3 && face <= 5) {
+      assert.deepEqual(view().stages, []);
+      if (face === 3) snapshot('target-trigger', 0, 'break-rift');
+      resolveTarget('break-rift', 'dex', face === 3 ? 'passed' : face === 4 ? 'failed' : 'immune');
+      repeatCoverage.triggers++;
+      if (face === 5) {
+        applySave();
+        assert.deepEqual(view().stages, []);
+      } else assert.throws(applySave, /rift damage/);
+    }
+    if (face >= 6 && face <= 8) {
+      assert.deepEqual(view().stages, []);
+      if (face === 6) snapshot('reality-break-place');
+      const placement = {ability: 'spell-reality-break-destination', castId, index: 0, turnId: turn.id,
+        destination: 'East ledge', eligibleSpace: true} as const;
+      f.resolve(placement);
+      assert.equal(target().realityBreak?.destination, 'East ledge');
+      assert.throws(() => f.resolve(placement), /current Reality Break wormhole/);
+    }
+    if (face !== 5) {
+      const [stage] = view().stages;
+      assert.equal(stage.id, `break-1-${face}`);
+      assert.equal(stage.realityBreak?.saveId, face === 3 || face === 4 ? target().saves.at(-1)!.id : undefined);
+      if (instance > 0 && view().nextDamage.length) f.resolve({ability: 'spell-manual-next', castId, expectedCount: instance});
+      snapshot(`stage:${stage.id}`, instance);
+      const request = {ability: 'spell-stage-damage', castId, index: instance, stageId: stage.id, target: 'Target', damageTriggered: true} as const;
+      assert.throws(() => f.resolve({...request, target: 'Other'}), /available damage trigger/);
+      f.resolve(request, sides => {assert.equal(sides, 12); return 3;});
+      const damage = session(f).instances[instance].damage!;
+      assert.deepEqual(damage.parts.map(part => [part.type, part.dice.length, part.sides]), [[type, count, 12]]);
+      assert.equal(damage.total, count * 3);
+      assert.deepEqual(view().nextDamage, []);
+      const applyRoll = {ability: 'spell-roll-applied', castId, index: instance, damageId: damage.id, expectedDamageRevision: damage.revision} as const;
+      if (face === 3 || face === 4) {
+        const save = target().saves.at(-1)!;
+        assert.throws(() => f.resolve(applyRoll), /matching target saving throw/);
+        assert.equal(save.damageSourceRequired, true);
+        if (face === 3) snapshot('save-damage');
+        const request = {ability: 'spell-save-damage', castId, index: 0, saveId: save.id, mode: 'base', damageUsesThisSave: true,
+          groups: [{type: 'force', amount: damage.total}]} as const;
+        assert.throws(() => f.resolve({...request, groups: [...request.groups]}), /rolled damage/);
+        f.resolve({...request, groups: [...request.groups], sourceRoll: {id: damage.id, revision: damage.revision}});
+        assert.equal(target().saves.at(-1)!.damage?.total, face === 3 ? 12 : 24);
+        if (face === 3) snapshot('save-apply');
+        applySave();
+      } else {
+        if (face === 1) snapshot('damage-apply', instance);
+        f.resolve(applyRoll);
+      }
+      checkedStageRolls++;
+      checkedApplications++;
+      instance++;
+    }
+    assert.equal(target().triggers[0].id, 'break-repeat');
+    if (face === 1) {
+      snapshot('reality-break-skip');
+      f.resolve({ability: 'spell-reality-break-skip-save', castId, index: 0, turnId: turn.id, turnEnded: true});
+      assert.equal(target().realityBreak?.endSaveSkipped, true);
+    } else {
+      if (face === 2) snapshot('target-trigger', 0, 'break-repeat');
+      resolveTarget('break-repeat', 'wis', face === 10 ? 'passed' : 'failed');
+      applySave();
+      repeatCoverage.triggers++;
+    }
+    assert.equal(target().realityBreakFlow?.canRoll, face !== 10);
+  }
+  assert.equal(target().issue, 'target-ended');
+  assert.equal(f.combat.concentrationCastId, null);
+  snapshot('target-save-finished');
+  assert.throws(() => f.resolve({...start, number: 11}), /Finish the previous Reality Break/);
+  assert.equal(f.runtime.spellSlotsUsed[7], 1);
+  assert.ok(combatStateSchema.safeParse(f.combat).success);
+
+  const success = caster();
+  cast(success, spellId, 8, {castingClass: 'wizard'});
+  const otherCast = session(success).cast;
+  success.resolve({ability: 'spell-roll-targets', castId: otherCast.id, targets: ['Target'], eligibleTargets: true});
+  success.resolve({ability: 'spell-target-save', castId: otherCast.id, index: 0, number: 1, saveAbility: 'wis', result: 'passed'});
+  const first = success.combat.classState.spellSaves[0].targets[0].saves[0];
+  success.resolve({ability: 'spell-save-applied', castId: otherCast.id, index: 0, saveId: first.id});
+  assert.equal(success.combat.concentrationCastId, null);
+  assert.equal(desktopSpellSettlement(success.character, success.combat, otherCast).saves!.targets[0].issue, 'target-ended');
+  assert.throws(() => success.resolve({...start, castId: otherCast.id, number: 1}), /Finish the previous Reality Break/);
+  repeatCoverage.checks++;
+
+  const interrupted = caster();
+  cast(interrupted, spellId, 8, {castingClass: 'wizard', targets});
+  const old = interrupted.combat;
+  const restored = old.classState.spellCasts.at(-1)!;
+  old.classState.spellRolls = [];
+  restored.rollsOpened = false;
+  interrupted.character.combat_state_json = JSON.stringify(old);
+  assert.equal(desktopSpellSettlement(interrupted.character, old, restored).canResumeDamage, true);
+  interrupted.resolve({ability: 'resume-spell-rolls', castId: restored.id});
+  const resolveOld = (selection: Omit<Extract<ClassCombatSelection, {ability: 'spell-target-save'}>, 'castId' | 'index'>) =>
+    interrupted.resolve({...selection, castId: restored.id, index: 0});
+  const oldTarget = () => interrupted.combat.classState.spellSaves[0].targets[0];
+  resolveOld({ability: 'spell-target-save', number: 1, saveAbility: 'wis', result: 'failed'});
+  interrupted.resolve({ability: 'spell-save-applied', castId: restored.id, index: 0, saveId: oldTarget().saves[0].id});
+  interrupted.resolve({...start, castId: restored.id, number: 1}, () => 3);
+  interrupted.resolve({ability: 'cast-spell', spellId: 'detect-magic', castingClass: 'wizard', pool: 'regular', slotLevel: 1});
+  assert.throws(() => interrupted.resolve({...start, castId: restored.id, number: 2}), /Finish the previous Reality Break/);
+  resolveOld({ability: 'spell-target-save', number: 2, saveAbility: 'dex', result: 'passed'});
+  const pending = desktopSpellSettlement(interrupted.character, interrupted.combat, restored);
+  assert.equal(pending.stages[0].save?.trigger, 'break-rift');
+  interrupted.resolve({ability: 'spell-stage-damage', castId: restored.id, index: 0, stageId: pending.stages[0].id,
+    target: 'Target', damageTriggered: true});
+  const damage = interrupted.combat.classState.spellRolls.find(roll => roll.cast.id === restored.id)!.instances[0].damage!;
+  const riftSave = oldTarget().saves.at(-1)!;
+  interrupted.resolve({ability: 'spell-save-damage', castId: restored.id, index: 0, saveId: riftSave.id, damageUsesThisSave: true,
+    mode: 'base', groups: [{type: 'force', amount: damage.total}], sourceRoll: {id: damage.id, revision: damage.revision}});
+  interrupted.resolve({ability: 'spell-save-applied', castId: restored.id, index: 0, saveId: riftSave.id});
+  assert.equal(oldTarget().saves.at(-1)?.damage?.total, damage.total / 2);
+  assert.throws(() => resolveOld({ability: 'spell-target-save', number: 3, saveAbility: 'wis', result: 'roll'}), /Reality Break has ended/);
+  assert.equal(interrupted.runtime.spellSlotsUsed[7], 1);
+}
 
 {
   const spellId = 'glyph-of-warding';
@@ -1021,11 +1316,13 @@ for (const effect of Object.keys(symbolEffects) as (keyof typeof symbolEffects)[
   assert.deepEqual(projection().stages.map(stage => stage.id), ['rays-1', 'rays-2']);
   assert.deepEqual(projection().stages[0].instances, [[targets[0]]]);
   assert.throws(() => apply(0), /ray damage before applying/);
+  assert.equal(projection().saves?.targets[0].saves[0].damageSourceRequired, true);
+  assert.deepEqual(projection().saves?.targets[0].saves[0].damageSources, []);
   if (fixturePath) {
     recordNative({spellId, phase: 'prismatic-rays', cast: projection(), index: 0});
     recordNative({spellId, phase: 'stage:rays-1', cast: projection(), index: 0, target: targets[0]});
   }
-  const runStage = (index: number, stageId: string, target: string, die = (_sides: number) => 2) =>
+  const runStage = (index: number, stageId: string, target: string, die: (sides: number) => number = () => 2) =>
     f.resolve({ability: 'spell-stage-damage', castId, index, stageId, target, damageTriggered: true}, die);
   assert.throws(() => runStage(0, 'rays-1', targets[1]), /damage trigger and its target/);
   const fireDice = [3, ...Array(9).fill(2), 1, ...Array(9).fill(2)];
@@ -1034,6 +1331,8 @@ for (const effect of Object.keys(symbolEffects) as (keyof typeof symbolEffects)[
   const fire = session(f).instances[0].damage!;
   assert.deepEqual(fire.parts.map(part => [part.type, part.dice.length, part.total]), [['fire', 10, 21], ['fire', 10, 19]]);
   assert.equal(fire.stage?.save?.id, lastSave(0).id);
+  assert.deepEqual(projection().saves?.targets[0].saves[0].damageSources, [fire.id]);
+  assert.deepEqual(projection().saves?.targets[1].saves[0].damageSources, []);
   assert.throws(() => f.resolve({ability: 'spell-roll-applied', castId, index: 0, damageId: fire.id, expectedDamageRevision: 1}), /matching target saving throw/);
   const attach = (index: number, sourceRoll?: {id: string; revision: number}) => f.resolve({ability: 'spell-save-damage', castId, index,
     saveId: lastSave(index).id, sourceRoll, mode: 'base', groups: [{type: 'fire', amount: 40, resistant: true}], damageUsesThisSave: true});
@@ -1323,7 +1622,7 @@ for (const spell of catalog) {
   assert.equal(!!opened, hasSpellDamage(spell), spell.id);
   if (!opened) {
     assert.ok(!targets?.hasDamage, `${spell.id} claims damage without a damage record`);
-    if (fixturePath) {
+    if (fixturePath && spell.id !== 'nathair-mischief') {
       if (targets) openSpellSaves(actor.character, combat, spell, receipt, { targets: [{ name: targets.selfOnly ? actor.character.name : 'Target', metamagic: false }], eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: false });
       openSpellHealing(actor.character, combat, receipt);
       const cast = desktopSpellSettlement(actor.character, combat, receipt);
@@ -1341,6 +1640,10 @@ for (const spell of catalog) {
     resolve({ability:'spell-weapon-initial',castId,targets:[{name:'Target',kind:'creature',withinFiveFeet:true}]});
   }
   if (opened.profile.kind === 'manual') {
+    if (spell.id === 'reality-break') {
+      assert.deepEqual(damageStagesForSession(actor.character, opened), [], 'Reality Break needs its target’s actual turn roll');
+      continue; // The paid cast, all ten faces, reductions and secondary effects are exercised above.
+    }
     for (const castLevel of new Set([spell.level, spell.level ? 9 : 0])) {
       const paidCast = { ...receipt, castLevel };
       const stages = damageStagesForSession(actor.character, { ...opened, cast: paidCast });
@@ -1366,6 +1669,11 @@ for (const spell of catalog) {
       }
       for (const stage of stages) {
         const isolated = readCombatState(actor.character.combat_state_json);
+        if (stage.concentration) {
+          assert.ok(paidCast.effective.concentration, spell.id);
+          isolated.concentration = spell.id;
+          isolated.concentrationCastId = castId;
+        }
         openSpellRolls(actor.character, isolated, spell, paidCast);
         const active = isolated.classState.spellRolls[0];
         const act = (selection: SpellRollSelection) => resolveSpellRolls(actor.character, actor.runtime, isolated, selection, crypto.randomUUID(), die);
@@ -1458,19 +1766,25 @@ for (const spell of catalog) {
   }
   assert.ok(combatStateSchema.safeParse(combat).success, spell.id);
 }
-assert.equal(counts.manual, 119);
+assert.equal(counts.manual, 124);
 assert.deepEqual([...saveMismatches], [], 'every applicable stage can use the corresponding target saving throw');
 console.log(`Spell catalog: ${catalog.length} entries, ${counts.attack} attack, ${counts.save} saving throw, ${counts.manual} staged spells (${checkedStageRolls} phase rolls), ${counts.noDamage} without a damage record`);
 console.log(`Spell catalog: ${checkedApplications} damage/target confirmations checked`);
 
 const castFailures: string[] = [];
-const repeatCoverage = { spells: 0, checks: 0, triggers: 0 };
 for (const spell of catalog) {
   try {
     const sources = rules.spellClasses!(spell.id);
-    const source = sources.find(id => id !== 'artificer' && id !== 'warlock') ?? sources[0];
+    const subclass = sources.length ? null : queryOne(ruleDb, `
+      SELECT subclass.class_id AS classId, subclass.id AS subclassId
+      FROM spell_subclasses list JOIN subclasses subclass ON subclass.id = list.subclass_id
+      WHERE list.spell_id = ? ORDER BY subclass.id`, [spell.id]) as { classId: string; subclassId: string } | null;
+    const source = sources.find(id => id !== 'artificer' && id !== 'warlock') ?? sources[0] ?? subclass?.classId;
     assert.ok(source, spell.id);
-    const f = c(source, 20, [spell.id], source === 'artificer' ? { _inventory: [{ equipment_id: 'thieves-tools', quantity: 1 }] } : {});
+    const f = c(source, 20, [spell.id], {
+      ...(source === 'artificer' ? { _inventory: [{ equipment_id: 'thieves-tools', quantity: 1 }] } : {}),
+      ...(subclass ? { _classes: [{ class_id: source, subclass_id: subclass.subclassId, level: 20 }] } : {}),
+    });
     const focus = source === 'artificer' ? artificerFocusOptions(f.character)[0] : undefined;
     if (source === 'artificer') assert.ok(focus, 'artificer test caster needs a focus');
     const profile = spellSavingThrow(spell);
@@ -1503,6 +1817,7 @@ for (const spell of catalog) {
       assert.deepEqual(native.saves?.symbolArea, {phase: 'inscribed'});
       continue; // Every effect and its actual activation is exercised above.
     }
+    if (spell.id === 'reality-break' || spell.id === 'nathair-mischief') continue; // Dedicated turn rolls drive the save phases tested above.
     if (profile && native.saves) {
       if (spell.id === 'slow') {
         const old = structuredClone(state);

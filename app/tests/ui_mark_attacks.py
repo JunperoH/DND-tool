@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -14,7 +14,7 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -94,18 +94,15 @@ try:
                     beam=page.get_by_test_id('combat-action-spell:eldritch-blast')
                     assert beam.get_by_test_id('quick-attack').count()==0, 'built-in spell must use its paid cast record'
                     ready(beam.get_by_test_id('quick-cast-cantrip')).click()
-                    instance=beam.get_by_test_id('spell-roll-instance-0')
-                    ready(instance.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+                    instance=page.get_by_test_id('spell-cast-dialog').get_by_test_id('spell-roll-instance-0')
                     ready(instance.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Guard')
-                    ready(instance.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True)).fill('20')
-                    ready(instance.get_by_test_id('spell-roll-attack')).click()
+                    with action_dice(page,[20]):
+                        ready(instance.get_by_test_id('spell-roll-attack')).click()
                     expect(ready(instance.get_by_test_id('spell-mark-damage'), interact=False)).to_contain_text('2d6')
-                    page.reload(wait_until='networkidle'); ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+                    page.reload(wait_until='networkidle'); show_cast_record(page)
                     expect(ready(instance.get_by_test_id('spell-mark-damage'), interact=False)).to_contain_text('Guard')
-                    ready(instance.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
-                    ready(instance.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True)).fill('2,3')
-                    ready(instance.get_by_role('textbox',name=l('诅咒原始骰点','Raw Hex dice'),exact=True)).fill('4,5')
-                    ready(instance.get_by_test_id('spell-roll-damage')).dblclick()
+                    with action_dice(page,[[2,3],[4,5]]):
+                        ready(instance.get_by_test_id('spell-roll-damage')).dblclick()
                     expect(ready(instance.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('14')
                     assert combat(id)['history'][0]['rows'][1]['damageType']=='necrotic'
                     ready(instance).scroll_into_view_if_needed(); page.screenshot(path=str(artifacts/f'mark-spell-{lang}.png'))

@@ -1,6 +1,6 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, show_cast_record
 """Selected Metamagic travels with a real cast; only isolated characters are used."""
-import json, os, uuid, urllib.request
+import json, os, re, uuid, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -53,55 +53,68 @@ try:
         page = browser.new_page(viewport={'width':1440,'height':1000}); errors=[]; page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.setItem('dnd-language','zh')")
         open_all(page,id)
+        cast=page.get_by_test_id('spell-cast-dialog').get_by_test_id('exact-cast-record').filter(visible=True)
+        details=cast.get_by_test_id('spell-cast-options-receipt')
         thunder = row(page,'thunderwave'); choose(thunder,'quickened','regular:3')
         expect(ready(thunder.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('附赠动作')
         expect(ready(thunder.get_by_test_id('metamagic-cost'), interact=False)).to_contain_text('2 术法点')
-        ready(thunder.get_by_test_id('quick-cast')).dblclick(); expect(ready(thunder.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('已消耗 2 术法点')
+        ready(thunder.get_by_test_id('quick-cast')).dblclick(); expect(cast.get_by_test_id('spell-cast-receipt')).to_contain_text(re.compile(r'2\s*术法点'))
         assert used(id)==2 and last(id)['castLevel']==3 and last(id)['metamagic']=='quickened'
         assert json.loads(record(id)['spell_slots_used_json'])[2]==1
+        close_cast_record(page)
+        choose(thunder,'quickened','regular:3')
         expect(ready(thunder.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
         ready(row(page,'mage-hand').get_by_test_id('quick-cast-cantrip')).click()
-        expect(ready(row(page,'mage-hand'), interact=False)).to_contain_text('已施放戏法')
+        expect(cast.get_by_test_id('spell-cast-receipt')).to_contain_text('已施放')
+        close_cast_record(page)
         assert used(id)==2
-        feature = page.get_by_test_id('combat-action-feature:metamagic-quickened-spell')
-        expect(ready(feature.get_by_test_id('metamagic-feature-summary'), interact=False)).to_contain_text('本次超魔')
-        expect(feature.get_by_role('button',name='配置骰组',exact=True)).to_have_count(0)
-        open_all(page,id); expect(ready(row(page,'thunderwave').get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('瞬发法术')
+        page.get_by_test_id('inspect-action-feature:metamagic-quickened-spell').click()
+        inspector=page.get_by_test_id('combat-inspector')
+        expect(inspector.get_by_role('heading')).to_contain_text('瞬发法术')
+        expect(inspector.get_by_role('button',name='配置骰组',exact=True)).to_have_count(0)
+        open_all(page,id)
+        name=next(s['name'] for s in state(id)['classState']['spellCasts'] if s['spellId']=='thunderwave')
+        show_cast_record(page,name)
+        expect(details).to_contain_text('瞬发法术')
 
         turn(id); open_all(page,id)
         haste=row(page,'haste'); choose(haste,'extended','regular:3')
         expect(ready(haste.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('2分钟')
-        ready(haste.get_by_test_id('quick-cast')).click(); expect(ready(haste.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('2分钟')
+        ready(haste.get_by_test_id('quick-cast')).click(); expect(details).to_contain_text('2分钟')
         assert state(id)['concentration']=='haste'
         turn(id); open_all(page,id)
         orb=row(page,'chromatic-orb'); choose(orb,'subtle','regular:1')
         preview=orb.get_by_test_id('metamagic-preview'); expect(ready(preview, interact=False)).to_contain_text('材料'); expect(preview).not_to_contain_text('言语'); expect(preview).not_to_contain_text('姿势')
         expect(ready(orb, interact=False)).to_contain_text('材料价值与消耗要求不变')
-        ready(orb.get_by_test_id('quick-cast')).click(); expect(ready(orb.get_by_test_id('spell-cast-receipt'), interact=False)).to_be_visible()
+        ready(orb.get_by_test_id('quick-cast')).click(); expect(details).to_be_visible()
         assert last(id)['effective']['components']=='["M"]'
         turn(id); open_all(page,id)
         touch=row(page,'cure-wounds'); choose(touch,'distant','regular:1')
         expect(ready(touch.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('30尺')
-        ready(touch.get_by_test_id('quick-cast')).click(); expect(ready(touch.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('30尺')
+        ready(touch.get_by_test_id('quick-cast')).click(); expect(details).to_contain_text('30尺')
+        close_cast_record(page)
         shield=row(page,'shield'); choose(shield,'distant','regular:1'); expect(ready(shield.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
         expect(ready(shield, interact=False)).to_contain_text('至少 5 尺')
         counter=row(page,'counterspell'); choose(counter,'distant','regular:3')
         expect(ready(counter.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('120尺')
-        ready(counter.get_by_test_id('quick-cast')).click(); expect(ready(counter.get_by_test_id('spell-cast-receipt'), interact=False)).to_be_visible()
+        ready(counter.get_by_test_id('quick-cast')).click(); expect(details).to_be_visible()
+        close_cast_record(page)
         choose(shield,'subtle','regular:1'); expect(ready(shield.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
         expect(ready(shield, interact=False)).to_contain_text('反应已使用')
         ready(counter).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'metamagic-desktop.png'))
 
         # The advanced entry uses the same preview/transaction and rejects a double submit.
         turn(id); open_all(page,id)
-        armor=row(page,'mage-armor'); ready(armor.get_by_test_id('action-details')).click()
-        dialog=page.get_by_role('dialog'); ready(dialog.get_by_test_id('cast-metamagic')).select_option('extended')
-        ready(dialog.get_by_label('选择法术位',exact=True)).select_option('regular:1')
-        expect(ready(dialog.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('16小时')
-        prior=used(id); ready(dialog.get_by_test_id('cast-action')).dblclick()
-        expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_have_text('本次已扣除法术位'); assert used(id)==prior+1
+        page.get_by_test_id('inspect-action-spell:mage-armor').click()
+        inspector.get_by_test_id('inspector-use').click()
+        choose(inspector,'extended','regular:1')
+        expect(inspector.get_by_test_id('metamagic-preview')).to_contain_text('16小时')
+        prior=used(id); prior_slots=json.loads(record(id)['spell_slots_used_json'])[0]
+        inspector.get_by_test_id('quick-cast').dblclick()
+        expect(details).to_contain_text('16小时')
+        assert used(id)==prior+1 and json.loads(record(id)['spell_slots_used_json'])[0]==prior_slots+1
         assert last(id)['effective']['duration']=='16 hours'
-        page.keyboard.press('Escape')
+        close_cast_record(page)
         turn(id); open_all(page,id)
         fire=row(page,'fire-bolt'); choose(fire,'extended'); expect(ready(fire.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled()
         choose(fire,''); expect(ready(fire.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_enabled()
@@ -109,7 +122,8 @@ try:
         # Created slots and points are charged together, with no ordinary-pool fallback.
         runtime(id,{'type':'longRest'}); action(id,{'ability':'create-spell-slot','level':3,'bonusAvailable':True}); turn(id); open_all(page,id)
         thunder=row(page,'thunderwave'); choose(thunder,'quickened','created:3'); ready(thunder.get_by_test_id('quick-cast')).dblclick()
-        expect(ready(thunder.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('临时创造')
+        expect(cast.get_by_test_id('spell-cast-receipt')).to_contain_text('临时创造')
+        close_cast_record(page)
         assert last(id)['pool']=='created' and used(id)==7
         assert state(id)['classState']['sorcerer']['createdSlots'][2]['used']==1
         assert not any(json.loads(record(id)['spell_slots_used_json']))
@@ -124,30 +138,33 @@ try:
         choose(flames,'extended'); expect(flames.get_by_test_id('extended-lasting-effect')).not_to_be_checked()
         expect(ready(flames.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled()
         ready(flames.get_by_test_id('extended-lasting-effect')).check(); ready(flames.get_by_test_id('quick-cast-cantrip')).dblclick()
-        expect(ready(flames.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('2小时')
+        expect(details).to_contain_text('2小时')
         assert used(id)==8 and last(id)['extendedMode']=='lasting'
         assert last(id)['original']['duration']=='Instantaneous or 1 hour (see below)'
         assert not any(json.loads(record(id)['spell_slots_used_json']))
-        open_all(page,id); expect(ready(row(page,'control-flames').get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('本次选择了持续效果')
+        open_all(page,id); show_cast_record(page)
+        expect(details).to_contain_text('本次选择了持续效果')
         for source in [novice,legacy]:
-            open_all(page,source); expect(page.get_by_test_id('cast-metamagic')).to_have_count(0)
-            expect(ready(page.get_by_test_id('combat-action-feature:metamagic-quickened-spell'), interact=False)).to_contain_text('确认已选择此超魔')
+            open_all(page,source)
+            fire=row(page,'fire-bolt')
+            expect(ready(fire.get_by_test_id('quick-cast-cantrip'))).to_be_visible()
+            expect(fire.get_by_test_id('cast-metamagic')).to_have_count(0)
 
         open_all(page,mobile); ready(page.get_by_role('button',name='Switch to English',exact=True)).click(); page.set_viewport_size({'width':390,'height':900})
         armor=row(page,'mage-armor'); choose(armor,'extended','regular:1')
         expect(ready(armor.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('16 hours')
-        ready(armor.get_by_test_id('quick-cast')).dblclick(); expect(ready(armor.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('Extended Spell')
+        ready(armor.get_by_test_id('quick-cast')).dblclick(); expect(details).to_contain_text('Extended Spell')
         assert used(mobile)==1
-        ready(armor.get_by_test_id('cast-metamagic-controls')).scroll_into_view_if_needed(); no_overflow(page)
+        details.scroll_into_view_if_needed(); no_overflow(page)
         page.screenshot(path=str(artifacts/'metamagic-mobile.png'))
         turn(mobile); open_all(page,mobile); ready(page.get_by_role('button',name='Switch to English',exact=True)).click()
         water=row(page,'shape-water'); choose(water,'extended')
         expect(ready(water.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled()
         ready(water.get_by_label('Use a one-hour lasting effect for this cast',exact=True)).check()
         expect(ready(water.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text('2 hours')
-        ready(water.get_by_test_id('quick-cast-cantrip')).dblclick(); expect(ready(water.get_by_test_id('spell-cast-receipt'), interact=False)).to_contain_text('lasting effect was selected')
+        ready(water.get_by_test_id('quick-cast-cantrip')).dblclick(); expect(details).to_contain_text('lasting effect was selected')
         assert used(mobile)==2 and last(mobile)['extendedMode']=='lasting'
-        ready(water.get_by_test_id('cast-metamagic-controls')).scroll_into_view_if_needed(); no_overflow(page)
+        details.scroll_into_view_if_needed(); no_overflow(page)
         page.screenshot(path=str(artifacts/'metamagic-lasting-mobile.png')); assert not errors,errors
         browser.close()
     print('Metamagic UI: four inline options, previews, atomic casting, repeat protection, advanced entry, sources/legacy gates, created slots, persistence and bilingual 390px passed')

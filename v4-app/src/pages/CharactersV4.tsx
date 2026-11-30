@@ -110,7 +110,7 @@ export default function CharactersV4() {
     for (const c of characters) {
       if (c.classNames?.length) {
         c.classNames.forEach((entry, idx) => {
-          const key = idx === 0 && c.class_id ? c.class_id : entry.en.toLowerCase()
+          const key = entry.id ?? (idx === 0 && c.class_id ? c.class_id : entry.en.toLowerCase())
           if (!map.has(key)) map.set(key, entry[lang])
         })
       } else if (c.class_id) {
@@ -132,20 +132,25 @@ export default function CharactersV4() {
         readableId(character.class_id),
         character.raceName?.zh,
         character.raceName?.en,
-        ...(character.classNames ?? []).flatMap(n => [n.zh, n.en]),
+        ...(character.classNames ?? []).flatMap(n => [n.id, readableId(n.id ?? null), n.zh, n.en]),
       )
       if (!matchesQuery) return false
       if (classFilter === 'all') return true
-      return (
-        character.class_id === classFilter ||
-        Boolean(character.classNames?.some(n => n.en.toLowerCase() === classFilter))
-      )
+      return character.classNames?.length
+        ? character.classNames.some((entry, index) =>
+          (entry.id ?? (index === 0 && character.class_id ? character.class_id : entry.en.toLowerCase())) === classFilter,
+        )
+        : character.class_id === classFilter
     })
 
-    if (sortBy === 'level') return [...filtered].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name))
-    if (sortBy === 'name') return [...filtered].sort((a, b) => a.name.localeCompare(b.name, isZh ? 'zh-CN' : 'en'))
+    const rankByName = filtered.every(character => character.nameOrder?.[lang] != null)
+    const compareNames = (a: CharacterSummary, b: CharacterSummary) => rankByName
+      ? a.nameOrder![lang] - b.nameOrder![lang]
+      : a.name.localeCompare(b.name, isZh ? 'zh-CN' : 'en')
+    if (sortBy === 'level') return [...filtered].sort((a, b) => b.level - a.level || compareNames(a, b))
+    if (sortBy === 'name') return [...filtered].sort(compareNames)
     return filtered
-  }, [characters, query, classFilter, sortBy, isZh])
+  }, [characters, query, classFilter, sortBy, isZh, lang])
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">

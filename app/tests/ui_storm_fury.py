@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -52,7 +52,12 @@ try:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    panel=page.get_by_test_id('storm-fury-controls');expect(ready(panel.get_by_test_id('storm-fury-react'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('storm-fury-attacker')).fill('Ogre');ready(panel.get_by_test_id('storm-fury-hit')).check();ready(panel.get_by_test_id('storm-fury-react')).click();expect(ready(panel.get_by_test_id('storm-fury-damage'), interact=False)).to_contain_text('14');expect(ready(panel.get_by_test_id('storm-fury-react'), interact=False)).to_be_disabled()
-   ready(panel.get_by_test_id('storm-fury-physical')).check();ready(panel.get_by_test_id('storm-fury-dice')).fill('1');ready(panel.get_by_test_id('storm-fury-feet')).fill('15');expect(ready(panel.get_by_test_id('storm-fury-save'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('storm-fury-straight')).check();ready(panel.get_by_test_id('storm-fury-save')).click();expect(ready(panel.get_by_test_id('storm-fury-save-result'), interact=False)).to_contain_text('15')
+   ready(panel.get_by_test_id('storm-fury-feet')).fill('15')
+   expect(ready(panel.get_by_test_id('storm-fury-save'), interact=False)).to_be_disabled()
+   ready(panel.get_by_test_id('storm-fury-straight')).check()
+   with action_dice(page,[1]):
+    ready(panel.get_by_test_id('storm-fury-save')).click()
+   expect(ready(panel.get_by_test_id('storm-fury-save-result'), interact=False)).to_contain_text('15')
    ready(panel.get_by_test_id('storm-fury-save-result')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('storm-fury-en.png' if en else 'storm-fury-zh.png')))
    ready(panel.get_by_test_id('storm-fury-applied')).click();expect(ready(panel.get_by_test_id('storm-fury-applied'), interact=False)).to_be_disabled();open_all(page,id,en);expect(ready(panel.get_by_test_id('storm-fury-save-result'), interact=False)).to_contain_text('15');assert not errors,errors;page.close()
   browser.close()

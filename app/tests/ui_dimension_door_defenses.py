@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, use_spell_from_rules
 """Dimension Door failure defenses through both actual casting entries."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -57,26 +57,28 @@ try:
      landing = page.get_by_test_id('dimension-door-landing')
      row = landing.locator('xpath=ancestor::*[.//*[@data-testid="quick-cast"]][1]')
      if advanced:
-      ready(row.get_by_test_id('action-details')).click(); button = page.get_by_test_id('cast-action')
-      section = button.locator('xpath=ancestor::section[1]'); landing = section.get_by_test_id('dimension-door-landing')
-      ready(section.get_by_label('Choose spell slot' if en else '选择法术位',exact=True)).select_option(index=1)
+      section=use_spell_from_rules(page,'dimension-door')
+      button=section.get_by_test_id('quick-cast')
+      landing=section.get_by_test_id('dimension-door-landing')
+      section.get_by_test_id('quick-slot').select_option(index=1)
      else:
       button = row.get_by_test_id('quick-cast'); ready(row.get_by_test_id('quick-slot')).select_option(index=1)
      ready(landing.get_by_test_id('dimension-to')).fill('Occupied room'); ready(landing.get_by_test_id('dimension-weight')).fill('0')
      ready(landing.get_by_test_id('dimension-occupied')).check()
-     ready(landing.get_by_test_id('dimension-dice')).fill('4 4 4 4' if mode == 'grave' else '6 6 6 6')
+     fields={('dimensionDoor','failureDice'):[4]*4 if mode=='grave' else [6]*4}
      if mode == 'bastion':
       ready(landing.get_by_test_id('dimension-bastion')).select_option('2')
-      dice = landing.get_by_test_id('dimension-bastion-dice')
-      ready(dice).fill('8'); ready(landing.get_by_test_id('dimension-confirm')).check(); expect(ready(button, interact=False)).to_be_disabled()
-      dice.press('End'); dice.press('Space'); dice.press('8'); expect(ready(dice, interact=False)).to_have_value('8 8')
+      fields[('dimensionDoor','defense','bastion','rolls')]=[8,8]
      else:
       ready(landing.get_by_test_id('strength-grave-enable')).check()
-      ready(landing.get_by_test_id('strength-grave-rolls')).fill('20')
+      fields[('dimensionDoor','defense','strengthGrave','rolls')]=[20]
      expect(landing.get_by_test_id('dimension-confirm')).not_to_be_checked()
      ready(landing.get_by_test_id('dimension-confirm')).check()
-     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: ready(button).click()
+     with action_fields(page,fields), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+      ready(button).click()
      assert response.value.status == 200, response.value.text()
+     close_cast_record(page)
+     landing=page.get_by_test_id('dimension-door-landing')
      c = state(id); receipt = c['classState']['spellCasts'][0]['dimensionDoor']; actual = 8 if mode == 'bastion' else 16
      assert receipt['selfDamage'] == actual and receipt['failed'] and not receipt['companionPending']
      assert record(id)['current_hp'] == (92 if mode == 'bastion' else 1)

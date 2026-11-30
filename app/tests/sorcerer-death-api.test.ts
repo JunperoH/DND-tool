@@ -1,9 +1,10 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
 const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Error('Use isolated stack');
 const ids:number[]=[];const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const state=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json).classState.sorcerer.deathSave!;
-async function runtime(id:number,body:unknown,status=200){const r=await req(`/characters/${id}/actions`,'POST',body);assert.equal(r.status,status,await r.clone().text());return read(id);}
+async function runtime(id:number,body:unknown,status=200){const r=await req(`/characters/${id}/actions`,'POST',body);await assertHttpStatus(r, status);return read(id);}
 async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};const after=await runtime(id,command,status);if(status!==200){for(const k of ['revision','combat_state_json','current_hp','death_save_successes','death_save_failures','feature_resources_json'])assert.equal(after[k],before[k],k);}return {after,command};}
 async function create(){const r=await req('/characters','POST',{name:'Favored death acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'divine-soul',level:1,max_hp:10,current_hp:0,_classes:[{class_id:'sorcerer',subclass_id:'divine-soul',level:1}],_features:[{feature_id:'divine-soul--favored-by-the-gods--lvl1',name:'Favored'}]});assert.equal(r.status,201);const id=(await r.json()).id;ids.push(id);return id;}
 try{

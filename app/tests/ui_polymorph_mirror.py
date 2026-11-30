@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, click_client_die, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -50,8 +50,13 @@ def click(page,button):
 
 def mirror_attack(page,key,roll,redirect=None,bypass='none'):
  panel=page.get_by_test_id('surge-mirror');ready(panel.get_by_test_id('mirror-key')).fill(key);ready(panel.get_by_test_id('mirror-bypass')).select_option(bypass)
- if redirect is not None:ready(panel.get_by_test_id('mirror-redirect')).fill(str(redirect))
- ready(panel.get_by_test_id('mirror-attack')).fill(str(roll));ready(panel.get_by_test_id('mirror-bonus')).fill('0');ready(panel.get_by_test_id('mirror-confirm')).check();click(page,panel.get_by_test_id('mirror-resolve'))
+ ready(panel.get_by_test_id('mirror-bonus')).fill('0')
+ button=ready(panel.get_by_test_id('mirror-roll-attack'))
+ click_client_die(button,20,roll)
+ expect(button).to_contain_text(str(roll))
+ ready(panel.get_by_test_id('mirror-confirm')).check()
+ with action_dice(page,redirect,field='redirectRoll'):
+  click(page,panel.get_by_test_id('mirror-resolve'))
 
 try:
  with sync_playwright() as p:
@@ -67,7 +72,7 @@ try:
     click(page,page.get_by_test_id('mirror-time'));expect(page.get_by_test_id('mirror-resolve')).to_have_count(0);assert state(id)['classState']['sorcerer']['surge']['mirror']['seconds']==0
     after=record(id)
     for key in ['current_hp','feature_resources_json','spell_slots_used_json']:assert after[key]==before[key]
-    overflow(page);open_all(page,id,en);expect(page.get_by_test_id('mirror-result')).to_have_count(4);expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('21');expect(page.get_by_test_id('mirror-resolve')).to_have_count(0);overflow(page);page.close()
+    overflow(page);open_all(page,id,en);expect(ready(page.get_by_test_id('mirror-result').first, interact=False)).to_be_visible();expect(page.get_by_test_id('mirror-result')).to_have_count(4);expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('21');expect(page.get_by_test_id('mirror-resolve')).to_have_count(0);overflow(page);page.close()
   browser.close()
  print('PASS Polymorph mirror UI: 8 bilingual desktop/mobile actual 85/86 before sheep, duplicate AC 10/12, attacker truesight bypass, reversion, expiry and reload')
 finally:

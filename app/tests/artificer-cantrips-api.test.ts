@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -19,7 +20,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 async function rest(id: number, type: 'shortRest' | 'longRest') {return command(id, {type, requestId: randomUUID(), expectedRevision: (await read(id)).revision});}
 async function nextActionTurn(id:number){await action(id,{ability:'next-turn'});await action(id,{ability:'start-own-turn'});}
 try {
@@ -28,7 +29,7 @@ try {
     _classes: [{class_id: 'artificer', level: 9}, {class_id: 'sorcerer', level: 1}], _features: ['artificer--spellcasting--lvl1', 'artificer--infuse-item--lvl2', 'tcoe2020--artificer-infusion-enhanced-weapon'].map(feature_id => ({feature_id, name: feature_id})),
     _spells: [{spell_id: 'mage-hand', spellcasting_source: 'artificer'}, {spell_id: 'fire-bolt', spellcasting_source: 'sorcerer'}],
     _inventory: [{equipment_id: 'thieves-tools', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); const id = c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c = await response.json(); const id = c.id; ids.push(id);
   const focus = {itemKey: c.inventory[0].instance_id, held: true};
   const learn = (spells: string[], extra = {}) => ({ability: 'learn-artificer-cantrips', spells, confirmed: true, expectedLevel: state(c).classState.artificer.cantrips!.level, ...extra});
   const cast = (spellId: string, extra = {}) => ({ability: 'cast-spell', spellId, castingClass: 'artificer', artificerFocus: focus, ...extra});
@@ -73,7 +74,7 @@ try {
   await level(14); c = (await action(id, learn(['ray-of-frost', 'mending', 'guidance', 'light']))).record;
   assert.deepEqual(state(c).classState.artificer.cantrips!.pendingLevels, [13, 14]);
   for (const res of [await req(`/characters/${id}/copy`, 'POST'), await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json())]) {
-    assert.equal(res.status, 201, await res.clone().text()); const copy = await res.json(); ids.push(copy.id); assert.deepEqual(state(copy).classState.artificer.cantrips, state(c).classState.artificer.cantrips);
+    await assertHttpStatus(res, 201); const copy = await res.json(); ids.push(copy.id); assert.deepEqual(state(copy).classState.artificer.cantrips, state(c).classState.artificer.cantrips);
   }
   await action(id, {ability: 'next-turn'}); c = await read(id); assert.deepEqual(state(c).classState.artificer.cantrips!.pendingLevels, []);
   c = await patch(id, {class_id: 'sorcerer', _classes: [{class_id: 'sorcerer', level: 15}], _features: []}); await action(id, cast('guidance'), 400);

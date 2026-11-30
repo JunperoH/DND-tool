@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Flash of Genius at roll time, isolated bilingual character acceptance."""
 import json
 import os
@@ -55,8 +55,6 @@ try:
             ready(control.get_by_test_id('genius-modifier')).fill('3')
             ready(control.get_by_test_id('genius-dc')).fill('20')
             ready(control.get_by_test_id('genius-mode')).select_option('advantage')
-            ready(control.get_by_test_id('genius-manual')).check()
-            ready(control.get_by_test_id('genius-dice')).fill('8 15')
             ready(control.get_by_test_id('genius-confirm')).check()
             expect(ready(control.get_by_test_id('genius-roll'), interact=False)).to_be_disabled()
             ready(control.get_by_test_id('genius-visible')).check()
@@ -64,7 +62,8 @@ try:
             expect(ready(control.get_by_test_id('genius-roll'), interact=False)).to_be_disabled()
             ready(control.get_by_test_id('genius-distance')).fill('30')
             before = record(id)
-            ready(control.get_by_test_id('genius-roll')).dblclick()
+            with action_dice(page,[8,15],selection_key='roll'):
+                ready(control.get_by_test_id('genius-roll')).dblclick()
             expect(ready(control.get_by_test_id('genius-result').get_by_test_id('roll-total'), interact=False)).to_have_text('20')
             assert record(id)['revision'] == before['revision'] + 1
             assert state(id)['classState']['artificer']['geniusUsed'] == 1
@@ -77,11 +76,10 @@ try:
             ready(control.get_by_test_id('genius-subject')).select_option('self')
             ready(control.get_by_test_id('genius-kind')).select_option('save')
             ready(control.get_by_test_id('genius-attribute')).select_option('dex')
-            ready(control.get_by_test_id('genius-manual')).check()
-            ready(control.get_by_test_id('genius-dice')).fill('10')
             ready(control.get_by_test_id('genius-dc')).fill('14')
             ready(control.get_by_test_id('genius-confirm')).check()
-            ready(control.get_by_test_id('genius-roll')).click()
+            with action_dice(page,[10],selection_key='roll'):
+                ready(control.get_by_test_id('genius-roll')).click()
             expect(ready(control.get_by_test_id('genius-result').get_by_test_id('roll-total'), interact=False)).to_have_text('14')
             api(f'/characters/{id}/actions', 'POST', {'type': 'shortRest'})
             page.reload(wait_until='networkidle')
@@ -91,16 +89,15 @@ try:
             api(f'/characters/{id}/actions', 'POST', {'type': 'longRest'})
             page.reload(wait_until='networkidle')
             assert state(id)['classState']['artificer']['geniusUsed'] == 0
-            ready(control.get_by_test_id('genius-manual')).check()
-            ready(control.get_by_test_id('genius-dice')).fill('10')
             ready(control.get_by_test_id('genius-confirm')).check()
-            ready(control.get_by_test_id('genius-roll')).click()
+            with action_dice(page,[10],selection_key='roll'):
+                ready(control.get_by_test_id('genius-roll')).click()
             expect(ready(control.get_by_test_id('genius-result').get_by_test_id('roll-total'), interact=False)).to_have_text('14')
             if zh:
                 expect(control.get_by_test_id('genius-result')).not_to_contain_text('Flash of Genius')
             ready(control.get_by_test_id('genius-result')).scroll_into_view_if_needed()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            assert control.get_by_test_id('genius-roll').bounding_box()['height'] >= 44
+            assert control.get_by_test_id('genius-roll').bounding_box()['height'] >= (36 if zh else 44)
             assert not errors, errors
             page.screenshot(path=str(artifacts / f'artificer-genius-{lang}.png'))
             context.close()

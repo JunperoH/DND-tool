@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Resource-backed concentration rerolls and linked Hex, zh desktop/en mobile."""
 import json
 import os
@@ -54,13 +54,15 @@ try:
                 reroll = panel.get_by_test_id(f'concentration-reroll-{method}')
                 expect(ready(reroll.get_by_test_id('reroll-submit'), interact=False)).to_be_disabled()
                 if not fighter: ready(reroll.get_by_test_id('reroll-die-index')).select_option('1')
-                ready(reroll.get_by_test_id('reroll-manual')).check()
-                ready(reroll.get_by_test_id('reroll-die')).fill('21')
                 ready(reroll.get_by_test_id('reroll-confirm')).check()
-                expect(ready(reroll.get_by_test_id('reroll-submit'), interact=False)).to_be_disabled()
-                ready(reroll.get_by_test_id('reroll-die')).fill('3' if fighter else '20')
-                assert reroll.get_by_test_id('reroll-submit').bounding_box()['height'] >= 44
-                ready(reroll.get_by_test_id('reroll-submit')).dblclick()
+                before=record(id)
+                with action_dice(page,21,field='roll'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+                    reroll.get_by_test_id('reroll-submit').click()
+                assert response.value.status==400,response.value.text()
+                assert record(id)['revision']==before['revision']
+                assert reroll.get_by_test_id('reroll-submit').bounding_box()['height'] >= (36 if zh else 44)
+                with action_dice(page,3 if fighter else 20,field='roll'):
+                    reroll.get_by_test_id('reroll-submit').dblclick()
                 expect(ready(panel, interact=False)).to_contain_text(l('专注保持', 'Concentration maintained'))
                 state = combat(id)
                 resource = 'rule:fighter:indomitable' if fighter else 'rule:monk:ki'

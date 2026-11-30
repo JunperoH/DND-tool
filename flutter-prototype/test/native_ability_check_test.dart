@@ -177,6 +177,65 @@ void main() {
   );
 
   testWidgets(
+    'the dock keeps older checks and rerolls one confirmed original die in place',
+    (tester) async {
+      final failed = jsonMap(scenario('clockwork')['failed']);
+      final latest = records(failed['records']).last;
+      final original = {
+        ...jsonMap(latest['original']),
+        'dice': [3, 9],
+      };
+      final commands = Commands();
+      await showChecks(
+        tester,
+        NativeChecks(
+          view: {
+            'checks': {
+              ...failed,
+              'records': [
+                for (var index = 1; index <= 4; index++)
+                  {
+                    ...latest,
+                    'id': 'previous-$index',
+                    'name': '较早检定 $index',
+                    'opportunity': false,
+                  },
+                {...latest, 'original': original},
+              ],
+            },
+          },
+          inline: true,
+          command: commands.run,
+          busy: false,
+        ),
+      );
+      final submit = find.widgetWithText(FilledButton, '消耗 1 点 · 重掷');
+      expect(submit, findsNothing);
+      await press(tester, '检定记录');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(find.text('更多检定记录 · 2'), findsOneWidget);
+      expect(find.textContaining('较早检定 1'), findsNothing);
+      await press(tester, '更多检定记录 · 2');
+      expect(find.textContaining('较早检定 1'), findsOneWidget);
+      await pick<int>(tester, '选择重掷的 d20', '2 · 9');
+      await press(tester, '检定记录');
+      expect(submit, findsNothing);
+      await press(tester, '检定记录');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await press(tester, '仍在结算这次失败检定，并采用新结果');
+      await press(tester, '消耗 1 点 · 重掷');
+      commands.check('magical-guidance', {
+        'checkId': latest['id'],
+        'resultId': original['id'],
+        'dieIndex': 1,
+        'stillResolving': true,
+      });
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+    skip: fixtureFile == null,
+  );
+
+  testWidgets(
     'a named dragon is required and an old preview cannot replace the latest edit',
     (tester) async {
       final draconic = scenario('dragon');
@@ -222,10 +281,13 @@ void main() {
           ),
         ),
       );
-      await press(tester, '力量');
-      expect(find.text('力量 · 14'), findsOneWidget);
+      final strength = find.byKey(const ValueKey('profile-ability-str'));
+      await tester.tap(strength);
+      await tester.pumpAndSettle();
+      expect(find.text('力量构成'), findsOneWidget);
       expect(calls, isEmpty);
-      await press(tester, '关闭');
+      await tester.tap(strength);
+      await tester.pumpAndSettle();
       final shortcut = find.byKey(const ValueKey('profile-skill-persuasion'));
       await tester.ensureVisible(shortcut);
       await tester.tap(shortcut);

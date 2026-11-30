@@ -1,5 +1,5 @@
 import type { CharacterRecord } from '../../../shared/character-document'
-import { parseFeatureDescription } from '@/lib/feature-description'
+import { parseFeatureDescription, type FeatureDescriptionBlock } from '@/lib/feature-description'
 
 export function FeatureRules({ feature, zh }: { feature: CharacterRecord['features'][number]; zh: boolean }) {
   const description = zh ? feature.description_zh || feature.description || feature.description_en
@@ -12,7 +12,10 @@ export function FeatureRules({ feature, zh }: { feature: CharacterRecord['featur
 export function FeatureDescriptionContent({ description, featureId, locale, caption }: {
   description: string; featureId: string; locale: 'zh' | 'en'; caption: string
 }) {
-  const blocks = parseFeatureDescription(description, featureId, locale)
+  return <FeatureDescriptionBlocks blocks={parseFeatureDescription(description, featureId, locale)} caption={caption} />
+}
+
+export function FeatureDescriptionBlocks({ blocks, caption }: { blocks: FeatureDescriptionBlock[]; caption: string }) {
   return <div className="space-y-3 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{blocks.map((block, index) =>
     block.kind === 'paragraph' ? <p key={index} className="whitespace-pre-line">{block.text}</p>
       : <div key={index} className="overflow-x-auto border border-border bg-background/45"><table data-testid="feature-rules-table"

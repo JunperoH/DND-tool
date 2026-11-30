@@ -85,7 +85,9 @@ export default function BackgroundStep() {
   const customBackground = useWizardStore((s) => s.customBackground)
   const setCustomBackground = useWizardStore((s) => s.setCustomBackground)
   const featureChoices = useWizardStore((s) => s.featureChoices)
+  const enabledSources = useWizardStore((s) => s.enabledExpansionSources)
   const toggleFeatureChoice = useWizardStore((s) => s.toggleFeatureChoice)
+  const setFeatureGroup = useWizardStore((s) => s.setFeatureGroup)
   const clearFeatureGroup = useWizardStore((s) => s.clearFeatureGroup)
   const pruneRuleChoices = useWizardStore((s) => s.pruneRuleChoices)
   const setStepValidation = useWizardStore((s) => s.setStepValidation)
@@ -134,7 +136,7 @@ export default function BackgroundStep() {
     return () => {
       cancelled = true
     }
-  }, [loadAttempt])
+  }, [enabledSources, loadAttempt])
 
   // ---- derived data ----
   const selectedBg = useMemo(
@@ -152,7 +154,7 @@ export default function BackgroundStep() {
     let cancelled = false
     const choices = selectedBg.choices ?? []
     Promise.all(choices.map(async (choice) => {
-      if ((choice.options?.length ?? 0) > 0) {
+      if (choice.choice_type !== 'Spell' && (choice.options?.length ?? 0) > 0) {
         return { id: choice.id, options: choice.options ?? [], warnings: [] }
       }
       const result = await api.resolveRuleChoice(choice.id)
@@ -174,6 +176,13 @@ export default function BackgroundStep() {
           ['background'],
           groups.map((group) => group.choiceId),
         )
+        const saved = useWizardStore.getState().featureChoices
+        for (const group of groups) {
+          const picks = saved[group.choiceId] ?? []
+          const allowed = picks.filter(pick => group.options.some(option =>
+            option.option_id === pick.id && option.option_type === pick.optionType))
+          if (allowed.length !== picks.length) setFeatureGroup(group.choiceId, allowed)
+        }
         setChoiceResult({
           backgroundId: selectedBg.id,
           groups,
@@ -196,7 +205,7 @@ export default function BackgroundStep() {
         }
       })
     return () => { cancelled = true }
-  }, [choiceLoadAttempt, error, isCustom, loading, pruneRuleChoices, selectedBg])
+  }, [choiceLoadAttempt, enabledSources, error, isCustom, loading, pruneRuleChoices, selectedBg, setFeatureGroup])
 
   const currentChoiceResult = choiceResult?.backgroundId === backgroundId
     ? choiceResult

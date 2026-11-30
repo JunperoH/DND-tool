@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 const base = process.env.API_BASE!; if (!base || /:3001(?:\/|$)/.test(base)) throw Error('Use isolated stack');
@@ -6,9 +7,9 @@ const req = (path: string, method = 'GET', body?: unknown, revision?: number) =>
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const used = (r: {spell_slots_used_json: string}) => JSON.parse(r.spell_slots_used_json) as number[];
 const combat = (r: {combat_state_json: string}) => readCombatState(r.combat_state_json);
-async function put(id: number, body: unknown) {const before = await read(id), r = await req(`/characters/${id}`, 'PUT', body, before.revision); assert.equal(r.status, 200, await r.clone().text()); return read(id);}
+async function put(id: number, body: unknown) {const before = await read(id), r = await req(`/characters/${id}`, 'PUT', body, before.revision); await assertHttpStatus(r, 200); return read(id);}
 async function action(id: number, body: unknown, status = 200) {
-  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); assert.equal(r.status, status, await r.clone().text());
+  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); await assertHttpStatus(r, status);
   if (status !== 200) {const after = await read(id); for (const key of ['revision', 'spell_slots_used_json', 'pact_slots_used', 'combat_state_json']) assert.equal(after[key], before[key]);}
   return r.json();
 }
@@ -16,13 +17,13 @@ const build = (wizard: number, warlock: number) => ({class_id: 'wizard', level: 
 try {
   const r = await req('/characters', 'POST', {name: 'Spell slot continuity', race_id: 'human', max_hp: 100, current_hp: 100,
     ability_scores_json: '{"str":13,"dex":14,"con":14,"int":18,"wis":13,"cha":14}', ...build(3, 2)});
-  assert.equal(r.status, 201, await r.clone().text()); const id = (await r.json()).id as number; ids.push(id);
+  await assertHttpStatus(r, 201); const id = (await r.json()).id as number; ids.push(id);
   for (const [level, count] of [[1, 4], [2, 2]]) for (let n = 0; n < count; n++) await action(id, {type: 'spendSpellSlot', pool: 'regular', level});
   for (let n = 0; n < 2; n++) await action(id, {type: 'spendSpellSlot', pool: 'pact'});
   const small = await put(id, build(1, 1)); assert.deepEqual(used(small).slice(0, 2), [4, 2]); assert.equal(small.pact_slots_used, 2);
   await action(id, {type: 'spendSpellSlot', pool: 'regular', level: 1}, 400); await action(id, {type: 'spendSpellSlot', pool: 'regular', level: 2}, 400); await action(id, {type: 'spendSpellSlot', pool: 'pact'}, 400);
   const copied = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copied.status, 201); const copy = (await copied.json()).id; ids.push(copy);
-  const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported); assert.equal(imported.status, 201, await imported.clone().text()); const portable = (await imported.json()).id; ids.push(portable);
+  const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported); await assertHttpStatus(imported, 201); const portable = (await imported.json()).id; ids.push(portable);
   for (const other of [copy, portable]) {const restored = await put(other, build(3, 2)); assert.deepEqual(used(restored).slice(0, 2), [4, 2]); assert.equal(restored.pact_slots_used, 2);}
   // Unavailable recovery must reject before committing the short rest or game-day use.
   await action(id, {type: 'shortRest', requestId: crypto.randomUUID(), expectedRevision: small.revision, arcaneRecovery: {studiedSpellbook: true, slots: [{pool: 'regular', level: 2, count: 1}]}}, 400);

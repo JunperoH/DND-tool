@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_reference
 """Inline weapon handling, persisted bonus attack and bilingual preset acceptance."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -7,7 +7,7 @@ API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -43,9 +43,12 @@ try:
         expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_be_visible()
         assert state(duelist)['history'][0]['formula']=='1d10 + 2'
         ready(page.get_by_role('button',name='全部',exact=True)).click()
-        feature=page.get_by_test_id('combat-action-feature:swords--fighting-style--lvl3')
-        expect(ready(feature.get_by_test_id('weapon-style-summary'), interact=False)).to_contain_text('对决已接入武器伤害')
-        expect(feature.get_by_role('button',name='配置骰组',exact=True)).not_to_be_visible()
+        close_reference(page)
+        page.get_by_test_id('inspect-action-feature:swords--fighting-style--lvl3').click()
+        feature=page.get_by_test_id('combat-inspector')
+        expect(feature).to_contain_text('战斗风格')
+        expect(feature.get_by_test_id('inspector-use')).to_have_count(0)
+        close_reference(page)
         ready(weapon).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/'weapon-grip-desktop.png'))
         page.goto(f'{UI}/characters/{dual}',wait_until='networkidle')
         weapon=page.get_by_test_id('combat-action-weapon:shortsword')
@@ -53,10 +56,8 @@ try:
         expect(ready(weapon.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         ready(weapon.get_by_label('本回合已用另一手武器执行攻击动作，且附赠动作可用',exact=True)).check()
         ready(weapon.get_by_test_id('quick-options')).click()
-        ready(weapon.get_by_label('实体骰录入',exact=True)).check()
-        ready(weapon.get_by_label('实体骰类型',exact=True)).select_option('attack')
-        ready(weapon.get_by_role('spinbutton')).fill('19')
-        ready(weapon.get_by_role('button',name='记录并结算',exact=True)).dblclick()
+        with action_dice(page,[19],field='manual'):
+            ready(weapon.get_by_test_id('quick-attack')).dblclick()
         expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_contain_text('19')
         assert len(state(dual)['history'])==1
         page.reload(wait_until='networkidle')
@@ -66,9 +67,8 @@ try:
         ready(weapon.get_by_label('命中情况',exact=True)).select_option('critical')
         expect(ready(weapon.get_by_test_id('quick-damage'), interact=False)).to_contain_text('2d6 +4')
         ready(weapon.get_by_test_id('quick-options')).click()
-        ready(weapon.get_by_label('实体骰录入',exact=True)).check()
-        ready(weapon.get_by_role('spinbutton')).fill('12')
-        ready(weapon.get_by_role('button',name='记录并结算',exact=True)).dblclick()
+        with action_dice(page,[12],field='manual'):
+            ready(weapon.get_by_test_id('quick-damage')).dblclick()
         expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_contain_text('12')
         assert len(state(dual)['history'])==2
         expect(ready(weapon.get_by_test_id('quick-damage'), interact=False)).to_be_disabled()

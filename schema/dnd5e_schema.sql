@@ -123,6 +123,7 @@ CREATE TABLE subraces (
     description_en TEXT,
     description_zh TEXT,
     ability_bonuses_json TEXT,      -- 亚种额外属性加值
+    ancestry_overrides_json TEXT,   -- 替换父种族属性加值或特性
     traits_json         TEXT,       -- 亚种额外特性
     url                 TEXT
 );
@@ -326,6 +327,7 @@ CREATE TABLE backgrounds (
     tool_prof_desc_zh TEXT,
     language_count INTEGER DEFAULT 0,
     equipment_json  TEXT,
+    equipment_options_json TEXT,
     feature_name_en TEXT,
     feature_name_zh TEXT,
     feature_desc_en TEXT,

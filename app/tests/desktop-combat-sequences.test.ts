@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { desktopCombatView } from '../server/desktop-routes.js';
+import type { CharacterRecord } from '../shared/character-document.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'dnd5e-desktop-sequences-'));
@@ -16,10 +18,12 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function request(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, status = 200) {
+type CombatView = ReturnType<typeof desktopCombatView>;
+
+async function request<T = CharacterRecord>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, status = 200) {
   const response = await dispatchDesktopCall(app, { method, path: `/api${path}`, body });
   assert.equal(response.status, status, JSON.stringify(response.body));
-  return response.body as Record<string, any>;
+  return response.body as T;
 }
 
 try {
@@ -32,7 +36,7 @@ try {
     _inventory: [{ equipment_id: 'quarterstaff', quantity: 1, is_equipped: 1 }],
   }), 201);
   const id = character.id;
-  const view = () => request('GET', `/desktop/combat/${id}`);
+  const view = () => request<CombatView>('GET', `/desktop/combat/${id}`);
   async function act(selection: Record<string, unknown>) {
     const requestId = crypto.randomUUID();
     character = await request('POST', `/characters/${id}/actions`, {
@@ -86,7 +90,7 @@ try {
     _features: ['ki','stunning-strike','sneak-attack','divine-smite'].map(feature_id => ({feature_id,name:feature_id})),
     _inventory: [{equipment_id:'rapier',quantity:1,is_equipped:1}],
   }), 201);
-  const trainedView = await request('GET', `/desktop/combat/${trained.id}`);
+  const trainedView = await request<CombatView>('GET', `/desktop/combat/${trained.id}`);
   assert.deepEqual(trainedView.classActions.weaponHitFeatures.sneak, {dice:2,used:false});
   assert.equal(trainedView.classActions.weaponHitFeatures.smite, true);
   assert.deepEqual(trainedView.classActions.weaponHitFeatures.stunning, {dc:15,remaining:5});
@@ -99,7 +103,7 @@ try {
     _features: ['martial-arts', 'ki', 'deflect-missiles', 'divine-soul--favored-by-the-gods--lvl1'].map(feature_id => ({feature_id, name: feature_id})),
     _inventory: [{equipment_id: 'longbow', quantity: 1, is_equipped: 0}],
   }), 201);
-  const reactionView = () => request('GET', `/desktop/combat/${deflector.id}`);
+  const reactionView = () => request<CombatView>('GET', `/desktop/combat/${deflector.id}`);
   async function react(selection: Record<string, unknown>, status = 200) {
     const requestId = crypto.randomUUID();
     const record = await request('POST', `/characters/${deflector.id}/actions`, {
@@ -153,7 +157,7 @@ try {
     custom_overrides_json: '{"speed":30}',
     _classes: [{class_id: 'fighter', level: 5}],
   }), 201);
-  const moveView = () => request('GET', `/desktop/combat/${mover.id}`);
+  const moveView = () => request<CombatView>('GET', `/desktop/combat/${mover.id}`);
   async function move(selection: Record<string, unknown>, status = 200) {
     const requestId = crypto.randomUUID();
     const record = await request('POST', `/characters/${mover.id}/actions`, {
@@ -254,8 +258,8 @@ try {
   const helper = await makeWildMage('Luck source');
   let recipient = await makeWildMage('Pending sheep');
   const targetsPath = `/desktop/combat/${helper.id}/bend-luck-targets`;
-  assert.deepEqual((await request('GET', targetsPath)).candidates, []);
-  async function mageAction(mage: Record<string, any>, selection: Record<string, unknown>) {
+  assert.deepEqual((await request<{ candidates: Array<{ casterId: number; casterRevision: number; castId: string; issue?: string; forceDamage: number; plane: string }> }>('GET', targetsPath)).candidates, []);
+  async function mageAction(mage: CharacterRecord, selection: Record<string, unknown>) {
     const requestId = crypto.randomUUID();
     return {requestId, record: await request('POST', `/characters/${mage.id}/actions`, {
       type: 'resolveClassAction', expectedRevision: mage.revision, requestId, selection,
@@ -267,13 +271,13 @@ try {
   recipient = (await mageAction(recipient, {
     ability: 'wild-surge-effect', id: surge.requestId, polymorph: {componentsAvailable: true, shapechanger: false, rolls: [12]},
   })).record;
-  const list = (await request('GET', targetsPath)).candidates;
+  const list = (await request<{ candidates: Array<{ casterId: number; casterRevision: number; castId: string; issue?: string; forceDamage: number; plane: string }> }>('GET', targetsPath)).candidates;
   assert.equal(list.length, 1);
   const {characterId, revision, castId, rollId, name, total} = list[0];
   assert.equal(characterId, recipient.id);
   assert.equal(revision, recipient.revision);
   assert.equal(total, 12);
-  const helperView = (await request('GET', `/desktop/combat/${helper.id}`)).classActions.sorcerer;
+  const helperView = (await request<CombatView>('GET', `/desktop/combat/${helper.id}`)).classActions.sorcerer;
   assert.equal(helperView.bendLuck.ready, true);
   assert.equal(helperView.availablePoints, 6);
   const luck = await mageAction(helper, {
@@ -282,20 +286,20 @@ try {
     visual: {observerId: helperView.bendLuck.observerId, revision: helperView.bendLuck.revision, target: name,
       targetInvisible: false, otherObstruction: false, fog: []},
   });
-  const refreshed = (await request('GET', targetsPath)).candidates[0];
+  const refreshed = (await request<{ candidates: Array<{ casterId: number; casterRevision: number; castId: string; issue?: string; forceDamage: number; plane: string }> }>('GET', targetsPath)).candidates[0];
   assert.equal(refreshed.total, 16);
   assert.equal(refreshed.rollId, luck.requestId);
   assert.equal(refreshed.revision, revision + 1);
   recipient = await request('GET', `/characters/${characterId}`);
   await mageAction(recipient, {ability: 'wild-surge-polymorph-resolve', castId, rollId: refreshed.rollId});
-  assert.deepEqual((await request('GET', targetsPath)).candidates, []);
+  assert.deepEqual((await request<{ candidates: Array<{ casterId: number; casterRevision: number; castId: string; issue?: string; forceDamage: number; plane: string }> }>('GET', targetsPath)).candidates, []);
 
   let aberrant = await request('POST', '/characters', trackedCreationBody('/characters', 'POST', {
     name: 'Pliable sorcerer', race_id: 'human', class_id: 'sorcerer', subclass_id: 'aberrant-mind', level: 14,
     max_hp: 55, current_hp: 50, _classes: [{class_id: 'sorcerer', subclass_id: 'aberrant-mind', level: 14}],
     _features: ['font-of-magic', 'aberrant-mind--revelation-in-flesh--lvl14'].map(feature_id => ({feature_id, name: feature_id})),
   }), 201);
-  const fleshView = async () => (await request('GET', `/desktop/combat/${aberrant.id}`)).classActions.sorcerer.flesh;
+  const fleshView = async () => (await request<CombatView>('GET', `/desktop/combat/${aberrant.id}`)).classActions.sorcerer.flesh;
   aberrant = (await mageAction(aberrant, {ability: 'revelation-in-flesh', benefits: ['pliable', 'flight']})).record;
   assert.equal((await fleshView()).flight, 30);
   aberrant = (await mageAction(aberrant, {ability: 'apply-self-effect', kind: 'other', name: 'Rope', conditions: ['restrained']})).record;
@@ -316,7 +320,7 @@ try {
     _features: ['font-of-magic', 'shadow-magic--hound-of-ill-omen--lvl6'].map(feature_id => ({feature_id, name: feature_id})),
     _spells: [{spell_id: 'thunderwave', spellcasting_source: 'sorcerer'}],
   }), 201);
-  const shadowView = () => request('GET', `/desktop/combat/${shadow.id}`);
+  const shadowView = () => request<CombatView>('GET', `/desktop/combat/${shadow.id}`);
   assert.equal((await shadowView()).classActions.sorcerer.hounds.ready, true);
   const thunderCard = (await shadowView()).spells.find((row: {spellId: string}) => row.spellId === 'thunderwave');
   assert.match(thunderCard.summary.en.roll, /^CON DC \d+$/);
@@ -347,8 +351,16 @@ try {
     combat_state_json: JSON.stringify({...JSON.parse(settled.record.combat_state_json), notes: [sessionNote]}),
   });
   const activity = (await shadowView()).activity;
-  assert.deepEqual(activity.notes, [sessionNote]);
-  assert.equal(activity.events.find((row: {id: string}) => row.id === settled.requestId)?.savingThrow, true);
+  assert.deepEqual(activity.find(row => row.id === sessionNote.id), {
+    ...sessionNote, kind: 'note', savingThrow: false,
+  });
+  const savingThrow = activity.find(row => row.id === settled.requestId);
+  assert.ok(savingThrow && savingThrow.kind !== 'note' && savingThrow.savingThrow);
+  assert.ok(savingThrow.detail && savingThrow.detailEn);
+  assert.equal(activity.filter(row => row.id === settled.requestId).length, 1);
+  const castEntry = activity.find(row => row.id === thunder.requestId);
+  assert.ok(castEntry?.kind === 'cast');
+  assert.match(castEntry.detailEn, /slot/);
   shadow = (await mageAction(shadow, {ability: 'hound-position', id: summon.requestId, distance: 15, confirmed: true})).record;
   shadow = (await mageAction(shadow, {ability: 'spell-save-applied', castId: thunder.requestId, index: 0, saveId: settled.requestId})).record;
   const applied = (await thunderTargets())[0];
@@ -367,8 +379,8 @@ try {
     _spells: [{spell_id: 'wall-of-fire', spellcasting_source: 'sorcerer'}],
   }, 201);
   const wall = await mageAction(draconic, {ability: 'cast-spell', spellId: 'wall-of-fire', pool: 'regular', slotLevel: 4});
-  const draconicView = () => request('GET', `/desktop/combat/${draconic.id}`);
-  const wallView = (view: Record<string, any>) => view.casts.find((row: {id: string}) => row.id === wall.requestId);
+  const draconicView = () => request<CombatView>('GET', `/desktop/combat/${draconic.id}`);
+  const wallView = (view: CombatView) => view.casts.find((row: {id: string}) => row.id === wall.requestId);
   const wallDraft = wallView(await draconicView());
   assert.equal(wallDraft.affinity.type, 'fire');
   assert.equal(wallDraft.affinity.bonus, 4);

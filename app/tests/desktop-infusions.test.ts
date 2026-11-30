@@ -140,7 +140,7 @@ try {
     const rolled = await act(mindId,{ability:'roll-concentration-save', checkId:check.id, rolls:[1]});
     return state(rolled).classState.concentrationChecks.at(-1)!;
   };
-  const use = (check: Awaited<ReturnType<typeof hit>>) =>
+  const infusionUseAction = (check: Awaited<ReturnType<typeof hit>>) =>
     ({ability:'mind-sharpener', checkId:check.id, resultId:check.result!.id, infusionId, stillResolving:true});
   const failure = await hit();
   const ready = await view(mindId);
@@ -149,9 +149,9 @@ try {
   await equip(false);
   const unworn = await view(mindId);
   assert.equal(unworn.mindSharpener.items[0].issue, 'equipment');
-  await act(mindId,use(failure),400);
+  await act(mindId,infusionUseAction(failure),400);
   await equip(true);
-  const held = await act(mindId,use(failure));
+  const held = await act(mindId,infusionUseAction(failure));
   const saved = await view(mindId);
   assert.equal(saved.mindSharpener.receipt.chargesRemaining, 3);
   assert.equal(saved.concentrationCheck.status,'passed');
@@ -179,7 +179,7 @@ try {
   await equip(true);
   const late = await view(mindId);
   assert.equal(late.mindSharpener.items[0].issue,'timing');
-  await act(mindId,use(lateFailure),400);
+  await act(mindId,infusionUseAction(lateFailure),400);
   if (process.env.DND_FLUTTER_INFUSIONS_FIXTURE) {
     writeFileSync(process.env.DND_FLUTTER_INFUSIONS_FIXTURE,JSON.stringify({
       choose, closedRest, unattuned, shortRest, attuned, releaseReady, released, helm, ready, unworn, saved, dawn, fullDawn, late,

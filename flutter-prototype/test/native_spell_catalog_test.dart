@@ -26,7 +26,7 @@ void main() {
   }
   test(
     'every installed spell has a native case',
-    () => expect(spells.length, 485),
+    () => expect(spells.length, 504),
   );
   testWidgets(
     'English attack and save damage controls emit the original commands',
@@ -99,11 +99,14 @@ void main() {
       final roll = jsonMap(
         records(jsonMap(arms['rolls'])['instances']).first['damage'],
       );
+      final target = find.byKey(const ValueKey('save-target-0'));
+      await click('Record damage for this save', target);
       await click(
-        'Record ${roll['total']} damage',
-        find.byKey(const ValueKey('save-target-0')),
+        'This damage belongs to this save and uses the target’s applicable rules',
+        target,
       );
-      await click('Record result', dialog);
+      await click('Save target damage', target);
+      expect(dialog, findsNothing);
       expect(commands.single.$1, 'spell-save-damage');
       expect(
         commands.single.$2,
@@ -202,16 +205,17 @@ Future<void> _check(
   }
 
   final dialog = find.byType(AlertDialog);
-  Finder field(String label) => within(
-    dialog,
-    find.byWidgetPredicate(
+  Finder field(String label, {bool inline = false}) {
+    final input = find.byWidgetPredicate(
       (widget) => widget is TextField && widget.decoration?.labelText == label,
-    ),
-  );
-  Future<void> choose(String label, String value) async {
+    );
+    return inline ? input : within(dialog, input);
+  }
+
+  Future<void> choose(String label, String value, {Finder? area}) async {
     await tap(
       within(
-        dialog,
+        area ?? dialog,
         find.byWidgetPredicate(
           (widget) =>
               widget is InputDecorator && widget.decoration.labelText == label,
@@ -245,7 +249,7 @@ Future<void> _check(
   Future<Json> confirmSaveTrigger({String? id, bool repeated = false}) async {
     final target = records(jsonMap(cast['saves'])['targets'])[index];
     final stages = records(target['triggers']);
-    final submit = getButton('结算豁免', dialog);
+    final submit = getButton('结算目标豁免', saveRow);
     if (stages.isEmpty) {
       if (repeated) {
         expect(
@@ -264,6 +268,7 @@ Future<void> _check(
     await choose(
       '豁免触发条件',
       '${jsonList(stage['label']).first} · ${abilities[stage['ability']]}',
+      area: saveRow,
     );
     expect(tester.widget<FilledButton>(submit).onPressed, isNull, reason: why);
     await tap(find.text('确认该触发已发生'));
@@ -786,19 +791,18 @@ Future<void> _check(
       });
     case 'symbol-activate':
       expect(find.text('等待触发'), findsOneWidget, reason: why);
-      expect(getButton('添加目标'), findsNothing, reason: why);
+      expect(find.text('添加其他受影响目标'), findsNothing, reason: why);
       await tap(getButton('触发徽记'));
       await tap(getButton('触发', dialog));
       emitted('spell-symbol-activate', {'triggerOccurred': true});
     case 'symbol-save':
-      await tap(getButton('结算目标豁免', saveRow));
-      final submit = getButton('结算豁免', dialog);
+      final submit = getButton('结算目标豁免', saveRow);
       expect(
         tester.widget<FilledButton>(submit).onPressed,
         isNull,
         reason: why,
       );
-      await choose('触发目标豁免的事件', '徽记触发时位于光球内');
+      await choose('触发目标豁免的事件', '徽记触发时位于光球内', area: saveRow);
       await tap(find.text('确认该触发已发生'));
       await tap(submit);
       emitted('spell-target-save', {
@@ -815,7 +819,9 @@ Future<void> _check(
         findsOneWidget,
         reason: why,
       );
-      expect(getButton('登记实际伤害', saveRow), findsNothing, reason: why);
+      await tap(getButton('记录对应伤害', saveRow));
+      expect(getButton('保存目标伤害', saveRow), findsNothing, reason: why);
+      expect(getButton('添加伤害类型', saveRow), findsNothing, reason: why);
       expect(
         tester.widget<OutlinedButton>(getButton('效果已应用', saveRow)).onPressed,
         isNull,
@@ -825,10 +831,88 @@ Future<void> _check(
     case 'receipt':
       expect(find.text('该法术的施放结果已记录。'), findsOneWidget, reason: why);
       expect(commands, isEmpty);
+    case 'nathair-place':
+      await tap(getButton('放置区域 · 掷 d4'));
+      await enter(field('区域中心'), 'North gate');
+      await tap(find.text('确认方体在本次施法射程内且可见'));
+      await tap(getButton('掷 d4', dialog));
+      emitted('spell-nathair-pulse', {
+        'number': 1,
+        'event': {
+          'kind': 'place',
+          'center': 'North gate',
+          'visibleInRange': true,
+        },
+      });
+    case 'nathair-move':
+      await tap(getButton('回合开始 · 掷 d4'));
+      await tap(find.text('掷骰前移动区域'));
+      await enter(field('新的区域中心'), 'East stair');
+      await enter(field('移动距离（尺）'), '10');
+      await tap(find.text('确认我的回合开始，且区域位置已确定'));
+      await tap(getButton('掷 d4', dialog));
+      emitted('spell-nathair-pulse', {
+        'number': 2,
+        'event': {
+          'kind': 'move',
+          'center': 'East stair',
+          'feet': 10,
+          'turnStarted': true,
+        },
+      });
+    case 'nathair-register':
+      await tap(getButton('登记区域目标'));
+      await enter(field('区域内的生物'), 'Scout');
+      await tap(find.text('确认该生物在本次 d4 掷出时位于区域内'));
+      await tap(getButton('登记目标', dialog));
+      emitted('spell-nathair-target', {
+        'number': 1,
+        'name': 'Scout',
+        'inCube': true,
+        'confirmed': true,
+      });
+    case 'nathair-direction':
+      expect(find.text('随机移动 · d8 = 6 · 西南'), findsOneWidget, reason: why);
+    case 'nathair-terrain':
+      expect(find.textContaining('方体内变为困难地形'), findsOneWidget, reason: why);
+      expect(getButton('登记区域目标'), findsNothing, reason: why);
+      expect(getButton('再次结算目标豁免', saveRow), findsNothing, reason: why);
+    case 'reality-break-turn':
+      final target = records(jsonMap(cast['saves'])['targets'])[index];
+      final flow = jsonMap(target['realityBreakFlow']);
+      await tap(getButton('目标回合开始 · 掷 d10', saveRow));
+      emitted('spell-reality-break-turn', {
+        'index': index,
+        'number': flow['nextTurn'],
+        'turnStarted': true,
+      });
+    case 'reality-break-place':
+      final target = records(jsonMap(cast['saves'])['targets'])[index];
+      final turn = jsonMap(jsonMap(target['realityBreakFlow'])['turn']);
+      expect(find.textContaining('10d12 力场'), findsOneWidget, reason: why);
+      await tap(getButton('选择虫洞落点', saveRow));
+      await enter(field('虫洞落点'), 'East ledge');
+      await tap(find.text('确认落点是可见的空位，且距目标至多 30 尺'));
+      await tap(getButton('记录虫洞落点', dialog));
+      emitted('spell-reality-break-destination', {
+        'index': index,
+        'turnId': turn['id'],
+        'destination': 'East ledge',
+        'eligibleSpace': true,
+      });
+    case 'reality-break-skip':
+      final target = records(jsonMap(cast['saves'])['targets'])[index];
+      final turn = jsonMap(jsonMap(target['realityBreakFlow'])['turn']);
+      await tap(getButton('回合结束 · 跳过感知豁免', saveRow));
+      emitted('spell-reality-break-skip-save', {
+        'index': index,
+        'turnId': turn['id'],
+        'turnEnded': true,
+      });
     case 'target-save':
-      await tap(getButton('结算目标豁免', saveRow));
       final trigger = await confirmSaveTrigger();
-      await tap(getButton('结算豁免', dialog));
+      await tap(getButton('结算目标豁免', saveRow));
+      expect(dialog, findsNothing, reason: why);
       emitted('spell-target-save', {
         'index': 0,
         'number': 1,
@@ -838,7 +922,7 @@ Future<void> _check(
     case 'target-follow-up':
       await tap(getButton('再次结算目标豁免', saveRow));
       final trigger = await confirmSaveTrigger(repeated: true);
-      await tap(getButton('结算豁免', dialog));
+      await tap(getButton('结算目标豁免', saveRow));
       emitted('spell-target-save', {
         'index': index,
         'number': 2,
@@ -848,13 +932,15 @@ Future<void> _check(
     case 'target-trigger':
       final target = records(jsonMap(cast['saves'])['targets'])[index];
       final number = integer(target['nextNumber'], 1);
-      await tap(getButton(number > 1 ? '再次结算目标豁免' : '结算目标豁免', saveRow));
+      if (number > 1) await tap(getButton('再次结算目标豁免', saveRow));
       final trigger = await confirmSaveTrigger(id: entry['type'] as String);
-      await tap(getButton('结算豁免', dialog));
+      await tap(getButton('结算目标豁免', saveRow));
       emitted('spell-target-save', {
         'index': index,
         'number': number,
         'result': 'roll',
+        if (target['nathairPulseNumber'] != null)
+          'areaPulse': target['nathairPulseNumber'],
         ...trigger,
       });
     case 'target-save-finished':
@@ -870,19 +956,18 @@ Future<void> _check(
       expect(commands, isEmpty);
     case 'healing':
       if (records(jsonMap(cast['healing'])['targets']).isEmpty) {
-        await tap(getButton('选择治疗目标'));
-        await enter(field('治疗目标 1'), 'Ally');
+        final maximum = integer(jsonMap(cast['healing'])['maxTargets']);
+        await enter(field('治疗目标（最多 $maximum 人）', inline: true), 'Ally');
         await tap(find.text('所有目标均符合法术的治疗条件'));
-        await tap(getButton('确认目标', dialog));
+        await tap(getButton('确认治疗目标'));
         emitted('choose-healing-targets', {
           'targets': ['Ally'],
           'eligibleTargets': true,
         });
       } else {
-        await tap(getButton('掷治疗骰'));
-        await enter(field('治疗目标'), 'Ally');
+        await enter(field('治疗目标', inline: true), 'Ally');
         await tap(find.text('该目标符合法术的治疗条件'));
-        await tap(getButton('掷治疗骰', dialog));
+        await tap(getButton('掷治疗骰'));
         emitted('roll-spell-healing', {
           'target': 'Ally',
           'eligibleTarget': true,
@@ -978,11 +1063,24 @@ Future<void> _check(
         if (entry['type'] != null) 'damageType': entry['type'],
       });
     case 'save-damage':
-      final roll = jsonMap(
-        records(jsonMap(cast['rolls'])['instances']).first['damage'],
-      );
-      await tap(getButton('登记 ${roll['total']} 伤害', saveRow));
-      await tap(getButton('登记结算结果', dialog));
+      final target = records(jsonMap(cast['saves'])['targets'])[index];
+      final sources = jsonList(records(target['saves']).last['damageSources']);
+      final roll = records(jsonMap(cast['rolls'])['instances'])
+          .map((instance) => jsonMap(instance['damage']))
+          .firstWhere((roll) => sources.contains(roll['id']));
+      await tap(getButton('记录对应伤害', saveRow));
+      final confirm = find.text('确认伤害属于本次豁免，输入方式符合目标规则');
+      if (confirm.evaluate().isEmpty) {
+        await tap(
+          within(
+            saveRow,
+            find.widgetWithText(DropdownButtonFormField<String>, '伤害来源'),
+          ),
+        );
+        await tap(find.textContaining(' · ${roll['total']}').last);
+      }
+      await tap(within(saveRow, confirm));
+      await tap(getButton('保存目标伤害', saveRow));
       emitted('spell-save-damage', {
         'index': index,
         'mode': 'base',

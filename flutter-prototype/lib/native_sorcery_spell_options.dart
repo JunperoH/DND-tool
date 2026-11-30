@@ -96,7 +96,7 @@ class HeartStormDraft {
   HeartStormDraft(this.baseDamage, this.spellTypes);
 
   static const storm = {'lightning': '闪电', 'thunder': '雷鸣'};
-  final int baseDamage;
+  int baseDamage;
   final List<String> spellTypes;
   final targets = [_StormTarget()];
   String? trigger;
@@ -215,7 +215,7 @@ class PsionicComponentsDraft {
   PsionicComponentsDraft(this.requirement, this.inventory);
 
   final String? requirement;
-  final List<Json> inventory;
+  List<Json> inventory;
   final quantities = <String, int>{};
   var confirmed = false;
 
@@ -225,9 +225,12 @@ class PsionicComponentsDraft {
           quantities.isNotEmpty &&
           quantities.length <= 8 &&
           quantities.values.every((value) => value <= 1000000) &&
-          inventory.every(
-            (item) =>
-                (quantities[item['itemKey']] ?? 0) <= integer(item['quantity']),
+          quantities.entries.every(
+            (used) => inventory.any(
+              (item) =>
+                  item['itemKey'] == used.key &&
+                  used.value <= integer(item['quantity']),
+            ),
           )
       ? {
           'requirementsConfirmed': true,

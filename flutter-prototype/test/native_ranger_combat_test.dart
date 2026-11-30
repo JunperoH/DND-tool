@@ -242,7 +242,7 @@ void main() {
           busy: false,
         ),
       );
-      await press(tester, '形态命中伤害');
+      expect(find.text('Resolve with this hit'), findsOneWidget);
       await pick<String>(
         tester,
         'Favored Foe · this hit',
@@ -252,7 +252,8 @@ void main() {
         tester,
         'This is my first damaging hit against this target on my turn',
       );
-      await press(tester, 'Continue');
+      await press(tester, 'Hit damage');
+      expect(find.byType(AlertDialog), findsNothing);
       final (name, payload) = commands.calls.single;
       expect(name, 'wild-shape-roll');
       expect(

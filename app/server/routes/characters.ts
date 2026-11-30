@@ -224,6 +224,14 @@ router.get('/', (req, res) => {
     ids.push(String(row.class_id));
     classIds.set(id, ids);
   }
+  // Ranks keep the desktop roster's name ordering consistent with the browser's locale collation.
+  const nameRanks = (locale: string) => {
+    const { compare } = new Intl.Collator(locale);
+    const ordered = [...characters].sort((a, b) => compare(String(a.name), String(b.name)));
+    return new Map(ordered.map((row, index) => [Number(row.id), index]));
+  };
+  const nameRanksZh = nameRanks('zh-CN');
+  const nameRanksEn = nameRanks('en');
   res.json(characters.map(row => {
     const { max_hp, current_hp, temp_hp, life_status, death_save_failures, spell_slots_total_json,
       spell_slots_used_json, computed_snapshot_json, pact_slots_used, combat_state_json, ...summary } =
@@ -236,7 +244,8 @@ router.get('/', (req, res) => {
     return {
       ...summary,
       raceName: summary.race_id ? races.get(summary.race_id) : undefined,
-      classNames: [...new Set(savedClassIds)].map(id => classes.get(id) ?? { zh: id, en: id }),
+      classNames: [...new Set(savedClassIds)].map(id => ({ id, ...(classes.get(id) ?? { zh: id, en: id }) })),
+      nameOrder: { zh: nameRanksZh.get(summary.id), en: nameRanksEn.get(summary.id) },
       status: {
         hp, maxHp, tempHp: temp_hp,
         life: characterLifeStatus(hp, form ? 0 : death_save_failures, form ? 'alive' : life_status),

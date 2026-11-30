@@ -88,13 +88,13 @@ export function isStructuredFeatureChoice(choice: RuleChoiceSummary): boolean {
   )
 }
 
-export function isFeatureStepChoice(choice: RuleChoiceSummary): boolean {
+export function isFeatureStepChoice(choice: Pick<RuleChoiceSummary, 'choice_type' | 'name_en'>): boolean {
   // Subclasses have their own selector; ASIs belong to the Feats step.
   return !['Spell', 'Archetype', 'Ability Score Improvement'].includes(choice.choice_type)
     && choice.name_en !== 'Ability Score Improvement'
 }
 
-export function isActiveFeatureChoice(choice: RuleChoiceSummary, activeFeatureIds: ReadonlySet<string>): boolean {
+export function isActiveFeatureChoice(choice: Pick<RuleChoiceSummary, 'owner_id' | 'condition_json'>, activeFeatureIds: ReadonlySet<string>): boolean {
   // Tasha's Infuse Item owns twelve conditional item selectors. Only the
   // selector belonging to an actually learned Replicate Magic Item is active.
   if (choice.owner_id !== 'artificer--infuse-item--lvl2') return true
@@ -128,7 +128,7 @@ function optionsForChoice(
     : options.filter((option) => option.option_type !== 'spell')
 }
 
-function isOptionalChoice(choice: RuleChoiceSummary): boolean {
+export function isOptionalChoice(choice: Pick<RuleChoiceSummary, 'condition_json'>): boolean {
   try {
     const condition = JSON.parse(choice.condition_json ?? '{}') as {
       optional?: unknown
@@ -139,7 +139,7 @@ function isOptionalChoice(choice: RuleChoiceSummary): boolean {
   }
 }
 
-function optionMinimumLevel(
+export function optionMinimumLevel(
   option: RuleChoiceOptionSummary,
   feature: FeatureSummary | undefined,
 ): number {
@@ -158,6 +158,17 @@ function optionMinimumLevel(
     /Prerequisite:\s*(\d+)(?:st|nd|rd|th)\s+level/i,
   )
   return prerequisite ? Number(prerequisite[1]) : feature?.level ?? 0
+}
+
+export function grantedClassFeatures(
+  features: FeatureSummary[],
+  optionIds: ReadonlySet<string>,
+): FeatureSummary[] {
+  return features.filter((feature) =>
+    !optionIds.has(feature.id)
+    && feature.feature_type !== 'class_option'
+    && feature.feature_type !== 'subclass_option'
+    && !feature.name_en.includes('Ability Score Improvement'))
 }
 
 export function buildStructuredFeatureResult(
@@ -228,11 +239,7 @@ export function buildStructuredFeatureResult(
     }
   }
 
-  const passiveFeatures = features.filter((feature) =>
-    !optionFeatureIds.has(feature.id)
-    && feature.feature_type !== 'class_option'
-    && feature.feature_type !== 'subclass_option'
-    && !feature.name_en.includes('Ability Score Improvement'))
+  const passiveFeatures = grantedClassFeatures(features, optionFeatureIds)
 
   choiceGroups.sort((left, right) =>
     left.level - right.level || left.choiceId.localeCompare(right.choiceId))

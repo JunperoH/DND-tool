@@ -78,7 +78,7 @@ interface RawItem { equipment: string; quantity: number; }
 interface RawCategory { category: string; quantity?: number }
 interface RawGroup { group: (RawItem | RawCategory)[]; }
 type RawChoice = RawItem | RawGroup | RawCategory;
-interface RawOption { desc: string; choose: number; items: RawChoice[]; category?: string }
+interface RawOption { id?: string; desc: string; desc_zh?: string; choose: number; items: RawChoice[]; category?: string }
 interface RawStartingEquipment { fixed?: RawItem[]; options?: RawOption[]; }
 
 /** Normalized internal format */
@@ -103,7 +103,7 @@ function isRawCategory(x: RawChoice): x is RawCategory {
 /** Normalize raw starting equipment JSON to internal format */
 function normalizeStartingEquip(raw: unknown): {
   fixed: { id: string; equipId: string; label: string; qty: number }[];
-  options: { choose: number; desc: string; items: EquipChoice[] }[];
+  options: { choose: number; desc: string; descZh?: string; items: EquipChoice[] }[];
 } {
   if (!raw || typeof raw !== 'object') return { fixed: [], options: [] };
   const data = raw as RawStartingEquipment;
@@ -119,9 +119,10 @@ function normalizeStartingEquip(raw: unknown): {
     // Option-level category (e.g. cleric "holy symbol"): synthesize a single
     // category item that drives the sub-picker. items[] may be empty in this case.
     const items: EquipChoice[] = [];
+    const groupKey = opt.id ?? gi;
     if (opt.category) {
       items.push({
-        id: `opt-${gi}-cat`,
+        id: `opt-${groupKey}-cat`,
         label: `[${equipmentCategoryLabel(opt.category)}]`,
         equipmentIds: [],
         category: opt.category,
@@ -131,7 +132,7 @@ function normalizeStartingEquip(raw: unknown): {
     opt.items.forEach((choice, ci) => {
       if (isRawItem(choice)) {
         items.push({
-          id: `opt-${gi}-${ci}`,
+          id: `opt-${groupKey}-${ci}`,
           label: choice.quantity > 1
             ? `${formatEquipId(choice.equipment)} ×${choice.quantity}`
             : formatEquipId(choice.equipment),
@@ -162,7 +163,7 @@ function normalizeStartingEquip(raw: unknown): {
           })
           .join(' + ');
         items.push({
-          id: `opt-${gi}-${ci}`,
+          id: `opt-${groupKey}-${ci}`,
           label,
           equipmentIds: ids,
           category: categoryItem?.category,
@@ -174,7 +175,7 @@ function normalizeStartingEquip(raw: unknown): {
       }
       if (isRawCategory(choice)) {
         items.push({
-          id: `opt-${gi}-${ci}`,
+          id: `opt-${groupKey}-${ci}`,
           label: `[${equipmentCategoryLabel(choice.category)}]`,
           equipmentIds: [],
           category: choice.category,
@@ -182,9 +183,9 @@ function normalizeStartingEquip(raw: unknown): {
         });
         return;
       }
-      items.push({ id: `opt-${gi}-${ci}`, label: '未知', equipmentIds: [] });
+      items.push({ id: `opt-${groupKey}-${ci}`, label: '未知', equipmentIds: [] });
     });
-    return { choose: opt.choose, desc: opt.desc, items };
+    return { choose: opt.choose, desc: opt.desc, descZh: opt.desc_zh, items };
   });
 
   return { fixed, options };
@@ -321,31 +322,27 @@ export default function EquipmentStep() {
     () => allClasses.find((c) => c.id === classes[0]?.classId),
     [allClasses, classes],
   );
+  const effectiveBackgroundId = backgroundId === CUSTOM_BACKGROUND_ID
+    ? customBackground.equipmentBackgroundId : backgroundId;
+  const equipmentBackground = allBackgrounds.find(item => item.id === effectiveBackgroundId);
 
   const startingEquipResult = useMemo(() => {
-    if (!firstClass?.starting_equipment_json) {
-      return { data: { fixed: [], options: [] }, error: null as string | null };
-    }
     try {
-      const raw = JSON.parse(firstClass.starting_equipment_json);
-      return { data: normalizeStartingEquip(raw), error: null as string | null };
+      const classPack = JSON.parse(firstClass?.starting_equipment_json ?? '{}') as RawStartingEquipment | null;
+      const backgroundOptions = JSON.parse(equipmentBackground?.equipment_options_json ?? '[]') as RawOption[];
+      const pack = { ...classPack, options: [...(classPack?.options ?? []), ...backgroundOptions] };
+      return { data: normalizeStartingEquip(pack), error: null as string | null };
     } catch (error) {
       return {
         data: { fixed: [], options: [] },
         error: error instanceof Error ? error.message : String(error),
       };
     }
-  }, [firstClass]);
+  }, [firstClass, equipmentBackground]);
   const startingEquip = startingEquipResult.data;
   const backgroundEquipment = useMemo(() => {
-    const effectiveBackgroundId = backgroundId === CUSTOM_BACKGROUND_ID
-      ? customBackground.equipmentBackgroundId
-      : backgroundId;
-    const background = allBackgrounds.find(
-      (item) => item.id === effectiveBackgroundId,
-    );
     try {
-      const parsed = JSON.parse(background?.equipment_json ?? '[]') as Array<{
+      const parsed = JSON.parse(equipmentBackground?.equipment_json ?? '[]') as Array<{
         equipment?: string;
         quantity?: number;
       }>;
@@ -356,7 +353,7 @@ export default function EquipmentStep() {
     } catch {
       return [];
     }
-  }, [allBackgrounds, backgroundId, customBackground.equipmentBackgroundId]);
+  }, [equipmentBackground]);
 
   const equipmentMap = useMemo(() => {
     const map = new Map<string, EquipmentSummary>();
@@ -494,7 +491,7 @@ export default function EquipmentStep() {
   // ---- Free purchase: filtered equipment list ----
 
   const filteredEquipment = useMemo(() => {
-    let items = allEquipment;
+    let items = allEquipment.filter(item => item.category !== 'background-gear');
     if (categoryFilter) {
       items = filterEquipmentByCategory(items, categoryFilter);
     }
@@ -659,7 +656,7 @@ export default function EquipmentStep() {
                     {isZh ? `选择 ${group.choose} 项` : `Choose ${group.choose}`}
                     {group.desc && (
                       <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        ({equipmentDescription(group.desc)})
+                        ({isZh && group.descZh ? group.descZh : equipmentDescription(group.desc)})
                       </span>
                     )}
                   </h3>

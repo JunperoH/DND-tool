@@ -29,11 +29,13 @@ Widget combatSlotPicker(
   BuildContext context,
   Json row,
   String? chosen,
-  ValueChanged<String?>? change,
-) {
+  ValueChanged<String?>? change, {
+  List<Json>? quickSlots,
+}) {
   final language = context.language;
   final slots = {
-    for (final slot in records(row['slots'])) slot['id'] as String: slot,
+    for (final slot in quickSlots ?? records(row['slots']))
+      slot['id'] as String: slot,
   };
   final selected = combatSlotId(row, chosen);
   return selector<String>(
@@ -41,7 +43,9 @@ Widget combatSlotPicker(
     selected,
     {
       if (selected != null && !slots.containsKey(selected))
-        selected: language.text('所选法术位已不可用', 'Selected slot is unavailable'),
+        selected: quickSlots == null
+            ? language.text('所选法术位已不可用', 'Selected slot is unavailable')
+            : language.text('查看施放选项', 'See cast options'),
       for (final entry in slots.entries)
         entry.key: spellSlotLabel(entry.value, language),
     },
@@ -75,7 +79,7 @@ class NativeCombatActions extends StatefulWidget {
     required this.use,
     required this.favorite,
     required this.busy,
-    this.classOnly = false,
+    this.tools = const [],
   });
 
   final Json view;
@@ -83,7 +87,8 @@ class NativeCombatActions extends StatefulWidget {
   final Map<String, String> slots;
   final void Function(String, String) setSlot;
   final ValueChanged<Json> inspect, use, favorite;
-  final bool busy, classOnly;
+  final bool busy;
+  final List<Widget> tools;
 
   @override
   State<NativeCombatActions> createState() => _NativeCombatActionsState();
@@ -91,7 +96,8 @@ class NativeCombatActions extends StatefulWidget {
 
 class _NativeCombatActionsState extends State<NativeCombatActions> {
   String query = '';
-  late String filter = widget.classOnly ? 'all' : 'suggested';
+  static const defaultFilter = 'suggested';
+  String filter = defaultFilter;
   String searchFilter = 'all';
   final search = TextEditingController();
 
@@ -106,6 +112,11 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     query = value.trim().toLowerCase();
   });
 
+  void _clearSearch() {
+    search.clear();
+    _search('');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l;
@@ -115,7 +126,7 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     final all = {
       for (final row in [
         ...records(view['actions']),
-        if (!widget.classOnly) ...records(view['spells']),
+        ...records(view['spells']),
       ])
         row['id']: row,
     };
@@ -126,6 +137,24 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     final searching = query.isNotEmpty;
     final active = searching ? searchFilter : filter;
     final terms = query.split(RegExp(r'\s+'));
+    final classes = jsonMap(view['classActions']);
+    final druid = jsonMap(classes['druid']);
+    final form = jsonMap(jsonMap(druid['shape'])['form']);
+    final naturalActions = records(form['actions']);
+    final naturalPlans = records(
+      jsonMap(classes['druidControls'])['formActions'],
+    );
+    final formTerms = [
+      form['name'],
+      form['nameEn'],
+      for (final action in naturalActions) action['nameEn'],
+      for (final action in naturalPlans) action['name'],
+    ];
+    final formCategories = {
+      if (form.isNotEmpty) ...['bonus', 'other'],
+      if (naturalActions.isNotEmpty) 'action',
+      if (naturalPlans.any((action) => action['melee'] == true)) 'reaction',
+    };
     bool matchesSearch(Json row) {
       if (!searching) return true;
       final display = combatSummary(row, language);
@@ -135,6 +164,9 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
         row['description'],
         row['descriptionEn'],
         row['sourceId'],
+        row['range'],
+        jsonMap(row['spell'])['duration'],
+        if (row['classAbility'] == 'wild-shape') ...formTerms,
         display['timing'],
         display['range'],
         display['roll'],
@@ -149,7 +181,10 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
       'all' || 'suggested' => true,
       'spell' => combatSpell(row),
       'favorite' => favorites.contains(row['id']),
-      _ => row['category'] == value,
+      _ =>
+        row['category'] == value ||
+            (row['classAbility'] == 'wild-shape' &&
+                formCategories.contains(value)),
     };
     final results = all.values.where(matchesSearch).toList();
     final suggestions = suggested.where(matchesSearch).toList();
@@ -160,11 +195,18 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     if (active == 'suggested') {
       groups[''] = shown;
     } else {
-      for (final category in const ['action', 'bonus', 'reaction', 'other']) {
-        groups[l(_filters[category]!.$1, _filters[category]!.$2)] = shown
+      final groupLabels = {
+        'action': l('动作', 'Actions'),
+        'bonus': l('附赠动作', 'Bonus Actions'),
+        'reaction': l('反应', 'Reactions'),
+        'other': l('其他 / 特性', 'Other / Features'),
+      };
+      for (final entry in groupLabels.entries) {
+        groups[entry.value] = shown
             .where(
               (row) =>
-                  !combatSpell(row) && (row['category'] ?? 'other') == category,
+                  !combatSpell(row) &&
+                  (row['category'] ?? 'other') == entry.key,
             )
             .toList();
       }
@@ -188,34 +230,8 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PanelTitle(
-            Icons.bolt_outlined,
-            widget.classOnly
-                ? l('职业行动', 'Class action list')
-                : l('行动与法术', 'Actions & spells'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: search,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search, size: 17),
-              hintText: l(
-                '搜索武器、法术、特性或伤害类型',
-                'Search weapons, spells, features or damage',
-              ),
-              suffixIcon: search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: l('清除搜索', 'Clear search'),
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        search.clear();
-                        _search('');
-                      },
-                    ),
-            ),
-            onChanged: _search,
-          ),
+          _toolbar(context),
+          const Divider(height: 13),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Wrap(
@@ -223,32 +239,58 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
               runSpacing: 5,
               children: [
                 for (final entry in _filters.entries)
-                  if (!widget.classOnly ||
-                      entry.key != 'spell' && entry.key != 'suggested')
-                    ChoiceChip(
-                      key: ValueKey('combat-filter-${entry.key}'),
-                      label: Text(
-                        '${l(entry.value.$1, entry.value.$2)} ${entry.key == 'suggested' ? suggestions.length : results.where((row) => matchesFilter(row, entry.key)).length}',
-                      ),
-                      selected: entry.key == active,
-                      onSelected: (_) => setState(() {
-                        if (searching) {
-                          searchFilter = entry.key;
-                        } else {
-                          filter = entry.key;
-                        }
-                      }),
+                  ChoiceChip(
+                    key: ValueKey('combat-filter-${entry.key}'),
+                    label: Text(
+                      '${l(entry.value.$1, entry.value.$2)} ${entry.key == 'suggested' ? suggestions.length : results.where((row) => matchesFilter(row, entry.key)).length}',
                     ),
+                    selected: entry.key == active,
+                    onSelected: (_) => setState(() {
+                      if (searching) {
+                        searchFilter = entry.key;
+                      } else {
+                        filter = entry.key;
+                      }
+                    }),
+                  ),
               ],
             ),
           ),
-          if (shown.isEmpty) note(l('没有符合条件的行动。', 'No matching actions.')),
+          if (shown.isEmpty) _emptyState(context, searching, active),
           for (final group in groups.entries)
             if (group.value.isNotEmpty) ...[
               if (group.key.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(2, 6, 2, 4),
-                  child: note(group.key),
+                  child: Row(
+                    children: [
+                      V4Icon(
+                        Icons.circle,
+                        size: 6,
+                        color: _actionAccent(group.value.first),
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: V4Text(
+                          language.isEnglish
+                              ? group.key.toUpperCase()
+                              : group.key,
+                          color: muted,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: .6,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      V4Text(
+                        '(${group.value.length})',
+                        color: muted,
+                        style: v4NumericStyle(11),
+                      ),
+                    ],
+                  ),
                 ),
               for (final row in group.value)
                 _card(context, row, favorites.contains(row['id'])),
@@ -258,18 +300,279 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     );
   }
 
+  Widget _emptyState(BuildContext context, bool searching, String active) {
+    final l = context.l;
+    final message = searching
+        ? l('没有找到匹配的行动或法术。', 'No matching actions or spells.')
+        : active == 'favorite'
+        ? l(
+            '还没有收藏行动，点击卡片右侧星标即可加入常用栏。',
+            'No favorites yet. Click the star on a card to add it.',
+          )
+        : l('此分类下暂无可用行动。', 'No actions in this category.');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Column(
+        spacing: 8,
+        children: [
+          V4Text(message, color: muted),
+          if (searching || active != defaultFilter)
+            actionButton(
+              searching
+                  ? l('清除搜索', 'Clear search')
+                  : l('回到推荐', 'Back to suggested'),
+              searching
+                  ? _clearSearch
+                  : () => setState(() => filter = defaultFilter),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbar(BuildContext context) {
+    final l = context.l;
+    final title = PanelTitle(
+      Icons.bolt_outlined,
+      l('行动与法术', 'Actions & spells'),
+    );
+    final input = TextField(
+      controller: search,
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search, size: 17),
+        hintText: l(
+          '搜索武器、法术、特性或伤害类型',
+          'Search weapons, spells, features or damage',
+        ),
+        suffixIcon: search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: l('清除搜索', 'Clear search'),
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: _clearSearch,
+              ),
+      ),
+      onChanged: _search,
+    );
+    final tools = Wrap(spacing: 6, runSpacing: 6, children: widget.tools);
+    final english = context.language.isEnglish;
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleWidth = scaler.scale(english ? 169 : 142);
+    final toolWidth = scaler.scale(english ? 146 : 115);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth >=
+            titleWidth + 204 + toolWidth * widget.tools.length) {
+          return Row(
+            children: [
+              SizedBox(width: titleWidth, child: title),
+              const SizedBox(width: 8),
+              Expanded(child: input),
+              if (widget.tools.isNotEmpty) ...[const SizedBox(width: 8), tools],
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [title, input, if (widget.tools.isNotEmpty) tools],
+        );
+      },
+    );
+  }
+
+  Color _actionAccent(Json row) => combatSpell(row)
+      ? arcane
+      : switch (row['category']) {
+          'reaction' => violet,
+          'bonus' => warning,
+          _ => brass,
+        };
+
   Widget _card(BuildContext context, Json row, bool favorite) {
     final language = context.language;
     final l = language.text;
     final id = row['id'] as String;
     final name = ruleName(row, language: language);
     final spell = combatSpell(row);
+    final slots = {for (final slot in records(row['slots'])) slot['id']: slot};
+    final quickSlotIds = row['quickSlotIds'] as List?;
+    final quickSlots = quickSlotIds == null
+        ? null
+        : [
+            for (final id in quickSlotIds)
+              if (slots[id] case final slot?) slot,
+          ];
+    final showSlot =
+        spell &&
+        (row.containsKey('quickSlotIds')
+            ? quickSlots != null && integer(jsonMap(row['spell'])['level']) > 0
+            : slots.isNotEmpty);
     final weapon = jsonMap(row['weapon']).isNotEmpty;
     final summary = combatSummary(row, language);
     final selected = id == widget.selected;
-    Widget tag(String key, {Color color = muted}) =>
-        Tag('${summary[key]}', color: color);
+    Widget tag(String key, {Color color = muted, bool numeric = false}) =>
+        Tag('${summary[key]}', color: color, numeric: numeric);
     final has = (String key) => (summary[key] as String?)?.isNotEmpty ?? false;
+    final accent = _actionAccent(row);
+    final glyphColor = spell
+        ? arcane
+        : weapon
+        ? brass
+        : warning;
+    final inspect = Semantics(
+      button: true,
+      selected: selected,
+      label: l('查看 $name 的规则', 'Read $name rules'),
+      child: InkWell(
+        key: ValueKey('inspect-$id'),
+        onTap: () => widget.inspect(row),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(11, 8, 7, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: context.v4Color(glyphColor).withValues(alpha: .10),
+                      border: Border.all(
+                        color: context
+                            .v4Color(glyphColor)
+                            .withValues(alpha: .42),
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: V4Icon(
+                        spell
+                            ? Icons.auto_awesome_outlined
+                            : weapon
+                            ? Icons.gpp_good_outlined
+                            : Icons.bolt_outlined,
+                        size: 13,
+                        color: glyphColor,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (has('timing')) tag('timing'),
+                  if (summary['concentration'] == true)
+                    Tag(l('专注', 'Conc'), color: success),
+                  if (has('availability')) tag('availability', color: danger),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (has('roll')) tag('roll', color: brass, numeric: true),
+                  if (has('damage'))
+                    tag('damage', color: danger, numeric: true),
+                  if (has('range')) note('${summary['range']}'),
+                  if (!has('roll') && !has('damage') && !has('range'))
+                    note(l('点击查看规则与触发条件', 'Click to read rules & triggers')),
+                  if (!spell && has('cost')) note('· ${summary['cost']}'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final VoidCallback? use = widget.busy ? null : () => widget.use(row);
+    final useLabel = spell
+        ? l('施放', 'Cast')
+        : weapon
+        ? l('攻击', 'Attack')
+        : l('使用', 'Use');
+    final buttonLabel = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (spell) ...[
+          const Icon(Icons.bolt, size: 14),
+          const SizedBox(width: 4),
+        ],
+        Text(useLabel),
+        if (!spell) ...[
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right, size: 14),
+        ],
+      ],
+    );
+    final controls = Padding(
+      padding: const EdgeInsets.fromLTRB(7, 5, 6, 5),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (showSlot && (quickSlots?.isEmpty ?? slots.isEmpty))
+            note(l('无可用法术位', 'No slots available'))
+          else if (showSlot)
+            SizedBox(
+              width: 160,
+              child: combatSlotPicker(
+                context,
+                row,
+                widget.slots[id],
+                widget.busy
+                    ? null
+                    : (value) {
+                        if (value != null) widget.setSlot(id, value);
+                      },
+                quickSlots: quickSlots,
+              ),
+            ),
+          if (canOpenCombatAction(row))
+            KeyedSubtree(
+              key: ValueKey('use-$id'),
+              child: spell
+                  ? FilledButton(
+                      onPressed: use,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: buttonLabel,
+                    )
+                  : OutlinedButton(
+                      onPressed: use,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: buttonLabel,
+                    ),
+            ),
+          IconButton(
+            tooltip: favorite
+                ? l('取消收藏 $name', 'Unfavorite $name')
+                : l('收藏 $name', 'Favorite $name'),
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(34),
+              minimumSize: const Size.square(34),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            isSelected: favorite,
+            icon: const Icon(Icons.star_border, size: 16),
+            selectedIcon: const Icon(Icons.star, size: 16),
+            color: favorite ? context.v4Color(gold) : null,
+            onPressed: widget.busy ? null : () => widget.favorite(row),
+          ),
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
@@ -280,112 +583,43 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
           side: BorderSide(color: context.v4Color(selected ? gold : hairline)),
         ),
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
           children: [
-            Semantics(
-              button: true,
-              selected: selected,
-              child: InkWell(
-                key: ValueKey('inspect-$id'),
-                onTap: () => widget.inspect(row),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 9, 10, 5),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          V4Icon(
-                            spell
-                                ? Icons.auto_awesome_outlined
-                                : weapon
-                                ? Icons.gpp_good_outlined
-                                : Icons.bolt_outlined,
-                            size: 17,
-                            color: spell ? arcane : gold,
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right, size: 16),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 5,
-                        runSpacing: 4,
-                        children: [
-                          if (has('timing')) tag('timing'),
-                          if (summary['concentration'] == true)
-                            Tag(l('专注', 'Conc'), color: success),
-                          if (has('availability'))
-                            tag('availability', color: danger),
-                          if (has('roll')) tag('roll', color: brass),
-                          if (has('damage')) tag('damage', color: danger),
-                          if (has('range')) note('${summary['range']}'),
-                          if (!spell && has('cost')) note('${summary['cost']}'),
-                        ],
-                      ),
-                    ],
+            Positioned(
+              top: 6,
+              bottom: 6,
+              left: 0,
+              width: 3,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.v4Color(accent),
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(3),
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 4, 6, 6),
-              child: Wrap(
-                spacing: 7,
-                runSpacing: 6,
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (spell && records(row['slots']).isNotEmpty)
-                    SizedBox(
-                      width: 202,
-                      child: combatSlotPicker(
-                        context,
-                        row,
-                        widget.slots[id],
-                        widget.busy
-                            ? null
-                            : (value) {
-                                if (value != null) widget.setSlot(id, value);
-                              },
+            LayoutBuilder(
+              builder: (context, size) {
+                if (size.maxWidth >= (showSlot ? 500 : 340)) {
+                  return Row(
+                    children: [
+                      Expanded(child: inspect),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 310),
+                        child: controls,
                       ),
-                    ),
-                  if (canOpenCombatAction(row))
-                    KeyedSubtree(
-                      key: ValueKey('use-$id'),
-                      child: actionButton(
-                        spell
-                            ? l('施放', 'Cast')
-                            : weapon
-                            ? l('攻击', 'Attack')
-                            : l('使用', 'Use'),
-                        widget.busy ? null : () => widget.use(row),
-                        primary: spell,
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: favorite
-                        ? l('取消收藏 $name', 'Unfavorite $name')
-                        : l('收藏 $name', 'Favorite $name'),
-                    icon: Icon(
-                      favorite ? Icons.star : Icons.star_border,
-                      size: 18,
-                    ),
-                    color: favorite ? context.v4Color(gold) : null,
-                    onPressed: widget.busy ? null : () => widget.favorite(row),
-                  ),
-                ],
-              ),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    inspect,
+                    Align(alignment: Alignment.centerRight, child: controls),
+                  ],
+                );
+              },
             ),
           ],
         ),

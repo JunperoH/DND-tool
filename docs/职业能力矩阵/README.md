@@ -2,7 +2,7 @@
 
 此目录由 `scripts/build_combat_coverage.py` 生成；修改审核记录 `data/coverage/combat-decisions.json` 后重新生成。
 
-规则库：13 职业、104 子职业、1158 条职业特性，另列 2 个优先交付的目标标记法术。法术完整覆盖另见[法术伤害核查](../法术伤害接入核查.md)。
+规则库：13 职业、115 子职业、1209 条职业特性，另列 2 个优先交付的目标标记法术。法术完整覆盖另见[法术伤害核查](../法术伤害接入核查.md)。
 
 状态顺序：**已完成 / 部分完成 / 未实现 / 不适用 / 待核对**。待核对是审核过程状态，不能计入实现率或据此宣布目标完成。被动能力仍需审核其数值与效果；不能一律排除。
 
@@ -15,18 +15,18 @@
 | 职业 | 本职业及子职业特性 | 核心关联法术 | 完整职业验收 |
 | --- | --- | --- | --- |
 | [奇械师](artificer.md) | 0 / 27 / 4 / 0 / 41 | 0 / 0 / 0 / 0 / 0 | 未验收 |
-| [野蛮人](barbarian.md) | 0 / 4 / 0 / 0 / 69 | 0 / 0 / 0 / 0 / 0 | 未验收 |
+| [野蛮人](barbarian.md) | 0 / 4 / 0 / 0 / 73 | 0 / 0 / 0 / 0 / 0 | 未验收 |
 | [吟游诗人](bard.md) | 0 / 29 / 0 / 0 / 30 | 0 / 0 / 0 / 0 / 0 | 未验收 |
-| [牧师](cleric.md) | 0 / 23 / 0 / 0 / 89 | 0 / 0 / 0 / 0 / 0 | 未验收 |
+| [牧师](cleric.md) | 0 / 23 / 0 / 0 / 100 | 0 / 0 / 0 / 0 / 0 | 未验收 |
 | [德鲁伊](druid.md) | 0 / 5 / 0 / 0 / 73 | 0 / 0 / 0 / 0 / 0 | 未验收 |
-| [战士](fighter.md) | 0 / 6 / 0 / 0 / 107 | 0 / 0 / 0 / 0 / 0 | 未验收 |
-| [武僧](monk.md) | 0 / 13 / 0 / 0 / 113 | 0 / 0 / 0 / 0 / 0 | 未验收 |
-| [圣武士](paladin.md) | 0 / 4 / 0 / 0 / 63 | 0 / 0 / 0 / 0 / 0 | 未验收 |
+| [战士](fighter.md) | 0 / 6 / 0 / 0 / 118 | 0 / 0 / 0 / 0 / 0 | 未验收 |
+| [武僧](monk.md) | 0 / 13 / 0 / 0 / 117 | 0 / 0 / 0 / 0 / 0 | 未验收 |
+| [圣武士](paladin.md) | 0 / 4 / 0 / 0 / 71 | 0 / 0 / 0 / 0 / 0 | 未验收 |
 | [游侠](ranger.md) | 0 / 10 / 0 / 3 / 92 | 0 / 1 / 0 / 0 / 0 | 未验收 |
 | [游荡者](rogue.md) | 0 / 4 / 0 / 0 / 66 | 0 / 0 / 0 / 0 / 0 | 未验收 |
 | [术士](sorcerer.md) | 0 / 5 / 0 / 0 / 87 | 0 / 0 / 0 / 0 / 0 | 未验收 |
-| [邪术师](warlock.md) | 0 / 3 / 7 / 3 / 108 | 0 / 1 / 0 / 0 / 0 | 未验收 |
-| [法师](wizard.md) | 1 / 4 / 0 / 3 / 62 | 0 / 0 / 0 / 0 / 0 | 未验收 |
+| [邪术师](warlock.md) | 0 / 3 / 7 / 3 / 112 | 0 / 1 / 0 / 0 / 0 | 未验收 |
+| [法师](wizard.md) | 1 / 4 / 0 / 3 / 71 | 0 / 0 / 0 / 0 / 0 | 未验收 |
 
 ## 全部子职业
 
@@ -39,6 +39,7 @@
 | artificer | `artillerist` | 魔炮师 | 0 / 1 / 1 / 0 / 4 | 未验收 |
 | artificer | `battle-smith` | 战地匠师 | 0 / 2 / 2 / 0 / 3 | 未验收 |
 | barbarian | `ancestral-guardian` | 先祖守卫 | 0 / 0 / 0 / 0 / 4 | 未验收 |
+| barbarian | `battlerager` | 战狂道途 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | barbarian | `beast` | 野兽道途 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | barbarian | `berserker` | 蛮族之路 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | barbarian | `giant` | 巨人道途 | 0 / 0 / 0 / 0 / 5 | 未验收 |
@@ -53,6 +54,8 @@
 | bard | `swords` | 剑舞学院 | 0 / 2 / 0 / 0 / 3 | 未验收 |
 | bard | `valor` | 勇气学院 | 0 / 1 / 0 / 0 / 3 | 未验收 |
 | bard | `whispers` | 低语学院 | 0 / 4 / 0 / 0 / 0 | 未验收 |
+| cleric | `arcana` | 奥秘领域 | 0 / 0 / 0 / 0 / 5 | 未验收 |
+| cleric | `death` | 死亡领域 | 0 / 0 / 0 / 0 / 6 | 未验收 |
 | cleric | `forge` | 锻造领域 | 0 / 1 / 0 / 0 / 6 | 未验收 |
 | cleric | `grave` | 坟墓领域 | 0 / 3 / 0 / 0 / 4 | 未验收 |
 | cleric | `knowledge` | 知识领域 | 0 / 0 / 0 / 0 / 9 | 未验收 |
@@ -73,9 +76,11 @@
 | druid | `stars` | 星辰结社 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | druid | `wildfire` | 野火结社 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | fighter | `arcane-archer` | 魔射手 | 0 / 0 / 0 / 0 / 13 | 未验收 |
+| fighter | `banneret` | 紫龙骑士 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | fighter | `battle-master` | 战斗大师 | 0 / 0 / 0 / 0 / 21 | 未验收 |
 | fighter | `cavalier` | 骑兵 | 0 / 0 / 0 / 0 / 7 | 未验收 |
 | fighter | `champion` | 冠军勇士 | 0 / 0 / 0 / 0 / 5 | 未验收 |
+| fighter | `echo-knight` | 回音骑士 | 0 / 0 / 0 / 0 / 6 | 未验收 |
 | fighter | `eldritch-knight` | 奥法骑士 | 0 / 0 / 0 / 0 / 6 | 未验收 |
 | fighter | `psi-warrior` | 灵能武士 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | fighter | `rune-knight` | 符文骑士 | 0 / 0 / 0 / 0 / 13 | 未验收 |
@@ -85,14 +90,17 @@
 | monk | `drunken-master` | 醉拳宗 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | monk | `four-elements` | 四象宗 | 0 / 0 / 0 / 0 / 18 | 未验收 |
 | monk | `kensei` | 剑圣宗 | 0 / 0 / 0 / 0 / 42 | 未验收 |
+| monk | `long-death` | 长死宗 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | monk | `mercy` | 命流宗 | 0 / 0 / 0 / 0 / 6 | 未验收 |
 | monk | `open-hand` | 散打宗 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | monk | `shadow` | 暗影宗 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | monk | `sun-soul` | 日魂宗 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | paladin | `ancients` | 古贤之誓 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | paladin | `conquest` | 征服之誓 | 0 / 0 / 0 / 0 / 5 | 未验收 |
+| paladin | `crown` | 王冠之誓 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | paladin | `devotion` | 奉献誓言 | 0 / 0 / 0 / 0 / 7 | 未验收 |
 | paladin | `glory` | 荣耀之誓 | 0 / 0 / 0 / 0 / 5 | 未验收 |
+| paladin | `oathbreaker` | 破誓者 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | paladin | `redemption` | 救赎之誓 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | paladin | `vengeance` | 复仇之誓 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | paladin | `watchers` | 守望之誓 | 0 / 0 / 0 / 0 / 5 | 未验收 |
@@ -127,12 +135,15 @@
 | warlock | `genie` | 巨灵宗主 | 0 / 0 / 0 / 0 / 9 | 未验收 |
 | warlock | `great-old-one` | 旧日支配者 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | warlock | `hexblade` | 咒剑士 | 0 / 0 / 0 / 0 / 6 | 未验收 |
+| warlock | `undying` | 不朽宗主 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | wizard | `abjuration` | 防护学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `bladesinging` | 剑咏者 | 0 / 1 / 0 / 0 / 4 | 未验收 |
+| wizard | `chronurgy` | 时序魔法 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `conjuration` | 咒法学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `divination` | 预言学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `enchantment` | 惑控学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `evocation` | 塑能学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
+| wizard | `graviturgy` | 重力魔法 | 0 / 0 / 0 / 0 / 4 | 未验收 |
 | wizard | `illusion` | 幻术学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `necromancy` | 死灵学派 | 0 / 0 / 0 / 0 / 5 | 未验收 |
 | wizard | `order-of-scribes` | 书士会 | 0 / 0 / 0 / 0 / 5 | 未验收 |

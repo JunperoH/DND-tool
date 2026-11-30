@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright, expect
 API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids = []
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -41,10 +41,8 @@ try:
             expect(ready(weapon.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
             ready(weapon.get_by_label(l('本击目标', 'Attack target'), exact=True)).fill('Ogre')
             ready(weapon.get_by_test_id('armor-gauntlet-free')).check(); expect(ready(weapon.get_by_test_id('quick-attack'), interact=False)).to_contain_text('+7')
-            ready(weapon.get_by_test_id('quick-options')).click(); ready(weapon.get_by_label(l('实体骰录入', 'Physical dice'), exact=True)).check()
-            ready(weapon.get_by_label(l('实体骰类型', 'Physical roll kind'), exact=True)).select_option('attack')
-            ready(weapon.get_by_label(l('命中合计', 'Attack total') + ' · ' + l('包含加值的合计', 'Total including modifiers'), exact=True)).fill('17')
-            ready(weapon.get_by_role('button', name=l('记录并结算', 'Record & resolve'), exact=True)).click()
+            with action_dice(page, [17], field='manual'):
+                ready(weapon.get_by_test_id('quick-attack')).click()
             expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_be_visible()
             ready(weapon.get_by_label(l('命中情况', 'Attack outcome'), exact=True)).select_option('hit')
             with page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST') as saved:

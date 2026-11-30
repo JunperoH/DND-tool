@@ -32,6 +32,9 @@ void main() {
         'current_hp': 8,
         'max_hp': 8,
         'combat_state_json': {'notes': _oldNotes},
+        'features': [
+          {'id': 51, 'feature_id': 'pact-magic', 'name': '契约魔法'},
+        ],
       };
       await tester.pumpWidget(
         MaterialApp(
@@ -71,13 +74,44 @@ void main() {
       expect(find.text('资源'), findsNothing);
       expect(find.text('休息'), findsOneWidget);
       await press(tester, '隐匿');
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      final project = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        '检定项目',
+      );
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(project).initialValue,
+        'stealth',
+      );
       expect(worker.preview, containsPair('skill', 'stealth'));
       expect(worker.preview, containsPair('attribute', 'dex'));
-      await press(tester, '取消');
 
-      await _tab(tester, '行动与法术');
+      final useGuidance = find.byKey(
+        const ValueKey('use-class:magical-guidance'),
+      );
+      await tester.ensureVisible(useGuidance);
+      await tester.tap(useGuidance);
+      await tester.pumpAndSettle();
+      await press(tester, '进行属性或技能检定');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('进行属性或技能检定'), findsNothing);
+      expect(find.text('属性与技能检定'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '检定'))
+            .selected,
+        isTrue,
+      );
       await _tab(tester, '战报');
+      expect(find.text('命中'), findsOneWidget);
+      expect(find.text('对 AC 14 命中'), findsNothing);
+      expect(find.text('消耗 1 个 1 环法术位'), findsOneWidget);
+      expect(worker.featureReads, 0);
+      await press(tester, '契约魔法');
+      expect(find.byType(Table), findsOneWidget);
+      expect(find.text('契约法术位'), findsOneWidget);
+      expect(worker.featureReads, 1);
+      await press(tester, '契约魔法');
       final activity = find.byType(NativeCombatActivity);
       final cast = find.descendant(of: activity, matching: find.text('祝福术'));
       await tester.ensureVisible(cast);
@@ -89,6 +123,7 @@ void main() {
       expect(settle.cast['id'], 'bless-cast');
 
       await press(tester, '查看记录');
+      expect(find.text('对 AC 14 命中'), findsOneWidget);
       await _tab(tester, '豁免');
       expect(find.text('对手豁免'), findsOneWidget);
       expect(find.text('自己的攻击'), findsNothing);
@@ -140,6 +175,10 @@ void main() {
       await press(tester, '保存备注');
       expect(find.text('备注未保存，草稿已保留。'), findsOneWidget);
       expect(find.text('伤害已登记'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭备注'));
+      await tester.pumpAndSettle();
+      await press(tester, '写备注');
+      expect(find.text('伤害已登记'), findsOneWidget);
       await press(tester, '保存备注');
       expect(find.byType(AlertDialog), findsNothing);
       expect(saves, ['伤害已登记', '伤害已登记']);
@@ -153,6 +192,7 @@ const _oldNotes = [
 
 class _CombatWorker implements RulesClient {
   Json? preview, saved;
+  int featureReads = 0;
 
   @override
   Future<dynamic> call(
@@ -162,6 +202,25 @@ class _CombatWorker implements RulesClient {
     int? revision,
     int? buildRevision,
   }) async {
+    if (path == '/desktop/features/1') {
+      featureReads++;
+      return [
+        {
+          'id': 51,
+          'blocks': {
+            'zh': [
+              {
+                'kind': 'table',
+                'headers': ['等级', '契约法术位'],
+                'rows': [
+                  ['1', '1'],
+                ],
+              },
+            ],
+          },
+        },
+      ];
+    }
     if (path.endsWith('ability-check-plan')) {
       preview = jsonMap(body);
       return {'bonus': 3, 'mode': 'normal'};
@@ -171,6 +230,16 @@ class _CombatWorker implements RulesClient {
       'rests': const {},
       'rest': {'life': 'alive', 'revision': saved == null ? 1 : 2},
       'concentration': 'bless',
+      'suggestedActions': ['class:magical-guidance'],
+      'actions': [
+        {
+          'id': 'class:magical-guidance',
+          'name': '魔法指引',
+          'nameEn': 'Magical Guidance',
+          'category': 'other',
+          'classAbility': 'magical-guidance',
+        },
+      ],
       'spells': [
         {
           'id': 'spell:bless',
@@ -184,28 +253,38 @@ class _CombatWorker implements RulesClient {
         },
         'abilityCheck': {'revision': 1},
       },
-      'history': [
+      'activity': [
+        ...records(saved?['notes'])
+            .where((row) => row['id'] != 'old-note')
+            .map((row) => {'kind': 'note', ...row}),
         {
+          'kind': 'roll',
           'id': 'attack',
           'at': '2026-11-29T01:10:00Z',
           'name': '自己的攻击',
           'total': 15,
+          'detail': '命中',
+          'extended': '对 AC 14 命中',
         },
+        {
+          'kind': 'event',
+          'id': 'save',
+          'at': '2026-11-29T01:03:00Z',
+          'name': '对手豁免',
+          'savingThrow': true,
+        },
+        {
+          'kind': 'cast',
+          'id': 'bless-cast',
+          'at': '2026-11-29T01:02:00Z',
+          'name': '祝福术',
+          'detail': '消耗 1 个 1 环法术位',
+        },
+        ..._oldNotes.map((row) => {'kind': 'note', ...row}),
       ],
       'casts': [
         {'id': 'bless-cast', 'at': '2026-11-29T01:02:00Z', 'name': '祝福术'},
       ],
-      'activity': {
-        'events': [
-          {
-            'id': 'save',
-            'at': '2026-11-29T01:03:00Z',
-            'name': '对手豁免',
-            'savingThrow': true,
-          },
-        ],
-        'notes': saved?['notes'] ?? _oldNotes,
-      },
     };
   }
 

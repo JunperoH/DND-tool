@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { INFUSE_ITEM } from '../shared/infusion-state.js';
@@ -15,11 +16,11 @@ async function create() {
   const response = await req('/characters', 'POST', {name: 'Infusion advancement API', race_id: 'human', class_id: 'artificer', level: 2, max_hp: 40, current_hp: 40,
     ability_scores_json: '{"str":13,"dex":13,"con":14,"int":16,"wis":13,"cha":10}',
     _classes: [{class_id: 'artificer', level: 2}], _features: features(initial), _inventory: [{equipment_id: 'shield', quantity: 1, is_equipped: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); const c = await response.json(); ids.push(c.id); return c;
+  await assertHttpStatus(response, 201); const c = await response.json(); ids.push(c.id); return c;
 }
 async function patch(id: number, body: unknown, expected = 200) {
   const before = await read(id), response = await req(`/characters/${id}`, 'PUT', body, before.revision);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   const after = await read(id);
   if (expected !== 200) {delete before.derived?.snapshot?.generatedAt; delete after.derived?.snapshot?.generatedAt; assert.deepEqual(after, before);}
   return after;
@@ -45,9 +46,9 @@ try {
   await patch(c.id, {level: 3, _classes: [{class_id: 'artificer', level: 3}]});
   const fourth = await patch(c.id, {level: 4, _classes: [{class_id: 'artificer', level: 4}]}); assert.equal(learning(fourth).pendingLevel, 4);
   const replaced = await patch(c.id, {_features: features(second)}); assert.deepEqual(learning(replaced).replacedLevels, [3, 4]);
-  const copied = await req(`/characters/${c.id}/copy`, 'POST'); assert.equal(copied.status, 201, await copied.clone().text()); const copy = (await copied.json()).id; ids.push(copy);
+  const copied = await req(`/characters/${c.id}/copy`, 'POST'); await assertHttpStatus(copied, 201); const copy = (await copied.json()).id; ids.push(copy);
   const exported = await (await req(`/characters/${c.id}/export`)).json();
-  const imported = await req('/characters/import', 'POST', exported); assert.equal(imported.status, 201, await imported.clone().text()); const portable = (await imported.json()).id; ids.push(portable);
+  const imported = await req('/characters/import', 'POST', exported); await assertHttpStatus(imported, 201); const portable = (await imported.json()).id; ids.push(portable);
   for (const id of [copy, portable]) { assert.deepEqual(learning(await read(id)).replacedLevels, [3, 4]); await patch(id, {_features: features(initial)}, 400); }
   const closed = await create();
   await patch(closed.id, {level: 3, _classes: [{class_id: 'artificer', level: 3}]});
@@ -55,7 +56,7 @@ try {
   const effect = await create(), rested = await rest(effect.id);
   const infuse = await req(`/characters/${effect.id}/actions`, 'POST', {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: rested.revision,
     selection: {ability: 'infuse-item', kind: 'enhanced-defense', itemKey: rested.inventory[0].instance_id, restId: readCombatState(rested.combat_state_json).classState.artificer.infusions.restId, nonmagical: true, touched: true, endedIds: []}});
-  assert.equal(infuse.status, 200, await infuse.clone().text()); const active = await infuse.json();
+  await assertHttpStatus(infuse, 200); const active = await infuse.json();
   const ended = await patch(effect.id, {level: 3, _classes: [{class_id: 'artificer', level: 3}], _features: features(next)});
   assert.equal(readCombatState(ended.combat_state_json).classState.artificer.infusions.items.length, 0);
   assert.equal(ended.derived.snapshot.armorClass, active.derived.snapshot.armorClass - 1);

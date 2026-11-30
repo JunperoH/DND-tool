@@ -46,6 +46,7 @@ export interface RuleReferenceDetail extends RuleReferenceIndexEntry {
   creature_type?: string;
   size?: string;
   stat_block_json?: string;
+  stat_block_zh_json?: string | null;
   rarity?: string | null;
   attunement?: string | null;
   max_charges?: number | null;

@@ -532,9 +532,8 @@ void main() {
           busy: false,
         ),
       );
-      await press(tester, '结算目标豁免');
       expect(find.text('绝对统御的劣势生效，掷 2d20 取低值。'), findsOneWidget);
-      await press(tester, '结算豁免');
+      await press(tester, '结算目标豁免');
       commands.check('spell-target-save', {
         'castId': 'wave',
         'index': 0,
@@ -932,8 +931,21 @@ void main() {
         ),
       );
       await open({'outcome': 'pending'});
-      await press(tester, '往墓之途 · 确认首次命中');
+      final bind = find.widgetWithText(FilledButton, '绑定命中');
+      expect(tester.widget<FilledButton>(bind).onPressed, isNull);
+      final targets = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        '往墓之途目标',
+      );
+      await tester.ensureVisible(targets);
+      await tester.tap(targets);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('守卫').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(bind).onPressed, isNull);
+      await press(tester, '这是诅咒后对目标的首次攻击命中');
       await press(tester, '绑定命中');
+      expect(find.byType(AlertDialog), findsNothing);
       commands.check('spell-grave-hit', {
         'castId': 'wounds',
         'index': 0,
@@ -944,22 +956,55 @@ void main() {
       cast['graveTargets'] = [
         [
           {'id': 'grave', 'status': 'hit', 'target': '守卫'},
+          {'id': 'other', 'status': 'active', 'target': '守卫'},
         ],
       ];
+      const damage = {
+        'id': 'damage',
+        'revision': 1,
+        'total': 19,
+        'parts': [
+          {'type': 'necrotic', 'total': 19},
+        ],
+      };
+      await open({'outcome': 'hit', 'damage': damage});
+      expect(find.text('已应用伤害'), findsNothing);
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(targets).initialValue,
+        'grave',
+      );
+      await tester.ensureVisible(targets);
+      await tester.tap(targets);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('守卫 · 等待首次命中').last);
+      await tester.pumpAndSettle();
+      final apply = find.widgetWithText(FilledButton, '结算易伤');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+      await tester.ensureVisible(targets);
+      await tester.tap(targets);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('守卫 · 已绑定命中').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
+      final defense = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        '黯蚀防御',
+      );
+      await tester.ensureVisible(defense);
+      await tester.tap(defense);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('抗性').last);
+      await tester.pumpAndSettle();
       await open({
         'outcome': 'hit',
-        'damage': {
-          'id': 'damage',
-          'revision': 2,
-          'total': 19,
-          'parts': [
-            {'type': 'necrotic', 'total': 19},
-          ],
-        },
+        'damage': {...damage, 'revision': 2, 'total': 22},
       });
-      expect(find.text('已应用伤害'), findsNothing);
-      await press(tester, '往墓之途 · 结算 守卫 的易伤');
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(defense).initialValue,
+        'resistant',
+      );
       await press(tester, '结算易伤');
+      expect(find.byType(AlertDialog), findsNothing);
       commands.check('spell-grave-damage', {
         'castId': 'wounds',
         'index': 0,
@@ -969,7 +1014,9 @@ void main() {
           'graveId': 'grave',
           'attackId': 'attack',
           'firstHit': false,
-          'modifiers': [],
+          'modifiers': [
+            {'type': 'necrotic', 'resistant': true, 'immune': false},
+          ],
         },
       });
     },

@@ -4,8 +4,8 @@ import { getDnd5eDb, queryAll, queryOne } from '../db.js';
 const router = Router();
 
 // GET /api/spells — list spells with optional filters
-export function readSpellList({ level, classId, subclassId, school }: {
-  level?: number; classId?: string; subclassId?: string; school?: string;
+export function readSpellList({ level, classId, subclassId, school, backgroundId }: {
+  level?: number; classId?: string; subclassId?: string; school?: string; backgroundId?: string;
 }) {
   const db = getDnd5eDb();
 
@@ -28,17 +28,20 @@ export function readSpellList({ level, classId, subclassId, school }: {
     conditions.push('s.school_id = ?');
     params.push(school);
   }
-  if (classId && subclassId) {
-    sql += ` INNER JOIN spell_lists sl ON s.id = sl.spell_id`;
-    conditions.push(`(
-      (sl.owner_type = 'class' AND sl.owner_id = ? AND sl.access_type = 'class_list')
-      OR (sl.owner_type = 'subclass' AND sl.owner_id = ?)
-    )`);
-    params.push(classId, subclassId);
-  } else if (classId) {
-    sql += ` INNER JOIN spell_classes sc ON s.id = sc.spell_id`;
-    conditions.push('sc.class_id = ?');
+  if (classId) {
+    const lists = [subclassId
+      ? `EXISTS (SELECT 1 FROM spell_lists WHERE spell_id = s.id AND owner_type = 'class' AND owner_id = ? AND access_type = 'class_list')`
+      : 'EXISTS (SELECT 1 FROM spell_classes WHERE spell_id = s.id AND class_id = ?)'];
     params.push(classId);
+    if (subclassId) {
+      lists.push("EXISTS (SELECT 1 FROM spell_lists WHERE spell_id = s.id AND owner_type = 'subclass' AND owner_id = ?)");
+      params.push(subclassId);
+    }
+    if (backgroundId) {
+      lists.push("EXISTS (SELECT 1 FROM spell_lists WHERE spell_id = s.id AND owner_type = 'background' AND owner_id = ? AND access_type = 'expanded')");
+      params.push(backgroundId);
+    }
+    conditions.push(`(${lists.join(' OR ')})`);
   }
   if (conditions.length > 0) {
     sql += ' WHERE ' + conditions.join(' AND ');
@@ -49,12 +52,13 @@ export function readSpellList({ level, classId, subclassId, school }: {
 }
 
 router.get('/', (req, res) => {
-  const { level, class: classId, subclass: subclassId, school } = req.query;
+  const { level, class: classId, subclass: subclassId, school, background: backgroundId } = req.query;
   res.json(readSpellList({
     level: level === undefined ? undefined : parseInt(String(level), 10),
     classId: classId ? String(classId) : undefined,
     subclassId: subclassId ? String(subclassId) : undefined,
     school: school ? String(school) : undefined,
+    backgroundId: backgroundId ? String(backgroundId) : undefined,
   }));
 });
 

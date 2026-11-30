@@ -26,6 +26,7 @@ class NativeSpellbook extends StatefulWidget {
     required this.detail,
     this.management,
     this.overview = const {},
+    this.notice,
     this.openCasting,
     this.openPreparation,
   });
@@ -36,6 +37,7 @@ class NativeSpellbook extends StatefulWidget {
   final Widget Function(Json) detail;
   final Widget? management;
   final Json overview;
+  final String? notice;
   final ValueChanged<Json>? openCasting;
   final void Function(String, String)? openPreparation;
 
@@ -87,46 +89,87 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
       'prepared' => row['prepared'] == true,
       _ => '${_tier(row)}' == filter,
     };
-    final visible = matches.where((row) => accepts(row, active)).toList()
-      ..sort((a, b) {
-        final rank = _tier(a).compareTo(_tier(b));
-        return rank != 0
-            ? rank
-            : ruleName(
-                a,
-                language: language,
-              ).compareTo(ruleName(b, language: language));
-      });
+    final visible = matches.where((row) => accepts(row, active)).toList();
+    final narrow = MediaQuery.sizeOf(context).width < 640;
+    final title = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        const V4Icon(Icons.auto_awesome_outlined, color: arcane, size: 18),
+        Text(
+          l('法术 (${widget.spells.length})', 'Spells (${widget.spells.length})'),
+          style: v4HeadingStyle(16),
+        ),
+      ],
+    );
+    final castingStats = records(widget.overview['stats']);
+    final searchField = TextField(
+      controller: search,
+      decoration: InputDecoration(
+        labelText: l('搜索法术', 'Search spells'),
+        hintText: l('搜索法术名称或效果说明…', 'Search spells by name or effect…'),
+        prefixIcon: const Icon(Icons.search, size: 17),
+        suffixIcon: search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: l('清除搜索', 'Clear search'),
+                icon: const Icon(Icons.close, size: 17),
+                onPressed: () => setState(search.clear),
+              ),
+      ),
+      onChanged: (_) => setState(() {}),
+    );
+    final chips = Wrap(
+      spacing: 6,
+      runSpacing: 5,
+      children: [
+        for (final entry in filters.entries)
+          if (matches.where((row) => accepts(row, entry.key)).length
+              case final count when count > 0 || active == entry.key)
+            ChoiceChip(
+              key: ValueKey('spellbook-filter-${entry.key}'),
+              label: Text('${entry.value} $count'),
+              shape: const StadiumBorder(),
+              showCheckmark: false,
+              selected: active == entry.key,
+              onSelected: (_) => setState(() => filter = entry.key),
+            ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         V4Panel(
+          padding: EdgeInsets.all(narrow ? 16 : 20),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
-                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                runSpacing: 8,
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  PanelTitle(
-                    Icons.auto_awesome_outlined,
-                    l('法术簿', 'Spellbook'),
-                    color: arcane,
-                  ),
-                  if (widget.overview['count'] case final num count)
-                    Tag(l('$count 项法术', '$count spells')),
-                  for (final stat in records(widget.overview['stats']))
-                    Tag(
-                      '${abilityName('${stat['castingAbility']}', language)} · '
-                      '${l('攻', 'Atk')} ${signed(integer(stat['attackBonus']))} · '
-                      'DC ${stat['dc']}${integer(stat['equipmentBonus']) <= 0 ? '' : " (+${stat['equipmentBonus']})"}',
-                      color: arcane,
+                  title,
+                  if (castingStats.isNotEmpty)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 5,
+                      children: [
+                        for (final stat in castingStats)
+                          Tag(
+                            '${abilityName('${stat['castingAbility']}', language)} · '
+                            '${l('攻', 'Atk')} ${signed(integer(stat['attackBonus']))} · '
+                            'DC ${stat['dc']}${integer(stat['equipmentBonus']) <= 0 ? '' : " (+${stat['equipmentBonus']})"}',
+                            color: arcane,
+                            numeric: true,
+                          ),
+                      ],
                     ),
                 ],
               ),
               if (widget.resources.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                const Divider(height: 26),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -135,53 +178,51 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
                   ],
                 ),
               ],
+              if (widget.notice case final notice?) ...[
+                const SizedBox(height: 10),
+                note(notice, color: brass),
+              ],
               const SizedBox(height: 12),
-              TextField(
-                controller: search,
-                decoration: InputDecoration(
-                  labelText: l('搜索法术', 'Search spells'),
-                  prefixIcon: const Icon(Icons.search, size: 17),
-                  suffixIcon: search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: l('清除搜索', 'Clear search'),
-                          icon: const Icon(Icons.close, size: 17),
-                          onPressed: () => setState(search.clear),
+              if (narrow) ...[
+                searchField,
+                const SizedBox(height: 8),
+                chips,
+              ] else
+                LayoutBuilder(
+                  builder: (context, size) => Row(
+                    spacing: 10,
+                    children: [
+                      Expanded(child: searchField),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: size.maxWidth * .65,
                         ),
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 9),
-              Wrap(
-                spacing: 6,
-                runSpacing: 5,
-                children: [
-                  for (final entry in filters.entries)
-                    if (matches.where((row) => accepts(row, entry.key)).length
-                        case final count when count > 0 || active == entry.key)
-                      ChoiceChip(
-                        key: ValueKey('spellbook-filter-${entry.key}'),
-                        label: Text('${entry.value} $count'),
-                        selected: active == entry.key,
-                        onSelected: (_) => setState(() => filter = entry.key),
+                        child: chips,
                       ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
         if (widget.resources.any((slot) => slot['pact'] == true) ||
             records(widget.overview['notices']).isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           _castingMethods(context),
         ],
         if (widget.management case final management?) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           management,
         ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         if (visible.isEmpty)
-          V4Panel(child: note(l('没有匹配的法术。', 'No matching spells.'))),
+          V4Panel(
+            child: note(
+              widget.spells.isEmpty
+                  ? l('暂无已知法术。', 'No spells yet.')
+                  : l('没有匹配的法术。', 'No matching spells.'),
+            ),
+          ),
         for (final level in levels)
           if (visible.where((row) => _tier(row) == level).toList()
               case final group when group.isNotEmpty)
@@ -205,27 +246,34 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Wrap(
+          child: Row(
             spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              PanelTitle(
-                Icons.circle,
+              const V4Icon(Icons.circle, color: arcane, size: 10),
+              Text(
                 circle(level, language: context.language),
-                color: arcane,
+                style: v4HeadingStyle(14),
               ),
-              Tag('${spells.length}'),
+              V4Text(
+                '(${spells.length})',
+                color: muted,
+                style: v4NumericStyle(12),
+              ),
+              const Spacer(),
               if (regular != null)
-                Tag(
-                  l('普通法术位', 'Regular slots') +
-                      ' ${regular['remaining']}/${regular['total']}',
+                V4Text(
+                  l('剩余环位', 'Slots') +
+                      ' ${regular['remaining']} / ${regular['total']}',
+                  color: arcane,
+                  style: v4NumericStyle(12),
                 ),
             ],
           ),
         ),
+        const Divider(height: 10),
         LayoutBuilder(
           builder: (context, size) {
-            final width = size.maxWidth > 750
+            final width = MediaQuery.sizeOf(context).width >= 768
                 ? (size.maxWidth - 10) / 2
                 : size.maxWidth;
             return Wrap(
@@ -242,6 +290,7 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
             );
           },
         ),
+        const SizedBox(height: 10),
       ],
     );
   }
@@ -255,6 +304,9 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
     final prepared = row['prepared'] == true;
     final summaries = jsonMap(row['summary']);
     final summary = summaries[context.language.isEnglish ? 'en' : 'zh'];
+    final book = jsonMap(row['book']);
+    final fields = jsonMap(book[context.language.isEnglish ? 'en' : 'zh']);
+    final methods = _methodLabels(context, book, slots);
     return V4Panel(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 9),
       child: Column(
@@ -263,24 +315,52 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-            title: Text(ruleName(row, language: context.language)),
+            title: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                Text(
+                  ruleName(row, language: context.language),
+                  key: ValueKey('spellbook-title-$spellId'),
+                ),
+                if (spell['concentration'] == 1)
+                  Tag(l('专注', 'Conc'), color: success),
+                if (spell['ritual'] == 1) Tag(l('仪式', 'Ritual'), color: arcane),
+                if (prepared && level > 0)
+                  Tag(l('已准备', 'Prepared'), color: brass),
+                if (row['unavailable'] == true)
+                  Tag(l('未掌握', 'Unprepared'), color: danger),
+              ],
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
               children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (spell['concentration'] == 1)
-                      Tag(l('专注', 'Concentration'), color: success),
-                    if (spell['ritual'] == 1)
-                      Tag(l('仪式', 'Ritual'), color: arcane),
-                    if (prepared && level > 0)
-                      Tag(l('已准备', 'Prepared'), color: brass),
-                  ],
-                ),
-                if (summary is String && summary.isNotEmpty) Text(summary),
-                if (level > 0 && slots.isNotEmpty)
+                if (fields.isNotEmpty)
+                  Wrap(
+                    spacing: 9,
+                    runSpacing: 4,
+                    children: [
+                      for (final key in ['castingTime', 'range', 'duration'])
+                        if (fields[key] case final String text
+                            when text.isNotEmpty)
+                          V4Text(
+                            text,
+                            color: muted,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                    ],
+                  )
+                else if (summary is String && summary.isNotEmpty)
+                  Text(summary),
+                if (book.isNotEmpty)
+                  V4Text(
+                    methods,
+                    color: muted,
+                    style: const TextStyle(fontSize: 11),
+                  )
+                else if (level > 0 && slots.isNotEmpty)
                   Text(
                     slots
                         .map(
@@ -292,20 +372,64 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
                   ),
               ],
             ),
-            children: [widget.detail(row)],
+            children: [
+              if (fields.isNotEmpty) ...[
+                const Divider(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 7,
+                  children: [
+                    for (final entry in {
+                      'castingTime': l('施法时间', 'Casting time'),
+                      'range': l('距离', 'Range'),
+                      'components': l('成分', 'Components'),
+                      'duration': l('持续时间', 'Duration'),
+                    }.entries)
+                      if (fields[entry.key] case final String value
+                          when value.isNotEmpty)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            V4Text(
+                              entry.value,
+                              color: muted,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            Text(
+                              value,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              widget.detail(row),
+            ],
           ),
-          if (widget.openCasting != null || widget.openPreparation != null)
+          if (widget.openCasting != null || widget.openPreparation != null) ...[
+            const Divider(height: 10),
             Wrap(
+              alignment: WrapAlignment.spaceBetween,
               spacing: 8,
               runSpacing: 5,
               children: [
                 if (widget.openCasting != null && row['unavailable'] != true)
-                  actionButton(
-                    prepared || level == 0
-                        ? l('立即施放', 'Cast')
-                        : l('施放选项', 'Cast options'),
-                    widget.busy ? null : () => widget.openCasting!(row),
-                    primary: true,
+                  FilledButton.icon(
+                    key: ValueKey('spellbook-use-$spellId'),
+                    icon: const Icon(Icons.bolt_outlined, size: 14),
+                    label: Text(
+                      prepared || level == 0
+                          ? l('立即施放', 'Cast')
+                          : l('施放选项', 'Cast options'),
+                    ),
+                    onPressed: widget.busy || row['castUnavailable'] == true
+                        ? null
+                        : () => widget.openCasting!(row),
                   ),
                 if (widget.openPreparation != null)
                   for (final source in jsonList(
@@ -319,11 +443,66 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
                           ? null
                           : () => widget.openPreparation!(source, spellId),
                     ),
+                if (spell['name_en'] case final String english
+                    when !context.language.isEnglish && english.isNotEmpty)
+                  V4Text(
+                    english,
+                    color: muted,
+                    style: const TextStyle(fontSize: 11),
+                  ),
               ],
             ),
+          ],
         ],
       ),
     );
+  }
+
+  String _methodLabels(BuildContext context, Json book, List<Json> slots) {
+    final l = context.l;
+    final options = records(book['methods']);
+    final regular = options.any((row) => row['kind'] == 'regular');
+    final labels = [
+      for (final row in options)
+        switch (row['kind']) {
+          'cantrip' => l('戏法，不消耗法术位', 'Cantrip; no spell slot'),
+          'feature' => l(
+            '特性施放（次数和恢复方式见特性）',
+            'Feature casting (see uses and recovery)',
+          ),
+          'regular' => l(
+            '普通法术位 ${row['remaining']}/${row['total']}',
+            'Regular slots ${row['remaining']}/${row['total']}',
+          ),
+          'pact' => l(
+            '契约位（${row['slotLevel']}环）${row['remaining']}/${row['total']}',
+            'Pact slot (level ${row['slotLevel']}) ${row['remaining']}/${row['total']}',
+          ),
+          'ritual' => l(
+            '仪式（不耗法术位，施法时间 +10 分钟）',
+            'Ritual (no slot; +10 minutes)',
+          ),
+          _ => '',
+        },
+      if (book['specialMethods'] case final List<dynamic> special) ...[
+        for (final method in special)
+          if (pairedRuleText(method, context.language) case final label?) label,
+      ] else ...[
+        for (final slot in slots)
+          if (slot['psionicSorcery'] == true ||
+              slot['shadowDarkness'] == true ||
+              (slot['created'] == true && regular))
+            '${context.language.isEnglish ? slot['labelEn'] : slot['label']} ${context.language.isEnglish ? slot['availabilityEn'] : slot['availability']}',
+      ],
+      for (final mode in jsonList(book['wizardMethods']))
+        mode == 'mastery' ? l('法术精通', 'Spell Mastery') : l('招牌法术', 'Signature'),
+    ].where((label) => label.isNotEmpty).toList();
+    return labels.isEmpty
+        ? l(
+            '当前没有足够环位的法术位。特性施放见法术特性。',
+            'No slot of a sufficient level. See casting methods for feature-based casting.',
+          )
+        : labels.join(' · ');
   }
 
   Widget _castingMethods(BuildContext context) {
@@ -337,10 +516,12 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
       notices.sort((a, b) => '${a['nameEn']}'.compareTo('${b['nameEn']}'));
     }
     return V4Panel(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: ExpansionTile(
+        minTileHeight: 40,
         tilePadding: EdgeInsets.zero,
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        title: Text(l('施法方式', 'Casting methods')),
+        title: V4Text(l('法术特性', 'Casting Features'), color: brass),
         children: [
           if (pact != null) ...[
             Wrap(
@@ -387,7 +568,7 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
         ? l('临时', 'Temp ')
         : '';
     final title = l('$prefix$level 环', '${prefix}L$level');
-    final color = context.v4Color(pact ? brass : arcane);
+    final color = context.v4Color(pact ? violet : arcane);
     return Container(
       key: ValueKey('spellbook-pool-${slot['id']}'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -412,11 +593,12 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
                   onPressed: widget.busy
                       ? null
                       : () => widget.adjust(slot, index < remaining),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 32,
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size.square(18),
+                    minimumSize: const Size.square(18),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  padding: EdgeInsets.zero,
                   icon: Semantics(
                     label: '$title ${index + 1}/$total',
                     child: Container(

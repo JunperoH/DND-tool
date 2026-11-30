@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 F = {'war': 'war--war-priest--lvl1', 'storm': 'tempest--wrath-of-the-storm--lvl1', 'sentinel': 'grave--sentinel-at-death-door--lvl6', 'soul': 'grave--keeper-of-souls--lvl17'}
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -56,12 +56,8 @@ try:
         ready(priest.get_by_label('本回合已在桌上使用攻击动作', exact=False)).check()
         expect(ready(priest.get_by_test_id('quick-attack'), interact=False)).to_be_enabled()
         ready(priest.get_by_label('战争祭司武器', exact=True)).select_option('weapon:longbow')
-        # Physical input avoids a random natural 1/20 when checking reload and a paid final use.
-        ready(priest.get_by_test_id('quick-options')).click()
-        ready(priest.get_by_label('实体骰录入', exact=True)).check()
-        ready(priest.get_by_label('实体骰类型', exact=True)).select_option('attack')
-        ready(priest.get_by_label('命中合计', exact=False)).fill('15')
-        ready(priest.get_by_role('button', name='记录并结算', exact=True)).click()
+        with action_dice(page,[15],field='manual'):
+            ready(priest.get_by_test_id('quick-attack')).click()
         expect(ready(priest.get_by_test_id('quick-result'), interact=False)).to_be_visible(); assert used(war, 'war-priest') == 1
         open_all(page, war)
         expect(ready(priest.get_by_label('战争祭司武器', exact=True), interact=False)).to_have_value('weapon:longbow')
@@ -81,8 +77,9 @@ try:
         ready(wrath.get_by_label('风暴狂怒伤害类型', exact=True)).select_option('thunder')
         ready(wrath.get_by_label('能看见的生物在 5 尺内', exact=False)).check()
         ready(wrath.get_by_label('该类型抗性', exact=True)).check(); ready(wrath.get_by_label('该类型易伤', exact=True)).check()
-        ready(wrath.get_by_label('2d8 合计', exact=False)).fill('15')
-        ready(wrath.get_by_test_id('resolve-storm')).dblclick(); expect(ready(wrath.get_by_test_id('storm-result'), interact=False)).to_be_visible()
+        with action_dice(page,15,field='damage'):
+            ready(wrath.get_by_test_id('resolve-storm')).dblclick()
+        expect(ready(wrath.get_by_test_id('storm-result'), interact=False)).to_be_visible()
         assert used(storm, 'wrath-of-the-storm') == 1 and len(battle(storm)['storms']) == 1
         expect(ready(wrath.get_by_role('button', name='已在目标卡处理', exact=True), interact=False)).to_be_disabled()
         assert record(storm)['current_hp'] == 100

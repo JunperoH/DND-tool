@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 import json
 import os
 import urllib.request
@@ -35,9 +35,11 @@ try:
             expect(ready(form.get_by_test_id('tool-check-preview'), interact=False)).to_contain_text('+6')
             expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
             ready(form.get_by_test_id('tool-check-usable')).check()
-            ready(form.get_by_label(l('录入本次实体骰', 'Enter physical check dice'), exact=True)).check()
-            ready(form.get_by_label(l('原始 d20 点数（1 颗）', 'Raw d20 results (1 dice)'), exact=True)).fill('5')
-            before = read(id)['revision']; button = form.get_by_test_id('roll-ability-check'); assert button.bounding_box()['height'] >= 40; ready(button).dblclick()
+            before = read(id)['revision']
+            button = ready(form.get_by_test_id('roll-ability-check'))
+            assert button.bounding_box()['height'] >= 40
+            with action_dice(page, [5]):
+                button.dblclick()
             result = panel.get_by_test_id('ability-check-result').first
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('15')
             ready(result.get_by_test_id('check-passed')).click()

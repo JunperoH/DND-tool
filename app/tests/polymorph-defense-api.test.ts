@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import {DRUID_FEATURES as F} from '../shared/wild-shape-forms.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
@@ -6,8 +7,8 @@ const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
-async function act(id:number,selection:unknown,status=200,finalize=true){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());let after=await read(id);const pending=combat(after).classState.sorcerer.surge?.polymorphs?.find(r=>r.outcome==='pending-save');if(status===200&&finalize&&pending){after=(await act(id,{ability:'wild-surge-polymorph-resolve',castId:pending.cast.id,rollId:pending.save!.id},200,false)).after;}if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json','pact_slots_used'])assert.equal(after[k],before[k],k);return {after,command};}
-async function pending(roll:number,spellId='misty-step'){const r=await req('/characters','POST',{name:'Sheep acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level:3,max_hp:30,current_hp:21,ability_scores_json:JSON.stringify({str:14,dex:14,con:14,int:10,wis:10,cha:18}),_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level:3}],_features:['font-of-magic','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1'].map(feature_id=>({feature_id,name:feature_id})),_inventory:[{equipment_id:'dagger',quantity:1,is_equipped:1}],_spells:['misty-step','invisibility','shield','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'}))});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);
+async function act(id:number,selection:unknown,status=200,finalize=true){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);let after=await read(id);const pending=combat(after).classState.sorcerer.surge?.polymorphs?.find(r=>r.outcome==='pending-save');if(status===200&&finalize&&pending){after=(await act(id,{ability:'wild-surge-polymorph-resolve',castId:pending.cast.id,rollId:pending.save!.id},200,false)).after;}if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json','pact_slots_used'])assert.equal(after[k],before[k],k);return {after,command};}
+async function pending(roll:number,spellId='misty-step'){const r=await req('/characters','POST',{name:'Sheep acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level:3,max_hp:30,current_hp:21,ability_scores_json:JSON.stringify({str:14,dex:14,con:14,int:10,wis:10,cha:18}),_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level:3}],_features:['font-of-magic','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1'].map(feature_id=>({feature_id,name:feature_id})),_inventory:[{equipment_id:'dagger',quantity:1,is_equipped:1}],_spells:['misty-step','invisibility','shield','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'}))});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);
  await act(id,{ability:'cast-spell',spellId,pool:'regular',slotLevel:2});const castId=combat(await read(id)).classState.sorcerer.surge!.window!.castId;
  await act(id,{ability:'wild-magic-surge',castId,reason:'check',dmRequires:true,roll:1});const source=combat(await read(id)).classState.sorcerer.surge!.records[0].id;
  await act(id,{ability:'wild-surge-roll',id:source,rolls:[roll]});return {id,source};}
@@ -20,11 +21,11 @@ try{
   const source=await sheep(),response=await req('/characters','POST',{name:'Covered elemental',race_id:'human',class_id:'druid',subclass_id:'moon',level:10,max_hp:30,current_hp:21,
    ability_scores_json:'{"str":10,"dex":10,"con":14,"int":10,"wis":18,"cha":10}',_classes:[{class_id:'druid',subclass_id:'moon',level:10}],
    _features:[F.wildShape,F.circleForms,F.combatWildShape,F.elementalShape].map(feature_id=>({feature_id,name:feature_id}))});
-  assert.equal(response.status,201,await response.clone().text());const original=(await response.json()).id;ids.push(original);
+  await assertHttpStatus(response, 201);const original=(await response.json()).id;ids.push(original);
   await act(original,{ability:'wild-shape',formId,timing:'bonus',seen:true,mergeEquipment:true});
   const exported=await(await req(`/characters/${original}/export`)).json(),body=combat(exported.character),originalForm=body.classState.druid.shape!;
   body.classState.polymorph=combat(await read(source)).classState.polymorph;exported.character.combat_state_json=JSON.stringify(body);
-  const imported=await req('/characters/import','POST',exported);assert.equal(imported.status,201,await imported.clone().text());const id=(await imported.json()).id;ids.push(id);
+  const imported=await req('/characters/import','POST',exported);await assertHttpStatus(imported, 201);const id=(await imported.json()).id;ids.push(id);
   const selection={ability:'receive-damage',amount:5,damageType,nonmagicalWeapon};
   const hit=await act(id,selection),after=combat(hit.after);
   assert.equal(after.classState.polymorph,undefined,`${damageType}: sheep must not inherit the covered elemental defense`);
@@ -40,10 +41,10 @@ try{
   ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":14,"cha":18}',
   _classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level:6},{class_id:'rogue',level:5},{class_id:'monk',level:7}],
   _features:['font-of-magic','clockwork-soul--bastion-of-law--lvl6','uncanny-dodge','monk-evasion','slow-fall','deflect-missiles'].map(feature_id=>({feature_id,name:feature_id}))});
- assert.equal(created.status,201,await created.clone().text());const original=(await created.json()).id;ids.push(original);
+ await assertHttpStatus(created, 201);const original=(await created.json()).id;ids.push(original);
  await act(original,{ability:'bastion-of-law',points:3,target:'self',name:'Self',feet:0,visible:true});
  const document=await(await req(`/characters/${original}/export`)).json(),body=combat(document.character);body.classState.polymorph=combat(await read(sheepSource)).classState.polymorph;
- document.character.combat_state_json=JSON.stringify(body);const imported=await req('/characters/import','POST',document);assert.equal(imported.status,201,await imported.clone().text());const id=(await imported.json()).id;ids.push(id);
+ document.character.combat_state_json=JSON.stringify(body);const imported=await req('/characters/import','POST',document);await assertHttpStatus(imported, 201);const id=(await imported.json()).id;ids.push(id);
  const before=await read(id),ward=combat(before).classState.sorcerer.bastion!;
  for(const defense of [{uncannyDodge:true,visibleAttacker:true},{evasion:'passed',dexteritySaveForHalf:true},{mitigation:{kind:'slow-fall',falling:true}},{mitigation:{kind:'deflect-missiles',rangedWeaponHit:true,roll:8}}]){
   await act(id,{ability:'receive-damage',amount:20,damageType:'fire',...defense},400);

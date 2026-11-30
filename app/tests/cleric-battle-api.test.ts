@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -19,7 +20,7 @@ const resource = (record: { feature_resources_json: string }, key: string) => JS
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'temp_hp', 'feature_resources_json', 'spell_slots_used_json']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -28,11 +29,11 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
 }
 async function runtime(id: number, body: unknown) {
   const response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, 200, await response.clone().text()); return response.json();
+  await assertHttpStatus(response, 200); return response.json();
 }
 async function update(id: number, body: unknown) {
   const before = await read(id), response = await req(`/characters/${id}`, 'PUT', body, before.revision);
-  assert.equal(response.status, 200, await response.clone().text()); return read(id);
+  await assertHttpStatus(response, 200); return read(id);
 }
 async function create(features: string[], level = 6, extra = {}) {
   const response = await req('/characters', 'POST', { name: 'Cleric battle API acceptance', race_id: 'human', class_id: 'cleric', level,
@@ -40,7 +41,7 @@ async function create(features: string[], level = 6, extra = {}) {
     _classes: [{ class_id: 'cleric', level }], _features: ['channel-divinity-1-rest', ...features].map((feature_id) => ({ feature_id, name: feature_id })),
     _inventory: [{ equipment_id: 'rapier', quantity: 1, is_equipped: 1 }, { equipment_id: 'longbow', quantity: 1, is_equipped: 1 }], ...extra,
   });
-  assert.equal(response.status, 201, await response.clone().text()); const record = await response.json(); ids.push(record.id); return record.id as number;
+  await assertHttpStatus(response, 201); const record = await response.json(); ids.push(record.id); return record.id as number;
 }
 async function portable(id: number) {
   const copyResponse = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copyResponse.status, 201);

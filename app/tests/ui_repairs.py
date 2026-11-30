@@ -2,6 +2,7 @@
 import json, os, uuid, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from combat_navigation import show_effect_tools
 
 API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001/' not in API and ':5173' not in UI
@@ -33,6 +34,7 @@ try:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(f'{UI}/characters/{cid}?tab=combat', wait_until='networkidle')
         page.get_by_role('tab', name='战斗', exact=True).click()
+        show_effect_tools(page)
         panel = page.get_by_test_id('manual-effects-controls')
         expect(panel).to_be_visible()
         panel.get_by_role('button', name='本回合结束：停止攻击优势', exact=True).click()
@@ -40,11 +42,12 @@ try:
         assert json.loads(api(f'/characters/{cid}')['combat_state_json'])['classState']['effects']['reckless']
         page.reload(wait_until='networkidle')
         page.get_by_role('tab', name='战斗', exact=True).click()
+        show_effect_tools(page)
         expect(panel).to_contain_text('自己的攻击优势已结束')
         panel.get_by_role('button', name='确认新回合：结束鲁莽与闪避，准备首次攻击', exact=True).click()
         expect(panel).to_have_count(0)
         assert not json.loads(api(f'/characters/{cid}')['combat_state_json'])['classState']['effects']['reckless']
-        page.get_by_role('tab', name='装备', exact=True).click()
+        page.get_by_test_id('character-tab-equipment').click()
         sword = next(i for i in character['inventory'] if i['equipment_id'] == 'longsword')
         row = page.get_by_test_id(f'inventory-row-{sword["id"]}')
         row.get_by_role('button', name='修改', exact=True).click()
@@ -58,15 +61,16 @@ try:
         row.get_by_test_id('save-inventory').click()
         expect(page.get_by_test_id('inventory-current-ac')).to_contain_text('13')
         page.reload(wait_until='networkidle')
-        page.get_by_role('tab', name='装备', exact=True).click()
+        page.get_by_test_id('character-tab-equipment').click()
         expect(page.get_by_test_id('inventory-current-ac')).to_contain_text('13')
         saved = api(f'/characters/{cid}')
         assert sum(i['is_equipped'] for i in saved['inventory']) == 1
         other = browser.new_page()
         other.goto(f'{os.environ["OTHER_UI_BASE_URL"]}/characters/{cid}', wait_until='networkidle')
-        other.get_by_role('tab', name='装备', exact=True).click()
+        other.get_by_test_id('character-tab-equipment').click()
         expect(other.get_by_test_id('inventory-current-ac')).to_contain_text('13')
         other.get_by_role('tab', name='战斗', exact=True).click()
+        show_effect_tools(other)
         expect(other.get_by_test_id('manual-effects-controls')).to_have_count(0)
         other.close()
         page.set_viewport_size({'width':390,'height':844})

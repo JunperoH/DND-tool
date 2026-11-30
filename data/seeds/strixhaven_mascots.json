@@ -1,0 +1,126 @@
+[
+  {
+    "id": "art-elemental-mascot",
+    "name_en": "Art Elemental Mascot",
+    "name_zh": "艺元素苑像",
+    "type": "elemental",
+    "size": "Small",
+    "ac": 11,
+    "hp": 18,
+    "hit_dice": "4d6+4",
+    "ability_scores": [6, 13, 12, 8, 11, 15],
+    "passive_perception": 10,
+    "skills": {"performance": 4},
+    "creator_language": true,
+    "damage_resistances": ["cold", "fire"],
+    "damage_immunities": ["poison"],
+    "condition_immunities": ["poisoned"],
+    "special_abilities": [
+      ["Death Burst", "死爆", "On death, each creature within 5 ft. must pass a DC 11 Constitution save or be blinded for 1 minute. A blinded creature repeats the save at the end of each of its turns to end the effect.", "死亡时，5 尺内每个生物进行 DC 11 体质豁免，失败则目盲 1 分钟。受影响的生物每回合结束时重掷，成功即结束目盲。"]
+    ],
+    "actions": [
+      ["Joyful Flare", "欢愉火光", "Melee weapon attack, +3 to hit, reach 5 ft., one target. Hit: 6 (2d4 + 1) fire damage.", "近战武器攻击，命中 +3，触及 5 尺，单一目标。命中后造成 6（2d4 + 1）火焰伤害。"],
+      ["Sorrowful Bolt", "阴郁冰箭", "Ranged weapon attack, +3 to hit, range 30 ft., one target. Hit: 6 (2d4 + 1) cold damage.", "远程武器攻击，命中 +3，射程 30 尺，单一目标。命中后造成 6（2d4 + 1）寒冷伤害。"],
+      ["Captivating Artistry", "迷人巧艺", "One visible creature within 30 ft. must pass a DC 12 Charisma save or be charmed for 1 minute. It repeats the save at the end of each of its turns to end the charm.", "选择 30 尺内一个可见生物。目标进行 DC 12 魅力豁免，失败则被魅惑 1 分钟。目标每回合结束时重掷，成功即结束魅惑。", 1]
+    ]
+  },
+  {
+    "id": "fractal-mascot",
+    "name_en": "Fractal Mascot",
+    "name_zh": "分灵苑像",
+    "type": "construct",
+    "size": "Small",
+    "ac": 12,
+    "hp": 27,
+    "hit_dice": "6d6+6",
+    "ability_scores": [12, 14, 13, 7, 10, 5],
+    "passive_perception": 10,
+    "creator_language": true,
+    "damage_immunities": ["poison"],
+    "condition_immunities": ["poisoned"],
+    "special_abilities": [
+      ["Relative Density", "相对密度", "Moving through creatures or objects costs movement as difficult terrain. Ending a turn inside an object deals 5 (1d10) force damage to the fractal.", "穿过生物或物件时，按困难地形消耗移动力。在物件内结束回合时，分灵受到 5（1d10）力场伤害。"]
+    ],
+    "actions": [
+      ["Quantum Strike", "量子打击", "Melee weapon attack, +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) force damage, or 6 (2d4 + 1) while the fractal is Medium or larger.", "近战武器攻击，命中 +3，触及 5 尺，单一目标。命中后造成 3（1d4 + 1）力场伤害。分灵为中型或更大时改为 6（2d4 + 1）。"]
+    ],
+    "bonus_actions": [
+      ["Augment", "增大", "Increase by one size category, up to Huge. While Medium or larger, the fractal has advantage on Strength checks and saves.", "体型增大一级，最大为巨型。分灵为中型或更大时，力量检定和力量豁免具有优势。"],
+      ["Diminish", "缩减", "Decrease by one size category, down to a minimum height of 1 ft. While Tiny, the fractal has advantage on attack rolls, Dexterity checks, and Dexterity saves.", "体型缩小一级，最低可至 1 尺高。分灵为微型时，攻击检定、敏捷检定和敏捷豁免具有优势。"]
+    ]
+  },
+  {
+    "id": "inkling-mascot",
+    "name_en": "Inkling Mascot",
+    "name_zh": "墨灵苑像",
+    "type": "ooze",
+    "size": "Tiny",
+    "ac": 13,
+    "hp": 18,
+    "hit_dice": "4d4+8",
+    "ability_scores": [10, 16, 14, 6, 7, 11],
+    "speed": {"walk": "10 ft.", "fly": "30 ft.", "hover": true},
+    "passive_perception": 8,
+    "senses": {"blindsight": "60 ft."},
+    "skills": {"stealth": 5},
+    "creator_language": true,
+    "damage_immunities": ["psychic"],
+    "condition_immunities": ["blinded", "charmed", "deafened", "exhaustion", "prone"],
+    "special_abilities": [
+      ["Amorphous", "无定形", "Can pass through a gap as narrow as 1 inch without squeezing.", "可穿过窄至 1 寸的缝隙，无需挤身通过。"]
+    ],
+    "actions": [
+      ["Ink Splash", "溅墨", "Melee weapon attack, +5 to hit, reach 5 ft., one target. Hit: 5 (1d4 + 3) psychic damage.", "近战武器攻击，命中 +5，触及 5 尺，单一目标。命中后造成 5（1d4 + 3）心灵伤害。"],
+      ["Ink Spray", "墨汁喷射", "One creature within 15 ft. must pass a DC 12 Constitution save or be blinded through the end of the inkling's next turn.", "15 尺内一个生物进行 DC 12 体质豁免，失败则目盲，直至墨灵下一回合结束。", 1]
+    ],
+    "bonus_actions": [
+      ["Shadow Stealth", "阴影潜藏", "The inkling takes the Hide action in dim light or darkness.", "处于微光或黑暗中时，墨灵执行躲藏动作。"]
+    ]
+  },
+  {
+    "id": "pest-mascot",
+    "name_en": "Pest Mascot",
+    "name_zh": "害虫苑像",
+    "type": "monstrosity",
+    "size": "Tiny",
+    "alignment": "unaligned",
+    "ac": 13,
+    "natural_armor": true,
+    "hp": 22,
+    "hit_dice": "4d4+12",
+    "ability_scores": [11, 14, 17, 5, 13, 4],
+    "passive_perception": 13,
+    "senses": {"darkvision": "60 ft."},
+    "skills": {"perception": 3},
+    "special_abilities": [
+      ["Regeneration", "再生", "At the start of its turn, the pest regains 5 HP if it has at least 1 HP. Fire damage prevents this recovery at the start of its next turn.", "回合开始时，若害虫至少有 1 点生命值，则恢复 5 点。受到火焰伤害后，下个回合开始时的再生失效。"],
+      ["Spiny Hide", "刺皮", "At the start of its turn, each creature grappling the pest or grappled by it takes 2 (1d4) piercing damage.", "害虫回合开始时，与其处于擒抱关系的每个生物受到 2（1d4）穿刺伤害。"]
+    ],
+    "actions": [
+      ["Bite", "啃咬", "Melee weapon attack, +4 to hit, reach 5 ft., one target. Hit: 4 (1d4 + 2) piercing damage.", "近战武器攻击，命中 +4，触及 5 尺，单一目标。命中后造成 4（1d4 + 2）穿刺伤害。"]
+    ]
+  },
+  {
+    "id": "spirit-statue-mascot",
+    "name_en": "Spirit Statue Mascot",
+    "name_zh": "魂灵塑偶苑像",
+    "type": "construct",
+    "size": "Medium",
+    "alignment": "any alignment",
+    "ac": 14,
+    "natural_armor": true,
+    "hp": 26,
+    "hit_dice": "4d8+8",
+    "ability_scores": [14, 9, 15, 12, 13, 8],
+    "passive_perception": 13,
+    "skills": {"arcana": 5, "history": 5, "perception": 3},
+    "languages": "any languages it knew in life",
+    "special_abilities": [
+      ["Death Burst", "死爆", "At 0 HP, the statue breaks apart. Each creature within 5 ft. must pass a DC 12 Constitution save or take 3 (1d6) radiant damage.", "生命值降至 0 时，雕像碎裂。5 尺内每个生物进行 DC 12 体质豁免，失败则受到 3（1d6）光耀伤害。"]
+    ],
+    "actions": [
+      ["Slam", "猛击", "Melee weapon attack, +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) bludgeoning damage.", "近战武器攻击，命中 +4，触及 5 尺，单一目标。命中后造成 5（1d6 + 2）钝击伤害。"],
+      ["Counsel of the Past", "往昔忠告", "Touch one creature. Within 10 minutes, the creature can add 1d4 to one ability check, rolling it immediately after the d20.", "触碰一个生物。在接下来的 10 分钟内，该生物可在一次属性检定掷出 d20 后立即追加 1d4。", 2]
+    ]
+  }
+]

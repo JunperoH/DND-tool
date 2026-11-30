@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -9,11 +10,11 @@ const combat = (r: {combat_state_json: string}) => readCombatState(r.combat_stat
 const check = (r: {combat_state_json: string}) => combat(r).classState.concentrationChecks.at(-1)!;
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = {type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: before.revision, selection};
-  const response = await req(`/characters/${id}/actions`, 'POST', command); assert.equal(response.status, status, await response.clone().text());
+  const response = await req(`/characters/${id}/actions`, 'POST', command); await assertHttpStatus(response, status);
   if (status !== 200) { const after = await read(id); for (const key of ['revision', 'combat_state_json', 'feature_resources_json', 'current_hp', 'pact_slots_used']) assert.equal(after[key], before[key], `rollback ${key}`); }
   return {record: await response.json(), command};
 }
-async function runtime(id: number, body: unknown) { const r = await req(`/characters/${id}/actions`, 'POST', body); assert.equal(r.status, 200, await r.clone().text()); return r.json(); }
+async function runtime(id: number, body: unknown) { const r = await req(`/characters/${id}/actions`, 'POST', body); await assertHttpStatus(r, 200); return r.json(); }
 async function create(method: 'indomitable' | 'diamond-soul', level: number, genius = false, custom = false) {
   const classId = method === 'indomitable' ? 'fighter' : 'monk';
   const response = await req('/characters', 'POST', {name: 'Concentration reroll acceptance', race_id: 'human', class_id: classId, level: level + 1 + (genius ? 7 : 0),
@@ -21,7 +22,7 @@ async function create(method: 'indomitable' | 'diamond-soul', level: number, gen
     _classes: [{class_id: classId, level}, {class_id: 'warlock', level: 1}, ...(genius ? [{class_id: 'artificer', level: 7}] : [])],
     _features: [{feature_id: method === 'indomitable' ? 'indomitable-1-use' : method, name: method, is_custom: custom ? 1 : 0}, ...(method === 'diamond-soul' ? [{feature_id: 'ki', name: 'Ki'}] : []), ...(genius ? [{feature_id: 'artificer--flash-of-genius--lvl7', name: 'Flash of Genius'}] : [])],
     _spells: [{spell_id: 'hex', spellcasting_source: 'warlock'}]});
-  assert.equal(response.status, 201, await response.clone().text()); const id = (await response.json()).id as number; ids.push(id);
+  await assertHttpStatus(response, 201); const id = (await response.json()).id as number; ids.push(id);
   await action(id, {ability: 'cast-spell', spellId: 'hex', castingClass: 'warlock', pool: 'pact', slotLevel: 1, targetMark: {target: 'Guard', eligibleCreature: true, hexAbility: 'wis'}});
   return id;
 }

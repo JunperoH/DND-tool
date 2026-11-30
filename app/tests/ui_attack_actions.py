@@ -10,7 +10,7 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -35,14 +35,10 @@ def command(id, ability):
 
 def next_turn(id): command(id,'next-turn'); command(id,'start-own-turn')
 
-def physical(control, value, kind='damage', english=False):
-    if control.get_by_test_id('quick-options').get_attribute('aria-expanded') != 'true':
-        ready(control.get_by_test_id('quick-options')).click()
-    ready(control.get_by_label('Physical dice entry' if english else '实体骰录入', exact=True)).check()
-    ready(control.get_by_label('Physical roll kind' if english else '实体骰类型', exact=True)).select_option(kind)
-    for i, number in enumerate(value if isinstance(value,list) else [value]):
-        ready(control.get_by_role('spinbutton').nth(i)).fill(str(number))
-    ready(control.get_by_role('button',name='Record & resolve' if english else '记录并结算',exact=True)).dblclick()
+def resolve_strike(control, value, kind='damage'):
+    totals = value if isinstance(value, list) else [value]
+    with action_dice(control.page, totals, field='manual'):
+        ready(control.get_by_test_id(f'quick-{kind}')).dblclick()
 
 try:
     fighter = create([{'class_id':'fighter','level':11}], ['extra-attack-1','action-surge-1-use'])
@@ -72,7 +68,7 @@ try:
         current=seq.get_by_test_id('sequence-current-strike')
         ready(current.get_by_label('持握方式',exact=True)).select_option('two')
         expect(ready(current.get_by_test_id('quick-damage'), interact=False)).to_contain_text('1d10 +4')
-        physical(current,19,'attack')
+        resolve_strike(current,19,'attack')
         expect(ready(current.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         assert len(state(fighter)['history']) == 1
         page.reload(wait_until='networkidle')
@@ -81,7 +77,7 @@ try:
         expect(ready(current.get_by_label('持握方式',exact=True), interact=False)).to_be_disabled()
         ready(current.get_by_label('本击命中情况',exact=True)).select_option('critical')
         expect(ready(current.get_by_test_id('quick-damage'), interact=False)).to_contain_text('2d10 +4')
-        physical(current,18)
+        resolve_strike(current,18)
         expect(ready(seq, interact=False)).to_contain_text('1/3')
         expect(seq.get_by_role('button',name='第 2 击',exact=True)).to_have_attribute('aria-pressed','true')
         assert len(state(fighter)['history']) == 2
@@ -111,12 +107,12 @@ try:
         current=seq.get_by_test_id('sequence-current-strike')
         ready(current.get_by_label('本击武器或预设',exact=True)).select_option('preset:'+preset_id)
         expect(ready(current.get_by_test_id('quick-damage'), interact=False)).to_contain_text('1d6')
-        physical(current,19,'attack')
+        resolve_strike(current,19,'attack')
         expect(ready(current.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         page.reload(wait_until='networkidle')
         expect(ready(current.get_by_label('本击武器或预设',exact=True), interact=False)).to_have_value('preset:'+preset_id)
         expect(ready(current.get_by_test_id('quick-damage'), interact=False)).to_contain_text('1d6')
-        ready(current.get_by_label('本击命中情况',exact=True)).select_option('hit');physical(current,[10,4])
+        ready(current.get_by_label('本击命中情况',exact=True)).select_option('hit');resolve_strike(current,[10,4])
         expect(ready(seq, interact=False)).to_contain_text('1/2')
         expect(ready(current.get_by_label('本击武器或预设',exact=True), interact=False)).to_have_value('preset:'+preset_id)
         page.reload(wait_until='networkidle')
@@ -153,14 +149,14 @@ try:
         magic=page.get_by_test_id('attack-sequence-magic')
         expect(ready(magic, interact=False)).to_contain_text('战斗魔法')
         expect(ready(magic.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
-        ready(current.get_by_label('本击命中情况',exact=True)).select_option('hit');physical(current,9)
+        ready(current.get_by_label('本击命中情况',exact=True)).select_option('hit');resolve_strike(current,9)
         expect(ready(seq, interact=False)).to_contain_text('2/2')
         ready(magic.get_by_label('确认附赠动作可用',exact=True)).check()
-        physical(magic,18,'attack')
+        resolve_strike(magic,18,'attack')
         expect(ready(magic.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         page.reload(wait_until='networkidle')
         expect(magic.get_by_label('确认附赠动作可用',exact=True)).not_to_be_visible()
-        ready(magic.get_by_label('本击命中情况',exact=True)).select_option('hit');physical(magic,10)
+        ready(magic.get_by_label('本击命中情况',exact=True)).select_option('hit');resolve_strike(magic,10)
         expect(ready(magic.get_by_test_id('sequence-strike-complete'), interact=False)).to_be_visible()
         assert len(state(bard)['history']) == 3
         ready(page.get_by_role('button',name='Switch to English',exact=True)).click()
@@ -188,7 +184,7 @@ try:
         expect(ready(magic.get_by_test_id('sequence-strike-complete'), interact=False)).to_contain_text('miss')
         cast_dialog.get_by_role('button', name='Close cast resolution', exact=True).click()
         history_before = state(knight)['history']
-        ready(page.get_by_role('button', name='Use manual resolution', exact=True)).click()
+        ready(page.get_by_test_id('use-tabletop-resolution')).click()
         expect(page.get_by_test_id('legacy-combat-turns')).to_have_count(0)
         assert state(knight)['turnMode'] == 'manual' and state(knight)['history'] == history_before
         assert not errors,errors

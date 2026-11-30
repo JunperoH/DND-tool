@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """Telepathic Speech connection lifecycle in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -57,14 +57,16 @@ try:
    row=page.get_by_test_id('combat-action-spell:arms-of-hadar');ready(row.get_by_test_id('quick-slot')).select_option('regular:1');expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(row.get_by_test_id('quick-slot')).select_option('psionic:arms-of-hadar');expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_enabled();expect(ready(row.get_by_test_id('psionic-components'), interact=False)).to_be_visible()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(row.get_by_test_id('quick-cast')).click()
    assert used(id)==1;assert state(id)['classState']['spellCasts'][0]['psionicSorcery'];assert all(n==0 for n in json.loads(record(id)['spell_slots_used_json']))
-   open_all(page,id,en);expect(ready(row.get_by_test_id('psionic-cast-receipt'), interact=False)).to_contain_text('1');ready(row.get_by_test_id('psionic-cast-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('psionic-cast-en.png' if en else 'psionic-cast-zh.png')));assert not errors,errors
+   open_all(page,id,en)
+   receipt=show_cast_record(page).get_by_test_id('psionic-cast-receipt')
+   expect(receipt).to_contain_text('1');receipt.scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('psionic-cast-en.png' if en else 'psionic-cast-zh.png')));assert not errors,errors
    material=create(9,subclass_id='aberrant-mind',_classes=[{'class_id':'sorcerer','subclass_id':'aberrant-mind','level':9}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','aberrant-mind--psionic-spells--lvl1','aberrant-mind--psionic-sorcery--lvl6']],_spells=[],_inventory=[{'equipment_id':'rations-1-day','quantity':2}])
    api(f'/characters/{material}','PUT',{'level':10,'_classes':[{'class_id':'sorcerer','subclass_id':'aberrant-mind','level':10}]});action(material,{'ability':'psionic-replace','at':10,'slot':'telekinesis','spell':'legend-lore'})
    open_all(page,material,en);row=page.get_by_test_id('combat-action-spell:legend-lore');ready(row.get_by_test_id('quick-slot')).select_option('psionic:legend-lore');expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(row.get_by_test_id('psionic-material-quantity')).fill('1');expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();ready(row.get_by_test_id('psionic-material-confirm')).check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(row.get_by_test_id('quick-cast')).click()
    assert used(material)==5;assert record(material)['inventory'][0]['quantity']==1
    ready(row.get_by_test_id('quick-slot')).select_option('psionic:legend-lore');expect(row.get_by_test_id('psionic-material-confirm')).not_to_be_checked();expect(ready(row.get_by_test_id('psionic-material-quantity'), interact=False)).to_have_value('0')
-   open_all(page,material,en);receipt=row.get_by_test_id('psionic-cast-receipt');expect(ready(receipt, interact=False)).to_contain_text('Consumed' if en else '已消耗');ready(receipt).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('psionic-material-en.png' if en else 'psionic-material-zh.png')));assert not errors,errors;page.close()
+   open_all(page,material,en);receipt=show_cast_record(page).get_by_test_id('psionic-cast-receipt');expect(ready(receipt, interact=False)).to_contain_text('Consumed' if en else '已消耗');ready(receipt).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('psionic-material-en.png' if en else 'psionic-material-zh.png')));assert not errors,errors;page.close()
   browser.close()
  print('PASS Psionic Sorcery UI: zh/en desktop/mobile point casting, components, no slot payment and refresh')
 finally:

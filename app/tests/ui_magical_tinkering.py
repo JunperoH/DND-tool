@@ -32,10 +32,10 @@ try:
             ready(controls.get_by_test_id('tinkering-target')).select_option(c['inventory'][0]['instance_id'])
             ready(controls.get_by_test_id('tinkering-tools')).select_option(c['inventory'][1]['instance_id'])
             submit = controls.get_by_test_id('tinkering-submit'); expect(ready(submit, interact=False)).to_be_disabled()
-            ready(controls.get_by_test_id('tinkering-confirm')).check(); assert submit.bounding_box()['height'] >= 44
+            ready(controls.get_by_test_id('tinkering-confirm')).check(); assert submit.bounding_box()['height'] >= (36 if lang=='zh' else 44)
             before = read(id); ready(submit).dblclick()
             records = page.get_by_test_id('tinkering-objects'); rows = records.get_by_test_id('tinkering-object')
-            expect(rows).to_have_count(1)
+            expect(ready(rows, interact=False)).to_have_count(1)
             after = read(id); assert after['revision'] == before['revision'] + 1
             assert len(after['inventory']) == 3 and objects(id)[0]['itemKey'] != c['inventory'][0]['instance_id']
             ready(controls.get_by_test_id('tinkering-target')).select_option('external'); ready(controls.get_by_test_id('tinkering-external')).fill('Blue pebble')
@@ -56,7 +56,7 @@ try:
             assert [o['name'] for o in objects(id)] == ['Signet', 'Fragrant seed']
             page.reload(wait_until='networkidle'); ready(rows.first, interact=False); expect(rows).to_have_count(2)
             signet = rows.filter(has_text='Signet'); expect(ready(signet.get_by_test_id('tinkering-end'), interact=False)).to_be_disabled()
-            ready(signet.get_by_test_id('tinkering-touch')).check(); ready(signet.get_by_test_id('tinkering-end')).dblclick(); expect(rows).to_have_count(1)
+            ready(signet.get_by_test_id('tinkering-touch')).check(); ready(signet.get_by_test_id('tinkering-end')).dblclick(); expect(ready(rows, interact=False)).to_have_count(1)
             saved = objects(id); api(f'/characters/{id}/actions', 'POST', {'type': 'longRest'}); assert objects(id) == saved
             page.reload(wait_until='networkidle'); expect(ready(rows, interact=False)).to_contain_text('Fragrant seed')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

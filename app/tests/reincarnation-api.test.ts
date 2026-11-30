@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
@@ -6,11 +7,11 @@ const ids:number[]=[];
 const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(path, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const state=(c:{combat_state_json:string})=>readCombatState(c.combat_state_json).classState.sorcerer.surge!.reincarnation!;
-async function post(id:number,path:string,body:unknown,status=200){const r=await req(`/characters/${id}${path}`,'POST',body);assert.equal(r.status,status,await r.clone().text());return r.json();}
+async function post(id:number,path:string,body:unknown,status=200){const r=await req(`/characters/${id}${path}`,'POST',body);await assertHttpStatus(r, status);return r.json();}
 async function act(id:number,selection:unknown){const c=await read(id);return post(id,'/actions',{type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:c.revision,selection});}
 async function fixture(repeat='once',roll=91,extra={}){
  const r=await req('/characters','POST',{name:'Reincarnate transaction',race_id:'elf',subrace_id:'high-elf',background_id:'acolyte',class_id:'sorcerer',subclass_id:'wild-magic',level:3,max_hp:25,current_hp:20,ability_scores_json:JSON.stringify({str:10,dex:12,con:10,int:11,wis:10,cha:16}),skill_prof_json:'["arcana","perception","insight","religion"]',language_json:'["common","elvish"]',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level:3}],_features:[{feature_id:'fey-ancestry',name:'Fey Ancestry',source_type:'race'},...['font-of-magic','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1'].map(feature_id=>({feature_id,name:feature_id,source_type:'class'}))],_spells:[{spell_id:'misty-step',casting_origin:'class',spellcasting_source:'sorcerer'},{spell_id:'fire-bolt',casting_origin:'feature',spellcasting_source:'wizard',grant_owner_type:'race_trait',grant_owner_id:'cantrip'}],_inventory:[{equipment_id:'dagger',quantity:1,is_equipped:1}],...extra});
- assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);
+ await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);
  await act(id,{ability:'cast-spell',spellId:'misty-step',pool:'regular',slotLevel:2});
  let c=await read(id);await act(id,{ability:'wild-magic-surge',castId:readCombatState(c.combat_state_json).classState.sorcerer.surge!.window!.castId,reason:'check',dmRequires:true,roll:1});
  c=await read(id);const source=readCombatState(c.combat_state_json).classState.sorcerer.surge!.records[0].id;

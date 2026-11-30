@@ -1,7 +1,8 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
-import { readCombatState } from '../shared/combat.js';
+import { readCombatState, type DicePreset } from '../shared/combat.js';
 import { divineStrikeDomains, DIVINE_STRIKE } from '../shared/cleric-weapons.js';
 import { DOMAIN_FEATURES } from '../shared/cleric-domain-effects.js';
 import { newPreset } from '../shared/combat-rolls.js';
@@ -17,7 +18,7 @@ const combat = (record: { combat_state_json: string }) => readCombatState(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'feature_resources_json', 'spell_slots_used_json']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -30,9 +31,10 @@ async function create(feature: string, level = 8, extraFeatures: string[] = []) 
     _classes: [{ class_id: 'cleric', level }], _features: ['channel-divinity-1-rest', feature, ...extraFeatures].map((feature_id) => ({ feature_id, name: feature_id })),
     _inventory: [{ equipment_id: 'rapier', quantity: 1, is_equipped: 1 }],
   });
-  assert.equal(response.status, 201, await response.clone().text()); const record = await response.json(); ids.push(record.id); return record.id as number;
+  await assertHttpStatus(response, 201); const record = await response.json(); ids.push(record.id); return record.id as number;
 }
-const choice = (featureId: string, damageType: 'weapon' | 'radiant' | 'cold' | 'fire' | 'lightning' | 'thunder' | 'poison' | 'psychic', extra = {}): ClassCombatSelection => ({
+type StrikeType = NonNullable<NonNullable<DicePreset['weaponOptions']>['divineStrike']>['damageType'];
+const choice = (featureId: string, damageType: StrikeType, extra = {}): ClassCombatSelection => ({
   ability: 'weapon-roll', weaponId: 'rapier', kind: 'damage', hit: true, divineStrikeCreature: true,
   options: { divineStrike: { featureId, damageType } }, manual: [9, 7], ...extra,
 });
@@ -73,7 +75,7 @@ try {
   const loaded = await read(life); assert.equal(combat(loaded).presets[0].weaponOptions!.divineStrike!.featureId, DIVINE_STRIKE);
   await action(life, choice(DIVINE_STRIKE, 'radiant', { presetId: preset.id }));
   const low = await create(DIVINE_STRIKE, 7); await action(low, choice(DIVINE_STRIKE, 'radiant'), 400);
-  console.log('Divine Strike API: 8 domains, rollback, retry/stale revision, copy/export/import, own-turn/rest reset, maximized critical and saved combinations passed');
+  console.log(`Divine Strike API: ${divineStrikeDomains.length} domains, rollback, retry/stale revision, copy/export/import, own-turn/rest reset, maximized critical and saved combinations passed`);
 } finally {
   for (const id of ids.reverse()) await req(`/characters/${id}`, 'DELETE');
 }

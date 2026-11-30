@@ -27,8 +27,7 @@ export function DefenseControls({ ability, character, zh, busy, onAction }: Prop
   const [options, setOptions] = useState<DamageOptions>({ damageType: deflect ? 'piercing' : reaction ? 'bludgeoning' : undefined });
   const resolution = useCombatResolution(character, busy, onAction);
   const event = combat.classState.events.find((entry) => entry.id === resolution.lastId);
-  const invalid = !amount.trim() || !Number.isInteger(Number(amount)) || Number(amount) < 1 || Number(amount) > 100000
-    || (false && (true));
+  const invalid = !amount.trim() || !Number.isInteger(Number(amount)) || Number(amount) < 1 || Number(amount) > 100000;
   const disabled = busy || (reaction && cannotAct(character, combat)) || invalid || !confirmed || character.life_status === 'dead' || (reaction && (combat.classState.reactionUsed || (character.current_hp ?? 0) <= 0));
   const common = { ...options, amount: Number(amount), critical, relentless: options.relentless ?? true };
   const selection: DefenseSelection = ability === 'deflect-missiles' ? { ...common, ability, rangedWeaponHit: true, catchMissile }

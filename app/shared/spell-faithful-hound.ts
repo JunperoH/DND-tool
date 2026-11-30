@@ -81,6 +81,7 @@ export function faithfulHoundControls(character: CharacterRecord, combat: Combat
   const canBite = !record.ended && !pending && casterTurn && window !== undefined &&
     record.skippedTurn !== window && record.lastBite?.turn !== window;
   const {cast, ...effect} = record;
+  void cast;
   return {...effect, canBite, pending, canRecordOwnTurn:manual && !record.ended && !canBite && !pending, canClose:!!record.ended && !pending,
     dismissActions:record.ended ? [] : faithfulHoundDismissActions(character,combat)};
 }

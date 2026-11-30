@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -13,7 +14,7 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
   const before = await read(id);
   const command = { type: 'resolveClassAction', selection, requestId: crypto.randomUUID(), expectedRevision: before.revision };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'feature_resources_json', 'current_hp']) assert.equal(after[field], before[field]);
@@ -25,7 +26,7 @@ async function create(classId: string, level: number, features: string[]) {
     max_hp: 100, current_hp: 100, ability_scores_json: '{"str":14,"dex":18,"con":14,"int":10,"wis":16,"cha":18}',
     _classes: [{ class_id: classId, level }], _features: features.map((feature_id) => ({ feature_id, name: feature_id })),
     _inventory: [{ equipment_id: 'quarterstaff', quantity: 1 }] });
-  assert.equal(response.status, 201, await response.clone().text());
+  await assertHttpStatus(response, 201);
   const character = await response.json(); ids.push(character.id); return character.id as number;
 }
 const effects = (record: { combat_state_json: string }) => JSON.parse(record.combat_state_json).selfEffects as Array<{ id: string; name: string; conditions: string[]; expiry: { remaining: number } | null }>;
@@ -99,7 +100,7 @@ try {
   const legacyResponse = await req('/characters', 'POST', { name: 'Legacy paladin', class_id: 'paladin', level: 14, max_hp: 40, current_hp: 40,
     ability_scores_json: '{"str":14,"dex":10,"con":14,"int":10,"wis":10,"cha":18}',
     _features: [{ feature_id: 'cleansing-touch', name: 'Cleansing Touch' }] });
-  assert.equal(legacyResponse.status, 201, await legacyResponse.clone().text());
+  await assertHttpStatus(legacyResponse, 201);
   const legacy = await legacyResponse.json(); ids.push(legacy.id);
   assert.equal(JSON.parse(legacy.feature_resources_json)['rule:paladin:cleansing-touch'].max, 4, 'legacy primary class supports counters without a class relation');
   await action(legacy.id, { ability: 'cleansing-touch', target: 'other', targetName: 'Ally', spellName: 'Fear', willingAndTouched: true });

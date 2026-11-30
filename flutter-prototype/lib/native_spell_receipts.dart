@@ -3,120 +3,9 @@ import 'package:flutter/material.dart';
 import 'character.dart';
 import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
+import 'native_spell_result_actions.dart';
 import 'native_ui.dart';
 import 'theme.dart';
-
-class _SaveTargetDraft {
-  String name = '';
-}
-
-Future<Json?> spellRollTargets(BuildContext context, Json cast, Json profile) {
-  final language = context.language;
-  final l = language.text;
-  final twin = jsonList(cast['twinTargets']).whereType<String>().toList();
-  final self = profile['selfOnly'] == true;
-  final readOnly = self || twin.isNotEmpty;
-  final drafts = [_SaveTargetDraft()];
-  final charmed = cast['charmed'] == true;
-  var eligible = false, notCharmer = false;
-  return settlementDialog(
-    context,
-    title: l('补录本次施法的豁免目标', 'Add saving throw targets for this cast'),
-    submit: l('记录目标豁免', 'Record saving throw targets'),
-    fields: (refresh) => [
-      note(
-        l(
-          '使用本次施法的 ${abilities[profile['ability']] ?? ''}豁免 DC ${profile['dc']}。',
-          'Use this cast’s ${abilityName('${profile['ability']}', language)} saving throw DC of ${profile['dc']}.',
-        ),
-      ),
-      if (self)
-        note(
-          l(
-            '豁免目标 · ${cast['casterName']}',
-            'Saving throw target · ${cast['casterName']}',
-          ),
-        )
-      else if (twin.isNotEmpty)
-        note(
-          l(
-            '原双生目标 · ${twin.join('、')}',
-            'Original Twinned Spell targets · ${twin.join(', ')}',
-          ),
-        )
-      else
-        for (final (index, draft) in drafts.indexed) ...[
-          settlementInput(
-            l('目标 ${index + 1}', 'Target ${index + 1}'),
-            (value) {
-              draft.name = value.trim();
-              eligible = false;
-              notCharmer = false;
-              refresh();
-            },
-            key: ObjectKey(draft),
-            initial: draft.name,
-          ),
-          if (drafts.length > 1)
-            actionButton(
-              l('移除目标 ${index + 1}', 'Remove target ${index + 1}'),
-              () {
-                drafts.remove(draft);
-                eligible = false;
-                refresh();
-              },
-            ),
-        ],
-      if (!readOnly && drafts.length < 40)
-        actionButton(l('再加一个豁免目标', 'Add another saving throw target'), () {
-          drafts.add(_SaveTargetDraft());
-          eligible = false;
-          refresh();
-        }),
-      settlementCheck(
-        l(
-          '所列目标在效果范围内，需要进行本次豁免',
-          'The listed targets are in the area and must make this save',
-        ),
-        eligible,
-        (value) {
-          eligible = value;
-          refresh();
-        },
-      ),
-      if (charmed)
-        settlementCheck(
-          l(
-            '所列目标不违反我的魅惑限制',
-            'None of these targets is the source of my Charmed condition',
-          ),
-          notCharmer,
-          (value) {
-            notCharmer = value;
-            refresh();
-          },
-        ),
-    ],
-    selection: () {
-      final targets = self
-          ? ['${cast['casterName'] ?? ''}']
-          : twin.isNotEmpty
-          ? twin
-          : drafts.map((draft) => draft.name).toList();
-      if (!eligible ||
-          charmed && !notCharmer ||
-          targets.any((name) => name.isEmpty) ||
-          targets.map((name) => name.toLowerCase()).toSet().length !=
-              targets.length)
-        return null;
-      return {
-        'targets': targets,
-        'eligibleTargets': true,
-        'targetNotCharmer': notCharmer,
-      };
-    },
-  );
-}
 
 class NativeSpellDamageExtras extends StatelessWidget {
   const NativeSpellDamageExtras({
@@ -195,25 +84,50 @@ class NativeSpellDamageExtras extends StatelessWidget {
                 'Healing was applied to ${damage['healingTarget']}’s sheet.',
               ),
             )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (canEmpower)
-                  actionButton(
-                    l(
-                      '强效治疗 · 选择重掷骰',
-                      'Empowered Healing · Choose dice to reroll',
-                    ),
-                    busy ? null : () => _empowerHealing(context, healing),
-                  ),
-                actionButton(
-                  l('确认预设治疗已落实', 'Confirm preset healing applied'),
-                  busy ? null : () => _applyHealing(context),
+          else ...[
+            if (canEmpower && damage['healingEmpowered'] != true)
+              NativeHealingReroll<(int, int)>(
+                key: ValueKey((
+                  cast['id'],
+                  index,
+                  damage['id'],
+                  damage['healingRevision'],
+                )),
+                dice: {
+                  for (final (partIndex, part) in healing.indexed)
+                    for (final (dieIndex, die) in records(part['dice']).indexed)
+                      if (die['rerolled'] != true)
+                        (partIndex, dieIndex): l(
+                          '${ruleName(part, language: language)} · 第 ${dieIndex + 1} 颗 · ${die['value']}',
+                          '${ruleName(part, language: language)} · Die ${dieIndex + 1} · ${die['value']}',
+                        ),
+                },
+                description: l(
+                  '强效治疗 · 消耗 1 术法点重掷这里选定的治疗骰。',
+                  'Empowered Healing · Spend 1 sorcery point to reroll the selected healing dice.',
                 ),
-              ],
+                confirmation: l(
+                  '所选是这次法术的原始治疗骰，治疗尚未应用',
+                  'These are the just-rolled healing dice for this spell. Healing has not been applied.',
+                ),
+                action: l('花费 1 点术法点并重掷', 'Use Empowered Healing'),
+                busy: busy,
+                language: language,
+                onReroll: (dice) => command('empower-preset-healing', {
+                  ...reference,
+                  'expectedHealingRevision': damage['healingRevision'],
+                  'spellHealingDice': true,
+                  'stillResolving': true,
+                  'dice': [
+                    for (final (part, die) in dice) {'part': part, 'die': die},
+                  ],
+                }),
+              ),
+            actionButton(
+              l('确认预设治疗已落实', 'Confirm preset healing applied'),
+              busy ? null : () => _applyHealing(context),
             ),
+          ],
         ],
         if (objects.isNotEmpty || canDamageObject) ...[
           const Divider(),
@@ -294,74 +208,6 @@ class NativeSpellDamageExtras extends StatelessWidget {
     );
     if (context.mounted && result != null)
       await command('spell-preset-healing-applied', {
-        ...reference,
-        'expectedHealingRevision': damage['healingRevision'],
-        ...result,
-      });
-  }
-
-  Future<void> _empowerHealing(BuildContext context, List<Json> parts) async {
-    final l = context.l;
-    final selected = <(int, int)>{};
-    var confirmed = false;
-    final result = await settlementDialog(
-      context,
-      title: l('强效治疗 · 重掷治疗骰', 'Empowered Healing · Reroll healing dice'),
-      submit: l('花费 1 点术法点并重掷', 'Spend 1 sorcery point and reroll'),
-      fields: (refresh) => [
-        for (final (partIndex, part) in parts.indexed) ...[
-          note('${ruleName(part)} · d${part['sides']}'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (dieIndex, die) in records(part['dice']).indexed)
-                FilterChip(
-                  label: Text(
-                    l(
-                      '第 ${dieIndex + 1} 颗 · ${die['value']}',
-                      'Die ${dieIndex + 1} · ${die['value']}',
-                    ),
-                  ),
-                  selected: selected.contains((partIndex, dieIndex)),
-                  onSelected: die['rerolled'] == true
-                      ? null
-                      : (value) {
-                          if (value) {
-                            selected.add((partIndex, dieIndex));
-                          } else {
-                            selected.remove((partIndex, dieIndex));
-                          }
-                          refresh();
-                        },
-                ),
-            ],
-          ),
-        ],
-        settlementCheck(
-          l(
-            '所选是这次法术的原始治疗骰，治疗尚未应用',
-            'These are the original dice for this spell. The healing has not been applied',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
-      ],
-      selection: () =>
-          confirmed && selected.isNotEmpty && selected.length <= 100
-          ? {
-              'spellHealingDice': true,
-              'stillResolving': true,
-              'dice': [
-                for (final (part, die) in selected) {'part': part, 'die': die},
-              ],
-            }
-          : null,
-    );
-    if (context.mounted && result != null)
-      await command('empower-preset-healing', {
         ...reference,
         'expectedHealingRevision': damage['healingRevision'],
         ...result,

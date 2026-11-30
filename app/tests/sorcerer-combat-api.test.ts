@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -18,7 +19,7 @@ const points = (record: { feature_resources_json: string }) => JSON.parse(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'temp_hp', 'feature_resources_json', 'spell_slots_used_json']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -27,11 +28,11 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
 }
 async function runtime(id: number, body: unknown) {
   const response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, 200, await response.clone().text()); return response.json();
+  await assertHttpStatus(response, 200); return response.json();
 }
 async function update(id: number, body: unknown) {
   const before = await read(id), response = await req(`/characters/${id}`, 'PUT', body, before.revision);
-  assert.equal(response.status, 200, await response.clone().text()); return read(id);
+  await assertHttpStatus(response, 200); return read(id);
 }
 async function create(level = 7, extra = {}) {
   const response = await req('/characters', 'POST', { name: 'Sorcerer API acceptance', race_id: 'human', class_id: 'sorcerer', level,
@@ -40,7 +41,7 @@ async function create(level = 7, extra = {}) {
     _spells: ['thunderwave', 'healing-word', 'fire-bolt'].map((spell_id) => ({ spell_id, spellcasting_source: 'sorcerer' })),
     _inventory: [{ equipment_id: 'rapier', quantity: 1, is_equipped: 1 }], ...extra,
   });
-  assert.equal(response.status, 201, await response.clone().text()); const record = await response.json(); ids.push(record.id); return record.id as number;
+  await assertHttpStatus(response, 201); const record = await response.json(); ids.push(record.id); return record.id as number;
 }
 async function turn(id: number) { await action(id, { ability: 'next-turn' }); await action(id, { ability: 'start-own-turn' }); }
 const make = (level = 1): ClassCombatSelection => ({ ability: 'create-spell-slot', level, bonusAvailable: true });
@@ -48,7 +49,7 @@ const convert = (pool: 'regular' | 'pact' | 'created', level = 1, allowOverflow 
 async function portable(id: number) {
   const copied = await (await req(`/characters/${id}/copy`, 'POST')).json(); assert.ok(copied.id); ids.push(copied.id);
   const document = await (await req(`/characters/${id}/export`)).json();
-  const response = await req('/characters/import', 'POST', document); assert.equal(response.status, 201, await response.clone().text());
+  const response = await req('/characters/import', 'POST', document); await assertHttpStatus(response, 201);
   const imported = await response.json(); ids.push(imported.id); return [copied.id, imported.id] as number[];
 }
 try {
@@ -171,7 +172,7 @@ try {
   const nineteen = await create(19); await action(nineteen, make(5)); assert.equal(points(await runtime(nineteen, { type: 'shortRest' })).used, 7);
   const unconscious = await create(); await runtime(unconscious, { type: 'takeDamage', amount: 100 }); await action(unconscious, make(), 400);
   const legacy = combat(await read(unconscious));
-  const old = await req(`/characters/${unconscious}`, 'PUT', { combat_state_json: JSON.stringify({ ...legacy, classState: Object.fromEntries(Object.entries(legacy.classState).filter(([key]) => key !== 'sorcerer')) }) }, (await read(unconscious)).revision); assert.equal(old.status, 200, await old.clone().text());
+  const old = await req(`/characters/${unconscious}`, 'PUT', { combat_state_json: JSON.stringify({ ...legacy, classState: Object.fromEntries(Object.entries(legacy.classState).filter(([key]) => key !== 'sorcerer')) }) }, (await read(unconscious)).revision); await assertHttpStatus(old, 200);
   assert.equal(state(await read(unconscious)).createdSlots.length, 5, 'legacy combat records acquire empty pools');
   console.log('Sorcerer API: atomic conversions/created-slot payments, retry/stale requests, base/pact independence, copy/export/import, typed presets, rest restoration/expiry, Divine Soul recovery/replay/persistence and source/level gates passed');
 } finally {

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -14,7 +15,7 @@ async function act(id: number, selection: ClassCombatSelection, expected = 200) 
   const before = await get(id);
   const command = { type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: before.revision, selection };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) {
     const after = await get(id);
     assert.equal(after.revision, before.revision); assert.equal(after.combat_state_json, before.combat_state_json);

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,7 @@ const latest = (c: {combat_state_json: string}) => state(c).classState.customAtt
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before, 'failed command rolls back all character state');
   return response.json();
 }
@@ -20,12 +21,12 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 async function create(extra: Record<string, unknown> = {}) {
   const r = await req('/characters', 'POST', {name: 'Custom attack API', race_id: 'human', class_id: 'fighter', level: 2, max_hp: 40, current_hp: 40,
     ability_scores_json: '{"str":14,"dex":14,"con":14,"int":18,"wis":14,"cha":14}',
     _classes: [{class_id: 'fighter', level: 2}], _features: [{feature_id: 'action-surge-1-use', name: 'Action Surge'}], ...extra});
-  assert.equal(r.status, 201, await r.clone().text()); const c = await r.json(); ids.push(c.id); return c;
+  await assertHttpStatus(r, 201); const c = await r.json(); ids.push(c.id); return c;
 }
 const preset = () => ({...newPreset(), name: 'Custom bolt', attack: true, attackAbility: 'int' as const, attackProficiency: true, attackBonus: 1,
   parts: [makePart({id: 'base', name: 'Base', damageType: 'lightning', count: 1, die: 6, bonus: 2, ability: 'int'}),
@@ -58,7 +59,7 @@ try {
   assert.deepEqual(state(await read(id)).classState.customAttacks, state(c).classState.customAttacks);
   for (const mode of ['copy', 'import']) {
     const response = mode === 'copy' ? await req(`/characters/${id}/copy`, 'POST') : await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json());
-    assert.equal(response.status, 201, await response.clone().text()); const copied = await response.json(); ids.push(copied.id);
+    await assertHttpStatus(response, 201); const copied = await response.json(); ids.push(copied.id);
     assert.deepEqual(state(await read(copied.id)).classState.customAttacks, state(c).classState.customAttacks);
   }
   c = await save(id, [p]); await action(id, attack, 400); await next(id);

@@ -21,10 +21,22 @@ def create(roll=91,shared=False):
     id=c['id'];ids.append(id);action(id,{'ability':'cast-spell','spellId':'misty-step','pool':'regular','slotLevel':2});cast=combat(id)['classState']['sorcerer']['surge']['window']['castId'];action(id,{'ability':'wild-magic-surge','castId':cast,'reason':'check','dmRequires':True,'roll':1});source=combat(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[roll]});return id
 def open_all(page,id,en):
     page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click()
-def click(page,button,suffix):
+def click(page,button,suffix,status=200):
     with page.expect_response(lambda r:r.url.endswith(suffix) and r.request.method=='POST') as response:ready(button).click()
-    assert response.value.status==200,response.value.text()
+    assert response.value.status==status,response.value.text()
     return response.value.json()
+def soul_roll(page,button,roll,status):
+    def supply_roll(route):
+        body=route.request.post_data_json
+        assert body['type']=='soul' and body['choice']['body']=={'kind':'roll'}
+        body['choice']['body']['roll']=roll
+        route.continue_(post_data=json.dumps(body))
+    page.route('**/reincarnation',supply_roll,times=1)
+    try:
+        return click(page,button,'/reincarnation',status)
+    finally:
+        page.unroute('**/reincarnation',supply_roll)
+
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
@@ -36,9 +48,13 @@ try:
    dm=en and width==1440
    if dm:
     ready(soul.get_by_test_id('reincarnation-body-mode')).select_option('dm');ready(soul.get_by_test_id('reincarnation-race')).select_option('dwarf');ready(soul.get_by_test_id('reincarnation-subrace')).select_option('hill-dwarf');ready(soul.get_by_test_id('reincarnation-body-ruling')).fill('DM: hill dwarf adult body')
+    click(page,soul.get_by_test_id('reincarnation-soul-save'),'/reincarnation')
    else:
-    ready(soul.get_by_test_id('reincarnation-die')).fill('101');expect(ready(soul.get_by_test_id('reincarnation-soul-save'), interact=False)).to_be_disabled();ready(soul.get_by_test_id('reincarnation-die')).fill('80')
-   click(page,soul.get_by_test_id('reincarnation-soul-save'),'/reincarnation');body=page.get_by_test_id('reincarnation-body');expect(ready(body.get_by_test_id('reincarnation-frozen'), interact=False)).to_contain_text('DM:' if dm else '80');expect(ready(body.get_by_test_id('reincarnation-frozen'), interact=False)).to_contain_text('Hill Dwarf' if dm else ('Human' if en else '人类'));open_all(page,id,en);expect(ready(body.get_by_test_id('reincarnation-frozen'), interact=False)).to_contain_text('DM:' if dm else '80')
+    before_choice=read(id)
+    soul_roll(page,soul.get_by_test_id('reincarnation-soul-save'),101,400)
+    assert read(id)['revision']==before_choice['revision']
+    soul_roll(page,soul.get_by_test_id('reincarnation-soul-save'),80,200)
+   body=page.get_by_test_id('reincarnation-body');expect(ready(body.get_by_test_id('reincarnation-frozen'), interact=False)).to_contain_text('DM:' if dm else '80');expect(ready(body.get_by_test_id('reincarnation-frozen'), interact=False)).to_contain_text('Hill Dwarf' if dm else ('Human' if en else '人类'));open_all(page,id,en);expect(ready(body.get_by_test_id('reincarnation-frozen'), interact=False)).to_contain_text('DM:' if dm else '80')
    expect(page.get_by_test_id('reincarnation-soul')).to_have_count(0);expect(ready(body.get_by_test_id('reincarnation-preview'), interact=False)).to_be_disabled();ready(body.get_by_test_id('reincarnation-review-skills').locator('input[data-source-id="arcana"]')).check();ready(body.get_by_test_id('reincarnation-review-confirm')).check()
    preview=click(page,body.get_by_test_id('reincarnation-preview'),'/reincarnation/preview');assert not preview['ready'];expect(ready(body.get_by_test_id('reincarnation-finish'), interact=False)).to_be_disabled()
    for group in preview['groups']:

@@ -10,7 +10,7 @@ ids = []
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 features = ['wild-shape-cr-1-4-or-below-no-flying-or-swim-speed', 'moon--combat-wild-shape--lvl2', 'moon--circle-forms--lvl2', 'extra-attack-1']
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -18,8 +18,9 @@ def api(path, method='GET', body=None):
 def record(id): return api(f'/characters/{id}')
 def state(id): return json.loads(record(id)['combat_state_json'])
 def act(id, selection): return api(f'/characters/{id}/actions', 'POST', {'type':'resolveClassAction', 'requestId':str(uuid.uuid4()), 'expectedRevision':record(id)['revision'], 'selection':selection})
-def save(page, button):
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response: ready(button).click()
+def save(page, button, rolls=None):
+    with action_dice(page, rolls), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+        ready(button).click()
     assert response.value.status==200, response.value.text()
 def open_all(page, id, en=False):
     page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_role('button', name='All' if en else '全部', exact=True)).click()
@@ -35,50 +36,48 @@ try:
         page=browser.new_page(viewport={'width':1440,'height':1000}); page.add_init_script("localStorage.setItem('dnd-language','zh')")
         errors=[]; page.on('pageerror',lambda e:errors.append(str(e)))
         open_all(page,id); natural=page.get_by_test_id('natural-actions'); bite=page.get_by_test_id('natural-'+bite_id)
-        ready(natural.get_by_label('形态攻击目标',exact=True)).fill('守卫甲'); ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('20')
-        save(page,bite.get_by_role('button',name='命中 +5',exact=True))
+        ready(natural.get_by_label('形态攻击目标',exact=True)).fill('守卫甲')
+        save(page,bite.get_by_role('button',name='命中 +5',exact=True), [20])
         assert state(id)['classState']['attacks']['normalUsed']
-        open_all(page,id); expect(page.get_by_test_id('sequence-natural-strike')).to_have_count(1)
-        ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('3, 4'); save(page,bite.get_by_role('button',name='暴击伤害',exact=True))
+        open_all(page,id); show_turns(page); expect(page.get_by_test_id('sequence-natural-strike')).to_be_visible()
+        save(page,bite.get_by_role('button',name='暴击伤害',exact=True), [3, 4])
         expect(ready(natural.get_by_test_id('natural-action-economy'), interact=False)).to_contain_text('1/2')
-        ready(natural.get_by_label('形态攻击目标',exact=True)).fill('守卫乙'); ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('4')
-        save(page,bite.get_by_role('button',name='命中伤害',exact=True))
+        ready(natural.get_by_label('形态攻击目标',exact=True)).fill('守卫乙')
+        save(page,bite.get_by_role('button',name='命中伤害',exact=True), [4])
         expect(ready(bite.get_by_role('button',name='命中伤害',exact=True), interact=False)).to_be_disabled()
         expect(ready(natural.get_by_role('button',name='开始多重攻击',exact=True), interact=False)).to_be_disabled()
         assert len([s for s in state(id)['classState']['attacks']['action']['strikes'] if s['damageId']])==2
         act(id, {'ability':'haste-receive', 'caster':'Scene caster', 'remainingSeconds':60, 'willingSelfAndSpellResolved':True, 'concentrationMaintained':True})
         open_all(page, id)
         ready(natural.get_by_label('形态攻击目标',exact=True)).fill('加速攻击目标')
-        ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('4')
         ready(natural.get_by_label('形态攻击来源',exact=True)).select_option('haste')
         expect(ready(bite.get_by_role('button',name='命中伤害',exact=True), interact=False)).to_be_disabled()
-        ready(natural.get_by_label('已确认该额外动作本回合可用',exact=True)).check(); save(page,bite.get_by_role('button',name='命中伤害',exact=True))
+        ready(natural.get_by_label('已确认该额外动作本回合可用',exact=True)).check(); save(page,bite.get_by_role('button',name='命中伤害',exact=True), [4])
         assert len(state(id)['classState']['attacks']['action']['strikes'])==1
         expect(ready(bite.get_by_role('button',name='命中伤害',exact=True), interact=False)).to_be_disabled()
         act(id,{'ability':'next-turn'}); open_all(page,id)
         ready(page.get_by_role('button',name='反应',exact=True)).click(); expect(natural).to_have_count(1)
         ready(natural.get_by_label('形态攻击来源',exact=True)).select_option('reaction')
-        ready(natural.get_by_label('形态攻击目标',exact=True)).fill('逃离的守卫'); ready(natural.get_by_label('形态攻击实体骰',exact=True)).fill('20')
+        ready(natural.get_by_label('形态攻击目标',exact=True)).fill('逃离的守卫')
         expect(ready(bite.get_by_role('button',name='命中 +5',exact=True), interact=False)).to_be_disabled()
         ready(natural.get_by_label('已确认可见敌人离开触及，且满足机会攻击触发条件',exact=True)).check()
         ready(natural.get_by_label('目标是生物',exact=True)).uncheck(); expect(ready(bite.get_by_role('button',name='命中 +5',exact=True), interact=False)).to_be_disabled()
         ready(natural.get_by_label('目标是生物',exact=True)).check()
-        save(page,bite.get_by_role('button',name='命中 +5',exact=True)); assert state(id)['classState']['reactionUsed']
+        save(page,bite.get_by_role('button',name='命中 +5',exact=True), [20]); assert state(id)['classState']['reactionUsed']
         # A new context loses all local checkboxes but the paid reaction hit remains available.
         en=browser.new_context(viewport={'width':390,'height':844}); en.add_init_script("localStorage.setItem('dnd-language','en')")
         mobile=en.new_page(); mobile.on('pageerror',lambda e:errors.append(str(e))); open_all(mobile,id,True)
         mn=mobile.get_by_test_id('natural-actions'); mb=mobile.get_by_test_id('natural-'+bite_id)
-        expect(ready(mb, interact=False)).to_contain_text('d20 = 20'); ready(mn.get_by_label('Physical form attack dice',exact=True)).fill('2, 4')
+        expect(ready(mb, interact=False)).to_contain_text('d20 = 20')
         damage=mb.get_by_role('button',name='Critical damage',exact=True); expect(ready(damage, interact=False)).to_be_enabled()
         ready(damage).focus(); expect(damage).to_be_focused()
         top=mobile.get_by_test_id('character-tab-combat').bounding_box(); box=damage.bounding_box()
         assert box['y'] >= top['y']+top['height'] and box['height']>=44
         assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Mobile overflow'
         mobile.screenshot(path=str(artifacts/'druid-opportunity-mobile-en.png'))
-        save(mobile,damage); assert state(id)['history'][0]['total']==10 and state(id)['history'][0]['critical']
+        save(mobile,damage, [2, 4]); assert state(id)['history'][0]['total']==10 and state(id)['history'][0]['critical']
         ready(mn.get_by_label('Form attack source',exact=True)).select_option('reaction')
         ready(mn.get_by_label('Form attack target',exact=True)).fill('Another guard')
-        ready(mn.get_by_label('Physical form attack dice',exact=True)).fill('12')
         ready(mn.get_by_label('Confirmed a visible enemy is leaving reach and an opportunity attack is triggered',exact=True)).check()
         expect(ready(mb.get_by_role('button',name='Attack +5',exact=True), interact=False)).to_be_disabled()
         assert record(id)['current_hp']==21 and not errors, errors

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
 import {surgeCastingFailure} from '../shared/surge-cast-failure.js';
@@ -8,7 +9,7 @@ const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 async function act(id:number,selection:unknown,status=200){
  const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};
- const result=await req(`/characters/${id}/actions`,'POST',command);assert.equal(result.status,status,await result.clone().text());
+ const result=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(result, status);
  const after=await read(id);if(status!==200)assert.equal(after.combat_state_json,before.combat_state_json);
  return {after,command};
 }
@@ -20,7 +21,7 @@ async function create(controlled=false,armor=false,rage=false,selected=false){
  if(selected){state.classState.sorcerer.surge.records[0].rolls=[85];state.classState.sorcerer.surge.records[0].choice=0;}
  const response=await req('/characters','POST',{name:'Blocked surge acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level:rage?4:3,max_hp:30,current_hp:21,spell_slots_used_json:'[0,0,0,0,0,0,0,0,0]',ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',
  _classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level:3},...(rage?[{class_id:'barbarian',level:1}]:[])],_features:[{feature_id:'wild-magic--wild-magic-surge--lvl1',name:'Surge'},...(rage?[{feature_id:'rage',name:'Rage'}]:[])],_inventory:armor?[{equipment_id:'chain-mail',quantity:1,is_equipped:1}]:[],combat_state_json:JSON.stringify(state)});
- assert.equal(response.status,201,await response.clone().text());const id=(await response.json()).id;ids.push(id);return {id,source};
+ await assertHttpStatus(response, 201);const id=(await response.json()).id;ids.push(id);return {id,source};
 }
 try{
  const pairs=[[7,'fireball'],[9,'magic-missile'],[13,'confusion'],[19,'grease'],[45,'levitate'],[63,'fog-cloud'],[77,'polymorph'],[85,'mirror-image'],[87,'fly']] as const;

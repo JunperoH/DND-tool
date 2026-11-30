@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -55,17 +55,31 @@ try:
     ready(page.get_by_test_id('movement-controls').locator(':scope > summary')).click();panel=page.get_by_test_id('dimension-companion-controls');ready(panel.locator(':scope > summary')).click()
     ready(panel.get_by_test_id('dimension-find-caster')).click();ready(panel.get_by_test_id('dimension-caster')).select_option(str(caster));ready(panel.get_by_test_id('dimension-companion-cast')).select_option(cast_id)
     button=panel.get_by_test_id('dimension-companion-resolve');expect(ready(button, interact=False)).to_be_disabled()
+    valid_fields={}
+    invalid_fields={}
     if mode=='bastion':
-     ready(panel.get_by_test_id('companion-bastion')).select_option('2');dice=panel.get_by_test_id('companion-bastion-dice');ready(dice).fill('8');ready(panel.get_by_test_id('dimension-companion-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();dice.press('End');dice.press('Space');dice.press('8');expect(ready(dice, interact=False)).to_have_value('8 8')
+     ready(panel.get_by_test_id('companion-bastion')).select_option('2')
+     valid_fields[('defense','bastion','rolls')]=[8,8]
+     invalid_fields[('defense','bastion','rolls')]=[8]
     elif grave:
-     ready(panel.get_by_test_id('strength-grave-enable')).check();ready(panel.get_by_test_id('strength-grave-rolls')).fill('21');ready(panel.get_by_test_id('dimension-companion-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('strength-grave-rolls')).fill('20' if mode=='grave-pass' else '1')
+     ready(panel.get_by_test_id('strength-grave-enable')).check()
+     valid_fields[('defense','strengthGrave','rolls')]=[20 if mode=='grave-pass' else 1]
+     invalid_fields[('defense','strengthGrave','rolls')]=[21]
     else:
      ready(panel.get_by_test_id('companion-'+mode)).check();ready(panel.get_by_test_id('dimension-companion-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('companion-defense-source')).fill('Companion force defense')
     expect(panel.get_by_test_id('dimension-companion-confirm')).not_to_be_checked();ready(panel.get_by_test_id('dimension-companion-confirm')).check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
+    if invalid_fields:
+     before=record(companion)
+     with action_fields(page,invalid_fields), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as rejected:
+      ready(button).click()
+     assert rejected.value.status==400,rejected.value.text()
+     assert record(companion)['revision']==before['revision'] and record(caster)['revision']==caster_before['revision']
+    with action_fields(page,valid_fields), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+     ready(button).click()
     assert response.value.status==200,response.value.text();c=state(companion);receipt=c['classState']['dimensionDoorArrivals'][0];source=state(caster)['classState']['spellCasts'][0]['dimensionDoor'];actual=8 if mode=='bastion' else 16 if grave else 0 if mode=='immune' else 48
     assert not source['companionPending'] and source['companionResolution']==receipt['resolution'];assert receipt['resolution']['damage']==actual
-    assert record(companion)['current_hp']==(1 if mode=='grave-pass' else 0 if mode=='grave-fail' else 100-actual)
+    hp=record(companion)['current_hp']
+    assert hp==(1 if mode=='grave-pass' else 0 if mode=='grave-fail' else 100-actual), (mode,hp,receipt['resolution'])
     assert c['concentration']==('' if mode=='grave-fail' else 'invisibility');assert len(c['classState']['concentrationChecks'])==(0 if mode in ['grave-fail','immune'] else 1)
     if mode=='bastion':
      assert c['classState']['sorcerer']['bastion']['remaining']==1;assert json.loads(record(companion)['feature_resources_json'])['rule:sorcerer:font-of-magic']['used']==3

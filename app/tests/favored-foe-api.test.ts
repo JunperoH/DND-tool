@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import { FAVORED_FOE as FF, FAVORED_FOE_CHOICE, FAVORED_FOE_RESOURCE as RESOURCE } from '../shared/ranger-feature-choice.js';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ const combat = (record: { combat_state_json: string }) => readCombatState(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'feature_resources_json', 'spell_slots_used_json', 'pact_slots_used']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -33,9 +34,9 @@ async function create(){
  ability_scores_json:'{"str":14,"dex":14,"con":14,"int":12,"wis":18,"cha":18}',_classes:[{class_id:'ranger',level:6},{class_id:'warlock',level:2}],
  _features:[{feature_id:FF,name:'宿怨',name_en:'Favored Foe'}],_rule_choices:[choice],_inventory:[{equipment_id:'rapier',quantity:1}],
  _spells:[{spell_id:'eldritch-blast',spellcasting_source:'warlock',is_prepared:1}]});
- assert.equal(response.status,201,await response.clone().text());const id=(await response.json()).id;ids.push(id);return id;
+ await assertHttpStatus(response, 201);const id=(await response.json()).id;ids.push(id);return id;
 }
-async function put(id:number,patch:unknown){const before=await read(id);const response=await req(`/characters/${id}`,'PUT',patch,before.revision);assert.equal(response.status,200,await response.clone().text());return read(id);}
+async function put(id:number,patch:unknown){const before=await read(id);const response=await req(`/characters/${id}`,'PUT',patch,before.revision);await assertHttpStatus(response, 200);return read(id);}
 try {
  const id=await create();assert.equal(resource(await read(id)).max,3);
  const attack=await action(id,{...weapon(),kind:'attack',manual:[20]} as ClassCombatSelection);
@@ -49,11 +50,11 @@ try {
  const edited=combat(await read(id));edited.classState.favoredFoe!.firstDamageTurn=null;edited.classState.usedThisTurn=[];edited.history[0].favoredFoe!.die=8;
  const kept=await put(id,{combat_state_json:JSON.stringify(edited)});assert.equal(combat(kept).history[0].favoredFoe!.die,6);assert.ok(combat(kept).classState.usedThisTurn.includes(FF));
  await action(id,weapon({favoredFoe:{mode:'damage',markId:fid,firstHitThisTurn:true},manual:[5,3]}),400);
- const exported=await(await req(`/characters/${id}/export`)).json(), imported=await req('/characters/import','POST',exported);assert.equal(imported.status,201,await imported.clone().text());const copy=(await imported.json()).id;ids.push(copy);
+ const exported=await(await req(`/characters/${id}/export`)).json(), imported=await req('/characters/import','POST',exported);await assertHttpStatus(imported, 201);const copy=(await imported.json()).id;ids.push(copy);
  assert.deepEqual(combat(await read(copy)).classState.favoredFoe,first.classState.favoredFoe);assert.equal(resource(await read(copy)).used,1);
  await next(copy);await action(copy,weapon({favoredFoe:{mode:'damage',markId:fid,firstHitThisTurn:true},manual:[5,3]}));assert.equal(resource(await read(copy)).used,1);
- const short=await req(`/characters/${copy}/actions`,'POST',{type:'shortRest'});assert.equal(short.status,200,await short.clone().text());assert.equal(combat(await read(copy)).classState.favoredFoe!.state,'ended');assert.equal(resource(await read(copy)).used,1);
- const long=await req(`/characters/${copy}/actions`,'POST',{type:'longRest'});assert.equal(long.status,200,await long.clone().text());assert.equal(resource(await read(copy)).used,0);
+ const short=await req(`/characters/${copy}/actions`,'POST',{type:'shortRest'});await assertHttpStatus(short, 200);assert.equal(combat(await read(copy)).classState.favoredFoe!.state,'ended');assert.equal(resource(await read(copy)).used,1);
+ const long=await req(`/characters/${copy}/actions`,'POST',{type:'longRest'});await assertHttpStatus(long, 200);assert.equal(resource(await read(copy)).used,0);
  const old=combat(await read(copy));old.classState.favoredFoe!.state='active';old.classState.favoredFoe!.remainingSeconds=60;old.concentration=FF;old.concentrationCastId=fid;
  const nonResurrected=combat(await put(copy,{combat_state_json:JSON.stringify(old)}));assert.equal(nonResurrected.classState.favoredFoe!.state,'ended');assert.equal(nonResurrected.concentration,'');
  await next(id);await action(id,{ability:'end-favored-foe',markId:fid});assert.equal(combat(await read(id)).concentration,'');assert.equal(resource(await read(id)).used,1);

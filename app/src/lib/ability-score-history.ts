@@ -1,9 +1,9 @@
-import { applyFeatBonuses, applyLevelChoiceBonuses, applyRacialBonuses } from '@/engine/ability-scores'
-import { ABILITY_KEYS, parseJson, type AbilityKey, type AbilityScores, type LevelChoice } from '@/engine/types'
-import { api, type CharacterRecord } from './api'
-import { restoreCharacterDocument } from './character-document'
-import { featAbilityIncreases } from './feat-prerequisites'
-import { getDefaultRacialBonuses } from './racial'
+import { applyFeatBonuses, applyLevelChoiceBonuses, applyRacialBonuses } from '../engine/ability-scores.js'
+import { ABILITY_KEYS, parseJson, type AbilityKey, type AbilityScores, type LevelChoice } from '../engine/types.js'
+import { api, type CharacterRecord, type FeatSummary, type RaceSummary } from './api.js'
+import { restoreCharacterDocument } from './character-document.js'
+import { featAbilityIncreases } from './feat-prerequisites.js'
+import { getDefaultRacialBonuses } from './racial.js'
 
 type Advancement = { classId: string; level: number }
 type AbilityScoreSource =
@@ -20,7 +20,17 @@ export function readAbilityScoreHistory(character: CharacterRecord) {
   return { draft, initial }
 }
 
-export async function loadAbilityScoreHistory(character: CharacterRecord, build: ReturnType<typeof readAbilityScoreHistory>) {
+interface AbilityHistoryRules {
+  race(id: string): Promise<RaceSummary | null>
+  feat(id: string): Promise<FeatSummary | null>
+}
+
+const webHistoryRules: AbilityHistoryRules = {
+  race: (id) => api.getRace(id, { allSources: true }),
+  feat: (id) => api.getFeat(id, { allSources: true }),
+}
+
+export async function loadAbilityScoreHistory(character: CharacterRecord, build: ReturnType<typeof readAbilityScoreHistory>, rules = webHistoryRules) {
   const { draft, initial } = build
   const choices: LevelChoice[] = character.levelChoices.map(row => ({
     classId: row.class_id,
@@ -43,12 +53,12 @@ export async function loadAbilityScoreHistory(character: CharacterRecord, build:
     ...character.features.flatMap(row => row.source_type === 'feat' && row.feature_id ? [row.feature_id] : []),
   ])
   const raceRequest = initial && character.race_id && draft.racialBonusMode !== 'tasha'
-    ? api.getRace(character.race_id, { allSources: true }).catch(() => null) : null
+    ? rules.race(character.race_id).catch(() => null) : null
   const [race, feats] = await Promise.all([
     raceRequest,
     Promise.all([...featIds].map(async id => ({
       id,
-      feat: await api.getFeat(id, { allSources: true }).catch(() => null),
+      feat: await rules.feat(id).catch(() => null),
     }))),
   ])
   const missingRules = Boolean(raceRequest && !race) || feats.some(({ feat }) => !feat)

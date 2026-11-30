@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { newPreset } from '../src/lib/combat-presets.js';
@@ -16,7 +17,7 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
   const before = await read(id);
   const command = { type: 'resolveClassAction', selection, requestId: crypto.randomUUID(), expectedRevision: before.revision };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'feature_resources_json', 'current_hp']) assert.equal(after[field], before[field]);
@@ -31,9 +32,9 @@ async function create(classes:Array<{class_id:string;level:number;subclass_id?:s
     ability_scores_json:'{"str":18,"dex":16,"con":14,"int":18,"wis":14,"cha":18}',_classes:classes,
     _features:features.map(feature_id=>({feature_id,name:feature_id})),_spells:spells.map(spell_id=>({spell_id,is_prepared:1})),
     _inventory:[{equipment_id:'rapier',quantity:1,is_equipped:1},{equipment_id:'dagger',quantity:1}]});
-  assert.equal(response.status,201,await response.clone().text());const c=await response.json();ids.push(c.id);return c.id as number;
+  await assertHttpStatus(response, 201);const c=await response.json();ids.push(c.id);return c.id as number;
 }
-async function runtime(id:number, command:unknown){const r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,200,await r.clone().text());return r.json();}
+async function runtime(id:number, command:unknown){const r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, 200);return r.json();}
 try {
   const f=await create([{class_id:'fighter',level:11}],['extra-attack-1','action-surge-1-use'],[]);
   const started=await action(f,{ability:'start-attack-action',source:'normal',actionAvailable:true});assert.equal(state(started.record).action!.strikes.length,3);

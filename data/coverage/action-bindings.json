@@ -261,6 +261,13 @@
       "minimumClassLevel": 2
     },
     {
+      "featureId": "death--divine-strike--lvl8",
+      "classId": "cleric",
+      "ability": "divine-strike",
+      "baseCategory": "other",
+      "minimumClassLevel": 8
+    },
+    {
       "featureId": "divine-intervention",
       "classId": "cleric",
       "ability": "divine-intervention",

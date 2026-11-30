@@ -49,12 +49,14 @@ try:
             expect(ready(fighter, interact=False)).to_contain_text('0/0'); expect(ready(fighter, interact=False)).to_contain_text(l('战士', 'Fighter'))
             expect(ready(fighter, interact=False)).to_contain_text(l('当前职业不可用', 'class unavailable'))
             expect(page.get_by_test_id('hit-dice-allocation')).to_have_count(0)
-            ready(wizard.get_by_label(l('骰点', 'Roll'), exact=True)).fill('4')
-            wizard.get_by_role('button').evaluate("el => { el.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:1})); el.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:2})); }")
+            with page.expect_response(lambda response: response.request.method=='POST' and response.request.post_data_json.get('type')=='spendHitDie') as spent:
+                wizard.get_by_role('button').evaluate("el => { el.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:1})); el.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:2})); }")
+            roll=spent.value.request.post_data_json['roll']
+            assert 1<=roll<=6
             expect(ready(wizard, interact=False)).to_contain_text('1/2')
-            paid = record(id); assert paid['hit_dice_used'] == 16 and paid['current_hp'] == 16
+            paid = record(id); assert paid['hit_dice_used'] == 16 and paid['current_hp'] == 12 + roll
             history = json.loads(paid['combat_state_json'])['history'][0]
-            assert history['formula'] == '1d6 + 2' and history['total'] == 6
+            assert history['formula'] == '1d6 + 2' and history['total'] == roll + 2
             # Commit the first rest but replace its response with an error. The same preview must retry exactly once.
             requests = []
             def uncertain(route):

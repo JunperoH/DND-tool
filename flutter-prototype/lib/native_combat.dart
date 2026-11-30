@@ -25,6 +25,7 @@ import 'native_cavalcade.dart';
 import 'native_class_actions.dart';
 import 'native_combat_actions.dart';
 import 'native_combat_activity.dart';
+import 'native_combat_resources.dart';
 import 'native_combat_workspace.dart';
 import 'native_movement.dart';
 import 'native_self_effects.dart';
@@ -52,6 +53,8 @@ import 'native_winding_path.dart';
 import 'native_spell_settlement.dart';
 import 'native_cast_settlement.dart';
 import 'native_spell_cast.dart';
+import 'native_target_mark.dart';
+import 'native_spell_preparation.dart';
 import 'native_spellbook.dart';
 import 'native_storm_fury.dart';
 import 'native_trance.dart';
@@ -77,7 +80,8 @@ enum _WorkspaceMode { rules, use, cast, effects, rest, saves }
 
 class _SpellDraft {
   String? source, metamagic;
-  String targets = '';
+  bool editTargets = false;
+  final options = SpellCastOptionsDraft();
 }
 
 class NativeCombat extends StatefulWidget {
@@ -95,6 +99,12 @@ class NativeCombat extends StatefulWidget {
     this.spellbook = false,
     this.openSpellbook,
     this.openCombat,
+    this.restRequest = 0,
+    this.checkRequest,
+    this.sheetLayout,
+    this.onInitiative,
+    this.overviewStats,
+    this.battleVisible = true,
   });
   final RulesClient engine;
   final Json character;
@@ -105,7 +115,13 @@ class NativeCombat extends StatefulWidget {
   final RunAction repairSorcererLearning;
   final VoidCallback editCharacter;
   final VoidCallback? openSpellbook, openCombat;
-  final bool busy, spellbook;
+  final VoidCallback? onInitiative;
+  final Character? overviewStats;
+  final Widget Function(Widget overview, Widget content, Json view)?
+  sheetLayout;
+  final bool busy, spellbook, battleVisible;
+  final int restRequest;
+  final ({int sequence, String skill})? checkRequest;
   @override
   State<NativeCombat> createState() => _NativeCombatState();
 }
@@ -113,18 +129,29 @@ class NativeCombat extends StatefulWidget {
 class _NativeCombatState extends State<NativeCombat> {
   late Future<dynamic> combat = _load();
   String? castId;
+  bool _compactCast = false;
   final slots = <String, String>{};
   final spellDrafts = <String, _SpellDraft>{};
-  int hpAmount = 0;
-  int actionTab = 1;
-  bool favoritesOnly = false;
+  int hpAmount = 5;
+  bool tempOpen = false;
+  int tempAmount = 0;
+  bool _spellManagementOpen = false;
+  PreparationShortcut? _preparationShortcut;
+  final _preparationAnchors = {'wizard': GlobalKey(), 'artificer': GlobalKey()};
   bool manageResources = false;
   bool replaceTempHp = false;
   _CombatDock dock = _CombatDock.resources;
-  (_WorkspaceMode, String)? workspace;
+  late (_WorkspaceMode, String)? workspace = widget.restRequest > 0
+      ? (_WorkspaceMode.rest, '')
+      : null;
   final pins = <String>[];
+  final concentrationDock = GlobalKey();
+  int hunterCheckRequest = 0;
+  bool battleVisited = false;
+  bool spellbookVisited = false;
 
   DesktopLanguage get language => context.language;
+  bool get showingBattle => widget.battleVisible && !widget.spellbook;
   bool get _isArtificer => records(
     widget.character['classes'],
   ).any((row) => row['class_id'] == 'artificer');
@@ -142,19 +169,61 @@ class _NativeCombatState extends State<NativeCombat> {
       body: selection,
     ),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _rememberTabs();
+    if (widget.checkRequest != null) _showChecksDock();
+  }
+
+  void _rememberTabs() {
+    battleVisited = battleVisited || showingBattle;
+    spellbookVisited = spellbookVisited || widget.spellbook;
+  }
+
   @override
   void didUpdateWidget(NativeCombat oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _rememberTabs();
     if (widget.character['revision'] != oldWidget.character['revision'])
       combat = _load();
+    if (widget.restRequest > 0 && widget.restRequest != oldWidget.restRequest)
+      workspace = (_WorkspaceMode.rest, '');
+    if (widget.checkRequest != null &&
+        widget.checkRequest != oldWidget.checkRequest) {
+      hunterCheckRequest = 0;
+      _showChecksDock();
+    }
+  }
+
+  void _showChecksDock() {
+    dock = _CombatDock.checks;
+    workspace = null;
+  }
+
+  void _openHunterCheck() {
+    setState(() {
+      _showChecksDock();
+      hunterCheckRequest++;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = concentrationDock.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: .2);
+    });
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: combat,
     builder: (context, snapshot) {
-      if (snapshot.hasError)
-        return V4Panel(
+      final view = jsonMap(snapshot.data);
+      final updating = snapshot.connectionState != ConnectionState.done;
+      final overview = _overview(view, updating);
+      final layout = widget.sheetLayout;
+      final Widget content;
+      if (snapshot.hasError) {
+        content = V4Panel(
           child: note(
             l(
               '战斗状态加载失败：${snapshot.error}',
@@ -163,129 +232,200 @@ class _NativeCombatState extends State<NativeCombat> {
             color: danger,
           ),
         );
-      if (!snapshot.hasData) return const LinearProgressIndicator();
-      final view = jsonMap(snapshot.data);
-      final updating = snapshot.connectionState != ConnectionState.done;
+      } else if (!snapshot.hasData) {
+        content = const LinearProgressIndicator();
+      } else if (layout != null) {
+        content = Stack(
+          children: [
+            if (battleVisited)
+              Visibility(
+                key: const ValueKey('retained-battle'),
+                visible: showingBattle,
+                maintainState: true,
+                child: _combatContent(view, updating, spellbook: false),
+              ),
+            if (spellbookVisited)
+              Visibility(
+                key: const ValueKey('retained-spellbook'),
+                visible: widget.spellbook,
+                maintainState: true,
+                child: _combatContent(view, updating, spellbook: true),
+              ),
+          ],
+        );
+      } else if (showingBattle || widget.spellbook) {
+        content = _combatContent(view, updating, spellbook: widget.spellbook);
+      } else {
+        content = const SizedBox.shrink();
+      }
+      if (layout != null) {
+        final panel = !snapshot.hasData || snapshot.hasError
+            ? Visibility(
+                visible: showingBattle || widget.spellbook,
+                child: content,
+              )
+            : content;
+        return layout(overview, panel, view);
+      }
+      if (widget.spellbook || !snapshot.hasData || snapshot.hasError)
+        return content;
+      return Column(children: [overview, const SizedBox(height: 10), content]);
+    },
+  );
+
+  Widget _combatContent(Json view, bool updating, {required bool spellbook}) {
+    final classActions = jsonMap(view['classActions']);
+    if (spellbook) {
       final casts = records(view['casts']);
       final currentCast =
           casts.where((cast) => cast['id'] == castId).firstOrNull ??
           casts.firstOrNull;
-      final surge = jsonMap(
-        jsonMap(jsonMap(view['classActions'])['sorcerer'])['surge'],
-      );
-      final reincarnation = jsonMap(surge['reincarnation']);
-      final eyes = NativeEyesOfTheDark(
-        view: jsonMap(view['eyesOfTheDark']),
-        command: widget.command,
-        busy: widget.busy,
-      );
-      if (widget.spellbook) {
-        return Column(
-          children: [
-            _surgeAfterCast(view, surge),
-            _pendingLightning(view),
-            eyes,
-            _spellList(view, currentCast, updating),
-          ],
-        );
-      }
+      final book = _spellList(view, currentCast, updating);
+      if (widget.openCombat != null) return book;
       return Column(
         children: [
-          _health(view),
-          const SizedBox(height: 10),
-          NativeSavingThrowRibbon(
-            plan: jsonMap(view['savingThrows']),
-            command: widget.command,
-            busy: widget.busy || updating,
-            openAdvanced: _openSaves,
-            shortcutsEnabled:
-                workspace == null ||
-                workspace?.$1 != _WorkspaceMode.saves &&
-                    MediaQuery.sizeOf(context).width >= 1200,
+          _surgeAfterCast(
+            view,
+            jsonMap(jsonMap(classActions['sorcerer'])['surge']),
           ),
-          const SizedBox(height: 10),
-          NativeCombatLayout(
-            close: _closeWorkspace,
-            workspace: _workspace(view, updating),
-            actions: Column(
-              children: [
-                NativeDeathSaves(
-                  view: view,
-                  busy: widget.busy,
-                  command: widget.command,
-                  action: widget.action,
-                ),
-                if (reincarnation.isNotEmpty)
-                  NativeReincarnation(
-                    character: widget.character,
-                    state: reincarnation,
-                    engine: widget.engine,
-                    busy: widget.busy,
-                    commit: widget.reincarnate,
-                  ),
+          _pendingLightning(view),
+          NativeEyesOfTheDark(
+            view: jsonMap(view['eyesOfTheDark']),
+            command: widget.command,
+            busy: widget.busy,
+          ),
+          book,
+        ],
+      );
+    }
+    final busy = widget.busy || updating;
+    final druid = jsonMap(classActions['druid']);
+    final shapeLimits = jsonMap(
+      jsonMap(classActions['druidControls'])['limits'],
+    );
+    final retainedShape =
+        jsonMap(druid['shape']).isNotEmpty && shapeLimits['enabled'] == false;
+    return Column(
+      children: [
+        NativeCombatLayout(
+          active: showingBattle,
+          close: _closeWorkspace,
+          workspace: _workspace(view, updating),
+          actions: Column(
+            children: [
+              NativeDeathSaves(
+                view: view,
+                busy: busy,
+                command: widget.command,
+                action: widget.action,
+              ),
+              ..._combatNotices(view, busy),
+              _actionList(view, busy),
+              if (retainedShape) ...[
                 const SizedBox(height: 12),
                 V4Panel(
-                  child: Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
+                  key: const ValueKey('combat-retained-wild-shape'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 9,
                     children: [
-                      ChoiceChip(
-                        label: Text(l('施法结算', 'Cast resolution')),
-                        selected: actionTab == 0,
-                        onSelected: (_) => setState(() => actionTab = 0),
-                      ),
-                      ChoiceChip(
-                        label: Text(l('行动与法术', 'Actions & spells')),
-                        selected: actionTab == 1,
-                        onSelected: (_) => setState(() => actionTab = 1),
-                      ),
-                      ChoiceChip(
-                        label: Text(l('职业动作', 'Class actions')),
-                        selected: actionTab == 2,
-                        onSelected: (_) => setState(() => actionTab = 2),
-                      ),
+                      PanelTitle(Icons.pets_outlined, l('荒野形态', 'Wild Shape')),
+                      _wildShape(view, busy: busy),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (actionTab == 0) ...[
-                  _surgeAfterCast(view, surge),
-                  _pendingLightning(view),
-                  _castHistory(casts, currentCast),
-                  const SizedBox(height: 12),
-                  NativeDimensionDoor(
-                    key: ValueKey(widget.character['id']),
-                    character: widget.character,
-                    view: view,
-                    readCandidates: () async => jsonMap(
-                      await widget.engine.call(
-                        '/desktop/combat/${widget.character['id']}/dimension-door',
-                      ),
-                    ),
-                    readReview: (cast) async => jsonMap(
-                      await widget.engine.call(
-                        '/characters/${widget.character['id']}/dimension-door-migration/${Uri.encodeComponent(cast)}',
-                      ),
-                    ),
-                    command: widget.command,
-                    busy: widget.busy,
-                  ),
-                ],
-                if (actionTab == 1) ...[
-                  _presetBar(view, showFavorites: false),
-                  _actionList(view),
-                ],
-                if (actionTab == 2) _features(view),
               ],
-            ),
-            dock: _tacticalDock(view, updating),
+            ],
           ),
-        ],
-      );
-    },
-  );
+          dockHeader: _tacticalHeader(view, updating),
+          dockContent: _tacticalContent(view, updating),
+        ),
+      ],
+    );
+  }
 
-  Widget _tacticalDock(Json view, bool updating) {
+  List<Widget> _combatNotices(Json view, bool busy) {
+    final attire = jsonMap(view['armorNotice']);
+    final stealth = records(attire['stealth']);
+    final restriction =
+        attire[context.language.isEnglish ? 'spellIssueEn' : 'spellIssue'];
+    final tracked = view['turnMode'] == 'tracked';
+    final encounter = jsonMap(jsonMap(view['initiative'])['encounter']);
+    return [
+      if (restriction is String || stealth.isNotEmpty) ...[
+        V4Panel(
+          key: const ValueKey('combat-armor-notice'),
+          padding: const EdgeInsets.all(12),
+          borderColor: danger,
+          surfaceColor: warningSurface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              PanelTitle(
+                Icons.shield_outlined,
+                l('当前装备限制', 'Current armor effects'),
+              ),
+              if (restriction is String) ...[
+                note(restriction, color: ink),
+                note(
+                  l(
+                    '力量／敏捷相关的攻击、检定和豁免具有劣势；其他优势仍可与之抵消。',
+                    'STR/DEX attacks, checks and saves have disadvantage; other advantage still cancels it.',
+                  ),
+                  color: ink,
+                ),
+              ],
+              if (stealth.isNotEmpty)
+                note(
+                  l(
+                    '敏捷（隐匿）劣势：${stealth.map((row) => row['name']).join('、')}',
+                    'Dexterity (Stealth) disadvantage: ${stealth.map((row) => row['nameEn']).join(', ')}',
+                  ),
+                  color: ink,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      if (tracked) ...[
+        V4Panel(
+          key: const ValueKey('combat-tracked-notice'),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          borderColor: warning,
+          surfaceColor: warningSurface,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              note(
+                encounter.isEmpty
+                    ? l(
+                        '此角色启用了旧版回合追踪。',
+                        'This character uses legacy turn tracking.',
+                      )
+                    : l(
+                        '当前处于旧版回合追踪模式；切换后保留已掷结果。',
+                        'Legacy turn tracking active; switching keeps recorded rolls.',
+                      ),
+                color: warning,
+              ),
+              actionButton(
+                l('切至线下结算', 'Switch to tabletop'),
+                busy ? null : () => _storeCombat({'turnMode': 'manual'}),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+    ];
+  }
+
+  Widget _tacticalHeader(Json view, bool updating) {
     final tabs = {
       _CombatDock.resources: (
         Icons.account_balance_wallet_outlined,
@@ -297,44 +437,108 @@ class _NativeCombatState extends State<NativeCombat> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ongoingDock(view, updating),
+        KeyedSubtree(
+          key: concentrationDock,
+          child: _ongoingDock(view, updating),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final tab in tabs.entries)
-                ChoiceChip(
-                  avatar: Icon(tab.value.$1, size: 15),
-                  label: Text(tab.value.$2),
-                  selected: dock == tab.key,
-                  onSelected: (_) => setState(() => dock = tab.key),
-                ),
-            ],
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: context.v4Color(recess),
+              border: Border.all(color: context.v4Color(hairline)),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Row(
+              children: [
+                for (final tab in tabs.entries)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: ChoiceChip(
+                        showCheckmark: false,
+                        backgroundColor: Colors.transparent,
+                        selectedColor: context.v4Color(panel),
+                        side: BorderSide(
+                          color: dock == tab.key
+                              ? context.v4Color(frame)
+                              : Colors.transparent,
+                        ),
+                        padding: EdgeInsets.zero,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                        label: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              tab.value.$1,
+                              size: 14,
+                              color: context.v4Color(
+                                dock == tab.key ? gold : muted,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                tab.value.$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        selected: dock == tab.key,
+                        onSelected: (_) => setState(() => dock = tab.key),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
-        switch (dock) {
-          _CombatDock.resources => _resources(view),
-          _CombatDock.checks => NativeChecks(
-            view: view,
-            command: widget.command,
-            busy: widget.busy,
-            preview: _checkPreview,
-            quickSkills: true,
-            openSaves: _openSaves,
-          ),
-          _CombatDock.activity => NativeCombatActivity(
-            view: view,
-            features: records(widget.character['features']),
-            openCast: _openCastRecord,
-            saveNote: _appendActivityNote,
-            busy: widget.busy,
-          ),
-        },
       ],
     );
   }
+
+  Widget _tacticalContent(Json view, bool updating) => switch (dock) {
+    _CombatDock.resources => NativeCombatResources(
+      character: widget.character,
+      view: view,
+      busy: widget.busy || updating,
+      managing: manageResources,
+      toggleManagement: () =>
+          setState(() => manageResources = !manageResources),
+      action: widget.action,
+      openAction: (row) => _openAction(row, _WorkspaceMode.use),
+    ),
+    _CombatDock.checks => NativeChecks(
+      key: ValueKey((widget.checkRequest, hunterCheckRequest)),
+      view: view,
+      command: widget.command,
+      busy: widget.busy || updating,
+      preview: _checkPreview,
+      quickSkills: true,
+      inline: true,
+      initialSkill: hunterCheckRequest > 0
+          ? 'perception'
+          : widget.checkRequest?.skill,
+      openSaves: _openSaves,
+    ),
+    _CombatDock.activity => NativeCombatActivity(
+      key: ValueKey((
+        widget.character['id'],
+        widget.character['build_revision'],
+      )),
+      view: view,
+      features: records(widget.character['features']),
+      loadFeatureRules: () async => records(
+        await widget.engine.call('/desktop/features/${widget.character['id']}'),
+      ),
+      openCast: _openCastRecord,
+      saveNote: _appendActivityNote,
+      busy: widget.busy,
+    ),
+  };
 
   Widget _ongoingDock(Json view, bool updating) {
     final active = '${view['concentration'] ?? ''}';
@@ -362,19 +566,47 @@ class _NativeCombatState extends State<NativeCombat> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PanelTitle(
-            Icons.center_focus_strong,
-            l('专注与持续状态', 'Focus & ongoing'),
-            color: arcane,
-          ),
           Wrap(
-            spacing: 6,
-            runSpacing: 5,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 9,
+            runSpacing: 6,
             children: [
-              actionButton(l('状态', 'Effects'), _openEffects),
-              actionButton(
-                l('休息', 'Rest'),
-                jsonMap(view['rest']).isEmpty ? null : _openRest,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const V4Icon(
+                    Icons.center_focus_strong,
+                    size: 15,
+                    color: brass,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      l('专注与持续状态', 'Focus & ongoing'),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 5,
+                children: [
+                  _dockAction(
+                    Icons.monitor_heart_outlined,
+                    l('状态', 'Effects'),
+                    _openEffects,
+                    count: current.length,
+                  ),
+                  _dockAction(
+                    Icons.nights_stay_outlined,
+                    l('休息', 'Rest'),
+                    jsonMap(view['rest']).isEmpty ? null : _openRest,
+                  ),
+                ],
               ),
             ],
           ),
@@ -426,6 +658,31 @@ class _NativeCombatState extends State<NativeCombat> {
       ),
     );
   }
+
+  Widget _dockAction(
+    IconData icon,
+    String label,
+    VoidCallback? open, {
+    int count = 0,
+  }) => OutlinedButton.icon(
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: open,
+    icon: Icon(icon, size: 14),
+    label: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label),
+        if (count > 0) ...[
+          const SizedBox(width: 4),
+          Tag('$count', color: brass),
+        ],
+      ],
+    ),
+  );
 
   Widget _affinityResistance(Json view, {bool? busy}) {
     final resistance = jsonMap(
@@ -520,125 +777,484 @@ class _NativeCombatState extends State<NativeCombat> {
     );
   }
 
-  Widget _health(Json view) {
-    final vitals = jsonMap(view['vitals']);
-    final life = vitals['life'] ?? widget.character['life_status'];
-    final hp = vitals['hp'] ?? widget.character['current_hp'] ?? 0;
-    final maximum = vitals['maxHp'] ?? widget.character['max_hp'] ?? 0;
-    final temporary = integer(vitals['tempHp'] ?? widget.character['temp_hp']);
-    return V4Panel(
-      child: Wrap(
-        spacing: 9,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const V4Icon(Icons.favorite_border, color: success, size: 20),
-          Text(
-            l('生命 $hp / $maximum', 'HP $hp / $maximum'),
-            style: const TextStyle(fontWeight: FontWeight.bold),
+  Widget _overview(Json view, bool updating) {
+    final check = jsonMap(view['concentrationCheck']);
+    final combatTab = showingBattle;
+    return Column(
+      key: const ValueKey('combat-overview'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _health(view, updating: updating, adjustable: combatTab),
+        if (combatTab)
+          NativeSavingThrowRibbon(
+            plan: jsonMap(view['savingThrows']),
+            command: widget.command,
+            busy: widget.busy || updating,
+            openAdvanced: _openSaves,
+            shortcutsEnabled:
+                workspace == null ||
+                workspace?.$1 != _WorkspaceMode.saves &&
+                    MediaQuery.sizeOf(context).width >= 1200,
           ),
-          if (temporary > 0)
-            Tag(
-              l('+$temporary 临时生命', '+$temporary temporary HP'),
-              color: arcane,
+        if (check['pending'] == true && widget.sheetLayout != null)
+          OutlinedButton.icon(
+            key: const ValueKey('pending-concentration-badge'),
+            onPressed: _openConcentration,
+            icon: const V4Icon(Icons.gpp_maybe_outlined, color: brass),
+            label: V4Text(
+              l(
+                '受伤触发待处理专注豁免 · DC ${check['dc']} · 立即结算',
+                'Pending concentration save · DC ${check['dc']} · Resolve now',
+              ),
+              color: brass,
             ),
-          SizedBox(
-            width: 80,
-            child: TextField(
-              decoration: InputDecoration(hintText: l('数值', 'Amount')),
-              keyboardType: TextInputType.number,
-              onChanged: (value) =>
-                  setState(() => hpAmount = int.tryParse(value) ?? 0),
-            ),
           ),
-          actionButton(
-            l('− 伤', '− Damage'),
-            widget.busy || hpAmount <= 0 || hpAmount > 100000 || life == 'dead'
-                ? null
-                : () => widget.command('receive-damage', {
-                    'amount': hpAmount,
-                    'relentless':
-                        jsonMap(view['damageOptions'])['relentless'] == true,
-                  }),
-          ),
-          actionButton(
-            l('伤害类型与修正', 'Damage types & modifiers'),
-            widget.busy || life == 'dead' ? null : _openDamageOptions,
-          ),
-          actionButton(
-            l('+ 治', '+ Heal'),
-            widget.busy || hpAmount <= 0
-                ? null
-                : () => widget.action({'type': 'heal', 'amount': hpAmount}),
-          ),
-          actionButton(
-            l('临时生命', 'Temporary HP'),
-            widget.busy || hpAmount <= 0
-                ? null
-                : () => widget.action({
-                    'type': 'gainTempHp',
-                    'amount': hpAmount,
-                    'replace': replaceTempHp,
-                  }),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
-  Widget _resources(Json view) => V4Panel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: PanelTitle(
-                Icons.account_balance_wallet_outlined,
-                l('资源', 'Resources'),
-              ),
-            ),
-            TextButton(
-              onPressed: () =>
-                  setState(() => manageResources = !manageResources),
-              child: Text(
-                manageResources ? l('收起', 'Collapse') : l('管理', 'Manage'),
-              ),
-            ),
-          ],
+  Widget _health(
+    Json view, {
+    required bool updating,
+    required bool adjustable,
+  }) {
+    final vitals = jsonMap(view['vitals']);
+    final life = vitals['life'] ?? widget.character['life_status'];
+    final hp = integer(vitals['hp'] ?? widget.character['current_hp']);
+    final maximum = integer(vitals['maxHp'] ?? widget.character['max_hp']);
+    final temporary = integer(vitals['tempHp'] ?? widget.character['temp_hp']);
+    final ratio = maximum > 0 ? (hp / maximum).clamp(0.0, 1.0) : 0.0;
+    final healthColor = ratio <= .25 ? danger : (ratio <= .5 ? brass : success);
+    final busy = widget.busy || updating;
+    final canAdjust = !busy && life != 'dead';
+    final validAmount = hpAmount > 0 && hpAmount <= 100000;
+    final stats = widget.overviewStats;
+    final compact = MediaQuery.sizeOf(context).width < 768;
+    final extraHitPointDigits = ('$hp$maximum'.length - 4).clamp(0, 20);
+    final extraTempDigits = ('$temporary'.length - 2).clamp(0, 10);
+    final hpModule = Container(
+      constraints: BoxConstraints(minHeight: compact ? 0 : 50),
+      width: compact && stats != null ? double.infinity : null,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: context.v4Color(panel),
+        border: Border.all(
+          color: context.v4Color(ratio <= .25 ? danger : hairline),
         ),
-        const SizedBox(height: 8),
-        for (final row in records(view['resources']))
-          ListTile(
-            dense: true,
-            title: Text(
-              '${(language.isEnglish ? row['labelEn'] : null) ?? row['label']} · ${ring(row['level'])}',
-            ),
-            trailing: _resourceCount(
-              integer(row['remaining']),
-              integer(row['total']),
-              (use) => widget.action(spellSlotAdjustment(row, use)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: 119.0 + 9 * extraHitPointDigits + 7 * extraTempDigits,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    V4Icon(Icons.favorite_border, color: healthColor, size: 13),
+                    const SizedBox(width: 4),
+                    V4Text(
+                      l('生命', 'HP'),
+                      color: muted,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '$hp',
+                      style: v4NumericStyle(17, weight: FontWeight.w700),
+                    ),
+                    V4Text(
+                      '/$maximum',
+                      color: muted,
+                      style: v4NumericStyle(12),
+                    ),
+                    if (temporary > 0)
+                      if (adjustable)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 24),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                          onPressed: canAdjust ? _toggleTempHp : null,
+                          child: V4Text(
+                            '+$temporary',
+                            color: arcane,
+                            style: v4NumericStyle(10),
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: V4Text(
+                            '+$temporary',
+                            color: arcane,
+                            style: v4NumericStyle(10),
+                          ),
+                        ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  key: const ValueKey('combat-health-meter'),
+                  value: ratio,
+                  minHeight: 5,
+                  borderRadius: BorderRadius.circular(4),
+                  color: context.v4Color(healthColor),
+                  backgroundColor: context.v4Color(recess),
+                  semanticsLabel: l('生命值', 'Hit points'),
+                ),
+              ],
             ),
           ),
-        for (final row in jsonMap(
-          widget.character['feature_resources_json'],
-        ).entries) ...[
-          if (jsonMap(row.value)['inactive'] != true)
-            ListTile(
-              dense: true,
-              title: Text(name({'id': row.key, ...jsonMap(row.value)})),
-              trailing: _resourceCount(
-                integer(jsonMap(row.value)['max']) -
-                    integer(jsonMap(row.value)['used']),
-                integer(jsonMap(row.value)['max']),
-                (use) => widget.action({
-                  'type': use ? 'useFeatureResource' : 'returnFeatureResource',
-                  'resourceId': row.key,
-                }),
-              ),
+          if (adjustable)
+            Wrap(
+              spacing: 5,
+              runSpacing: 5,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 48,
+                  child: TextFormField(
+                    key: const ValueKey('hp-amount'),
+                    initialValue: hpAmount > 0 ? '$hpAmount' : '',
+                    enabled: canAdjust,
+                    textAlign: TextAlign.center,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: l('数值', 'Amount'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 7,
+                      ),
+                    ),
+                    keyboardType: TextInputType.number,
+                    onChanged: (value) =>
+                        setState(() => hpAmount = int.tryParse(value) ?? 0),
+                  ),
+                ),
+                OutlinedButton(
+                  key: const ValueKey('take-damage'),
+                  style: _hudButtonStyle(danger),
+                  onPressed: !canAdjust || !validAmount
+                      ? null
+                      : () => widget.command('receive-damage', {
+                          'amount': hpAmount,
+                          'relentless':
+                              jsonMap(view['damageOptions'])['relentless'] ==
+                              true,
+                        }),
+                  child: Text(l('− 伤', '− Dmg')),
+                ),
+                OutlinedButton(
+                  key: const ValueKey('heal-hp'),
+                  style: _hudButtonStyle(success),
+                  onPressed: !canAdjust || !validAmount
+                      ? null
+                      : () =>
+                            widget.action({'type': 'heal', 'amount': hpAmount}),
+                  child: Text(l('+ 治', '+ Heal')),
+                ),
+                if (tempOpen)
+                  _tempHpControls(temporary, canAdjust, busy)
+                else
+                  TextButton.icon(
+                    key: const ValueKey('edit-temp-hp'),
+                    style: _hudButtonStyle(arcane),
+                    onPressed: canAdjust ? _toggleTempHp : null,
+                    icon: const Icon(Icons.auto_awesome, size: 13),
+                    label: Text(
+                      temporary > 0 ? l('调临命', 'Temp') : l('+临命', '+Temp'),
+                    ),
+                  ),
+                if (widget.sheetLayout == null)
+                  actionButton(
+                    l('伤害类型与修正', 'Damage types & modifiers'),
+                    canAdjust ? _openDamageOptions : null,
+                  )
+                else
+                  IconButton(
+                    style: _hudButtonStyle(),
+                    tooltip: l('伤害类型与修正', 'Damage types & modifiers'),
+                    onPressed: canAdjust ? _openDamageOptions : null,
+                    icon: const Icon(Icons.tune, size: 16),
+                  ),
+              ],
             ),
         ],
+      ),
+    );
+    if (stats == null) return hpModule;
+    return Wrap(
+      spacing: 7,
+      runSpacing: 7,
+      children: [
+        hpModule,
+        _vitalTiles(view, stats, compact: compact),
       ],
+    );
+  }
+
+  ButtonStyle _hudButtonStyle([Color? tone]) => OutlinedButton.styleFrom(
+    foregroundColor: tone == null ? null : context.v4Color(tone),
+    minimumSize: const Size(0, 32),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+  );
+
+  void _toggleTempHp() => setState(() {
+    tempOpen = !tempOpen;
+    if (!tempOpen) tempAmount = 0;
+  });
+
+  Future<void> _saveTempHp(bool clear) async {
+    final saved = await widget.action(
+      clear
+          ? {'type': 'clearTempHp'}
+          : {
+              'type': 'gainTempHp',
+              'amount': tempAmount,
+              'replace': replaceTempHp,
+            },
+    );
+    if (saved && mounted && tempOpen) _toggleTempHp();
+  }
+
+  Widget _tempHpControls(int temporary, bool canAdjust, bool busy) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.v4Color(arcane).withValues(alpha: .09),
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: context.v4Color(arcane).withValues(alpha: .45),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 56,
+                child: TextFormField(
+                  key: const ValueKey('temp-hp-amount'),
+                  initialValue: tempAmount > 0 ? '$tempAmount' : '',
+                  enabled: canAdjust,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: l('临命', 'Temp'),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                  ),
+                  keyboardType: TextInputType.number,
+                  onChanged: (value) =>
+                      setState(() => tempAmount = int.tryParse(value) ?? 0),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('gain-temp-hp'),
+                style: _hudButtonStyle(arcane),
+                tooltip: l('增加临时生命', 'Gain temporary HP'),
+                onPressed: canAdjust && tempAmount > 0 && tempAmount <= 100000
+                    ? () => _saveTempHp(false)
+                    : null,
+                icon: const Icon(Icons.add, size: 17),
+              ),
+              if (temporary > 0)
+                IconButton(
+                  key: const ValueKey('clear-temp-hp'),
+                  style: _hudButtonStyle(danger),
+                  tooltip: l('清除临时生命', 'Clear temporary HP'),
+                  onPressed: busy ? null : () => _saveTempHp(true),
+                  icon: const Icon(Icons.backspace_outlined, size: 15),
+                ),
+              IconButton(
+                style: _hudButtonStyle(),
+                tooltip: l('收起临时生命', 'Close temporary HP'),
+                onPressed: _toggleTempHp,
+                icon: const Icon(Icons.close, size: 15),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _vitalTiles(Json view, Character stats, {required bool compact}) {
+    final vitals = jsonMap(view['vitals']);
+    final active = '${view['concentration'] ?? ''}';
+    final tracker = jsonMap(view['concentrationTracker']);
+    final focus = records(
+      tracker['options'],
+    ).where((row) => row['id'] == active).firstOrNull;
+    final rawFocus = records(
+      widget.character['spells'],
+    ).where((row) => row['spell_id'] == active).firstOrNull;
+    final pending = jsonMap(view['concentrationCheck'])['pending'] == true;
+    final self = jsonMap(view['selfEffects']);
+    final conditions = jsonList(self['active']);
+    final labels = jsonMap(self['labels']);
+    final labelsText = conditions
+        .map((id) => pairedRuleText(labels[id], language) ?? '$id')
+        .join(' · ');
+    final fly = vitals['fly'];
+    final swim = vitals['swim'];
+    final speed = '${vitals['speed'] ?? stats.speed} ft';
+    final extraSpeed = [
+      if (fly is num && fly > 0) l('飞 $fly ft', 'Fly $fly ft'),
+      if (swim is num && swim > 0) l('游 $swim ft', 'Swim $swim ft'),
+    ].join(' · ');
+    final tiles = [
+      _vitalTile(
+        Icons.shield_outlined,
+        l('护甲 AC', 'AC'),
+        '${vitals['armorClass'] ?? stats.armor}',
+        key: const ValueKey('overview-armor-class'),
+        compact: compact,
+        numeric: true,
+      ),
+      _vitalTile(
+        Icons.bolt_outlined,
+        l('先攻', 'Init'),
+        signed(integer(vitals['initiative'] ?? stats.initiative)),
+        key: const ValueKey('overview-initiative'),
+        compact: compact,
+        numeric: true,
+        onTap: widget.onInitiative,
+      ),
+      _vitalTile(
+        Icons.directions_walk,
+        l('速度', 'Speed'),
+        speed,
+        key: const ValueKey('overview-speed'),
+        compact: compact,
+        numeric: true,
+        color: muted,
+        detail: extraSpeed,
+      ),
+      _vitalTile(
+        Icons.center_focus_strong,
+        l('专注', 'Concentration'),
+        active.isEmpty
+            ? l('未专注', 'None')
+            : (focus ?? rawFocus) == null
+            ? l('专注中', 'Active')
+            : name((focus ?? rawFocus)!),
+        key: const ValueKey('overview-concentration'),
+        compact: compact,
+        color: pending ? brass : (active.isEmpty ? muted : success),
+        onTap: _openConcentration,
+      ),
+      _vitalTile(
+        Icons.monitor_heart_outlined,
+        l('状态', 'Conditions'),
+        labelsText.isEmpty ? l('正常', 'Clear') : labelsText,
+        key: const ValueKey('overview-effects'),
+        compact: compact,
+        color: labelsText.isEmpty ? muted : brass,
+        onTap: _openOverviewEffects,
+      ),
+    ];
+    const gap = 6.0;
+    if (!compact) return Wrap(spacing: gap, runSpacing: gap, children: tiles);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth = (constraints.maxWidth - 2 * gap) / 3;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final tile in tiles) SizedBox(width: tileWidth, child: tile),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _vitalTile(
+    IconData icon,
+    String label,
+    String value, {
+    required Key key,
+    required bool compact,
+    bool numeric = false,
+    String detail = '',
+    Color color = brass,
+    VoidCallback? onTap,
+  }) => Material(
+    key: key,
+    color: context.v4Color(panel),
+    shape: RoundedRectangleBorder(
+      side: BorderSide(
+        color: context
+            .v4Color(color == brass || color == muted ? hairline : color)
+            .withValues(alpha: .75),
+      ),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        constraints: BoxConstraints(minHeight: compact ? 46 : 50),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 11,
+          vertical: 4,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            V4Icon(icon, size: 15, color: color),
+            const SizedBox(width: 7),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 153),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.1,
+                        color: context.v4Color(muted),
+                      ),
+                    ),
+                    Text(
+                      value,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: numeric
+                          ? v4NumericStyle(15, weight: FontWeight.w700)
+                          : const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (detail.isNotEmpty && MediaQuery.sizeOf(context).width >= 1280)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Tag(detail),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 
@@ -674,10 +1290,6 @@ class _NativeCombatState extends State<NativeCombat> {
               l('我的回合开始', 'Start my turn'),
               busy ? null : () => _advanceTurn(view, true),
             ),
-            actionButton(
-              l('切至线下结算', 'Switch to tabletop tracking'),
-              busy ? null : () => _storeCombat({'turnMode': 'manual'}),
-            ),
           ],
         ),
         if (jsonMap(view['classActions']) case final state
@@ -691,28 +1303,6 @@ class _NativeCombatState extends State<NativeCombat> {
       ],
     ),
   );
-
-  Widget _resourceCount(int count, int total, void Function(bool) adjust) =>
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (manageResources)
-            IconButton(
-              tooltip: l('消耗一次', 'Spend one use'),
-              onPressed: widget.busy || count <= 0 ? null : () => adjust(true),
-              icon: const Icon(Icons.remove),
-            ),
-          V4Text('$count / $total', color: count <= 0 ? danger : arcane),
-          if (manageResources)
-            IconButton(
-              tooltip: l('恢复一次', 'Recover one use'),
-              onPressed: widget.busy || count >= total
-                  ? null
-                  : () => adjust(false),
-              icon: const Icon(Icons.add),
-            ),
-        ],
-      );
 
   Future<void> _advanceTurn(Json view, bool own) async {
     final state = jsonMap(view['classActions']);
@@ -750,6 +1340,25 @@ class _NativeCombatState extends State<NativeCombat> {
       setState(() => workspace = (_WorkspaceMode.effects, ''));
   void _openDamageOptions() =>
       setState(() => workspace = (_WorkspaceMode.effects, 'damage'));
+  void _openOverviewEffects() {
+    widget.openCombat?.call();
+    _openEffects();
+  }
+
+  void _openConcentration() {
+    widget.openCombat?.call();
+    _closeWorkspace();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = concentrationDock.currentContext;
+      if (target != null)
+        Scrollable.ensureVisible(
+          target,
+          alignment: .24,
+          duration: const Duration(milliseconds: 180),
+        );
+    });
+  }
+
   void _openRest() => setState(() => workspace = (_WorkspaceMode.rest, ''));
   void _openSaves() => setState(() => workspace = (_WorkspaceMode.saves, ''));
 
@@ -758,6 +1367,9 @@ class _NativeCombatState extends State<NativeCombat> {
     final classes = jsonMap(view['classActions']);
     final druid = jsonMap(classes['druid']);
     final surge = jsonMap(jsonMap(classes['sorcerer'])['surge']);
+    final reincarnation = jsonMap(surge['reincarnation']);
+    final actions = records(view['actions']);
+    final alliedHealing = _alliedHealingPlan(view);
     final shapeRecords =
         jsonMap(druid['shape']).isNotEmpty ||
         jsonMap(druid['sequence']).isNotEmpty ||
@@ -838,6 +1450,23 @@ class _NativeCombatState extends State<NativeCombat> {
               busy: busy,
               command: widget.command,
             ),
+            NativeDimensionDoor(
+              key: ValueKey(widget.character['id']),
+              character: widget.character,
+              view: view,
+              readCandidates: () async => jsonMap(
+                await widget.engine.call(
+                  '/desktop/combat/${widget.character['id']}/dimension-door',
+                ),
+              ),
+              readReview: (cast) async => jsonMap(
+                await widget.engine.call(
+                  '/characters/${widget.character['id']}/dimension-door-migration/${Uri.encodeComponent(cast)}',
+                ),
+              ),
+              command: widget.command,
+              busy: busy,
+            ),
             NativeEyesOfTheDark(
               view: jsonMap(view['eyesOfTheDark']),
               command: widget.command,
@@ -846,7 +1475,18 @@ class _NativeCombatState extends State<NativeCombat> {
             _affinityResistance(view, busy: busy),
             _manualEffects(view, busy),
             _pendingLightning(view, busy: busy),
-            if (shapeRecords) _wildShape(view, busy: busy),
+            if (shapeRecords ||
+                jsonMap(classes['druidControls']).isNotEmpty &&
+                    !actions.any((row) => row['classAbility'] == 'wild-shape'))
+              _wildShape(view, busy: busy),
+            if (reincarnation.isNotEmpty)
+              NativeReincarnation(
+                character: widget.character,
+                state: reincarnation,
+                engine: widget.engine,
+                busy: busy,
+                commit: widget.reincarnate,
+              ),
             if (surge.isNotEmpty)
               NativeWildMagic(
                 ability: 'existing',
@@ -854,6 +1494,32 @@ class _NativeCombatState extends State<NativeCombat> {
                 command: widget.command,
                 busy: busy,
               ),
+            if (!tracked)
+              NativeAttackActions(
+                view: view,
+                character: widget.character,
+                command: widget.command,
+                busy: busy,
+              ),
+            if (jsonMap(view['mindSharpener'])['known'] == true &&
+                !actions.any((row) => row['classAbility'] == 'mind-sharpener'))
+              V4Panel(
+                child: NativeMindSharpener(
+                  plan: jsonMap(view['mindSharpener']),
+                  command: widget.command,
+                  busy: busy,
+                  classPanel: true,
+                ),
+              ),
+            if (alliedHealing.isNotEmpty &&
+                !actions.any(
+                  (row) => row['sourceId'] == alliedHealing['feature'],
+                ))
+              V4Panel(child: _alliedHealing(view, busy: busy)),
+            if (records(
+              view['rituals'],
+            ).any((row) => row['status'] == 'casting'))
+              NativeRitual(view: view, command: widget.command, busy: busy),
             NativeBardWeaponEffects(view: view),
             if (NativeBardGlamour.hasEffects(view))
               NativeBardGlamour(
@@ -1036,9 +1702,10 @@ class _NativeCombatState extends State<NativeCombat> {
     );
   }
 
-  void _openCastRecord(String id) {
+  void _openCastRecord(String id, {bool compact = false}) {
     setState(() {
       castId = id;
+      _compactCast = compact;
       if (!widget.spellbook) workspace = (_WorkspaceMode.cast, id);
     });
   }
@@ -1059,53 +1726,16 @@ class _NativeCombatState extends State<NativeCombat> {
   void _pickSlot(String rowId, String slot) =>
       setState(() => slots[rowId] = slot);
 
-  Widget _actionList(Json view, {bool classOnly = false}) =>
-      NativeCombatActions(
-        view: view,
-        selected: workspace?.$1 == _WorkspaceMode.cast ? null : workspace?.$2,
-        slots: slots,
-        setSlot: _pickSlot,
-        inspect: (row) => _openAction(row, _WorkspaceMode.rules),
-        use: (row) => _openAction(row, _WorkspaceMode.use),
-        favorite: (row) => _favorite(row, view),
-        busy: widget.busy,
-        classOnly: classOnly,
-      );
-
-  Widget _castHistory(List<Json> casts, Json? selected) => V4Panel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (selected != null) ...[
-          selector<String>(
-            l('施法记录', 'Cast history'),
-            selected['id'] as String,
-            {
-              for (final (i, cast) in casts.indexed)
-                cast['id'] as String: l(
-                  '${name(cast)} · 第 ${i + 1} 条',
-                  '${name(cast)} · Record ${i + 1}',
-                ),
-            },
-            (id) {
-              if (id != null) _openCastRecord(id);
-            },
-          ),
-          actionButton(
-            l('打开结算记录', 'Open cast record'),
-            () => _openCastRecord(selected['id'] as String),
-            primary: true,
-          ),
-        ] else ...[
-          note(l('尚无施法记录。', 'No casts recorded.')),
-          actionButton(
-            l('打开行动与法术', 'Open actions & spells'),
-            () => setState(() => actionTab = 1),
-            primary: true,
-          ),
-        ],
-      ],
-    ),
+  Widget _actionList(Json view, bool busy) => NativeCombatActions(
+    view: view,
+    selected: workspace?.$1 == _WorkspaceMode.cast ? null : workspace?.$2,
+    slots: slots,
+    setSlot: _pickSlot,
+    inspect: (row) => _openAction(row, _WorkspaceMode.rules),
+    use: (row) => _openAction(row, _WorkspaceMode.use),
+    favorite: (row) => _favorite(row, view),
+    busy: busy,
+    tools: _presetTools(view, busy),
   );
 
   Widget? _workspace(Json view, bool updating) {
@@ -1165,7 +1795,13 @@ class _NativeCombatState extends State<NativeCombat> {
                         'This cast record is no longer available.',
                       ),
                     )
-            : _castDetails(cast, view, showHeading: false),
+            : _castDetails(
+                cast,
+                view,
+                showHeading: false,
+                compact: _compactCast,
+                updating: updating,
+              ),
       );
     }
     final actions = [...records(view['actions']), ...records(view['spells'])];
@@ -1230,7 +1866,7 @@ class _NativeCombatState extends State<NativeCombat> {
         children: [
           if (using && canUse)
             isSpell
-                ? _spellDetail(row, view, showRules: false)
+                ? _spellDetail(row, view, showRules: false, updating: updating)
                 : _actionUse(row, view)
           else
             _actionRules(row),
@@ -1336,6 +1972,13 @@ class _NativeCombatState extends State<NativeCombat> {
         '/characters/${widget.character['id']}/wild-shape-forms',
       ),
     ),
+    loadDamagePreview: (input) async => jsonMap(
+      await widget.engine.call(
+        '/desktop/combat/${widget.character['id']}/natural-damage-plan',
+        method: 'POST',
+        body: input,
+      ),
+    ),
     character: widget.character,
     view: view,
     command: widget.command,
@@ -1346,93 +1989,12 @@ class _NativeCombatState extends State<NativeCombat> {
     jsonMap(jsonMap(view['classActions'])['sorcerer'])['alliedHealing'],
   );
 
-  Widget _alliedHealing(Json view) => NativeAlliedHealing(
+  Widget _alliedHealing(Json view, {bool? busy}) => NativeAlliedHealing(
     key: ValueKey(('allied-healing', widget.character['id'])),
     plan: _alliedHealingPlan(view),
     turn: integer(jsonMap(view['classActions'])['turn']),
-    busy: widget.busy,
+    busy: busy ?? widget.busy,
     command: widget.command,
-  );
-
-  Widget _features(Json view) => Column(
-    children: [
-      _presetBar(view),
-      NativeRitual(
-        source: 'wizard',
-        view: view,
-        command: widget.command,
-        busy: widget.busy,
-      ),
-      NativeRitual(
-        source: 'artificer',
-        showEmpty: _isArtificer,
-        view: view,
-        command: widget.command,
-        busy: widget.busy,
-      ),
-      if (jsonMap(view['mindSharpener'])['known'] == true &&
-          !records(
-            view['actions'],
-          ).any((row) => row['classAbility'] == 'mind-sharpener'))
-        V4Panel(
-          child: NativeMindSharpener(
-            plan: jsonMap(view['mindSharpener']),
-            command: widget.command,
-            busy: widget.busy,
-            classPanel: true,
-          ),
-        ),
-      if (jsonMap(jsonMap(view['classActions'])['druidControls']).isNotEmpty &&
-          !records(
-            view['actions'],
-          ).any((row) => row['classAbility'] == 'wild-shape'))
-        _wildShape(view),
-      if (_alliedHealingPlan(view).isNotEmpty &&
-          !records(view['actions']).any(
-            (row) => row['sourceId'] == _alliedHealingPlan(view)['feature'],
-          ))
-        V4Panel(child: _alliedHealing(view)),
-      NativeAttackActions(
-        view: view,
-        character: widget.character,
-        command: widget.command,
-        busy: widget.busy,
-      ),
-      NativeBardWeaponEffects(view: view),
-      ..._ongoingCollegeAndDomainReceipts(view),
-      if (NativeBardGlamour.hasEffects(view))
-        V4Panel(
-          child: NativeBardGlamour(
-            character: widget.character,
-            view: view,
-            command: widget.command,
-            busy: widget.busy,
-          ),
-        ),
-      if (NativeBardCreation.hasEffects(view))
-        V4Panel(
-          child: NativeBardCreation(
-            character: widget.character,
-            view: view,
-            command: widget.command,
-            busy: widget.busy,
-          ),
-        ),
-      if (jsonMap(
-            jsonMap(jsonMap(view['classActions'])['sorcerer'])['surge'],
-          ).isNotEmpty &&
-          !records(
-            view['actions'],
-          ).any((row) => row['classAbility'] == 'wild-magic-surge'))
-        NativeWildMagic(
-          ability: 'existing',
-          view: view,
-          command: widget.command,
-          busy: widget.busy,
-        ),
-      const SizedBox(height: 10),
-      _actionList(view, classOnly: true),
-    ],
   );
 
   Widget _actionUse(Json row, Json view) => Wrap(
@@ -1468,6 +2030,8 @@ class _NativeCombatState extends State<NativeCombat> {
           command: widget.command,
           preview: _checkPreview,
           busy: widget.busy,
+          openChecks: () => setState(_showChecksDock),
+          geniusPlan: jsonMap(jsonMap(view['classActions'])['genius']),
         )
       else if (row['classAbility'] == 'initiative')
         NativeInitiative(
@@ -2046,7 +2610,16 @@ class _NativeCombatState extends State<NativeCombat> {
   }
 
   Widget _spellList(Json view, Json? latest, bool updating) {
-    final busy = widget.busy || updating;
+    final overview = jsonMap(view['spellbook']);
+    final profile = jsonMap(view['profileProjection']);
+    final actions = {for (final row in records(view['spells'])) row['id']: row};
+    final spells = overview['entries'] == null
+        ? actions.values
+              .where((row) => row['id'] == 'spell:${row['spellId']}')
+              .toList()
+        : records(overview['entries']);
+    final polymorphed = profile['form'] == 'polymorph';
+    final busy = widget.busy || updating || polymorphed;
     final learning = jsonMap(view['sorcererLearning']);
     final cantrips = jsonMap(view['artificerCantrips']);
     final preparations = jsonMap(view['preparations']);
@@ -2059,139 +2632,190 @@ class _NativeCombatState extends State<NativeCombat> {
         cantrips.isNotEmpty ||
         preparations.isNotEmpty ||
         tracksRituals;
+    final book = NativeSpellbook(
+      spells: [
+        for (final row in spells)
+          {...row, 'castUnavailable': !actions.containsKey(row['id'])},
+      ],
+      resources: records(overview['resources'] ?? view['resources']),
+      overview: {
+        ...overview,
+        if (profile['spellcasting'] != null) 'stats': profile['spellcasting'],
+      },
+      notice: polymorphed
+          ? l(
+              '变形期间可以查阅本体法术，恢复原形后可施法。',
+              'You can read your original spells during Polymorph. Return to your original form to cast.',
+            )
+          : null,
+      busy:
+          widget.busy ||
+          updating ||
+          (jsonMap(view['vitals'])['life'] ??
+                  widget.character['life_status']) ==
+              'dead',
+      adjust: (row, spend) => widget.action(spellSlotAdjustment(row, spend)),
+      detail: (row) {
+        final action = actions[row['id']];
+        return widget.openCombat == null && action != null
+            ? _spellDetail(action, view)
+            : ruleDetail(_spellInfo(row), embedded: true);
+      },
+      openCasting: widget.openCombat == null
+          ? null
+          : (row) {
+              final action = actions[row['id']];
+              if (action == null) return;
+              _openAction(action, _WorkspaceMode.use);
+              widget.openCombat!();
+            },
+      openPreparation: preparations.isEmpty ? null : _openSpellPreparation,
+      management: canManage || widget.openCombat != null
+          ? V4Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    expanded: _spellManagementOpen,
+                    child: ListTile(
+                      key: const ValueKey('spellbook-management'),
+                      minTileHeight: 40,
+                      contentPadding: EdgeInsets.zero,
+                      title: V4Text(
+                        l('准备、学习与仪式管理', 'Preparation, learning & rituals'),
+                        color: brass,
+                      ),
+                      trailing: Icon(
+                        _spellManagementOpen
+                            ? Icons.expand_less
+                            : Icons.expand_more,
+                      ),
+                      onTap: () => setState(
+                        () => _spellManagementOpen = !_spellManagementOpen,
+                      ),
+                    ),
+                  ),
+                  Visibility(
+                    visible: _spellManagementOpen,
+                    maintainState: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 9,
+                      children: [
+                        if (!canManage)
+                          note(
+                            l(
+                              '当前角色没有可管理的法术准备、学习或仪式项目。',
+                              'This character has no spell preparation, learning or rituals to manage.',
+                            ),
+                          ),
+                        if (learning.isNotEmpty)
+                          NativeSorcererLearning(
+                            learning: learning,
+                            revision: widget.character['revision'] as int?,
+                            busy: busy,
+                            command: widget.command,
+                            edit: widget.editCharacter,
+                            repair: widget.repairSorcererLearning,
+                          ),
+                        if (cantrips.isNotEmpty)
+                          NativeArtificerCantrips(
+                            plan: cantrips,
+                            busy: busy,
+                            command: widget.command,
+                          ),
+                        for (final source in const ['artificer', 'wizard'])
+                          if (preparations[source] != null)
+                            NativeSpellPreparation(
+                              key: ValueKey(('spell-preparation', source)),
+                              source: source,
+                              plan: jsonMap(preparations[source]),
+                              busy: busy,
+                              titleKey: _preparationAnchors[source]!,
+                              shortcut: _preparationShortcut?.source == source
+                                  ? _preparationShortcut
+                                  : null,
+                              focusItems: source == 'artificer'
+                                  ? records(
+                                          jsonMap(
+                                            view['spellCasting'],
+                                          )['focus'],
+                                        )
+                                        .where((row) => row['held'] == true)
+                                        .toList()
+                                  : const [],
+                              spellNames: {
+                                for (final row in spells)
+                                  '${row['spellId']}': row,
+                              },
+                              command: widget.command,
+                            ),
+                        if (tracksRituals)
+                          for (final source in const ['wizard', 'artificer'])
+                            NativeRitual(
+                              source: source,
+                              showEmpty: source == 'artificer' && _isArtificer,
+                              view: view,
+                              command: widget.command,
+                              busy: busy,
+                            ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : null,
+    );
+    if (latest == null || widget.openCombat != null) return book;
     return Column(
       children: [
-        _presetBar(view),
-        NativeSpellbook(
-          spells: records(view['spells'])
-              .where(
-                (row) =>
-                    !favoritesOnly ||
-                    jsonList(view['favorites']).contains(row['id']),
-              )
-              .toList(),
-          resources: records(view['resources']),
-          overview: jsonMap(view['spellbook']),
-          busy:
-              busy ||
-              (jsonMap(view['vitals'])['life'] ??
-                      widget.character['life_status']) ==
-                  'dead',
-          adjust: (row, spend) =>
-              widget.action(spellSlotAdjustment(row, spend)),
-          detail: (row) => widget.openCombat == null
-              ? _spellDetail(row, view)
-              : ruleDetail(_spellInfo(row)),
-          openCasting: widget.openCombat == null
-              ? null
-              : (row) {
-                  _openAction(row, _WorkspaceMode.use);
-                  widget.openCombat!();
-                },
-          openPreparation: preparations.isEmpty
-              ? null
-              : (source, spellId) {
-                  final state = jsonMap(preparations[source]);
-                  if (state.isNotEmpty)
-                    _prepare(source, state, view, focusSpell: spellId);
-                },
-          management: canManage
-              ? V4Panel(
-                  child: ExpansionTile(
-                    initiallyExpanded: preparations.values.any(
-                      (plan) => jsonMap(plan)['open'] == true,
-                    ),
-                    tilePadding: EdgeInsets.zero,
-                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-                    title: Text(
-                      l('准备、学习与仪式管理', 'Preparation, learning & rituals'),
-                    ),
-                    children: [
-                      if (learning.isNotEmpty)
-                        NativeSorcererLearning(
-                          learning: learning,
-                          revision: widget.character['revision'] as int?,
-                          busy: busy,
-                          command: widget.command,
-                          edit: widget.editCharacter,
-                          repair: widget.repairSorcererLearning,
-                        ),
-                      if (cantrips.isNotEmpty)
-                        NativeArtificerCantrips(
-                          plan: cantrips,
-                          busy: busy,
-                          command: widget.command,
-                        ),
-                      if (preparations.isNotEmpty)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 7,
-                          children: [
-                            for (final entry in preparations.entries)
-                              actionButton(
-                                l(
-                                  '${entry.key == 'wizard' ? '法师' : '奇械师'}准备法术',
-                                  '${entry.key == 'wizard' ? 'Wizard' : 'Artificer'} prepared spells',
-                                ),
-                                busy
-                                    ? null
-                                    : () => _prepare(
-                                        entry.key,
-                                        jsonMap(entry.value),
-                                        view,
-                                      ),
-                              ),
-                          ],
-                        ),
-                      if (tracksRituals)
-                        for (final source in const ['wizard', 'artificer'])
-                          NativeRitual(
-                            source: source,
-                            showEmpty: source == 'artificer' && _isArtificer,
-                            view: view,
-                            command: widget.command,
-                            busy: busy,
-                          ),
-                    ],
-                  ),
-                )
-              : null,
+        book,
+        const SizedBox(height: 10),
+        _castDetails(
+          latest,
+          view,
+          compact: _compactCast && castId == latest['id'],
+          updating: updating,
         ),
-        if (latest != null) ...[
-          const SizedBox(height: 10),
-          _castDetails(latest, view),
-        ],
       ],
     );
   }
 
-  Widget _presetBar(Json view, {bool showFavorites = true}) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: V4Panel(
-      padding: const EdgeInsets.all(10),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 7,
-        children: [
-          if (showFavorites)
-            FilterChip(
-              label: Text(l('收藏', 'Favorites')),
-              selected: favoritesOnly,
-              onSelected: (value) => setState(() => favoritesOnly = value),
-            ),
-          actionButton(
-            l('新建预设', 'New preset'),
-            widget.busy ? null : () => _editPreset(),
-          ),
-          if (records(view['presets']).isNotEmpty)
-            actionButton(
-              l('管理预设', 'Manage presets'),
-              widget.busy ? null : () => _presets(view),
-            ),
-        ],
+  void _openSpellPreparation(String source, String spell) {
+    final anchor = _preparationAnchors[source];
+    if (anchor == null) return;
+    setState(() {
+      _spellManagementOpen = true;
+      _preparationShortcut = (
+        source: source,
+        spell: spell,
+        sequence: (_preparationShortcut?.sequence ?? 0) + 1,
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.spellbook) return;
+      final target = anchor.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: .22);
+    });
+  }
+
+  List<Widget> _presetTools(Json view, bool busy) {
+    final presets = records(view['presets']);
+    return [
+      OutlinedButton.icon(
+        onPressed: busy || presets.length >= 40 ? null : () => _editPreset(),
+        icon: const Icon(Icons.add, size: 15),
+        label: Text(l('新建预设', 'New preset')),
       ),
-    ),
-  );
+      if (presets.isNotEmpty)
+        actionButton(
+          l('管理预设', 'Manage presets'),
+          busy ? null : () => _presets(view),
+        ),
+    ];
+  }
 
   Future<bool> _storeCombat(Json fields) {
     final raw = jsonMap(widget.character['combat_state_json']);
@@ -2297,147 +2921,6 @@ class _NativeCombatState extends State<NativeCombat> {
     }
   }
 
-  Future<void> _prepare(
-    String source,
-    Json state,
-    Json view, {
-    String? focusSpell,
-  }) async {
-    final catalog = records(state['spells']);
-    final options = focusSpell == null
-        ? catalog
-        : [
-            ...catalog.where(
-              (row) => (row['spell_id'] ?? row['id']) == focusSpell,
-            ),
-            ...catalog.where(
-              (row) => (row['spell_id'] ?? row['id']) != focusSpell,
-            ),
-          ];
-    final selected = jsonList(state['selected']).cast<String>().toSet();
-    final always = jsonList(state['always']).cast<String>().toSet();
-    final limit = integer(state['limit']);
-    final choice = await showDialog<List<String>>(
-      context: context,
-      builder: (context) {
-        String query = '';
-        return StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
-            title: Text(
-              '${l('准备法术', 'Prepare spells')} · ${_className(source)} · '
-              '${selected.difference(always).length}/$limit',
-            ),
-            content: SizedBox(
-              width: 480,
-              height: 398,
-              child: Column(
-                children: [
-                  TextField(
-                    decoration: InputDecoration(
-                      hintText: l('搜索法术', 'Search spells'),
-                    ),
-                    onChanged: (value) =>
-                        setState(() => query = value.trim().toLowerCase()),
-                  ),
-                  if (state['open'] != true)
-                    note(
-                      l(
-                        '下一次长休后可更换准备清单。',
-                        'You can change your prepared spells after your next long rest.',
-                      ),
-                    ),
-                  Expanded(
-                    child: ListView(
-                      children: [
-                        for (final row in options.where(
-                          (row) =>
-                              '${name(row)} ${row['name_en']} ${row['name_zh']}'
-                                  .toLowerCase()
-                                  .contains(query),
-                        ))
-                          CheckboxListTile(
-                            title: Text('${ring(row['level'])} · ${name(row)}'),
-                            selected:
-                                focusSpell != null &&
-                                (row['spell_id'] ?? row['id']) == focusSpell,
-                            value:
-                                selected.contains(
-                                  row['spell_id'] ?? row['id'],
-                                ) ||
-                                always.contains(row['spell_id'] ?? row['id']),
-                            onChanged:
-                                state['open'] != true ||
-                                    always.contains(
-                                      row['spell_id'] ?? row['id'],
-                                    )
-                                ? null
-                                : (value) {
-                                    final id =
-                                        (row['spell_id'] ?? row['id'])
-                                            as String;
-                                    setState(() {
-                                      if (value == true &&
-                                          selected.difference(always).length <
-                                              limit)
-                                        selected.add(id);
-                                      if (value == false) selected.remove(id);
-                                    });
-                                  },
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(l('取消', 'Cancel')),
-              ),
-              FilledButton(
-                onPressed: state['open'] != true
-                    ? null
-                    : () => Navigator.pop(context, selected.toList()),
-                child: Text(l('保存准备清单', 'Save prepared spells')),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (!mounted || choice == null) return;
-    final fields = {'spells': choice, 'expectedRest': state['rests']};
-    if (source == 'wizard') {
-      if (await confirm(
-        context,
-        l('准备法术', 'Prepare spells'),
-        l(
-          '确认已完成法术书研读。',
-          'Confirm that you have finished studying your spellbook.',
-        ),
-        action: l('保存', 'Save'),
-      )) {
-        await widget.command('prepare-wizard-spells', {
-          ...fields,
-          'studied': true,
-        });
-      }
-    } else {
-      final focus = await chooseHeldArtificerFocus(
-        context,
-        jsonMap(view['spellCasting']),
-        title: l('奇械师准备法术', 'Prepare Artificer spells'),
-      );
-      if (!mounted || focus == null) return;
-      await widget.command('prepare-artificer-spells', {
-        ...fields,
-        'tinkered': true,
-        'focus': focus,
-      });
-    }
-  }
-
   Json _spellInfo(Json entry) {
     final spell = jsonMap(entry['spell']);
     return {
@@ -2449,7 +2932,12 @@ class _NativeCombatState extends State<NativeCombat> {
     };
   }
 
-  Widget _spellDetail(Json entry, Json view, {bool showRules = true}) {
+  Widget _spellDetail(
+    Json entry,
+    Json view, {
+    bool showRules = true,
+    bool updating = false,
+  }) {
     final rowId = entry['id'] as String;
     final draft = spellDrafts.putIfAbsent(rowId, _SpellDraft.new);
     final spell = jsonMap(entry['spell']);
@@ -2486,8 +2974,9 @@ class _NativeCombatState extends State<NativeCombat> {
         ? draft.metamagic
         : null;
     final lv = integer(spell['level']);
+    final busy = widget.busy || updating;
     final allowed =
-        !widget.busy &&
+        !busy &&
         entry['unavailable'] != true &&
         !sourceNeeded &&
         (lv == 0 || integer(slot?['remaining']) > 0);
@@ -2495,33 +2984,41 @@ class _NativeCombatState extends State<NativeCombat> {
       (language.isEnglish ? entry['defaultTargetsEn'] : null) ??
           entry['defaultTargets'],
     );
-    final targetForm =
-        !const ['symbol', 'glyph-of-warding'].contains(entry['spellId']) &&
-        (defaultTargets.isNotEmpty || entry['save'] != null);
+    final save = jsonMap(entry['save']);
     final casting = jsonMap(view['spellCasting']);
+    final visionRule = jsonMap(entry['targetVisibility']);
+    final canEditTargets =
+        !const [
+          'symbol',
+          'glyph-of-warding',
+          'hex',
+          'hunters-mark',
+        ].contains(entry['spellId']) &&
+        save['selfOnly'] != true &&
+        visionRule['fogRequired'] != true &&
+        visionRule['surgeSave'] != true &&
+        (defaultTargets.isNotEmpty ||
+            save.isNotEmpty ||
+            visionRule['visibleTarget'] == true &&
+                jsonMap(casting['targetVisibility'])['sightSourceId'] !=
+                    null) &&
+        !const ['twinned', 'careful', 'heightened'].contains(currentMeta);
     final data = _spellInfo(entry);
-    Future<void> cast({bool options = false}) async {
+    final marks = records(view['casts']).where(
+      (row) =>
+          row['spellId'] == entry['spellId'] &&
+          (row['canBindMark'] == true || jsonMap(row['mark']).isNotEmpty),
+    );
+    final base = _castFields(
+      entry,
+      slot,
+      currentSource,
+      currentMeta,
+      defaultTargets,
+    );
+    Future<void> cast(Json selection) async {
       final revision = widget.character['revision'];
       if (selectedSlot != null) slots[rowId] = selectedSlot;
-      final base = _castFields(
-        entry,
-        slot,
-        currentSource,
-        currentMeta,
-        defaultTargets,
-        draft.targets,
-      );
-      final selection = options || needsCastOptions(entry, base, casting)
-          ? await castSpellOptions(
-              context,
-              data,
-              casting,
-              base,
-              slot,
-              '${widget.character['name']}',
-            )
-          : base;
-      if (selection == null || !mounted) return;
       final id = requestId();
       if (await widget.action({
             'type': 'resolveClassAction',
@@ -2531,12 +3028,12 @@ class _NativeCombatState extends State<NativeCombat> {
           }) &&
           mounted) {
         spellDrafts.remove(rowId);
-        _openCastRecord(id);
+        _openCastRecord(id, compact: true);
       }
     }
 
     final controls = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (entry['unavailable'] == true)
           note(
@@ -2547,13 +3044,6 @@ class _NativeCombatState extends State<NativeCombat> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (lv > 0)
-              SizedBox(
-                width: 220,
-                child: combatSlotPicker(context, entry, slots[rowId], (value) {
-                  if (value != null) _pickSlot(rowId, value);
-                }),
-              ),
             if (sources.length > 1)
               SizedBox(
                 width: 155,
@@ -2564,7 +3054,7 @@ class _NativeCombatState extends State<NativeCombat> {
                     for (final value in sources)
                       value as String: _className(value),
                   },
-                  forcedSource != null
+                  busy || forcedSource != null
                       ? null
                       : (value) => setState(() => draft.source = value),
                 ),
@@ -2579,27 +3069,13 @@ class _NativeCombatState extends State<NativeCombat> {
                     '': l('无', 'None'),
                     for (final row in choices) row['id'] as String: name(row),
                   },
-                  (value) => setState(() => draft.metamagic = value),
+                  busy
+                      ? null
+                      : (value) => setState(() => draft.metamagic = value),
                 ),
               ),
           ],
         ),
-        if (targetForm)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: TextFormField(
-              key: ValueKey(entry['id']),
-              initialValue: draft.targets,
-              decoration: InputDecoration(
-                labelText: l(
-                  '目标名称（多个目标用逗号分隔）',
-                  'Target names (separate multiple targets with commas)',
-                ),
-                hintText: l('桌上目标', 'Tabletop targets'),
-              ),
-              onChanged: (value) => draft.targets = value,
-            ),
-          ),
         const SizedBox(height: 10),
         if (lv > 0)
           if (!hasSlots)
@@ -2616,25 +3092,76 @@ class _NativeCombatState extends State<NativeCombat> {
             ),
         if (sourceNeeded)
           note(l('请选择本次施法使用的职业。', 'Choose the casting class for this spell.')),
-        Wrap(
-          spacing: 8,
-          runSpacing: 7,
-          children: [
-            actionButton(l('施放', 'Cast'), allowed ? cast : null, primary: true),
-            actionButton(
-              l('施法选项', 'Cast options'),
-              allowed ? () => cast(options: true) : null,
-            ),
+        NativeSpellCastOptions(
+          key: ValueKey(rowId),
+          draft: draft.options,
+          entry: data,
+          casting: casting,
+          base: base,
+          slot: slot,
+          caster: '${widget.character['name'] ?? ''}',
+          enabled: allowed,
+          busy: busy,
+          followup: marks.isEmpty
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    for (final record in marks)
+                      NativeTargetMark(
+                        key: ValueKey(record['id']),
+                        cast: record,
+                        command: widget.command,
+                        busy: busy,
+                        language: language,
+                        checks: jsonMap(view['checks']),
+                        checkPreview: _checkPreview,
+                        checkGenius: jsonMap(
+                          jsonMap(view['classActions'])['genius'],
+                        ),
+                        openHunterCheck: _openHunterCheck,
+                      ),
+                  ],
+                ),
+          slotPicker: lv == 0
+              ? null
+              : combatSlotPicker(
+                  context,
+                  entry,
+                  slots[rowId],
+                  busy
+                      ? null
+                      : (value) {
+                          if (value != null) _pickSlot(rowId, value);
+                        },
+                ),
+          editTargets: draft.editTargets && canEditTargets,
+          submit: cast,
+          actions: [
+            if (canEditTargets)
+              actionButton(
+                draft.editTargets
+                    ? l('使用默认目标', 'Use default targets')
+                    : save.isEmpty
+                    ? l('设置施法目标', 'Set cast targets')
+                    : l('设置豁免目标', 'Set saving throw targets'),
+                busy
+                    ? null
+                    : () => setState(
+                        () => draft.editTargets = !draft.editTargets,
+                      ),
+              ),
             actionButton(
               jsonList(view['favorites']).contains(entry['id'])
                   ? l('取消收藏', 'Remove from favorites')
                   : l('收藏', 'Add to favorites'),
-              widget.busy ? null : () => _favorite(entry, view),
+              busy ? null : () => _favorite(entry, view),
             ),
             if (jsonMap(entry['preset']).isEmpty)
               actionButton(
                 l('保存为预设', 'Save as preset'),
-                widget.busy ? null : () => _editPreset(entry: entry),
+                busy ? null : () => _editPreset(entry: entry),
               ),
           ],
         ),
@@ -2643,7 +3170,7 @@ class _NativeCombatState extends State<NativeCombat> {
           showEmpty: _isArtificer && spell['ritual'] == 1,
           view: view,
           command: widget.command,
-          busy: widget.busy,
+          busy: busy,
         ),
       ],
     );
@@ -2679,13 +3206,7 @@ class _NativeCombatState extends State<NativeCombat> {
     String? source,
     String? meta,
     Json targets,
-    String target,
   ) {
-    final names = target
-        .split(RegExp(r'[,，、]'))
-        .map((name) => name.trim())
-        .where((name) => name.isNotEmpty)
-        .toList();
     return {
       'spellId': entry['spellId'],
       if (jsonMap(entry['preset']).isNotEmpty)
@@ -2712,42 +3233,40 @@ class _NativeCombatState extends State<NativeCombat> {
               : 'regular',
       },
       if (meta != null && meta.isNotEmpty) 'metamagic': meta,
-      if (names.isNotEmpty)
-        'targets': {
-          'targets': [
-            for (final name in names)
-              {'name': name, 'metamagic': meta != null && meta.isNotEmpty},
-          ],
-          'eligibleTargets': true,
-        }
-      else if (targets.isNotEmpty)
-        'targets': targets,
+      if (targets.isNotEmpty) 'targets': targets,
     };
   }
 
-  Widget _castDetails(Json cast, Json view, {bool showHeading = true}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          NativeCastSettlement(
-            key: ValueKey(cast['id']),
-            language: language,
-            cast: cast,
-            command: widget.command,
-            busy: widget.busy,
-            checks: jsonMap(view['checks']),
-            checkPreview: _checkPreview,
-            checkGenius: jsonMap(jsonMap(view['classActions'])['genius']),
-            showHeading: showHeading,
-            onOpenCast: _openCastRecord,
-          ),
-          NativeAttackActions(
-            view: view,
-            character: widget.character,
-            castId: cast['id'],
-            command: widget.command,
-            busy: widget.busy,
-          ),
-        ],
-      );
+  Widget _castDetails(
+    Json cast,
+    Json view, {
+    bool showHeading = true,
+    bool compact = false,
+    bool updating = false,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      NativeCastSettlement(
+        key: ValueKey(cast['id']),
+        language: language,
+        cast: cast,
+        command: widget.command,
+        busy: widget.busy || updating,
+        checks: jsonMap(view['checks']),
+        checkPreview: _checkPreview,
+        checkGenius: jsonMap(jsonMap(view['classActions'])['genius']),
+        openHunterCheck: _openHunterCheck,
+        showHeading: showHeading,
+        compact: compact,
+        onOpenCast: _openCastRecord,
+      ),
+      NativeAttackActions(
+        view: view,
+        character: widget.character,
+        castId: cast['id'],
+        command: widget.command,
+        busy: widget.busy,
+      ),
+    ],
+  );
 }

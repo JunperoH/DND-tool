@@ -10,8 +10,9 @@ import {
   type AbilityScores,
 } from '@/engine/types';
 import type { ChoiceSelectionMap } from './rule-choice-selections';
-import { selectedOptionIdsByType } from './rule-choice-selections';
+import { selectedChoicesByType } from './rule-choice-selections';
 import { RACE_CHOICE_OWNER_TYPES } from './race-choice-groups';
+import { ancestryAbilityBonus, selectedAncestryBonuses, subraceOverrides } from '../engine/ancestry.js';
 
 function parseBonuses(raw: string | null): AbilityBonus[] {
   if (!raw) return [];
@@ -72,19 +73,19 @@ function getRacialBonusEntries(
   subraceId?: string,
   selections: ChoiceSelectionMap = {},
 ): AbilityBonus[] {
-  // Variant Human replaces the normal Human +1 to all six abilities.
-  const raceBonuses = subraceId === 'variant-human'
+  const subrace = race.subraces?.find((item) => item.id === subraceId);
+  const raceBonuses = subraceId === 'variant-human' || subraceOverrides(subrace).replaceAbilityBonuses
     ? []
     : parseBonuses(race.ability_bonuses_json);
-  const subrace = race.subraces?.find((item) => item.id === subraceId);
   const subraceBonuses = subrace
     ? parseBonuses(subrace.ability_bonuses_json)
     : [];
-  const selectedBonuses = selectedOptionIdsByType(
+  const originalChoices = selectedChoicesByType(
     selections,
     'ability_score',
     RACE_CHOICE_OWNER_TYPES,
-  ).map((ability) => ({
+  ).filter(choice => !ancestryAbilityBonus(choice.metadata_json));
+  const selectedBonuses = [...new Set(originalChoices.map(choice => choice.id))].map((ability) => ({
     ability: ability as AbilityKey,
     bonus: 1,
   }));
@@ -93,7 +94,13 @@ function getRacialBonusEntries(
     ...raceBonuses,
     ...subraceBonuses,
     ...selectedBonuses,
+    ...selectedAncestryBonuses([...(race.choices ?? []), ...(subrace?.choices ?? [])], selections),
   ].filter((entry) => entry.bonus > 0);
+}
+
+export function racialAbilitySelectionKey(selections: ChoiceSelectionMap): string {
+  return selectedChoicesByType(selections, 'ability_score', RACE_CHOICE_OWNER_TYPES)
+    .map(choice => `${choice.choiceId}/${choice.id}`).sort().join(',');
 }
 
 /**

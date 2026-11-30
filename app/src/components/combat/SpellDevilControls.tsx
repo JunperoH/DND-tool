@@ -6,14 +6,10 @@ import { GeniusAfterControls } from './GeniusAfterControls';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput, combatPrimary } from './styles';
 
-type DevilDraft = {challenge: string; ruby: boolean; talisman: boolean};
-export const emptyDevilPosition: DevilDraft = {challenge: '', ruby: false, talisman: false};
+import type { DevilDraft } from './summon-placement';
+
 const crLabel = (value: number) => value > 0 && value < 1 ? `1/${1 / value}` : String(value);
 const signed = (value: number) => value >= 0 ? `+${value}` : String(value);
-export const devilPlacement = (draft: DevilDraft, limit: number) => draft.ruby && draft.challenge !== '' &&
-  Number(draft.challenge) <= limit + Number(draft.talisman) ? {
-    challenge: Number(draft.challenge), rubyConfirmed: true as const, talisman: draft.talisman ? true as const : undefined,
-  } : undefined;
 
 export function DevilPositionFields({limit, zh, value, onChange}: {limit: number; zh: boolean; value: DevilDraft; onChange: (next: DevilDraft) => void}) {
   const max = limit + Number(value.talisman);

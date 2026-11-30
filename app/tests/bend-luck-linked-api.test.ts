@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {readCombatState} from '../shared/combat.js';
@@ -10,11 +11,11 @@ const read=async(id:number)=>JSON.parse(JSON.stringify(await(await req(`/charact
 const state=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 async function create(name:string){
  const response=await req('/characters','POST',{name,race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level:6,max_hp:40,current_hp:30,ability_scores_json:'{"str":10,"dex":10,"con":14,"int":10,"wis":10,"cha":16}',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level:6}],_features:['font-of-magic','wild-magic--wild-magic-surge--lvl1','wild-magic--bend-luck--lvl6'].map(feature_id=>({feature_id,name:feature_id})),_spells:[{spell_id:'misty-step',spellcasting_source:'sorcerer'}]});
- assert.equal(response.status,201,await response.clone().text());const id=(await response.json()).id;ids.push(id);return id;
+ await assertHttpStatus(response, 201);const id=(await response.json()).id;ids.push(id);return id;
 }
 async function action(id:number,selection:unknown,status=200){
  const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};
- const response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());
+ const response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);
  const after=await read(id);if(status!==200)assert.deepEqual(after,before,'rejected action is atomic');return {after,command};
 }
 async function pending(id:number,roll:number){

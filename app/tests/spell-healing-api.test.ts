@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {ALLIED_HEALING} from '../shared/allied-healing.js';
 import {castMetamagicProfiles} from '../shared/spell-metamagic.js';
@@ -10,8 +11,8 @@ const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
 const session=(r:{combat_state_json:string})=>combat(r).classState.sorcerer.healing[0];
-async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json'])assert.equal(after[k],before[k],k);return {after,command};}
-async function create(level=6,twin=false,fighter=false){const r=await req('/characters','POST',{name:'Healing API',race_id:'human',class_id:'sorcerer',subclass_id:'divine-soul',level:level+(fighter?2:0),max_hp:40,current_hp:30,ability_scores_json:'{"str":10,"dex":10,"con":10,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'divine-soul',level},...(fighter?[{class_id:'fighter',level:2}]:[])],_spells:['cure-wounds','healing-word',...(level>=9?['mass-cure-wounds','mass-healing-word']:[])].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),_rule_choices:twin?[{choice_id:'choice--core--metamagic--3',option_type:'class_feature',option_id:castMetamagicProfiles.twinned.feature,owner_type:'class_feature',owner_id:'metamagic-1',class_id:'sorcerer',level:3}]:[],_features:[...(fighter?['action-surge-1-use']:[]),...(twin?['metamagic-1',castMetamagicProfiles.twinned.feature]:[]),'divine-soul--empowered-healing--lvl6','divine-soul--divine-magic--lvl1','spellcasting-sorcerer','font-of-magic'].map(feature_id=>({feature_id,name:feature_id}))});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json'])assert.equal(after[k],before[k],k);return {after,command};}
+async function create(level=6,twin=false,fighter=false,wither=false){const r=await req('/characters','POST',{name:'Healing API',race_id:'human',class_id:'sorcerer',subclass_id:'divine-soul',level:level+(fighter?2:0),max_hp:40,current_hp:30,ability_scores_json:'{"str":10,"dex":10,"con":10,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'divine-soul',level},...(fighter?[{class_id:'fighter',level:2}]:[])],_spells:['cure-wounds','healing-word',...(wither?['wither-and-bloom']:[]),...(level>=9?['mass-cure-wounds','mass-healing-word']:[])].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),_rule_choices:twin?[{choice_id:'choice--core--metamagic--3',option_type:'class_feature',option_id:castMetamagicProfiles.twinned.feature,owner_type:'class_feature',owner_id:'metamagic-1',class_id:'sorcerer',level:3}]:[],_features:[...(fighter?['action-surge-1-use']:[]),...(twin?['metamagic-1',castMetamagicProfiles.twinned.feature]:[]),'divine-soul--empowered-healing--lvl6','divine-soul--divine-magic--lvl1','spellcasting-sorcerer','font-of-magic'].map(feature_id=>({feature_id,name:feature_id}))});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);return id;}
 const cast={ability:'cast-spell',spellId:'cure-wounds',castingClass:'sorcerer',pool:'regular',slotLevel:2};
 try{
  const id=await create(6,false,true),casted=(await act(id,cast)).after,common={castId:session(casted).cast.id,index:0};assert.equal(session(casted).count,2);assert.equal(session(casted).bonus,4);
@@ -44,7 +45,7 @@ try{
  const edit=await req(`/characters/${twins}`,'PUT',{combat_state_json:JSON.stringify(editedState)});assert.equal(edit.status,200);assert.deepEqual(session(await read(twins)),session(beta));
  const copied=await req(`/characters/${twins}/copy`,'POST');assert.equal(copied.status,201);const copy=await copied.json();ids.push(copy.id);assert.deepEqual(session(copy),session(beta));
  const doc=await (await req(`/characters/${twins}/export`)).json(),imported=await req('/characters/import','POST',doc);assert.equal(imported.status,201);const importedRecord=await imported.json();ids.push(importedRecord.id);assert.deepEqual(session(importedRecord),session(beta));
- const rest=await req(`/characters/${twins}/actions`,'POST',{type:'longRest'});assert.equal(rest.status,200,await rest.clone().text());
+ const rest=await req(`/characters/${twins}/actions`,'POST',{type:'longRest'});await assertHttpStatus(rest, 200);
  await act(twins,{...empower,...twinCommon,index:1,rollId:session(beta).targets[1].roll!.id},400);
  const allyId=await create(20),external={ability:'empower-allied-healing',sourceRollId:crypto.randomUUID(),caster:'Cleric ally',spellId:'cure-wounds',level:2,targets:['Target'],bonus:4,original:[7,2],selected:[0],rolls:[1],withinFiveFeet:true,spellDiceNow:true,eligibleTargets:true};
  await act(allyId,{...external,withinFiveFeet:false},400);await act(allyId,{...external,spellDiceNow:false},400);await act(allyId,{...external,original:[9,2]},400);await act(allyId,{...external,selected:[0,0],rolls:[1,1]},400);
@@ -85,5 +86,65 @@ try{
  const lockedRoll=(await act(lockId,{ability:'roll-spell-healing',...lockCommon,target:'A',eligibleTarget:true,rolls:[1,2]})).after;const lockedId=session(lockedRoll).targets[0].roll!.id;
  await act(lockId,{ability:'apply-spell-healing',...lockCommon,index:1,rollId:lockedId,appliedOnTarget:true});await act(lockId,{...empower,...lockCommon,rollId:lockedId,rolls:[4]},400);
  assert.equal(JSON.parse((await read(lockId)).feature_resources_json)[SORCERY_POINTS].used,0);
+
+ const bloomId=await create(6,false,true,true);
+ const bloomCast={...cast,spellId:'wither-and-bloom',slotLevel:3,targets:{targets:[{name:'Foe',metamagic:false}],eligibleTargets:true}};
+ const bloomOpen=(await act(bloomId,bloomCast)).after;
+ const bloomCommon={castId:session(bloomOpen).cast.id,index:0};
+ assert.equal(session(bloomOpen).sides,null);
+ assert.equal(session(bloomOpen).count,2);
+ assert.equal(combat(bloomOpen).classState.spellRolls[0].profile.parts[0].count,3);
+ await act(bloomId,{ability:'spell-target-save',...bloomCommon,number:1,saveAbility:'con',result:'failed'});
+ const ownDice={ability:'roll-wither-and-bloom-healing',...bloomCommon,target:{kind:'self',pools:['sorcerer','fighter']},eligibleTarget:true,rolls:[2,8]};
+ await act(bloomId,{...ownDice,target:{kind:'self',pools:['fighter','fighter','fighter']}},400);
+ await act(bloomId,{...ownDice,rolls:[7,8]},400);
+ await act(bloomId,{...ownDice,target:{kind:'self',pools:['unknown']}},400);
+ assert.equal((await read(bloomId)).hit_dice_used,0);
+ const ownBloom=await act(bloomId,ownDice);
+ const originalBloomRoll=session(ownBloom.after).targets[0].roll!;
+ assert.equal(originalBloomRoll.total,14);
+ assert.deepEqual(originalBloomRoll.hitDice?.sides,[6,10]);
+ assert.equal(ownBloom.after.current_hp,30);
+ assert.equal(ownBloom.after.hit_dice_used,2);
+ const reserved=JSON.parse(ownBloom.after.hit_dice_pools_json);
+ assert.equal(reserved.sorcerer.used,1);assert.equal(reserved.fighter.used,1);
+ await act(bloomId,ownDice,400);
+ assert.equal((await req(`/characters/${bloomId}/actions`,'POST',ownBloom.command)).status,200);
+ assert.equal((await read(bloomId)).hit_dice_used,2);
+ await act(bloomId,{...empower,...bloomCommon,rollId:originalBloomRoll.id,rolls:[7]},400);
+ const boosted=(await act(bloomId,{...empower,...bloomCommon,rollId:originalBloomRoll.id,dice:[1],rolls:[10]})).after;
+ const boostedBloom=session(boosted).targets[0].roll!;
+ assert.equal(boostedBloom.total,16);
+ const applyBloom={ability:'apply-spell-healing',...bloomCommon,rollId:boostedBloom.id,appliedOnTarget:true};
+ const ownRestored=(await act(bloomId,applyBloom)).after;
+ assert.equal(ownRestored.current_hp,40);
+ assert.equal(session(ownRestored).targets[0].roll?.hitDice?.restored,10);
+ assert.equal(combat(ownRestored).classState.spellSaves[0].targets[0].saves[0].result,'failed');
+ await act(bloomId,applyBloom,400);
+
+ await act(bloomId,{ability:'next-turn'}); await act(bloomId,{ability:'start-own-turn'});
+ const externalBloom=(await act(bloomId,{...bloomCast,slotLevel:2})).after;
+ const externalCommon={castId:session(externalBloom).cast.id,index:0};
+ const externalDice={...ownDice,...externalCommon,target:{kind:'other',name:'Ally',sides:[12]},rolls:[12]};
+ await act(bloomId,{...externalDice,target:{kind:'other',name:'Ally',sides:[6,12]},rolls:[6,12]},400);
+ const otherBloom=(await act(bloomId,externalDice)).after;
+ assert.equal(session(otherBloom).targets[0].roll?.total,16);
+ assert.equal(session(otherBloom).targets[0].roll?.hitDice?.self,false);
+ assert.equal(otherBloom.hit_dice_used,2);
+ const initialExternalId=session(otherBloom).targets[0].roll!.id;
+ const boostExternal={...empower,...externalCommon,rollId:initialExternalId,rolls:[11]};
+ await act(bloomId,boostExternal,400);
+ const boostedExternal=(await act(bloomId,{...boostExternal,allyWithinFiveFeet:true})).after;
+ const newExternalRoll=session(boostedExternal).targets[0].roll!;
+ assert.equal(newExternalRoll.total,15);
+ const otherBloomDone=(await act(bloomId,{...applyBloom,...externalCommon,rollId:newExternalRoll.id})).after;
+ assert.equal(otherBloomDone.current_hp,40);
+ assert.equal(otherBloomDone.hit_dice_used,2);
+ const bloomDoc=await (await req(`/characters/${bloomId}/export`)).json();
+ const importedBloom=await req('/characters/import','POST',bloomDoc);
+ await assertHttpStatus(importedBloom,201);
+ const roundTrip=await importedBloom.json(); ids.push(roundTrip.id);
+ assert.deepEqual(combat(roundTrip).classState.sorcerer.healing,combat(otherBloomDone).classState.sorcerer.healing);
+ console.log('PASS Wither and Bloom: independent damage, Hit Dice by class, roll/replay, mixed-size reroll, self healing cap and external receipt');
  console.log('PASS healing: paid cast, frozen upcast/ability, lower reroll, original dice, one point/turn, stale IDs/turns, applied lock, replay and actual subclass level');
 }finally{for(const id of ids)await req(`/characters/${id}`,'DELETE');}

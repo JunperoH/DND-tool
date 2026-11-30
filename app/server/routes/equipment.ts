@@ -7,10 +7,8 @@ import { TOOL_PROFICIENCY_GEAR_IDS } from '../../src/lib/fixed-proficiencies.js'
 
 const router = Router();
 
-// GET /api/equipment — list equipment with optional category filter
-router.get('/', (req, res) => {
+export function readEquipmentList(category?: unknown, includeMagic = false) {
   const db = getDnd5eDb();
-  const { category, includeMagic } = req.query;
   const { fields, join } = equipmentCatalogQuery(db);
 
   let sql = `
@@ -28,15 +26,20 @@ router.get('/', (req, res) => {
     params.push(category as string);
     if (category === 'tools') params.push(...TOOL_PROFICIENCY_GEAR_IDS);
   }
-  if (includeMagic !== 'true' && !category) {
+  if (!includeMagic && !category) {
     sql += " WHERE category <> 'magic-item'";
   }
   sql += ' ORDER BY category, name_en';
 
   const items = queryAll(db, sql, params);
-  res.json(includeMagic === 'true' ? items.flatMap(item => [item,
+  return includeMagic ? items.flatMap(item => [item,
     ...(['weapon', 'armor'].includes(String(item.category)) ? [1, 2, 3].map(bonus => enhanceEquipment(item as unknown as EquipmentData, bonus)) : []),
-  ]) : items);
+  ]) : items;
+}
+
+// GET /api/equipment — list equipment with optional category filter
+router.get('/', (req, res) => {
+  res.json(readEquipmentList(req.query.category, req.query.includeMagic === 'true'));
 });
 
 // GET /api/equipment/categories — list all categories (MUST be before /:id)

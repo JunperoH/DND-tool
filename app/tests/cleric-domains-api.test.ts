@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
 import { readCombatState } from '../shared/combat.js';
@@ -16,11 +17,11 @@ const state=(record:{combat_state_json:string})=>combat(record).classState.cleri
 const used=(record:{feature_resources_json:string})=>JSON.parse(record.feature_resources_json)[CHANNEL_RESOURCE]?.used??0;
 async function action(id:number,selection:ClassCombatSelection,status=200) {
   const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};
-  const result=await req(`/characters/${id}/actions`,'POST',command);assert.equal(result.status,status,await result.clone().text());
+  const result=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(result, status);
   if(status!==200){const after=await read(id);for(const field of ['revision','combat_state_json','current_hp','feature_resources_json','spell_slots_used_json'])assert.equal(after[field],before[field]);}
   return {record:await result.json(),command};
 }
-async function runtime(id:number,body:unknown){const r=await req(`/characters/${id}/actions`,'POST',body);assert.equal(r.status,200,await r.clone().text());return r.json();}
+async function runtime(id:number,body:unknown){const r=await req(`/characters/${id}/actions`,'POST',body);await assertHttpStatus(r, 200);return r.json();}
 async function create(domain: 'war' | 'tempest' | 'grave', level = 6) {
   const features = domain === 'war' ? [F['guided-strike'], F['war-god-blessing']] : [F[domain === 'tempest' ? 'destructive-wrath' : 'path-to-grave']];
   const result = await req('/characters', 'POST', { name: 'Domain API acceptance', race_id: 'human', class_id: 'cleric', level,
@@ -30,7 +31,7 @@ async function create(domain: 'war' | 'tempest' | 'grave', level = 6) {
     _inventory: [{ equipment_id: 'rapier', quantity: 1, is_equipped: 1 }],
     _spells: ['thunderwave', 'shatter', 'shocking-grasp', 'inflict-wounds', 'fire-bolt'].map((spell_id) => ({ spell_id, spellcasting_source: 'cleric', is_prepared: 1 })),
   });
-  assert.equal(result.status, 201, await result.clone().text()); const record = await result.json(); ids.push(record.id); return record.id as number;
+  await assertHttpStatus(result, 201); const record = await result.json(); ids.push(record.id); return record.id as number;
 }
 try {
   const war = await create('war');
@@ -58,7 +59,7 @@ try {
   await action(tempest, { ability: 'destructive-wrath', actionId: 'spell:shatter', slotLevel: 1 }, 400);
   await action(tempest, { ability: 'destructive-wrath', actionId: 'spell:fire-bolt', hit: true }, 400);
   const current = await read(tempest), preset = { ...newPreset(), sourceType: 'weapon' as const, sourceId: 'rapier', name: 'Thunder weapon', parts: [makePart({ damageType: 'thunder', die: 6 })] };
-  const saved = await req(`/characters/${tempest}`, 'PUT', { combat_state_json: JSON.stringify({ ...combat(current), presets: [preset] }) }, current.revision); assert.equal(saved.status, 200, await saved.clone().text());
+  const saved = await req(`/characters/${tempest}`, 'PUT', { combat_state_json: JSON.stringify({ ...combat(current), presets: [preset] }) }, current.revision); await assertHttpStatus(saved, 200);
   await action(tempest, { ability: 'weapon-roll', weaponId: 'rapier', presetId: preset.id, kind: 'damage', hit: true, options: {}, cleric: { maximize: true }, manual: [8, 5] }, 400);
   const weaponMax = (await action(tempest, { ability: 'weapon-roll', weaponId: 'rapier', presetId: preset.id, kind: 'damage', hit: true, options: {}, cleric: { maximize: true }, manual: [8, 6] })).record;
   assert.equal(combat(weaponMax).history[0].total, 14); assert.equal(used(weaponMax), 2);

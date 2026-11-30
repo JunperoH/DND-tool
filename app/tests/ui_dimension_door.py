@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, use_spell_from_rules
 """Astral position and both local surge teleports, using isolated characters."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -47,17 +47,25 @@ try:
     page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     landing=page.get_by_test_id('dimension-door-landing');expect(ready(landing, interact=False)).to_contain_text('Astral');row=landing.locator('xpath=ancestor::*[.//*[@data-testid="quick-cast"]][1]')
     if os.environ.get('DIMENSION_ADVANCED')=='1':
-     ready(row.get_by_test_id('action-details')).click();button=page.get_by_test_id('cast-action');section=button.locator('xpath=ancestor::section[1]');landing=section.get_by_test_id('dimension-door-landing');ready(section.get_by_label('Choose spell slot' if en else '选择法术位',exact=True)).select_option(index=1)
+     section=use_spell_from_rules(page,'dimension-door')
+     button=section.get_by_test_id('quick-cast')
+     landing=section.get_by_test_id('dimension-door-landing')
+     section.get_by_test_id('quick-slot').select_option(index=1)
     else:
      button=row.get_by_test_id('quick-cast');ready(row.get_by_test_id('quick-slot')).select_option(index=1)
     expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('dimension-to')).fill('Astral island');ready(landing.get_by_test_id('dimension-feet')).fill('501');ready(landing.get_by_test_id('dimension-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('dimension-feet')).fill('500');ready(landing.get_by_test_id('dimension-weight')).fill('10000');ready(landing.get_by_test_id('dimension-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('dimension-weight')).fill('0')
     if failed:
-     ready(landing.get_by_test_id('dimension-occupied')).check();ready(landing.get_by_test_id('dimension-dice')).fill('6 6 6 6');ready(landing.get_by_test_id('dimension-resistant')).check();ready(landing.get_by_test_id('dimension-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('dimension-source')).fill('Scene force ward')
+     ready(landing.get_by_test_id('dimension-occupied')).check();ready(landing.get_by_test_id('dimension-resistant')).check();ready(landing.get_by_test_id('dimension-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('dimension-source')).fill('Scene force ward')
     else:
      ready(landing.get_by_test_id('dimension-companion')).check();ready(landing.get_by_test_id('dimension-name')).fill('Ally');ready(landing.get_by_test_id('dimension-capacity')).fill('50');ready(landing.get_by_test_id('dimension-willing')).check();ready(landing.get_by_test_id('dimension-size')).select_option('Large');ready(landing.get_by_test_id('dimension-confirm')).check();expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('dimension-size')).select_option('Small')
     ready(landing.get_by_test_id('dimension-confirm')).check()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
-    assert response.value.status==200,response.value.text();current=state(id);receipt=current['classState']['spellCasts'][0]['dimensionDoor'];assert receipt['failed']==failed;assert receipt.get('selfDamage',0)==(12 if failed else 0);assert receipt['companionPending']==(not failed);assert record(id)['current_hp']==(88 if failed else 100);assert current['classState']['sorcerer']['surge']['planarPosition']['location']==(None if failed else 'Astral island');expect(ready(landing.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text('12' if failed else 'Astral island');overflow(page);landing.screenshot(path=str(artifacts/f'dimension-door-{failed}-{en}-{width}-{os.environ.get("DIMENSION_ADVANCED","0")}.png'));page.reload(wait_until='networkidle');ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click();expect(ready(page.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text('12' if failed else 'Astral island');page.close()
+    dice=[6,6,6,6] if failed else None
+    with action_dice(page,dice,field='failureDice',selection_key='dimensionDoor'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+     ready(button).click()
+    assert response.value.status==200,response.value.text()
+    close_cast_record(page)
+    landing=page.get_by_test_id('dimension-door-landing')
+    current=state(id);receipt=current['classState']['spellCasts'][0]['dimensionDoor'];assert receipt['failed']==failed;assert receipt.get('selfDamage',0)==(12 if failed else 0);assert receipt['companionPending']==(not failed);assert record(id)['current_hp']==(88 if failed else 100);assert current['classState']['sorcerer']['surge']['planarPosition']['location']==(None if failed else 'Astral island');expect(ready(landing.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text('12' if failed else 'Astral island');overflow(page);landing.screenshot(path=str(artifacts/f'dimension-door-{failed}-{en}-{width}-{os.environ.get("DIMENSION_ADVANCED","0")}.png'));page.reload(wait_until='networkidle');ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click();expect(ready(page.get_by_test_id('dimension-receipt'), interact=False)).to_contain_text('12' if failed else 'Astral island');page.close()
   browser.close()
  print('PASS Dimension Door UI: same-plane cast, range/capacity/companion gates, occupied failure with resistance, bilingual desktop/mobile and reload')
 finally:

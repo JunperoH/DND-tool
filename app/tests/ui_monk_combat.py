@@ -11,7 +11,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -47,15 +47,14 @@ try:
         ready(flurry.get_by_test_id('resolve-class-action')).dblclick()
         expect(ready(flurry, interact=False)).to_contain_text('气 19/20')
         first, second = flurry.get_by_test_id('monk-strike-0'), flurry.get_by_test_id('monk-strike-1')
-        ready(first.get_by_test_id('quick-attack')).dblclick()
+        with action_dice(page,[15],field='manual'):
+            ready(first.get_by_test_id('quick-attack')).dblclick()
         expect(ready(first.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         page.reload(wait_until='networkidle')
         expect(ready(first.get_by_test_id('quick-attack'), interact=False)).to_be_disabled()
         ready(first.get_by_label('本击命中情况', exact=True)).select_option('critical')
-        ready(first.get_by_test_id('quick-options')).click()
-        ready(first.get_by_label('实体骰录入', exact=True)).check()
-        ready(first.get_by_role('spinbutton')).fill('15')
-        ready(first.get_by_role('button', name='记录并结算', exact=True)).dblclick()
+        with action_dice(page,[15],field='manual'):
+            ready(first.get_by_test_id('quick-damage')).dblclick()
         expect(ready(first, interact=False)).to_contain_text('已结算')
         expect(ready(first.get_by_test_id('quick-result'), interact=False)).to_contain_text('15')
         ready(second.get_by_label('本击命中情况', exact=True)).select_option('miss')
@@ -85,9 +84,8 @@ try:
         expect(ready(weapon.get_by_test_id('quick-damage'), interact=False)).to_be_disabled()
         ready(weapon.get_by_label('本击震慑目标', exact=True)).fill('豺狼人')
         ready(weapon.get_by_label('命中情况', exact=True)).select_option('hit')
-        ready(weapon.get_by_label('实体骰录入', exact=True)).check()
-        ready(weapon.get_by_role('spinbutton')).fill('10')
-        ready(weapon.get_by_role('button', name='记录并结算', exact=True)).dblclick()
+        with action_dice(page,[10],field='manual'):
+            ready(weapon.get_by_test_id('quick-damage')).dblclick()
         expect(ready(weapon.get_by_test_id('quick-result'), interact=False)).to_contain_text('10')
         expect(ready(page.get_by_test_id('monk-effects'), interact=False)).to_contain_text('DC 17')
         ready(page.get_by_test_id('monk-effects').get_by_role('button', name='目标豁免失败', exact=True)).click()
@@ -104,10 +102,9 @@ try:
         page.reload(wait_until='networkidle')
         diamond = page.get_by_test_id('class-controls-diamond-soul')
         ready(diamond.get_by_label('Diamond Soul save', exact=True)).select_option('cha')
-        ready(diamond.get_by_label('Use physical dice', exact=True)).check()
-        ready(diamond.get_by_label('Raw d20 result', exact=True)).fill('2')
         ready(diamond.get_by_label('This save failed; its failure is not recorded yet; use the reroll', exact=True)).check()
-        ready(diamond.get_by_test_id('resolve-class-action')).click()
+        with action_dice(page,2,field='roll'):
+            ready(diamond.get_by_test_id('resolve-class-action')).click()
         expect(ready(diamond.get_by_role('status'), interact=False)).to_contain_text('rerolled: 8')
         ready(diamond.get_by_test_id('resolve-class-action')).scroll_into_view_if_needed()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

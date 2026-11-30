@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
 import {FAVORED_BY_GODS as feature,FAVORED_BY_GODS_RESOURCE as resource} from '../shared/sorcerer-favored.js';
@@ -5,7 +6,7 @@ const base=process.env.API_BASE!;if(!base||/:3001(?:\/|$)/.test(base))throw Erro
 const ids:number[]=[];
 const req=(path:string,method='GET',body?:unknown)=>fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
-async function action(id:number,selection:unknown,status=200){const before=await read(id);const command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};const r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200){assert.equal(after.revision,before.revision);assert.equal(after.combat_state_json,before.combat_state_json);assert.equal(after.feature_resources_json,before.feature_resources_json);}return {after,command};}
+async function action(id:number,selection:unknown,status=200){const before=await read(id);const command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};const r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);const after=await read(id);if(status!==200){assert.equal(after.revision,before.revision);assert.equal(after.combat_state_json,before.combat_state_json);assert.equal(after.feature_resources_json,before.feature_resources_json);}return {after,command};}
 try{
  const created=await req('/characters','POST',{name:'Favored saving throw acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'divine-soul',level:3,max_hp:10,current_hp:10,_classes:[{class_id:'sorcerer',subclass_id:'divine-soul',level:3}],_spells:[{spell_id:'fire-bolt',spellcasting_source:'sorcerer'}],_rule_choices:[{choice_id:'choice--core--metamagic--3',option_type:'class_feature',option_id:'tcoe2020--sorcerer-metamagic-seeking-spell',owner_type:'class_feature',owner_id:'metamagic-1',class_id:'sorcerer',level:3}],_features:[feature,'spellcasting-sorcerer','font-of-magic','metamagic-1','tcoe2020--sorcerer-metamagic-seeking-spell'].map(feature_id=>({feature_id,name:feature_id}))});assert.equal(created.status,201);const {id}=await created.json();ids.push(id);
  const save=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[1],dc:5});

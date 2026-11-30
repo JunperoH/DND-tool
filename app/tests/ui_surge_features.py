@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, use_spell_from_rules, close_cast_record
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -60,11 +60,12 @@ try:
     page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     panel=page.get_by_test_id(panel_id);button=panel.get_by_test_id(button_id)
     if origin=='aberrant-mind':
-     ready(panel.get_by_test_id('implosion-from')).fill('Bridge');ready(panel.get_by_test_id('implosion-to')).fill('Balcony');ready(panel.get_by_test_id('implosion-dice')).fill('3 5 7');ready(panel.get_by_test_id('implosion-confirm')).check()
+     ready(panel.get_by_test_id('implosion-from')).fill('Bridge');ready(panel.get_by_test_id('implosion-to')).fill('Balcony');ready(panel.get_by_test_id('implosion-confirm')).check()
     elif origin=='clockwork-soul':
      ready(panel.get_by_test_id('cavalcade-cube')).fill('East from my square');ready(panel.get_by_test_id('cavalcade-confirm')).check()
     expect(ready(button, interact=False)).to_be_disabled();ready(panel.get_by_test_id('feature-wild-action')).select_option(grant);expect(ready(button, interact=False)).to_be_enabled()
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(button).click()
+    with action_dice(page,[3,5,7] if origin=='aberrant-mind' else None), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+     ready(button).click()
     expect(ready(button, interact=False)).to_be_disabled();cs=state(id)['classState'];receipt=cs['sorcerer']['surge']['actions'][0]['used'];assert receipt['kind']=='other'
     assert cs['ownTurn']==False and cs['attacks']['normalUsed']==True and cs['attacks']['surgeAvailable']==True
     assert used(id)==cost
@@ -78,10 +79,11 @@ try:
    id=create(18,combat_state_json=json.dumps(saved))
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050})
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   ready(page.get_by_test_id('combat-action-spell:fire-bolt').get_by_test_id('action-details')).click()
-   dialog=page.get_by_role('dialog');ready(dialog.get_by_test_id('spell-wild-action')).select_option(grant)
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(dialog.get_by_test_id('cast-action')).click()
-   expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_be_disabled();cs=state(id)['classState']
+   form=use_spell_from_rules(page,'fire-bolt')
+   ready(form.get_by_test_id('spell-wild-action')).select_option(grant)
+   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(form.get_by_test_id('quick-cast-cantrip')).click()
+   close_cast_record(page)
+   expect(ready(page.get_by_test_id('combat-action-spell:fire-bolt').get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled();cs=state(id)['classState']
    assert cs['spellCasts'][0]['wildActionId']==grant and cs['sorcerer']['surge']['actions'][0]['used']['kind']=='spell'
    assert cs['ownTurn']==False
    overflow(page);page.screenshot(path=str(artifacts/('surge-advanced-'+('en' if en else 'zh')+'.png')))

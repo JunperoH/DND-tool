@@ -50,13 +50,19 @@ Widget glyphReleasePlacement(Json release, DesktopLanguage language) {
 class GlyphInscriptionDraft {
   GlyphInscriptionDraft(this.entry, this.slot, this.language);
 
-  final Json entry;
-  final Json? slot;
-  final DesktopLanguage language;
+  Json entry;
+  Json? slot;
+  DesktopLanguage language;
   String kind = 'runes', medium = 'surface', location = '', trigger = '';
   String houndPassword = '';
   String? damageType, spellId, source, storedSlotId, targeting;
   bool eligible = false;
+
+  void updateCasting(Json spell, Json? castingSlot, DesktopLanguage locale) {
+    entry = spell;
+    slot = castingSlot;
+    language = locale;
+  }
 
   List<Json> slots(Json spell) => records(spell['slots'])
       .where(

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -23,7 +24,7 @@ async function create(level = 20, extra = {}) {
     _classes: [{ class_id: 'druid', level }], _features: moon.map(feature_id => ({ feature_id, name: feature_id })),
     _spells: ['primal-savagery', 'thorn-whip', 'produce-flame', 'fire-bolt', 'shatter', 'earthquake'].map(spell_id => ({ spell_id, spellcasting_source: 'druid', is_prepared: 1 })),
     _inventory: [{ equipment_id: 'quarterstaff', quantity: 1, is_equipped: 1 }, { equipment_id: 'quarterstaff', quantity: 1, is_equipped: 0 }, { equipment_id: 'shield', quantity: 1, is_equipped: 1 }, { equipment_id: 'leather-armor', quantity: 1, is_equipped: 1 }], ...extra });
-  assert.equal(response.status, 201, await response.clone().text()); const record = await response.json(); ids.push(record.id); return record.id as number;
+  await assertHttpStatus(response, 201); const record = await response.json(); ids.push(record.id); return record.id as number;
 }
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, requestId: crypto.randomUUID(), expectedRevision: before.revision };
@@ -35,19 +36,19 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
 }
 async function runtime(id: number, body: unknown, status = 200) {
   const before = await read(id), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) assert.equal((await read(id)).revision, before.revision);
   return response.json();
 }
 async function update(id: number, body: unknown, status = 200) {
   const before = await read(id), response = await req(`/characters/${id}`, 'PUT', body, before.revision);
-  assert.equal(response.status, status, await response.clone().text()); return read(id);
+  await assertHttpStatus(response, status); return read(id);
 }
 async function turn(id: number) { await action(id, { ability: 'next-turn' }); await action(id, { ability: 'start-own-turn' }); }
 async function portable(id: number) {
   const copied = await (await req(`/characters/${id}/copy`, 'POST')).json(); assert.ok(copied.id); ids.push(copied.id);
   const document = await (await req(`/characters/${id}/export`)).json();
-  const response = await req('/characters/import', 'POST', document); assert.equal(response.status, 201, await response.clone().text());
+  const response = await req('/characters/import', 'POST', document); await assertHttpStatus(response, 201);
   const imported = await response.json(); ids.push(imported.id); return [copied.id, imported.id] as number[];
 }
 

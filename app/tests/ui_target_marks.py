@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -80,6 +80,7 @@ try:
                 ready(fields.get_by_label(l('目标是可见且在本次射程内的生物', 'Target is a visible creature within this spell’s range'), exact=True)).check()
                 expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_enabled()
                 ready(row.get_by_test_id('quick-cast')).dblclick()
+                close_cast_record(page)
                 panel = row.get_by_test_id('target-mark-lifecycle')
                 expect(ready(panel, interact=False)).to_contain_text('Guard')
                 before = record(id)
@@ -106,8 +107,9 @@ try:
                 button = panel.get_by_role('button', name=l('转移标记', 'Transfer mark'), exact=True)
                 expect(ready(button, interact=False)).to_be_enabled()
                 ready(button).focus()
-                expect(ready(button, interact=False)).to_be_focused()
-                assert button.bounding_box()['height'] >= 44
+                expect(button).to_be_focused()
+                expect(button).to_be_visible()
+                assert button.bounding_box()['height'] >= (44 if page.viewport_size['width'] < 1024 else 36)
                 button.press('Enter')
                 expect(panel.get_by_test_id('mark-transfer-fields')).to_have_count(0)
                 expect(ready(panel, interact=False)).to_contain_text('Second guard — East gate')

@@ -10,7 +10,8 @@ export interface CharacterSummary {
   class_id: string | null
   level: number
   raceName?: BilingualName
-  classNames?: BilingualName[]
+  classNames?: (BilingualName & { id?: string })[]
+  nameOrder?: { zh: number; en: number }
   status?: {
     hp: number
     maxHp: number | null

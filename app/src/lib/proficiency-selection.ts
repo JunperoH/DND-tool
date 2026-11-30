@@ -1,3 +1,4 @@
+import type { SkillProficiencyState } from '../engine/skill-proficiency';
 import type { FeatureChoice } from '../stores/character-creation';
 import { classToolIds, fixedBackgroundToolIds } from './fixed-proficiencies';
 import { RACE_CHOICE_OWNER_TYPES } from './race-choice-groups';
@@ -7,6 +8,22 @@ export const proficiencyReplacementChoiceIds = {
   skill: 'choice--proficiency-replacement--skill',
   tool: 'choice--proficiency-replacement--tool',
 } as const;
+
+const remarkableAthleteSkills = new Set(['acrobatics', 'athletics', 'sleight-of-hand', 'stealth']);
+
+export function wizardSkillProficiencyState(
+  skillId: string,
+  classes: readonly { classId: string; level: number; subclassId?: string }[],
+  proficient: boolean,
+  expertise: boolean,
+): SkillProficiencyState {
+  if (expertise) return 'expertise';
+  if (proficient) return 'proficient';
+  if (remarkableAthleteSkills.has(skillId) &&
+      classes.some(cls => cls.classId === 'fighter' && cls.subclassId === 'champion' && cls.level >= 7)) return 'half-up';
+  if (classes.some(cls => cls.classId === 'bard' && cls.level >= 2)) return 'half-down';
+  return 'none';
+}
 
 export interface ProficiencySource {
   sourceId: string;

@@ -42,8 +42,10 @@ try:
             ready(bolt.get_by_test_id('artificer-focus-item')).select_option(plate); ready(bolt.get_by_test_id('artificer-focus-held')).check()
             expect(ready(bolt.get_by_test_id('artificer-focus'), interact=False)).to_contain_text(l('我正穿着', 'I wear this'))
             ready(bolt.get_by_test_id('quick-cast-cantrip')).click()
-            expect(ready(bolt.get_by_test_id('artificer-focus-receipt'), interact=False)).to_contain_text(l('本次穿戴法器', 'Focus worn for this cast'))
+            cast = page.get_by_test_id('spell-cast-dialog')
+            expect(cast.get_by_test_id('artificer-focus-receipt')).to_contain_text(l('本次穿戴法器', 'Focus worn for this cast'))
             assert state(id)['classState']['spellCasts'][0]['artificerFocus']['armorId'] == armor_id
+            cast.get_by_role('button', name=l('关闭施法结算', 'Close cast resolution'), exact=True).click()
             ready(panel.get_by_test_id('arcane-armor-helmet')).click()
             expect(ready(panel.get_by_test_id('arcane-armor-helmet'), interact=False)).to_be_disabled()
             assert state(id)['classState']['artificer']['arcaneArmor']['current']['helmet'] is False

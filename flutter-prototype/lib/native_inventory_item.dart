@@ -50,9 +50,13 @@ class NativeInventoryItemEditor extends StatefulWidget {
     required this.catalog,
     required this.maxSpellDc,
     required this.action,
+    required this.onClose,
+    required this.onRetryCatalog,
     this.item,
     this.canChangeBase = true,
     this.preview,
+    this.previewRevision,
+    this.busy = false,
   });
 
   final Future<List<Json>> catalog;
@@ -61,6 +65,9 @@ class NativeInventoryItemEditor extends StatefulWidget {
   final bool canChangeBase;
   final Future<bool> Function(Json) action;
   final Future<Json> Function(String)? preview;
+  final Object? previewRevision;
+  final VoidCallback onClose, onRetryCatalog;
+  final bool busy;
 
   @override
   State<NativeInventoryItemEditor> createState() =>
@@ -94,6 +101,7 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
   Timer? previewDelay;
   int choiceRevision = 0;
   bool pending = false;
+  bool get locked => pending || widget.busy;
 
   String get equipmentId {
     final bonus = int.tryParse(enhancement);
@@ -110,6 +118,15 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
   }
 
   @override
+  void didUpdateWidget(NativeInventoryItemEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.previewRevision != oldWidget.previewRevision) {
+      previewId = null;
+      _refreshPreview();
+    }
+  }
+
+  @override
   void dispose() {
     previewDelay?.cancel();
     super.dispose();
@@ -121,7 +138,7 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
     preview = null;
     previewDelay?.cancel();
     previewDelay = Timer(const Duration(milliseconds: 250), () {
-      final result = widget.preview!(equipmentId);
+      final result = widget.preview!(equipmentId)..ignore();
       setState(() {
         preview = result;
       });
@@ -156,7 +173,7 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
     int? maximum,
     int? remaining,
   ) async {
-    if (pending) return;
+    if (locked) return;
     setState(() => pending = true);
     final id = equipmentId;
     final label = name.trim();
@@ -186,7 +203,7 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
     });
     if (!mounted) return;
     if (saved) {
-      Navigator.pop(context);
+      widget.onClose();
     } else {
       setState(() => pending = false);
     }
@@ -221,104 +238,136 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
                 remaining >= 0 &&
                 remaining <= maximum));
 
-    return PopScope(
-      canPop: !pending,
-      child: AlertDialog(
-        title: Text(
-          widget.item == null ? l('添加物品', 'Add item') : l('修改物品', 'Edit item'),
-        ),
-        content: SizedBox(
-          width: 670,
-          child: SingleChildScrollView(
-            child: IgnorePointer(
-              ignoring: pending,
+    return V4Panel(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PanelTitle(
+            widget.item == null ? Icons.add_box_outlined : Icons.edit_outlined,
+            widget.item == null
+                ? l('添加物品', 'Add item')
+                : l('修改物品', 'Edit item'),
+          ),
+          const SizedBox(height: 11),
+          IgnorePointer(
+            ignoring: locked,
+            child: ExcludeFocus(
+              excluding: locked,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  settlementInput(
-                    l('名称（可使用装备库名称）', 'Name (can use the catalog name)'),
-                    (value) => setState(() => name = value),
-                    initial: name,
-                    limit: 200,
-                  ),
-                  const SizedBox(height: 10),
                   TwoColumns(
                     left: settlementInput(
+                      l('名称（可使用装备库名称）', 'Name (can use the catalog name)'),
+                      (value) => setState(() => name = value),
+                      initial: name,
+                      limit: 200,
+                    ),
+                    right: settlementInput(
                       l('数量', 'Quantity'),
                       (value) => setState(() => quantity = value),
                       initial: quantity,
                       numeric: true,
                       limit: 16,
                     ),
-                    right: settlementInput(
-                      l('单件重量 lb（可留空）', 'Unit weight lb (optional)'),
-                      (value) => setState(() => weight = value),
-                      initial: weight,
-                      numeric: true,
-                      decimal: true,
-                      limit: 20,
-                    ),
+                    narrowRatio: 2,
+                    wideRatio: 1,
                   ),
-                  const SizedBox(height: 10),
-                  _equipment(),
-                  _armorPreview(),
-                  const SizedBox(height: 10),
-                  settlementInput(
-                    l('特殊效果 / DM 说明', 'Special effects / DM notes'),
-                    (value) => notes = value,
-                    initial: notes,
-                    lines: 3,
-                    limit: 1000,
-                  ),
-                  const SizedBox(height: 10),
-                  settlementInput(
-                    l('法术豁免 DC 加值', 'Spell save DC bonus'),
-                    (value) => setState(() => spellDc = value),
-                    initial: spellDc,
-                    numeric: true,
-                    limit: 2,
-                  ),
-                  note(
-                    l(
-                      '装备后生效，若需要同调则须完成同调。',
-                      'Applies while equipped and attuned when required.',
-                    ),
-                  ),
-                  _magic(),
-                  if (!valid &&
-                      (name.isNotEmpty ||
-                          selected.isNotEmpty ||
-                          quantity != '1'))
-                    note(
-                      l(
-                        '请检查物品来源、数量、重量、加值及充能。',
-                        'Check source, quantity, weight, bonuses and charges.',
-                      ),
-                      color: danger,
-                    ),
-                  if (pending) const LinearProgressIndicator(),
+                  _advanced(),
                 ],
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: pending ? null : () => Navigator.pop(context),
-            child: Text(l('取消', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: valid && !pending
-                ? () => _save(qty, mass, dc, maximum, remaining)
-                : null,
-            child: Text(
-              widget.item == null
-                  ? l('添加到背包', 'Add to inventory')
-                  : l('保存修改', 'Save changes'),
+          if (!valid &&
+              (name.isNotEmpty || selected.isNotEmpty || quantity != '1'))
+            note(
+              l(
+                '请检查物品来源、数量、重量、加值及充能。',
+                'Check source, quantity, weight, bonuses and charges.',
+              ),
+              color: danger,
             ),
+          if (pending) const LinearProgressIndicator(),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 7,
+            runSpacing: 5,
+            children: [
+              TextButton(
+                onPressed: locked ? null : widget.onClose,
+                child: Text(l('取消', 'Cancel')),
+              ),
+              FilledButton(
+                onPressed: valid && !locked
+                    ? () => _save(qty, mass, dc, maximum, remaining)
+                    : null,
+                child: Text(
+                  widget.item == null
+                      ? l('添加到背包', 'Add to inventory')
+                      : l('保存修改', 'Save changes'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _advanced() {
+    final l = context.l;
+    return ExpansionTile(
+      key: const ValueKey('inventory-equipment-advanced'),
+      tilePadding: EdgeInsets.zero,
+      initiallyExpanded: widget.item != null,
+      maintainState: true,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: Text(l('装备来源与高级设置', 'Equipment source & advanced options')),
+      children: [
+        _armorPreview(),
+        note(
+          l(
+            'DM 说明供查阅。要参与计算，请填写对应的数值栏。',
+            'DM notes are for reference. Enter numbers in the relevant fields to include them in calculations.',
+          ),
+        ),
+        const SizedBox(height: 8),
+        _equipment(),
+        const SizedBox(height: 10),
+        settlementInput(
+          l('单件重量 lb（可留空）', 'Unit weight lb (optional)'),
+          (value) => setState(() => weight = value),
+          initial: weight,
+          numeric: true,
+          decimal: true,
+          limit: 20,
+        ),
+        const SizedBox(height: 10),
+        settlementInput(
+          l('特殊效果 / DM 说明', 'Special effects / DM notes'),
+          (value) => notes = value,
+          initial: notes,
+          lines: 3,
+          limit: 1000,
+        ),
+        const SizedBox(height: 10),
+        settlementInput(
+          l('法术豁免 DC 加值', 'Spell save DC bonus'),
+          (value) => setState(() => spellDc = value),
+          initial: spellDc,
+          numeric: true,
+          limit: 2,
+        ),
+        note(
+          l(
+            '装备后生效，若需要同调则须完成同调。',
+            'Applies while equipped and attuned when required.',
+          ),
+        ),
+        _magic(),
+      ],
     );
   }
 
@@ -332,12 +381,15 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
               ? {...original, 'id': selected}
               : null);
       final items = snapshot.data ?? const <Json>[];
-      final matches = [
-        for (final row in items)
-          if ((mode == 'rules' || equipmentBonus('${row['id']}') == 0) &&
-              (query.isEmpty || inventorySearch(row, query)))
-            row,
-      ];
+      final usingCatalog = mode == 'rules';
+      final selectedOption = usingCatalog ? selected : equipmentBase(selected);
+      final matches = items
+          .where(
+            (row) => usingCatalog
+                ? query.isEmpty || inventorySearch(row, query)
+                : equipmentBonus('${row['id']}') == 0,
+          )
+          .toList();
       final canEnhance = {'weapon', 'armor'}.contains(current?['category']);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,45 +402,72 @@ class _NativeInventoryItemEditorState extends State<NativeInventoryItemEditor> {
               'rules': l('从装备库选择', 'Choose from equipment'),
             },
             widget.canChangeBase
-                ? (value) => setState(() => mode = value ?? 'custom')
+                ? (value) => setState(() {
+                    mode = value ?? 'custom';
+                    query = '';
+                  })
                 : null,
           ),
           if (snapshot.connectionState != ConnectionState.done)
             const LinearProgressIndicator(),
-          if (snapshot.hasError)
+          if (snapshot.hasError) ...[
             note(
-              l('装备库暂不可用。', 'Equipment catalog unavailable.'),
+              l(
+                '装备库暂不可用，仍可添加自定义物品。',
+                'Equipment catalog unavailable. You can still add a custom item.',
+              ),
               color: danger,
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: actionButton(
+                l('重试加载装备库', 'Retry equipment catalog'),
+                locked ? null : widget.onRetryCatalog,
+              ),
+            ),
+          ],
           if (widget.canChangeBase && items.isNotEmpty) ...[
             const SizedBox(height: 8),
-            settlementInput(
-              l(
-                '检索装备（支持 +1 / +2 / +3）',
-                'Search equipment (supports +1 / +2 / +3)',
+            if (usingCatalog) ...[
+              settlementInput(
+                l(
+                  '检索装备（支持 +1 / +2 / +3）',
+                  'Search equipment (supports +1 / +2 / +3)',
+                ),
+                (value) => setState(() => query = value.trim()),
+                initial: query,
               ),
-              (value) => setState(() => query = value.trim()),
-              initial: query,
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
+            ],
             selector(
-              l('基础装备', 'Base equipment'),
-              selected,
+              usingCatalog
+                  ? l('选择规则装备', 'Choose rule equipment')
+                  : l('基础装备（可选）', 'Base equipment (optional)'),
+              selectedOption,
               {
-                '': l('无基础装备', 'No base equipment'),
+                '': usingCatalog
+                    ? l('请选择', 'Choose an item')
+                    : l('普通物品，只记录名称和效果', 'Other item: name and effects'),
                 if (current != null &&
-                    !matches.any((row) => row['id'] == selected))
-                  selected: ruleName(current, language: context.language),
+                    !matches.any((row) => row['id'] == selectedOption))
+                  selectedOption: ruleName(current, language: context.language),
                 for (final row in matches)
-                  '${row['id']}': ruleName(row, language: context.language),
+                  '${row['id']}':
+                      ruleName(row, language: context.language) +
+                      (usingCatalog ? ' · ${row['weight'] ?? 0} lb' : ''),
               },
               (id) => _choose(
                 items.where((row) => row['id'] == id).firstOrNull,
                 current,
               ),
             ),
-            if (query.isNotEmpty && matches.isEmpty)
-              note(l('没有匹配的装备。', 'No matching equipment.')),
+            if (usingCatalog && matches.isEmpty)
+              note(
+                l(
+                  '没有匹配的装备，可切换到 DM / 自定义物品。',
+                  'No matching equipment. Use DM / custom item instead.',
+                ),
+              ),
           ],
           if (canEnhance && widget.canChangeBase) ...[
             const SizedBox(height: 8),

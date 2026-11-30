@@ -120,6 +120,7 @@ export interface SubraceData extends RuleRelationsData {
   name_en: string;
   name_zh: string | null;
   ability_bonuses_json: string | null;
+  ancestry_overrides_json?: string | null;
   traits_json: string | null;
   traits?: RaceTraitData[];
 }
@@ -233,7 +234,7 @@ export interface WeaponAttackProfile {
   isEquipped: boolean;
 }
 
-export interface BackgroundData {
+export interface BackgroundData extends RuleRelationsData {
   id: string;
   name_en: string;
   name_zh: string | null;

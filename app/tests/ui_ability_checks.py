@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -53,32 +53,44 @@ try:
         expect(ready(page.get_by_test_id('magical-guidance-action'), interact=False)).to_be_visible()
         panel=page.get_by_test_id('ability-checks'); form=panel.get_by_test_id('ability-check-form')
         ready(form.get_by_label('检定项目',exact=True)).select_option('cha');ready(form.get_by_label('检定方式',exact=True)).select_option('advantage')
-        ready(form.get_by_label('录入本次实体骰',exact=True)).check();ready(form.get_by_label('原始 d20 点数（2 颗）',exact=True)).fill('4,8')
-        ready(form.get_by_test_id('roll-ability-check')).dblclick();expect(panel.get_by_test_id('ability-check-result')).to_have_count(1)
+        with action_dice(page, [4,8]):
+            ready(form.get_by_test_id('roll-ability-check')).dblclick()
+        expect(panel.get_by_test_id('ability-check-result')).to_have_count(1)
         result=panel.get_by_test_id('ability-check-result').first;expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('13')
         ready(result.get_by_test_id('check-failed')).click()
-        ready(result.get_by_label('选择重掷的 d20',exact=True)).select_option('1');ready(result.get_by_label('录入魔法指引实体骰',exact=True)).check()
-        ready(result.get_by_label('魔法指引的新 d20',exact=True)).fill('3');ready(result.get_by_label('仍在结算这次失败检定，并采用新结果',exact=True)).check()
-        ready(result.get_by_test_id('use-magical-guidance')).dblclick();expect(ready(result.get_by_test_id('guidance-result'), interact=False)).to_contain_text('9');assert used(id)==1
+        ready(result.get_by_label('选择重掷的 d20',exact=True)).select_option('1')
+        ready(result.get_by_label('仍在结算这次失败检定，并采用新结果',exact=True)).check()
+        with action_dice(page, 3, field='roll'):
+            ready(result.get_by_test_id('use-magical-guidance')).dblclick()
+        expect(ready(result.get_by_test_id('guidance-result'), interact=False)).to_contain_text('9');assert used(id)==1
         assert state(id)['classState']['abilityChecks'][-1]['guidance']['dice']==[4,3]
         ready(result).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/'ability-checks-guidance-desktop.png'))
         open_all(page,id);expect(ready(panel.get_by_test_id('guidance-result'), interact=False)).to_contain_text('9');assert used(id)==1
         # Unknown DC has an explicit ruling, and the replacement needs a new ruling.
         ready(form.get_by_label('检定项目',exact=True)).select_option('perception')
-        ready(form.get_by_label('录入本次实体骰',exact=True)).check();ready(form.get_by_label('原始 d20 点数（1 颗）',exact=True)).fill('2')
-        ready(form.get_by_test_id('roll-ability-check')).click();result=panel.get_by_test_id('ability-check-result').first
+        ready(form.get_by_label('检定方式',exact=True)).select_option('normal')
+        with action_dice(page, [2]):
+            ready(form.get_by_test_id('roll-ability-check')).click()
+        result=panel.get_by_test_id('ability-check-result').first
+        expect(ready(result.locator('h4'), interact=False)).to_have_text('感知（察觉）')
         expect(result.get_by_test_id('guidance-controls')).to_have_count(0);ready(result.get_by_test_id('check-failed')).click()
+        expect(result.get_by_test_id('ability-check-total')).to_contain_text('失败')
         ready(result.get_by_label('仍在结算这次失败检定，并采用新结果',exact=True)).check();ready(result.get_by_test_id('use-magical-guidance')).click()
         expect(ready(result.get_by_test_id('check-passed'), interact=False)).to_be_visible();ready(result.get_by_test_id('check-passed')).click();assert used(id)==2
         # Mobile English retains a fixed external bonus on the reroll.
         page.add_init_script("localStorage.setItem('dnd-language','en')");page.set_viewport_size({'width':390,'height':844});open_all(page,id,True)
         ready(form.get_by_label('Check to make',exact=True)).select_option('cha');ready(form.locator('summary')).click()
         ready(form.get_by_label('Extra check modifier',exact=True)).fill('3')
-        ready(form.get_by_label('Enter physical check dice',exact=True)).check();ready(form.get_by_label('Raw d20 results (1 dice)',exact=True)).fill('1')
-        ready(form.get_by_test_id('roll-ability-check')).click();result=panel.get_by_test_id('ability-check-result').first
+        with action_dice(page, [1]):
+            ready(form.get_by_test_id('roll-ability-check')).click()
+        result=panel.get_by_test_id('ability-check-result').first
+        expect(ready(result.locator('h4'), interact=False)).to_have_text('Charisma')
         ready(result.get_by_test_id('check-failed')).click()
-        ready(result.get_by_label('Enter physical guidance die',exact=True)).check();ready(result.get_by_label('New guidance d20',exact=True)).fill('20');ready(result.get_by_label('Still resolving this failed check; use the new result',exact=True)).check()
-        ready(result.get_by_test_id('use-magical-guidance')).click();expect(ready(result.get_by_test_id('guidance-result'), interact=False)).to_contain_text('28');assert used(id)==3
+        expect(result.get_by_test_id('ability-check-total')).to_contain_text('Failed')
+        ready(result.get_by_label('Still resolving this failed check; use the new result',exact=True)).check()
+        with action_dice(page, 20, field='roll'):
+            ready(result.get_by_test_id('use-magical-guidance')).click()
+        expect(ready(result.get_by_test_id('guidance-result'), interact=False)).to_contain_text('28');assert used(id)==3
         ready(result).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/'ability-checks-guidance-mobile.png'))
         # Long-rest retains the result without reopening a spent or expired opportunity.
         runtime(id,{'type':'longRest'});open_all(page,id,True);assert used(id)==0

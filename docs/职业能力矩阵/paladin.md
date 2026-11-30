@@ -44,6 +44,10 @@
 | `feature:conquest--aura-of-conquest--lvl7`<br>征服光环 | 7 | conquest | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:conquest--scornful-rebuke--lvl15`<br>轻蔑呵斥 | 15 | conquest | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:conquest--invincible-conqueror--lvl20`<br>不移胜者 | 20 | conquest | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:crown--channel-divinity--lvl3`<br>引导神力 | 3 | crown | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:crown--divine-allegiance--lvl7`<br>神圣忠诚 | 7 | crown | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:crown--unyielding-spirit--lvl15`<br>不屈精神 | 15 | crown | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:crown--exalted-champion--lvl20`<br>崇高冠军 | 20 | crown | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:channel-divinity-sacred-weapon`<br>引导神力：神圣武器 | 3 | devotion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:channel-divinity-turn-the-unholy`<br>引导神力：斥退不洁 | 3 | devotion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:devotion--channel-divinity--lvl3`<br>引导神力 | 3 | devotion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
@@ -56,6 +60,10 @@
 | `feature:glory--aura-of-alacrity--lvl7`<br>迅捷灵光 | 7 | glory | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:glory--glorious-defense--lvl15`<br>神圣防御 | 15 | glory | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:glory--living-legend--lvl20`<br>活着的神话 | 20 | glory | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:oathbreaker--channel-divinity--lvl3`<br>引导神力 | 3 | oathbreaker | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:oathbreaker--aura-of-hate--lvl7`<br>憎恨灵光 | 7 | oathbreaker | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:oathbreaker--supernatural-resistance--lvl15`<br>超自然抗性 | 15 | oathbreaker | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:oathbreaker--dread-lord--lvl20`<br>恐惧领主 | 20 | oathbreaker | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:redemption--channel-divinity--lvl3`<br>引导神力 | 3 | redemption | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:redemption--oath-spells--lvl3`<br>和平 暴力是最后的手段 交流和理解才是持久和平的正解 无辜 所有人生来都是无辜的 他们走向邪恶往往是环境或某些黑暗力量的影响 通过树立正确的榜样 治愈这个残缺世界的创伤 你可以令任何人走上正确的道路 耐心 改变需要时间 犯下罪行的人必须被诚实与正义时刻提醒 一旦你播下正义的种子 你就必须日复一日地为其努力 直到最终开花结果 睿智 你的心灵必须时刻保持清醒 而你最终也许会被迫承认失败 既然所有人都可以得到救赎 那么自然也会有人选择步入邪恶之巅 你别无选择 为了大义只能将其剿灭 任何这样的行动都应当经过仔细权衡并考虑清楚其后果 但你一旦做出决定 那么就做到最后 圣誓法术 | 3 | redemption | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:redemption--aura-of-the-guardian--lvl7`<br>护卫光环 | 7 | redemption | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |

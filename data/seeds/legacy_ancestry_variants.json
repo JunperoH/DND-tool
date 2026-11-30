@@ -1,0 +1,435 @@
+[
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (High Elf Cantrip)",
+    "zh": "半精灵（日月精灵戏法）",
+    "desc_en": "Choose a wizard cantrip and cast it with Intelligence.",
+    "desc_zh": "选择一个法师戏法，施法属性为智力。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "existing_traits": [
+      "cantrip"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (High Elf Weapon Training)",
+    "zh": "半精灵（日月精灵武器训练）",
+    "desc_en": "You are proficient with longswords, shortswords, shortbows, and longbows.",
+    "desc_zh": "你熟练使用长剑、短剑、短弓和长弓。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "existing_traits": [
+      "elf-weapon-training"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (Wood Elf Weapon Training)",
+    "zh": "半精灵（木精灵武器训练）",
+    "desc_en": "You are proficient with longswords, shortswords, shortbows, and longbows.",
+    "desc_zh": "你熟练使用长剑、短剑、短弓和长弓。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "existing_traits": [
+      "elf-weapon-training"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (Wood Elf Fleet of Foot)",
+    "zh": "半精灵（木精灵轻捷步伐）",
+    "desc_en": "Your base walking speed is 35 feet.",
+    "desc_zh": "你的基础步行速度为 35 尺。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "existing_traits": [
+      "fleet-of-foot"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (Wood Elf Mask of the Wild)",
+    "zh": "半精灵（木精灵野性隐蔽）",
+    "desc_en": "You can attempt to hide while lightly obscured by natural phenomena such as leaves, mist, snow or rain.",
+    "desc_zh": "在树叶、雾、雪、雨等自然现象造成的轻度遮蔽下，你可以尝试躲藏。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "existing_traits": [
+      "mask-of-the-wild"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (Drow Descent)",
+    "zh": "半精灵（卓尔血统）",
+    "desc_en": "You inherit Drow Magic and use Charisma for its spells.",
+    "desc_zh": "你继承卓尔魔法，以魅力施展该特性授予的法术。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "existing_traits": [
+      "drow-magic"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 116,
+    "race": "half-elf",
+    "en": "Half-Elf (Aquatic Elf Descent)",
+    "zh": "半精灵（水生精灵血统）",
+    "desc_en": "You have a swimming speed of 30 feet.",
+    "desc_zh": "你拥有 30 尺游泳速度。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "skill-versatility"
+      ]
+    },
+    "traits": [
+      {
+        "en": "Aquatic Heritage",
+        "zh": "水生血统",
+        "desc_en": "You have a 30-foot swimming speed.",
+        "desc_zh": "你拥有 30 尺游泳速度。",
+        "speed": [
+          "swim",
+          30
+        ]
+      }
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Feral)",
+    "zh": "提夫林（野性）",
+    "desc_en": "Your Dexterity increases by 2 and Intelligence by 1.",
+    "desc_zh": "敏捷提高 2，智力提高 1。",
+    "bonuses": [
+      {
+        "ability": "dex",
+        "bonus": 2
+      },
+      {
+        "ability": "int",
+        "bonus": 1
+      }
+    ],
+    "overrides": {
+      "replaceAbilityBonuses": true
+    }
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Devil's Tongue)",
+    "zh": "提夫林（魔鬼之舌）",
+    "desc_en": "Learn Vicious Mockery. From level 3 cast Charm Person at 2nd level, and from level 5 cast Enthrall. Each leveled spell is usable once per long rest. These spells use Charisma.",
+    "desc_zh": "学会恶言相加。3 级起可施放二环魅惑人类，5 级起可施放注目术。两个有环阶的法术各可在每次长休后施放一次，施法属性为魅力。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "infernal-legacy"
+      ]
+    },
+    "traits": [
+      {
+        "en": "Devil's Tongue",
+        "zh": "魔鬼之舌",
+        "desc_en": "Learn Vicious Mockery. From level 3 cast Charm Person at 2nd level, and from level 5 cast Enthrall. Each leveled spell is usable once per long rest. These spells use Charisma.",
+        "desc_zh": "学会恶言相加。3 级起可施放二环魅惑人类，5 级起可施放注目术。两个有环阶的法术各可在每次长休后施放一次，施法属性为魅力。",
+        "spellcasting": "cha",
+        "spells": [
+          [
+            1,
+            "Vicious Mockery"
+          ],
+          [
+            3,
+            "Charm Person",
+            2
+          ],
+          [
+            5,
+            "Enthrall",
+            2
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Feral, Devil's Tongue)",
+    "zh": "提夫林（野性、魔鬼之舌）",
+    "desc_en": "Dexterity increases by 2 and Intelligence by 1. Learn Vicious Mockery. From level 3 cast Charm Person at 2nd level, and from level 5 cast Enthrall. Each leveled spell is usable once per long rest. These spells use Charisma.",
+    "desc_zh": "敏捷提高 2，智力提高 1。学会恶言相加。3 级起可施放二环魅惑人类，5 级起可施放注目术。两个有环阶的法术各可在每次长休后施放一次，施法属性为魅力。",
+    "bonuses": [
+      {
+        "ability": "dex",
+        "bonus": 2
+      },
+      {
+        "ability": "int",
+        "bonus": 1
+      }
+    ],
+    "overrides": {
+      "replaceAbilityBonuses": true,
+      "replaceTraits": [
+        "infernal-legacy"
+      ]
+    },
+    "existing_traits": [
+      "scag2015-tiefling-devils-tongue--devils-tongue"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Hellfire)",
+    "zh": "提夫林（地狱之火）",
+    "desc_en": "Learn Thaumaturgy. From level 3 cast Burning Hands at 2nd level, and from level 5 cast Darkness. Each leveled spell is usable once per long rest. These spells use Charisma.",
+    "desc_zh": "学会奇术。3 级起可施放二环燃烧之手，5 级起可施放黑暗术。两个有环阶的法术各可在每次长休后施放一次，施法属性为魅力。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "infernal-legacy"
+      ]
+    },
+    "traits": [
+      {
+        "en": "Hellfire",
+        "zh": "地狱之火",
+        "desc_en": "Learn Thaumaturgy. From level 3 cast Burning Hands at 2nd level, and from level 5 cast Darkness. Each leveled spell is usable once per long rest. These spells use Charisma.",
+        "desc_zh": "学会奇术。3 级起可施放二环燃烧之手，5 级起可施放黑暗术。两个有环阶的法术各可在每次长休后施放一次，施法属性为魅力。",
+        "spellcasting": "cha",
+        "spells": [
+          [
+            1,
+            "Thaumaturgy"
+          ],
+          [
+            3,
+            "Burning Hands",
+            2
+          ],
+          [
+            5,
+            "Darkness",
+            2
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Feral, Hellfire)",
+    "zh": "提夫林（野性、地狱之火）",
+    "desc_en": "Dexterity increases by 2 and Intelligence by 1. Learn Thaumaturgy. From level 3 cast Burning Hands at 2nd level, and from level 5 cast Darkness. Each leveled spell is usable once per long rest. These spells use Charisma.",
+    "desc_zh": "敏捷提高 2，智力提高 1。学会奇术。3 级起可施放二环燃烧之手，5 级起可施放黑暗术。两个有环阶的法术各可在每次长休后施放一次，施法属性为魅力。",
+    "bonuses": [
+      {
+        "ability": "dex",
+        "bonus": 2
+      },
+      {
+        "ability": "int",
+        "bonus": 1
+      }
+    ],
+    "overrides": {
+      "replaceAbilityBonuses": true,
+      "replaceTraits": [
+        "infernal-legacy"
+      ]
+    },
+    "existing_traits": [
+      "scag2015-tiefling-hellfire--hellfire"
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Winged)",
+    "zh": "提夫林（翼生）",
+    "desc_en": "You have a 30-foot flying speed while you are not wearing heavy armor.",
+    "desc_zh": "未穿重甲时，你拥有 30 尺飞行速度。",
+    "bonuses": [],
+    "overrides": {
+      "replaceTraits": [
+        "infernal-legacy"
+      ]
+    },
+    "traits": [
+      {
+        "en": "Winged",
+        "zh": "翼生",
+        "desc_en": "You have a 30-foot flying speed while you are not wearing heavy armor.",
+        "desc_zh": "未穿重甲时，你拥有 30 尺飞行速度。",
+        "speed": [
+          "fly",
+          30
+        ],
+        "flight_armor_limit": "heavy"
+      }
+    ]
+  },
+  {
+    "source": "SCAG",
+    "page": 118,
+    "race": "tiefling",
+    "en": "Tiefling (Feral, Winged)",
+    "zh": "提夫林（野性、翼生）",
+    "desc_en": "Dexterity increases by 2 and Intelligence by 1. You have a 30-foot flying speed while you are not wearing heavy armor.",
+    "desc_zh": "敏捷提高 2，智力提高 1。未穿重甲时，你拥有 30 尺飞行速度。",
+    "bonuses": [
+      {
+        "ability": "dex",
+        "bonus": 2
+      },
+      {
+        "ability": "int",
+        "bonus": 1
+      }
+    ],
+    "overrides": {
+      "replaceAbilityBonuses": true,
+      "replaceTraits": [
+        "infernal-legacy"
+      ]
+    },
+    "existing_traits": [
+      "scag2015-tiefling-winged--winged"
+    ]
+  },
+  {
+    "source": "EGW",
+    "page": 168,
+    "race": "dragonborn",
+    "en": "Dragonborn (Draconblood)",
+    "zh": "龙裔（龙血）",
+    "desc_en": "Keep your draconic ancestry and breath weapon. Gain darkvision out to 60 feet and Forceful Presence in place of damage resistance.",
+    "desc_zh": "保有龙脉血统和吐息武器。以 60 尺黑暗视觉和威势逼人替换伤害抗性。",
+    "bonuses": [
+      {
+        "ability": "int",
+        "bonus": 2
+      },
+      {
+        "ability": "cha",
+        "bonus": 1
+      }
+    ],
+    "overrides": {
+      "replaceAbilityBonuses": true,
+      "replaceTraits": [
+        "damage-resistance"
+      ]
+    },
+    "existing_traits": [
+      "darkvision"
+    ],
+    "grants": [
+      [
+        "vision",
+        "darkvision"
+      ]
+    ],
+    "traits": [
+      {
+        "en": "Forceful Presence",
+        "zh": "威势逼人",
+        "desc_en": "When you make a Charisma (Intimidation or Persuasion) check, you can choose to roll with advantage. You regain this use after a short or long rest.",
+        "desc_zh": "进行魅力（威吓或说服）检定时，可选择获得优势。完成短休或长休后恢复使用。"
+      }
+    ]
+  },
+  {
+    "source": "EGW",
+    "page": 168,
+    "race": "dragonborn",
+    "en": "Dragonborn (Ravenite)",
+    "zh": "龙裔（拉文尼特）",
+    "desc_en": "Keep your draconic ancestry and breath weapon. Gain darkvision out to 60 feet and Vengeful Assault in place of damage resistance.",
+    "desc_zh": "保有龙脉血统和吐息武器。以 60 尺黑暗视觉和复仇突击替换伤害抗性。",
+    "bonuses": [
+      {
+        "ability": "str",
+        "bonus": 2
+      },
+      {
+        "ability": "con",
+        "bonus": 1
+      }
+    ],
+    "overrides": {
+      "replaceAbilityBonuses": true,
+      "replaceTraits": [
+        "damage-resistance"
+      ]
+    },
+    "existing_traits": [
+      "darkvision"
+    ],
+    "grants": [
+      [
+        "vision",
+        "darkvision"
+      ]
+    ],
+    "traits": [
+      {
+        "en": "Vengeful Assault",
+        "zh": "复仇突击",
+        "desc_en": "When a creature within your weapon's range deals damage to you, you can use your reaction to make a weapon attack against it. You regain this use after a short or long rest.",
+        "desc_zh": "当武器射程内的生物对你造成伤害时，你可以用反应对它进行一次武器攻击。完成短休或长休后恢复使用。"
+      }
+    ]
+  }
+]

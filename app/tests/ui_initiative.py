@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright, expect
 API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids = []
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -63,9 +63,10 @@ try:
             expect(ready(attune.get_by_test_id('helm-attunement-status'), interact=False)).to_have_text(l('已调谐', 'Attuned'))
             expect(ready(initiative.get_by_test_id('initiative-preview'), interact=False)).to_have_text('2d20kh1 + 2')
             ready(initiative.get_by_test_id('initiative-new-confirm')).check(); ready(initiative.get_by_test_id('initiative-surprised')).check()
-            ready(initiative.get_by_test_id('initiative-raw')).fill('12'); expect(ready(initiative.get_by_test_id('initiative-roll'), interact=False)).to_be_disabled()
-            ready(initiative.get_by_test_id('initiative-raw')).fill('3 18'); button = initiative.get_by_test_id('initiative-roll'); before = read(id)['revision']
-            assert button.bounding_box()['height'] >= 44; ready(button).dblclick()
+            button = initiative.get_by_test_id('initiative-roll'); before = read(id)['revision']
+            assert button.bounding_box()['height'] >= 44
+            with action_dice(page, [3,18]), page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST'):
+                ready(button).dblclick()
             expect(ready(initiative.get_by_test_id('initiative-result'), interact=False)).to_contain_text('20'); expect(ready(initiative.get_by_test_id('initiative-status'), interact=False)).to_have_text(l('已免于突袭', 'Surprise prevented'))
             assert read(id)['revision'] == before + 1
             ready(initiative.get_by_test_id('initiative-genius-confirm')).check(); ready(initiative.get_by_test_id('initiative-genius')).click()
@@ -81,7 +82,9 @@ try:
             armor = page.get_by_test_id('arcane-armor-controls'); ready(armor.get_by_test_id('arcane-armor-helmet')).click()
             show_initiative(page)
             expect(ready(initiative.get_by_test_id('initiative-preview'), interact=False)).to_have_text('1d20 + 2')
-            ready(initiative.get_by_test_id('initiative-new-confirm')).check(); ready(initiative.get_by_test_id('initiative-surprised')).check(); ready(initiative.get_by_test_id('initiative-raw')).fill('11'); ready(initiative.get_by_test_id('initiative-roll')).click()
+            ready(initiative.get_by_test_id('initiative-new-confirm')).check(); ready(initiative.get_by_test_id('initiative-surprised')).check()
+            with action_dice(page, [11]), page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST'):
+                ready(initiative.get_by_test_id('initiative-roll')).click()
             expect(ready(initiative.get_by_test_id('initiative-status'), interact=False)).to_have_text(l('正受突袭', 'Surprised'))
             ready(page.get_by_role('button', name=l('下一回合', 'Next turn'), exact=True)).click(); expect(ready(initiative.get_by_test_id('initiative-status'), interact=False)).to_have_text(l('正受突袭', 'Surprised'))
             ready(page.get_by_role('button', name=l('我的回合开始', 'Start my turn'), exact=True)).click(); expect(ready(initiative.get_by_test_id('initiative-status'), interact=False)).to_have_text(l('正受突袭', 'Surprised'))

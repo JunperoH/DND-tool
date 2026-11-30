@@ -11,7 +11,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -78,12 +78,11 @@ try:
         slam=item.get_by_test_id('dancing-attack')
         ready(slam.get_by_label('猛击目标',exact=True)).fill('食人魔')
         ready(slam.get_by_label('目标在 5 尺触及内，诗人能看见它；若为借机攻击，触发条件已满足',exact=True)).check()
-        ready(slam.get_by_label('使用物品实体骰',exact=True)).check()
-        ready(slam.get_by_label('命中 d20（两颗用逗号分隔）',exact=True)).fill('20')
-        ready(slam.get_by_role('button',name='掷物品命中骰',exact=True)).dblclick()
+        with action_dice(page,[20]):
+            ready(slam.get_by_role('button',name='掷物品命中骰',exact=True)).dblclick()
         expect(ready(slam, interact=False)).to_contain_text('命中合计 29')
-        ready(slam.get_by_label('伤害 d10（暴击两颗，不含加值）',exact=True)).fill('10,8')
-        ready(slam.get_by_role('button',name='结算本击伤害',exact=True)).dblclick()
+        with action_dice(page,[10,8]):
+            ready(slam.get_by_role('button',name='结算本击伤害',exact=True)).dblclick()
         expect(slam.get_by_role('button',name='结算本击伤害',exact=True)).to_have_count(0)
         assert state()['history'][0]['total']==23
         page.reload(wait_until='networkidle')
@@ -101,25 +100,22 @@ try:
         ready(page.get_by_role('button',name='我的回合开始',exact=True)).click()
         inspiration=page.get_by_test_id('inspiration-target')
         ready(inspiration.get_by_label('原掷骰／治疗合计',exact=True)).fill('10')
-        ready(inspiration.get_by_label('使用实体激励骰',exact=True)).check()
-        ready(inspiration.get_by_label('激励骰点',exact=True)).fill('3')
-        ready(inspiration.get_by_label('第二颗激励骰',exact=True)).fill('9')
-        ready(inspiration.get_by_label('选择激励骰',exact=True)).select_option('second')
+        ready(inspiration.get_by_label('潜能微尘：激励骰再掷一次（自动掷取高）',exact=True)).check()
         ready(inspiration.get_by_label('目标选择现在使用，尚未宣布成败',exact=True)).check()
-        ready(inspiration.get_by_role('button',name='使用这颗激励骰',exact=True)).dblclick()
+        with action_fields(page,{('roll',):3,('secondRoll',):9}):
+            ready(inspiration.get_by_role('button',name='使用这颗激励骰',exact=True)).dblclick()
         expect(inspiration).to_have_count(0);assert state()['history'][0]['total']==19
         ready(grant.get_by_label('目标名称',exact=True)).fill('弓手')
         ready(grant.get_by_label('另一生物在 60 尺内、能听见我，且没有其他激励骰',exact=True)).check()
         ready(grant.get_by_role('button',name='授予激励',exact=True)).click()
         ready(inspiration.get_by_label('激励用途',exact=True)).select_option('attack')
         ready(inspiration.get_by_label('原掷骰／治疗合计',exact=True)).fill('2')
-        ready(inspiration.get_by_label('使用实体激励骰',exact=True)).check()
-        ready(inspiration.get_by_label('激励骰点',exact=True)).fill('4')
         ready(inspiration.get_by_label('原攻击的目标',exact=True)).fill('地精')
         ready(inspiration.get_by_label('附近其他目标（逗号分隔）',exact=True)).fill('地精同伴')
         ready(inspiration.get_by_label('附近所选目标由诗人看见，均在原攻击目标 5 尺内',exact=True)).check()
         ready(inspiration.get_by_label('目标选择现在使用，尚未宣布成败',exact=True)).check()
-        ready(inspiration.get_by_role('button',name='使用这颗激励骰',exact=True)).click()
+        with action_dice(page,4,field='roll'):
+            ready(inspiration.get_by_role('button',name='使用这颗激励骰',exact=True)).click()
         burst=page.get_by_test_id('mote-burst')
         expect(burst.get_by_test_id('mote-burst-target')).to_have_count(2)
         ready(burst.get_by_test_id('mote-burst-target').first.get_by_role('button',name='豁免成功',exact=True)).click()
@@ -148,10 +144,9 @@ try:
         ready(grant.get_by_role('button',name='Grant inspiration',exact=True)).click()
         ready(inspiration.get_by_label('Inspiration use',exact=True)).select_option('save')
         ready(inspiration.get_by_label('Original roll / healing total',exact=True)).fill('0')
-        ready(inspiration.get_by_label('Use physical inspiration die',exact=True)).check()
-        ready(inspiration.get_by_label('Inspiration die result',exact=True)).fill('3')
         ready(inspiration.get_by_label('Target chooses to use it before success/failure is announced',exact=True)).check()
-        ready(inspiration.get_by_role('button',name='Use this inspiration die',exact=True)).click()
+        with action_dice(page,3,field='roll'):
+            ready(inspiration.get_by_role('button',name='Use this inspiration die',exact=True)).click()
         expect(inspiration).to_have_count(0)
         assert '7 temporary HP' in state()['classState']['events'][0]['summaryEn'] and record()['temp_hp']==0
         first=maker.get_by_test_id('creation-item-input').first
@@ -164,7 +159,7 @@ try:
         assert json.loads(record()['spell_slots_used_json'])[1]==1
         api(f'/characters/{bard}/actions','POST',{'type':'shortRest'})
         page.reload(wait_until='networkidle')
-        expect(item).to_have_count(0);expect(page.get_by_test_id('created-item')).to_have_count(3)
+        expect(item).to_have_count(0);created_items=page.get_by_test_id('created-item');expect(ready(created_items.first, interact=False)).to_be_visible();expect(created_items).to_have_count(3)
         assert used('animating-performance')==1 and used('performance-of-creation')==1
         assert not errors,errors
         browser.close()

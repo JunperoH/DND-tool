@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record, close_cast_record
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -52,28 +52,32 @@ try:
    action(id,{'ability':'cast-spell','spellId':'fireball','pool':'regular','slotLevel':3})
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   row=page.get_by_test_id('combat-action-spell:fireball');instance=row.get_by_test_id('spell-roll-instance-0')
-   ready(instance.get_by_label('Enter physical dice' if en else '录入实体骰',exact=True)).check()
-   ready(instance.get_by_label('Raw damage dice' if en else '伤害原始骰点',exact=True)).fill('1,1,1,1,1,1,1,1')
+   workspace=show_cast_record(page);instance=workspace.get_by_test_id('spell-roll-instance-0')
    ready(instance.get_by_test_id('elemental-affinity-enable')).check();ready(instance.get_by_test_id('elemental-affinity-resist')).check()
-   ready(instance.get_by_test_id('spell-roll-damage')).click();expect(ready(instance.get_by_test_id('elemental-affinity-receipt'), interact=False)).to_contain_text('+5')
+   with action_dice(page,[[1]*8]):
+    instance.get_by_test_id('spell-roll-damage').click()
+   expect(ready(instance.get_by_test_id('elemental-affinity-receipt'), interact=False)).to_contain_text('+5')
    assert state(id)['classState']['spellRolls'][-1]['instances'][0]['damage']['total']==13;assert used(id)==1
    ready(instance).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('elemental-affinity-en.png' if en else 'elemental-affinity-zh.png')))
-   open_all(page,id,en);expect(ready(row.get_by_test_id('elemental-affinity-receipt'), interact=False)).to_contain_text('+5')
+   open_all(page,id,en);show_cast_record(page);expect(workspace.get_by_test_id('elemental-affinity-receipt')).to_contain_text('+5');close_cast_record(page)
    timer=page.get_by_test_id('elemental-affinity-active');expect(ready(timer, interact=False)).to_contain_text('3600')
    ready(timer.get_by_test_id('affinity-elapsed')).fill('3599');expect(ready(timer.get_by_test_id('affinity-time-advance'), interact=False)).to_be_disabled();ready(timer.get_by_test_id('affinity-time-confirm')).check();ready(timer.get_by_test_id('affinity-time-advance')).click()
    expect(ready(timer, interact=False)).to_contain_text('1 seconds' if en else '1秒')
    ready(timer.get_by_test_id('affinity-elapsed')).fill('1');ready(timer.get_by_test_id('affinity-time-advance')).click();expect(timer).to_have_count(0)
    turn(id);action(id,{'ability':'cast-spell','spellId':'wall-of-fire','pool':'regular','slotLevel':4});open_all(page,id,en)
-   manual=page.get_by_test_id('combat-action-spell:wall-of-fire').get_by_test_id('spell-manual-instance-0')
-   ready(manual.get_by_label('Target and triggered effect' if en else '目标与触发效果',exact=True)).fill('Ogre entered wall; one damage roll')
-   ready(manual.get_by_label('Recorded damage type 1' if en else '记录伤害类型 1',exact=True)).select_option('fire')
-   ready(manual.get_by_label('Recorded damage total 1' if en else '记录伤害合计 1',exact=True)).fill('10')
-   ready(manual.get_by_label('The effect triggered; these are damage totals before reductions' if en else '该效果已触发，填写的是减免前伤害',exact=True)).check()
-   ready(manual.get_by_test_id('elemental-affinity-enable')).check();ready(manual.get_by_test_id('spell-manual-save')).click()
-   expect(ready(manual.get_by_test_id('spell-manual-result'), interact=False)).to_contain_text('15');assert used(id)==1
+   stage=show_cast_record(page).get_by_test_id('spell-stage-instance-0')
+   stage.get_by_test_id('spell-damage-stage').select_option('burn')
+   stage.get_by_test_id('spell-stage-target').fill('Ogre')
+   stage.get_by_test_id('elemental-affinity-enable').check()
+   stage.get_by_test_id('spell-stage-confirm').check()
+   stage.get_by_test_id('spell-stage-roll').click()
+   expect(stage.get_by_test_id('spell-stage-result')).to_contain_text('Ogre')
+   damage=state(id)['classState']['spellRolls'][-1]['instances'][0]['damage']
+   assert damage['total']==sum(die['value'] for part in damage['parts'] for die in part['dice'])+5
+   expect(stage.get_by_test_id('spell-damage-total')).to_have_text(str(damage['total']))
+   assert used(id)==1
    assert not errors,errors;page.close()
   browser.close()
- print('PASS affinity UI: automatic and manual damage, optional paid resistance, explicit elapsed time, expiry, persistence, Chinese desktop and English mobile')
+ print('PASS affinity UI: initial and triggered damage, optional paid resistance, explicit elapsed time, expiry, persistence, Chinese desktop and English mobile')
 finally:
  for id in ids[::-1]:api(f'/characters/{id}','DELETE')

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { INFUSE_ITEM } from '../shared/infusion-state.js';
@@ -16,13 +17,13 @@ const payload = {name: 'Infusion learning API', race_id: 'human', class_id: 'art
   _features: features(infusionIds), _rule_choices: infusionIds.map(id => choice(id)), _inventory: [{equipment_id: 'shield', quantity: 1, is_equipped: 1}]};
 async function create(body: unknown, expected = 201) {
   const before = await (await request('/characters')).json(), response = await request('/characters', 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 201) {assert.deepEqual(await (await request('/characters')).json(), before); return null;}
   const saved = await response.json(); ids.push(saved.id); return saved;
 }
 async function patch(id: number, body: unknown, expected = 200) {
   const before = await read(id), response = await request(`/characters/${id}`, 'PUT', body, before.revision);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) {
     const after = await read(id);
     delete before.derived?.snapshot?.generatedAt; delete after.derived?.snapshot?.generatedAt;
@@ -32,7 +33,7 @@ async function patch(id: number, body: unknown, expected = 200) {
 }
 async function action(id: number, body: unknown) {
   const response = await request(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, 200, await response.clone().text()); return response.json();
+  await assertHttpStatus(response, 200); return response.json();
 }
 try {
   await create({...payload, _features: features([...infusionIds, infusionFeatureId('repeating-shot')]), _rule_choices: []}, 400);
@@ -61,8 +62,8 @@ try {
   const exported = await (await request(`/characters/${id}/export`)).json();
   const badImport = structuredClone(exported); badImport.character._features = features([...infusionIds, infusionFeatureId('repeating-shot')]); badImport.character._rule_choices = [];
   const before = await (await request('/characters')).json();
-  const rejected = await request('/characters/import', 'POST', badImport); assert.equal(rejected.status, 400, await rejected.clone().text()); assert.deepEqual(await (await request('/characters')).json(), before);
-  const imported = await request('/characters/import', 'POST', exported); assert.equal(imported.status, 201, await imported.clone().text()); const importedId = (await imported.json()).id; ids.push(importedId);
+  const rejected = await request('/characters/import', 'POST', badImport); await assertHttpStatus(rejected, 400); assert.deepEqual(await (await request('/characters')).json(), before);
+  const imported = await request('/characters/import', 'POST', exported); await assertHttpStatus(imported, 201); const importedId = (await imported.json()).id; ids.push(importedId);
   assert.equal(readCombatState((await read(importedId)).combat_state_json).classState.artificer.infusions.items.length, 0);
   const copied = await request(`/characters/${id}/copy`, 'POST'); assert.equal(copied.status, 201); ids.push((await copied.json()).id);
   const legacyChoice = choice(infusionIds[0], 'choice--class-feature--artificer-infuse-item-lvl2--16--5', 16);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -56,70 +57,96 @@ class SpellDamageDefenseDraft {
     };
   }
 
-  List<Widget> fields(VoidCallback refresh) {
+  List<Widget> fields(
+    VoidCallback refresh, {
+    DesktopLanguage language = DesktopLanguage.chinese,
+    bool enabled = true,
+  }) {
+    final l = language.text;
     final remaining = integer(jsonMap(options['bastion'])['remaining']);
     return [
-      PanelTitle(Icons.shield_outlined, requireSource ? '传送失败时的防御' : '本卡伤害调整'),
+      PanelTitle(
+        Icons.shield_outlined,
+        requireSource
+            ? l('传送失败时的防御', 'Defenses if teleportation fails')
+            : l('本卡伤害调整', 'Damage adjustments'),
+      ),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
           for (final entry in {
-            'resistant': '场景${damageLabel}抗性',
-            'vulnerable': '场景${damageLabel}易伤',
-            'immune': '场景${damageLabel}免疫',
+            'resistant': l('场景${damageLabel}抗性', 'Scene force resistance'),
+            'vulnerable': l('场景${damageLabel}易伤', 'Scene force vulnerability'),
+            'immune': l('场景${damageLabel}免疫', 'Scene force immunity'),
           }.entries)
             FilterChip(
               label: Text(entry.value),
               selected: modifiers.contains(entry.key),
-              onSelected: (on) {
-                if (on) {
-                  modifiers.add(entry.key);
-                } else {
-                  modifiers.remove(entry.key);
-                }
-                refresh();
-              },
+              onSelected: enabled
+                  ? (on) {
+                      if (on) {
+                        modifiers.add(entry.key);
+                      } else {
+                        modifiers.remove(entry.key);
+                      }
+                      refresh();
+                    }
+                  : null,
             ),
         ],
       ),
       if (modifiers.isNotEmpty && requireSource)
         settlementInput(
-          '场景防御来源',
+          l('场景防御来源', 'Scene defense source'),
           (value) {
             externalSource = value.trim();
             refresh();
           },
           initial: externalSource,
           limit: 160,
+          enabled: enabled,
         ),
       if (remaining > 0)
-        selector(
-          '律法壁垒骰',
+        selector<int>(
+          l('律法壁垒骰', 'Bastion dice'),
           bastionDice,
-          {0: '保留壁垒', for (var i = 1; i <= remaining; i++) i: '$i 个 d8'},
-          (value) {
-            bastionDice = value ?? 0;
-            refresh();
+          {
+            0: l('保留壁垒', 'Keep ward'),
+            for (var i = 1; i <= remaining; i++) i: l('$i 个 d8', '$i d8'),
           },
+          enabled
+              ? (value) {
+                  bastionDice = value ?? 0;
+                  refresh();
+                }
+              : null,
         ),
       if (options['strengthGrave'] == true)
-        settlementCheck('生命降到 0 时尝试终焉之力', tryGrave, (value) {
-          tryGrave = value;
-          refresh();
-        }),
+        settlementCheck(
+          l('生命降到 0 时尝试终焉之力', 'Use Strength of the Grave if reduced to 0 HP'),
+          tryGrave,
+          enabled
+              ? (value) {
+                  tryGrave = value;
+                  refresh();
+                }
+              : null,
+        ),
       if (tryGrave) ...[
-        selector(
-          '魅力豁免方式',
+        selector<String>(
+          l('魅力豁免方式', 'Charisma save mode'),
           graveMode,
-          const {'normal': '正常', 'advantage': '优势', 'disadvantage': '劣势'},
-          (value) {
-            graveMode = value ?? 'normal';
-            refresh();
-          },
+          settlementModeLabels(language),
+          enabled
+              ? (value) {
+                  graveMode = value ?? 'normal';
+                  refresh();
+                }
+              : null,
         ),
         settlementInput(
-          '额外豁免加值',
+          l('额外豁免加值', 'Other save modifier'),
           (value) {
             bonus = value.trim();
             refresh();
@@ -128,16 +155,18 @@ class SpellDamageDefenseDraft {
           numeric: true,
           signed: true,
           limit: 4,
+          enabled: enabled,
         ),
         if ((int.tryParse(bonus) ?? 0) != 0)
           settlementInput(
-            '额外加值来源与已结算骰值',
+            l('额外加值来源与已结算骰值', 'Modifier source and resolved roll'),
             (value) {
               bonusSource = value.trim();
               refresh();
             },
             initial: bonusSource,
             limit: 120,
+            enabled: enabled,
           ),
       ],
     ];

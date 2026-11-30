@@ -6,7 +6,7 @@ import { getRuleLabels } from '../server/rule-labels.js';
 import { normalizeRuleGrant } from '../src/engine/rule-interpreter.js';
 
 const SQL = await initSqlJs();
-const db = new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db', import.meta.url)));
+const db = new SQL.Database(readFileSync(process.env.DND5E_DB_PATH ?? new URL('../../data/generated/dnd5e.db', import.meta.url)));
 const labels = getRuleLabels(db);
 
 try {

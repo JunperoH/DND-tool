@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ const latest = (c: {combat_state_json: string}) => state(c).classState.spellCast
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -19,7 +20,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 const features = ['artificer--spellcasting--lvl1', 'artificer--infuse-item--lvl2', 'tcoe2020--artificer-infusion-enhanced-weapon', 'font-of-magic', 'metamagic-1', 'metamagic-subtle-spell'].map(feature_id => ({feature_id, name: feature_id}));
 async function create() {
   const response = await req('/characters', 'POST', {name: 'Artificer focus API', race_id: 'human', class_id: 'artificer', level: 8, max_hp: 50, current_hp: 50,
@@ -28,7 +29,7 @@ async function create() {
     _spells: ['fire-bolt', 'catapult', 'arcane-lock', 'identify', 'web'].map(spell_id => ({spell_id, is_prepared: 1, ...(spell_id === 'fire-bolt' ? {} : {spellcasting_source: 'artificer'})})),
     _inventory: [{equipment_id: 'thieves-tools', quantity: 1}, {equipment_id: 'smiths-tools', quantity: 1}, {equipment_id: 'dagger', quantity: 1},
       {custom_name: '25 gp gold dust bundle', quantity: 2}, {custom_name: '100 gp pearl and owl feather', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); const c = await response.json(); ids.push(c.id); return c;
+  await assertHttpStatus(response, 201); const c = await response.json(); ids.push(c.id); return c;
 }
 async function nextActionTurn(id:number){await action(id,{ability:'next-turn'});await action(id,{ability:'start-own-turn'});}
 try {
@@ -104,7 +105,7 @@ try {
   const toolItem = c.inventory.find((i: {instance_id: string}) => i.instance_id === tool);
   await command(id, {type: 'removeInventory', itemId: toolItem.id}); await action(id, cast('fire-bolt'), 400);
   for (const response of [await req(`/characters/${id}/copy`, 'POST'), await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json())]) {
-    assert.equal(response.status, 201, await response.clone().text()); const copy = await response.json(); ids.push(copy.id);
+    await assertHttpStatus(response, 201); const copy = await response.json(); ids.push(copy.id);
     assert.deepEqual(state(await read(copy.id)).classState.spellCasts, state(await read(id)).classState.spellCasts);
   }
   console.log('PASS artificer focus API: explicit source and held proficient tools, infusion identity, Subtle retains M, INT attack/DC and target damage, atomic material/slot payment, rollback/replay/exhaustion, retained valuables, rest, loss of proficiency/infusion/inventory and portable receipts');

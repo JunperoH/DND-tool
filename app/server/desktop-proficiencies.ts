@@ -1,10 +1,12 @@
 import { getDnd5eDb, queryAll, queryOne } from './db.js';
 import type { RuleChoiceOptionSummary, RaceSummary } from '../src/lib/api.js';
 import { parseJson } from '../src/engine/types.js';
+import { calculateProficiencyBonus, calculateTotalLevel } from '../src/engine/proficiency.js';
+import { calculateSkillBonus } from '../src/engine/skill-proficiency.js';
 import type { FeatureChoice, WizardSnapshot } from '../src/stores/character-creation.js';
 import { TOOL_PROFICIENCY_GEAR_IDS, VEHICLE_PROFICIENCIES } from '../src/lib/fixed-proficiencies.js';
 import { buildClassExpertiseGroups, buildExpertiseCandidates, buildProficiencyReplacementPlan, isToolProficiencyChoice,
-  proficiencyReplacementChoiceIds, replacementFeatureChoice, wizardProficiencySources } from '../src/lib/proficiency-selection.js';
+  proficiencyReplacementChoiceIds, replacementFeatureChoice, wizardProficiencySources, wizardSkillProficiencyState } from '../src/lib/proficiency-selection.js';
 import { fixedRacialSkillIds, type ClassProficiencyChoiceGroup } from '../src/lib/skill-choice-groups.js';
 import { RACE_CHOICE_OWNER_TYPES } from '../src/lib/race-choice-groups.js';
 import { selectedOptionIdsByType } from '../src/lib/rule-choice-selections.js';
@@ -72,8 +74,9 @@ export function desktopProficiencyOptions(draft: WizardSnapshot, race: RaceSumma
   classGroups: ClassProficiencyChoiceGroup[], groups: RuleGroup[], className: (classId: string) => string, previous?: WizardSnapshot,
   previousFixedSkills: string[] = []) {
   const db = getDnd5eDb();
+  const skillRows = queryAll(db, 'SELECT id, name_zh, name_en, ability_id FROM skills ORDER BY name_en');
   const labels = {
-    skill: new Map(queryAll(db,'SELECT id, name_zh, name_en FROM skills ORDER BY name_en').map(row => [String(row.id),labelFor(row)])),
+    skill: new Map(skillRows.map(row => [String(row.id),labelFor(row)])),
     tool: new Map(queryAll(db,`SELECT id, name_zh, name_en FROM equipment WHERE category='tools'
       OR id IN (${TOOL_PROFICIENCY_GEAR_IDS.map(() => '?').join(', ')}) ORDER BY name_en`,[...TOOL_PROFICIENCY_GEAR_IDS])
       .map(row => [String(row.id),labelFor(row)])),
@@ -134,12 +137,30 @@ export function desktopProficiencyOptions(draft: WizardSnapshot, race: RaceSumma
     if (picks.length) selected[group.choiceId] = picks;
     return {...group, options, selectedCount:picks.length};
   });
+  const skillSet = new Set(proficientSkills);
+  const skillReplacements = new Set(selected[proficiencyReplacementChoiceIds.skill]?.map(choice => choice.id));
+  const skillExpertise = new Map(Object.values(selected).flat().filter(choice =>
+    choice.ownerType === 'class_feature' && choice.optionType === 'skill_expertise').map(choice => [choice.id, choice]));
+  const bonus = calculateProficiencyBonus(Math.max(1, calculateTotalLevel(draft.classes)));
+  const skillOverview = { bonus, rows: skillRows.map(row => {
+    const id = String(row.id);
+    const training = skillExpertise.get(id);
+    const state = wizardSkillProficiencyState(id, draft.classes, skillSet.has(id), Boolean(training));
+    const grants = sources.skill.filter(source => source.proficiencyIds.includes(id)).map(source => source.sourceId);
+    const automatic = grants.some(id => id.startsWith('background:') || id.startsWith('race:'));
+    if (skillReplacements.has(id)) grants.push('replacement:skill');
+    if (training?.classId) grants.push(`expertise:${training.classId}:${training.level}`);
+    if (state === 'half-up') grants.push('half:remarkable-athlete');
+    if (state === 'half-down') grants.push('half:jack-of-all-trades');
+    return { ...labelFor(row), abilityId: String(row.ability_id), state, automatic, sourceIds: grants,
+      contribution: calculateSkillBonus(0, bonus, state) };
+  }) };
   const changes = Object.fromEntries([...new Set([...Object.keys(draft.featureChoices),...Object.keys(selected)])]
     .filter(key => JSON.stringify(draft.featureChoices[key]) !== JSON.stringify(selected[key]))
     .map(key => [key, selected[key] ?? null]));
   const baseComplete = classGroups.every(group => (selected[group.choiceId]?.length ?? 0) === group.maxPicks);
   const expertiseComplete = expertiseGroups.every(group => group.selectedCount === group.maxPicks);
   const ready = replacements.every(plan => plan.complete) && baseComplete && expertiseComplete;
-  return {replacements, expertiseGroups, changes, skillProficiencies, ready, sources,
+  return {replacements, expertiseGroups, changes, skillProficiencies, ready, sources, skillOverview,
     proficientSkills:proficientSkills.map(id => describe('skill',id)), proficientTools:proficientTools.map(id => describe('tool',id))};
 }

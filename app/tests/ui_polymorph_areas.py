@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -58,7 +58,10 @@ try:
    for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
     id=cycling(percentile);page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);before=record(id);area=page.get_by_test_id('surge-area');expect(ready(area, interact=False)).to_contain_text('Courtyard');expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('3')
     if percentile==13:
-     cast_id=state(id)['classState']['sorcerer']['surge']['areas'][0]['cast']['id'];panel=page.locator('[data-cast-id="%s"]'%cast_id);target=panel.get_by_test_id('spell-save-target-0');behavior=target.get_by_test_id('confusion-turns');ready(behavior.get_by_test_id('confusion-d10')).fill('2');ready(behavior.get_by_test_id('confusion-confirm')).check();click(page,behavior.get_by_test_id('confusion-roll'));expect(ready(behavior.get_by_test_id('confusion-receipt'), interact=False)).to_contain_text('d10=2');expect(ready(behavior.get_by_test_id('confusion-roll'), interact=False)).to_be_disabled()
+     cast_id=state(id)['classState']['sorcerer']['surge']['areas'][0]['cast']['id'];panel=page.locator('[data-cast-id="%s"]'%cast_id);target=panel.get_by_test_id('spell-save-target-0');behavior=target.get_by_test_id('confusion-turns');ready(behavior.get_by_test_id('confusion-confirm')).check()
+     with action_dice(page,2,field='roll'):
+      click(page,behavior.get_by_test_id('confusion-roll'))
+     expect(ready(behavior.get_by_test_id('confusion-receipt'), interact=False)).to_contain_text('d10=2');expect(ready(behavior.get_by_test_id('confusion-roll'), interact=False)).to_be_disabled()
      form=page.get_by_test_id('polymorph-record');ready(form.get_by_test_id('polymorph-dispel-confirm')).check();click(page,form.get_by_test_id('polymorph-dispel'));again=target.get_by_role('button',name='Target needs another save' if en else '目标需要再次豁免',exact=True);expect(again).to_have_count(0)
      click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));ready(again).click();ready(target.get_by_role('combobox',name='Save result method' if en else '豁免处理',exact=True)).select_option('passed');click(page,target.get_by_test_id('spell-save-submit'));click(page,target.get_by_test_id('spell-save-mark-applied'));expect(ready(target.get_by_test_id('spell-save-effect-ended'), interact=False)).to_be_visible()
     else:

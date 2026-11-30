@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, use_spell_from_rules
 """Astral position and both local surge teleports, using isolated characters."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -46,7 +46,10 @@ try:
    page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    landing=page.get_by_test_id('misty-step-landing');expect(ready(landing, interact=False)).to_contain_text('Astral');row=landing.locator('xpath=ancestor::*[.//*[@data-testid="quick-cast"]][1]')
    if os.environ.get('MISTY_ADVANCED')=='1':
-    ready(row.get_by_test_id('action-details')).click();button=page.get_by_test_id('cast-action');section=button.locator('xpath=ancestor::section[1]');landing=section.get_by_test_id('misty-step-landing');ready(section.get_by_label('Choose spell slot' if en else '选择法术位',exact=True)).select_option(index=1)
+    section=use_spell_from_rules(page,'misty-step')
+    button=section.get_by_test_id('quick-cast')
+    landing=section.get_by_test_id('misty-step-landing')
+    section.get_by_test_id('quick-slot').select_option(index=1)
    else:
     button=row.get_by_test_id('quick-cast');ready(row.get_by_test_id('quick-slot')).select_option(index=1)
    expect(ready(button, interact=False)).to_be_disabled();ready(landing.get_by_test_id('misty-step-to')).fill('Astral balcony');ready(landing.get_by_test_id('misty-step-feet')).fill('30');ready(landing.get_by_test_id('misty-step-confirm')).check()

@@ -12,8 +12,6 @@ import { ClericAreaResults, ClericHealingResults, ClericNotice, InterventionResu
 type Props = {character:CharacterRecord; zh:boolean; busy:boolean; onAction:(action:CharacterAction)=>Promise<boolean>};
 type TargetForm = {name:string;creature:'undead'|'beast'|'plant'|'other';cr:string;self:boolean;hp:string;maxHp:string;amount:string;rolls:string};
 const makeTarget=(ability:ClericAbility):TargetForm=>({name:'',creature:ability==='turn-undead'?'undead':ability==='charm-animals'?'beast':'other',cr:'',self:false,hp:'',maxHp:'',amount:'',rolls:''});
-const dice=(value:string)=>value.trim().split(/[ ,，]+/).map(Number);
-const validDice=(value:string,sides:number)=>!!value.trim() && dice(value).length===2 && dice(value).every((n)=>Number.isInteger(n)&&n>=1&&n<=sides);
 export function ClericControls(props:Props & {ability:ClericAbility}) {
   const {character,zh,busy,ability}=props,l=(cn:string,en:string)=>zh?cn:en;
   const combat=readCombatState(character.combat_state_json),level=classLevel(character,'cleric'),state=combat.classState.cleric;
@@ -34,7 +32,7 @@ export function ClericControls(props:Props & {ability:ClericAbility}) {
     : !remaining || !confirmed || (ability==='charm-animals' && (friendlyNames.length>40 || new Set(friendlyNames.map((name)=>name.toLocaleLowerCase())).size!==friendlyNames.length || friendlyNames.some((name)=>name.length>100))) || (area && charmed && !targetNotCharmer) || ((life||peace)&&!targets.length) || new Set(names.map((name)=>name.toLocaleLowerCase())).size!==names.length || names.some((name)=>!name) || targets.some((target)=>
       (ability==='turn-undead' && target.cr!=='' && (!Number.isFinite(Number(target.cr))||Number(target.cr)<0||Number(target.cr)>100)) ||
       (life && (!target.amount.trim()||!Number.isInteger(Number(target.amount))||Number(target.amount)<1||Number(target.amount)>cap(target)||(!target.self&&(!target.hp.trim()||!target.maxHp.trim()||!Number.isInteger(Number(target.hp))||!Number.isInteger(Number(target.maxHp))||Number(target.hp)<0||Number(target.maxHp)<1)))) ||
-      (peace && (target.name.trim().toLocaleLowerCase()===character.name.trim().toLocaleLowerCase()))) || (life && (total>5*level || targets.filter((target)=>target.self).length>1)) || (false&&!validDice('',10)));
+      (peace && (target.name.trim().toLocaleLowerCase()===character.name.trim().toLocaleLowerCase()))) || (life && (total>5*level || targets.filter((target)=>target.self).length>1)));
   async function run() {
     if(invalid)return;
     let selection:ClericSelection;
@@ -64,7 +62,6 @@ export function ClericControls(props:Props & {ability:ClericAbility}) {
       <label className="flex min-h-11 items-center gap-2"><input className="shrink-0" type="checkbox" checked={confirmed} onChange={(e)=>setConfirmed(e.target.checked)}/><span>{confirmLabel}</span></label>
     </>}
     {(ability==='radiance-dawn'||peace||(intervention&&level<20)) && <></>}
-    {false&&level<20&&<p>{l('百分位骰的总结果 00 请按 100 录入。','Enter a percentile total of 00 as 100.')}</p>}
     <button data-testid="resolve-cleric-action" className={combatPrimary} disabled={invalid} onClick={(e)=>{if(e.detail<2)void run();}}>{intervention?l('祈求神圣干预','Request Divine Intervention'):l('使用并结算','Use & resolve')}</button>
     <ClericNotice {...props} resolution={resolution}/>
     {area&&<ClericAreaResults {...props}/>} {(life||peace)&&<ClericHealingResults {...props}/>} {intervention&&<InterventionResult {...props}/>}

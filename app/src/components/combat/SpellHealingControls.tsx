@@ -2,11 +2,12 @@ import {useState} from 'react';
 import type {CharacterRecord} from '../../../shared/character-document';
 import type {CharacterAction} from '../../../shared/character-action';
 import {readCombatState,type CombatState} from '../../../shared/combat';
-import {ownsEmpoweredHealing} from '../../../shared/spell-healing';
+import {ownsEmpoweredHealing, spellHealingHitDicePools} from '../../../shared/spell-healing';
 import {cannotAct} from '../../../shared/conditions';
 import {SORCERY_POINTS} from '../../../shared/sorcerer-combat';
 import {useCombatResolution} from './useCombatResolution';
 import {combatInput,combatPrimary,combatButton} from './styles';
+import {SpellHitDiceFields} from './SpellHitDiceFields';
 type Props={character:CharacterRecord;zh:boolean;busy:boolean;onAction:(a:CharacterAction)=>Promise<boolean>};
 type Session=CombatState['classState']['sorcerer']['healing'][number];
 function Target({session,index,...props}:Props&{session:Session;index:number}){
@@ -16,22 +17,34 @@ function Target({session,index,...props}:Props&{session:Session;index:number}){
  const sharedLocked=session.sharedDice&&(index!==0||session.targets.some(t=>t.roll?.applied));
  const eligible=!sharedLocked&&ownsEmpoweredHealing(character)&&!cannotAct(character,combat)&&!roll?.applied&&!roll?.empowered&&roll?.windowOpen&&roll?.turn===combat.classState.turn&&combat.classState.sorcerer.healingUsedTurn!==combat.classState.turn;
  const common={castId:session.cast.id,index};
+ const dieLabel=(value:number,i:number)=>roll?.hitDice ? `d${roll.hitDice.sides[i]} ${value}` : String(value);
  return <div data-testid="spell-healing-target" className="space-y-2 rounded border border-border p-3 text-sm">
- <p>{l('治疗','Healing')} · {session.count}d{session.sides} {session.bonus>=0?'+':'−'} {Math.abs(session.bonus)}</p>
- {!roll&&session.sharedDice&&index!==0?<p>{l('等待第一目标的共用治疗骰','Waiting for the shared roll at the first target')}</p>:!roll?<>
+ {session.sides===null ? <p>{l(
+   `一名范围内的生物可消耗至多 ${session.count} 枚生命骰，治疗总值加一次法术调整 ${session.bonus}。`,
+   `One creature in the area can spend up to ${session.count} Hit Dice. Add the spellcasting modifier ${session.bonus} once.`,
+ )}</p> : <p>{l('治疗','Healing')} · {session.count}d{session.sides} {session.bonus>=0?'+':'−'} {Math.abs(session.bonus)}</p>}
+ {!roll && session.sides===null ? <SpellHitDiceFields zh={zh} busy={busy} limit={session.count}
+   pools={spellHealingHitDicePools(character,combat)}
+   onRoll={target=>void resolution.run({ability:'roll-wither-and-bloom-healing',...common,target,eligibleTarget:true})}
+ /> : !roll&&session.sharedDice&&index!==0?<p>{l('等待第一目标的共用治疗骰','Waiting for the shared roll at the first target')}</p>:!roll?<>
  <label className="block">{l('治疗目标','Healing target')}<input data-testid="healing-target" className={combatInput} value={target} disabled={busy||!!entry.name} onChange={e=>setTarget(e.target.value)}/></label>
  <label className="flex min-h-11 items-center gap-2"><input data-testid="healing-eligible" type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{l('目标符合射程与法术条件，且不是亡灵或构装体','Target meets range and spell conditions and is neither undead nor a construct')}</label>
 
  <button data-testid="roll-healing" className={combatPrimary} disabled={busy||!target.trim()||!confirmed} onClick={()=>void resolution.run({ability:'roll-spell-healing',...common,target,eligibleTarget:true})}>{l('记录本次治疗骰','Roll healing for this cast')}</button>
  </>:<>
- <p data-testid="healing-total">{entry.name} · [{roll.values.join(', ')}] {session.bonus>=0?'+':'−'} {Math.abs(session.bonus)} = {roll.total}</p>
+ <p data-testid="healing-total">{entry.name} · [{roll.values.map(dieLabel).join(', ')}] {session.bonus>=0?'+':'−'} {Math.abs(session.bonus)} = {roll.total}</p>
  {roll.empowered&&<p>{l('强效治疗已使用；原骰','Empowered Healing used; original dice')} [{roll.original.join(', ')}]</p>}
  {eligible&&<div className="space-y-2"><p>{l('强效治疗：选择要重掷的骰，消耗1术法点，每回合一次。必须采用新结果。','Empowered Healing: choose dice to reroll for 1 sorcery point, once per turn. Use the new results.')}</p>
- {roll.values.map((v,i)=><label className="inline-flex min-h-11 items-center gap-2 pr-4" key={i}><input data-testid={`healing-select-${i}`} type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(e.target.checked?[...selected,i].sort((a,b)=>a-b):selected.filter(n=>n!==i))}/>{i+1}: {v}</label>)}
- <label className="flex min-h-11 items-center gap-2"><input data-testid="healing-now" type="checkbox" checked={now} onChange={e=>setNow(e.target.checked)}/>{l('仍在结算刚掷出的治疗骰，尚未应用治疗','Still resolving these healing dice; healing has not been applied')}</label>
+ {roll.values.map((v,i)=><label className="inline-flex min-h-11 items-center gap-2 pr-4" key={i}><input data-testid={`healing-select-${i}`} type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(e.target.checked?[...selected,i].sort((a,b)=>a-b):selected.filter(n=>n!==i))}/>{i+1}: {dieLabel(v,i)}</label>)}
+ <label className="flex min-h-11 items-center gap-2"><input data-testid="healing-now" type="checkbox" checked={now} onChange={e=>setNow(e.target.checked)}/>{roll.hitDice?.self===false
+   ? l('掷骰的是 5 尺内的盟友，本次治疗还未应用','An ally within 5 feet is rolling and the healing has not been applied')
+   : l('仍在结算刚掷出的治疗骰，尚未应用治疗','Still resolving these healing dice; healing has not been applied')}</label>
 
- <button data-testid="empower-healing" className={combatPrimary} disabled={busy||!now||!selected.length||!resource||resource.used>=resource.max} onClick={()=>void resolution.run({ability:'empower-spell-healing',...common,rollId:roll.id,stillResolving:true,dice:selected})}>{l('使用强效治疗','Use Empowered Healing')}</button></div>}
- {roll.applied?<p data-testid="healing-applied">{l('已在目标卡处理','Applied on target sheet')}</p>:<button data-testid="apply-healing" className={combatButton} disabled={busy} onClick={()=>void resolution.run({ability:'apply-spell-healing',...common,rollId:roll.id,appliedOnTarget:true})}>{l('已在目标卡恢复生命','Healing applied on target sheet')}</button>}
+ <button data-testid="empower-healing" className={combatPrimary} disabled={busy||!now||!selected.length||!resource||resource.used>=resource.max} onClick={()=>void resolution.run({ability:'empower-spell-healing',...common,rollId:roll.id,stillResolving:true,dice:selected,...(roll.hitDice?.self===false?{allyWithinFiveFeet:true as const}:{})})}>{l('使用强效治疗','Use Empowered Healing')}</button></div>}
+ {roll.applied?<p data-testid="healing-applied">{roll.hitDice?.self
+   ? l(`已恢复 ${roll.hitDice.restored} 点生命。`, `Restored ${roll.hitDice.restored} hit points.`)
+   : l('已在目标卡处理','Applied on target sheet')}</p>:<button data-testid="apply-healing" className={combatButton} disabled={busy} onClick={()=>void resolution.run({ability:'apply-spell-healing',...common,rollId:roll.id,appliedOnTarget:true})}>{roll.hitDice?.self
+   ? l('恢复自己的生命', 'Restore my hit points') : l('已在目标卡恢复生命','Healing applied on target sheet')}</button>}
  </>}
  {resolution.error&&<p role="alert">{l('未保存，请核对治疗原骰、时机和术法点。','Not saved: check healing dice, timing and sorcery points.')}</p>}
  </div>;

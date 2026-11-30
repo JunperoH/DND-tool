@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {advanceSurgeTime,surgeBlocksVerbal} from '../shared/wild-surge-state.js';
 import {activeManifestations} from '../shared/surge-manifestations.js';
@@ -11,8 +12,8 @@ const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
-async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json','pact_slots_used'])assert.equal(after[k],before[k],k);return {after,command};}
-async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Wild Surge acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level}],_features:['font-of-magic','flexible-casting-creating-spell-slots','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1','wild-magic--controlled-chaos--lvl14'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json','spell_slots_used_json','pact_slots_used'])assert.equal(after[k],before[k],k);return {after,command};}
+async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Wild Surge acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'wild-magic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'wild-magic',level}],_features:['font-of-magic','flexible-casting-creating-spell-slots','wild-magic--wild-magic-surge--lvl1','wild-magic--tides-of-chaos--lvl1','wild-magic--controlled-chaos--lvl14'].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt','misty-step'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);return id;}
 
 
 
@@ -344,7 +345,7 @@ try{
   // Copy/export must preserve the forced cast and permit completing its pending save.
   const copied=await(await req(`/characters/${fire}/copy`,'POST')).json();ids.push(copied.id);
   const exported=await(await req(`/characters/${fire}/export`)).json();
-  const importResponse=await req('/characters/import','POST',exported);assert.equal(importResponse.status,201,await importResponse.clone().text());
+  const importResponse=await req('/characters/import','POST',exported);await assertHttpStatus(importResponse, 201);
   const imported=await importResponse.json();ids.push(imported.id);
   for(const portable of [copied,imported]){
    const saved=combat(await read(portable.id));
@@ -526,7 +527,7 @@ try{
  await act(slotOwner,{ability:'wild-surge-effect',id:slotId},400);await act(slotOwner,{ability:'wild-surge-effect',id:slotId,pool:'pact'},400);
  const slotsBefore=await read(slotOwner);const slotResult=await act(slotOwner,{ability:'wild-surge-effect',id:slotId,pool:'created'});assert.equal(combat(slotResult.after).classState.sorcerer.createdSlots[0].used,0);assert.equal(slotResult.after.spell_slots_used_json,slotsBefore.spell_slots_used_json);await act(slotOwner,{ability:'wild-surge-effect',id:slotId,pool:'regular'},400);
  const rested=await create(3);await act(rested,check(await cast(rested)));const restId=surge(await read(rested)).records[0].id;await act(rested,{ability:'wild-surge-roll',id:restId,rolls:[59]});
- const rest=await req(`/characters/${rested}/actions`,'POST',{type:'longRest',requestId:crypto.randomUUID(),expectedRevision:(await read(rested)).revision});assert.equal(rest.status,200,await rest.clone().text());
+ const rest=await req(`/characters/${rested}/actions`,'POST',{type:'longRest',requestId:crypto.randomUUID(),expectedRevision:(await read(rested)).revision});await assertHttpStatus(rest, 200);
  await act(rested,{ability:'wild-surge-effect',id:restId,pool:'regular'},400);const restBefore=await read(rested);const noSlot=await act(rested,{ability:'wild-surge-effect',id:restId});assert.equal(noSlot.after.spell_slots_used_json,restBefore.spell_slots_used_json);assert.ok(surge(noSlot.after).records[0].applied);assert.match(surge(noSlot.after).records[0].note,/no expended spell slot/);
  const healed=await create(3,{current_hp:90});const healCast=await cast(healed);await act(healed,check(healCast));const healId=surge(await read(healed)).records[0].id;
  await act(healed,{ability:'wild-surge-effect',id:healId},400);await act(healed,{ability:'wild-surge-roll',id:healId,rolls:[39]});
@@ -535,7 +536,7 @@ try{
  assert.equal((await req(`/characters/${healed}/actions`,'POST',heal.command)).status,200);await act(healed,{ability:'wild-surge-effect',id:healId},400);
  for(const dead of [false,true]){
   const fallen=await create(3);await act(fallen,check(await cast(fallen)));const pending=surge(await read(fallen)).records[0].id;await act(fallen,{ability:'wild-surge-roll',id:pending,rolls:[40]});
-  const before=await read(fallen);const damage=await req(`/characters/${fallen}/actions`,'POST',{type:'takeDamage',amount:dead?200:100,requestId:crypto.randomUUID(),expectedRevision:before.revision});assert.equal(damage.status,200,await damage.clone().text());assert.equal((await read(fallen)).current_hp,0);
+  const before=await read(fallen);const damage=await req(`/characters/${fallen}/actions`,'POST',{type:'takeDamage',amount:dead?200:100,requestId:crypto.randomUUID(),expectedRevision:before.revision});await assertHttpStatus(damage, 200);assert.equal((await read(fallen)).current_hp,0);
   const result=await act(fallen,{ability:'wild-surge-effect',id:pending,rolls:[1,2]},dead?400:200);assert.equal(result.after.current_hp,dead?0:3);
  }
  const restored=await create(3);await act(restored,{ability:'create-spell-slot',level:1,bonusAvailable:true});const restoreCast=await cast(restored);await act(restored,check(restoreCast));const restoreId=surge(await read(restored)).records[0].id;await act(restored,{ability:'wild-surge-roll',id:restoreId,rolls:[100]});

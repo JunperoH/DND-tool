@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -15,17 +16,17 @@ const state=(record:{combat_state_json:string})=>combat(record).classState.cleri
 const used=(record:{feature_resources_json:string})=>JSON.parse(record.feature_resources_json)[CHANNEL_RESOURCE]?.used??0;
 async function action(id:number,selection:ClassCombatSelection,status=200) {
   const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};
-  const result=await req(`/characters/${id}/actions`,'POST',command);assert.equal(result.status,status,await result.clone().text());
+  const result=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(result, status);
   if(status!==200){const after=await read(id);for(const field of ['revision','combat_state_json','current_hp','feature_resources_json','spell_slots_used_json'])assert.equal(after[field],before[field]);}
   return {record:await result.json(),command};
 }
-async function runtime(id:number,body:unknown){const r=await req(`/characters/${id}/actions`,'POST',body);assert.equal(r.status,200,await r.clone().text());return r.json();}
+async function runtime(id:number,body:unknown){const r=await req(`/characters/${id}/actions`,'POST',body);await assertHttpStatus(r, 200);return r.json();}
 async function create(level:number,subclass:string,abilities:ClericAbility[],paladin=0){
   const classes=[{class_id:'cleric',subclass_id:subclass,level},...(paladin?[{class_id:'paladin',subclass_id:'devotion',level:paladin}]:[])];
   const r=await req('/characters','POST',{name:'Cleric API acceptance',race_id:'human',class_id:'cleric',level:level+paladin,max_hp:40,current_hp:10,
     ability_scores_json:'{"str":14,"dex":12,"con":14,"int":10,"wis":18,"cha":14}',_classes:classes,
     _features:['channel-divinity-1-rest',...abilities.map((key)=>clericFeatures[key]),...(level>=5?['destroy-undead-cr-1-2-or-below']:[])].map((feature_id)=>({feature_id,name:feature_id}))});
-  assert.equal(r.status,201,await r.clone().text());const c=await r.json();ids.push(c.id);return c.id as number;
+  await assertHttpStatus(r, 201);const c=await r.json();ids.push(c.id);return c.id as number;
 }
 try {
   const life=await create(6,'life',['turn-undead','preserve-life'],4);

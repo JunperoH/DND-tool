@@ -63,6 +63,43 @@ class RulesCatalog {
   );
 }
 
+String? characterRuleName(Json row, String field, DesktopLanguage language) {
+  final preferred = language.isEnglish ? 'en' : 'zh';
+  final fallback = language.isEnglish ? 'zh' : 'en';
+  for (final code in [preferred, fallback]) {
+    final name = row['${field}_name_$code'];
+    if (name is String && name.trim().isNotEmpty) return name;
+  }
+  return null;
+}
+
+String _formatClassId(String id) => id
+    .replaceAll('-', ' ')
+    .replaceAllMapped(RegExp(r'\b\w'), (match) => match[0]!.toUpperCase());
+
+String characterClassLabel(
+  Character character,
+  RulesCatalog catalog,
+  DesktopLanguage language,
+) {
+  final classes = character.classes.isEmpty
+      ? [character.data]
+      : character.classes;
+  final labels = [
+    for (final row in classes)
+      if (row['class_id'] case final String id when id.isNotEmpty)
+        [
+          characterRuleName(row, 'class', language) ??
+              catalog.label('classes', id, language: language),
+          if (row['subclass_id'] case final String subclass
+              when subclass.isNotEmpty)
+            '/ ${characterRuleName(row, 'subclass', language) ?? _formatClassId(subclass)}',
+          'Lv.${row['level'] ?? character.level}',
+        ].join(' '),
+  ];
+  return labels.isEmpty ? '—' : labels.join(' · ');
+}
+
 class Character {
   Character.parse(String source) : envelope = jsonMap(jsonDecode(source)) {
     if (envelope['format'] != 'dnd5e-character' ||

@@ -1,22 +1,18 @@
 import { useState } from 'react';
 import type { CharacterRecord } from '../../../shared/character-document';
-import { knownCastMetamagic, knowsEmpoweredSpell, knowsSeekingSpell } from '../../../shared/spell-metamagic';
-import { buildCombatActions } from '../../lib/combat-presets';
-import { combatSpellMethods } from '../../lib/combat-costs';
+import { sorceryPointUseGroups } from '../../lib/combat-presets';
 import { combatInput, combatButton } from './styles';
 
 type Props = { character: CharacterRecord; zh: boolean; busy: boolean; onChoose: (actionId: string) => void };
-const pointAbilities = new Set(['bend-luck', 'hound-of-ill-omen', 'umbral-form', 'draconic-presence', 'bastion-of-law', 'revelation-in-flesh', 'trance-of-order', 'clockwork-cavalcade', 'warping-implosion', 'magical-guidance']);
 
 export function SorceryPointUses({ character, zh, busy, onChoose }: Props) {
   const [choice, setChoice] = useState('');
   const l = (cn: string, en: string) => zh ? cn : en;
-  const actions = buildCombatActions(character);
-  const metamagic = knownCastMetamagic(character).length > 0 || knowsEmpoweredSpell(character) || knowsSeekingSpell(character);
+  const uses = sorceryPointUseGroups(character);
   const groups = [
-    { label: l('法术位转换', 'Slot conversion'), actions: actions.filter(action => ['create-spell-slot', 'convert-spell-slot'].includes(action.classAbility ?? '')) },
-    { label: l('施法与超魔', 'Casting & Metamagic'), actions: actions.filter(action => action.spell && (metamagic || combatSpellMethods(character, action.spell.spell_id, action.spell.level ?? 0).some(method => method.psionicSorcery || method.shadowDarkness))) },
-    { label: l('职业能力', 'Class abilities'), actions: actions.filter(action => pointAbilities.has(action.classAbility ?? '')) },
+    { label: l('法术位转换', 'Slot conversion'), actions: uses.conversion },
+    { label: l('施法与超魔', 'Casting & Metamagic'), actions: uses.casting },
+    { label: l('职业能力', 'Class abilities'), actions: uses.features },
   ].filter(group => group.actions.length);
   const selected = groups.flatMap(group => group.actions).find(action => action.id === choice);
   return <div data-testid="sorcery-point-uses" className="w-full min-w-0 space-y-2">

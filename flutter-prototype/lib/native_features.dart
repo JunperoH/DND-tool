@@ -97,8 +97,16 @@ class _NativeFeaturesState extends State<NativeFeatures> {
   @override
   void didUpdateWidget(NativeFeatures oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.character['build_revision'] !=
-        widget.character['build_revision']) {
+    final changedCharacter =
+        oldWidget.character['id'] != widget.character['id'];
+    if (changedCharacter) {
+      expanded.clear();
+      search.clear();
+      filter = 'all';
+    }
+    if (changedCharacter ||
+        oldWidget.character['build_revision'] !=
+            widget.character['build_revision']) {
       features = _load();
     }
   }
@@ -157,9 +165,48 @@ class _NativeFeaturesState extends State<NativeFeatures> {
           'class': l('职业', 'Class'),
           'subclass': l('子职业', 'Subclass'),
           'background': l('背景', 'Background'),
-          'feat': l('专长', 'Feats'),
+          'feat': l('专长', 'Feat'),
           'other': l('其他', 'Other'),
         };
+        final searchInput = TextField(
+          controller: search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search, size: 17),
+            labelText: l(
+              '搜索特性名称、来源或规则说明',
+              'Search feature names, sources or rules',
+            ),
+            suffixIcon: search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: l('清除搜索', 'Clear search'),
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(search.clear),
+                  ),
+          ),
+          onChanged: (_) => setState(() {}),
+        );
+        final sourceFilters = Wrap(
+          spacing: 6,
+          runSpacing: 5,
+          children: [
+            for (final group in groups.entries)
+              if (matches
+                      .where(
+                        (row) =>
+                            group.key == 'all' || row['group'] == group.key,
+                      )
+                      .length
+                  case final count when count > 0 || group.key == filter)
+                ChoiceChip(
+                  key: ValueKey('feature-source-${group.key}'),
+                  label: Text('${group.value} $count'),
+                  showCheckmark: false,
+                  selected: filter == group.key,
+                  onSelected: (_) => setState(() => filter = group.key),
+                ),
+          ],
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -179,65 +226,41 @@ class _NativeFeaturesState extends State<NativeFeatures> {
                         ),
                       ),
                       if (openable.isNotEmpty)
-                        actionButton(
-                          allOpen
-                              ? l('全部收起', 'Collapse all')
-                              : l('全部展开', 'Expand all'),
-                          () => setState(() {
-                            final ids = openable.map(
-                              (row) => row['id'] as Object,
-                            );
-                            if (allOpen) {
-                              expanded.removeAll(ids);
-                            } else {
-                              expanded.addAll(ids);
-                            }
+                        OutlinedButton.icon(
+                          icon: Icon(
+                            allOpen ? Icons.unfold_less : Icons.unfold_more,
+                            size: 16,
+                          ),
+                          label: Text(
+                            allOpen
+                                ? l('全部收起', 'Collapse all')
+                                : l('全部展开', 'Expand all'),
+                          ),
+                          onPressed: () => setState(() {
+                            expanded.clear();
+                            if (!allOpen)
+                              expanded.addAll(
+                                openable.map((row) => row['id'] as Object),
+                              );
                           }),
                         ),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: search,
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search, size: 17),
-                      labelText: l(
-                        '搜索特性名称、来源或规则说明',
-                        'Search feature names, sources or rules',
-                      ),
-                      suffixIcon: search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: l('清除搜索', 'Clear search'),
-                              icon: const Icon(Icons.close),
-                              onPressed: () => setState(search.clear),
-                            ),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 5,
-                    children: [
-                      for (final group in groups.entries)
-                        if (matches
-                                .where(
-                                  (row) =>
-                                      group.key == 'all' ||
-                                      row['group'] == group.key,
-                                )
-                                .length
-                            case final count
-                            when count > 0 || group.key == filter)
-                          ChoiceChip(
-                            key: ValueKey('feature-source-${group.key}'),
-                            label: Text('${group.value} $count'),
-                            selected: filter == group.key,
-                            onSelected: (_) =>
-                                setState(() => filter = group.key),
+                  LayoutBuilder(
+                    builder: (context, bounds) => bounds.maxWidth >= 720
+                        ? Row(
+                            spacing: 12,
+                            children: [
+                              Expanded(child: searchInput),
+                              Flexible(child: sourceFilters),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [searchInput, sourceFilters],
                           ),
-                    ],
                   ),
                 ],
               ),
@@ -290,43 +313,66 @@ class _NativeFeaturesState extends State<NativeFeatures> {
       'background' => success,
       _ => muted,
     };
-    return V4Panel(
-      padding: const EdgeInsets.fromLTRB(12, 5, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Stack(
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              Icons.bookmark,
-              color: context.v4Color(accent),
-              size: 15,
-            ),
-            title: Text(
-              ruleName({
-                ...row,
-                'id': row['feature_id'],
-              }, language: context.language),
-            ),
-            subtitle: Text(
-              '${jsonMap(row['sourceLabels'])[languageKey] ?? ''}',
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+          V4Panel(
+            padding: const EdgeInsets.fromLTRB(15, 5, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (row['level_gained'] != null)
-                  Tag('Lv.${row['level_gained']}', color: accent),
-                if (canOpen)
-                  Icon(open ? Icons.expand_less : Icons.expand_more, size: 17),
+                Semantics(
+                  expanded: canOpen ? open : null,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      ruleName({
+                        ...row,
+                        'id': row['feature_id'],
+                      }, language: context.language),
+                    ),
+                    subtitle: Text(
+                      '${jsonMap(row['sourceLabels'])[languageKey] ?? ''}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (integer(row['level_gained']) > 0)
+                          Tag('Lv.${row['level_gained']}', color: accent),
+                        if (canOpen)
+                          Icon(
+                            open ? Icons.expand_less : Icons.expand_more,
+                            size: 17,
+                          ),
+                      ],
+                    ),
+                    onTap: canOpen
+                        ? () => setState(() {
+                            if (!expanded.remove(id)) expanded.add(id);
+                          })
+                        : null,
+                  ),
+                ),
+                if (open) ...[
+                  const Divider(height: 9),
+                  NativeRuleBlocks(blocks),
+                ],
               ],
             ),
-            onTap: canOpen
-                ? () => setState(() {
-                    if (!expanded.remove(id)) expanded.add(id);
-                  })
-                : null,
           ),
-          if (open) NativeRuleBlocks(blocks),
+          Positioned(
+            top: 1,
+            bottom: 1,
+            left: 0,
+            width: 3,
+            child: IgnorePointer(
+              child: ColoredBox(
+                key: ValueKey('feature-source-accent-$id'),
+                color: context.v4Color(accent),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -23,9 +23,7 @@ export function buildBackgroundChoiceGroups(
       name_en: choice.name_en,
       name_zh: choice.name_zh ?? choice.name_en,
       maxPicks: choice.choose_count,
-      options: (choice.options?.length ?? 0) > 0
-        ? choice.options ?? []
-        : resolvedOptions.get(choice.id) ?? [],
+      options: resolvedOptions.get(choice.id) ?? choice.options ?? [],
     }))
     .filter((group) => group.options.length > 0)
 }

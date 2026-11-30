@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { INFUSE_ITEM, infusionKinds, type InfusionKind } from '../shared/infusion-state.js';
@@ -10,17 +11,17 @@ const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const state = (r: {combat_state_json: string}) => readCombatState(r.combat_state_json).classState.artificer.infusions;
 const featureRows = [INFUSE_ITEM, ...infusionKinds.filter(k => ['enhanced-defense', 'enhanced-weapon', 'returning-weapon', 'mind-sharpener'].includes(k)).map(infusionFeatureId)].map(feature_id => ({feature_id, name: feature_id}));
 async function action(id: number, body: unknown, status = 200) {
-  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); assert.equal(r.status, status, await r.clone().text());
+  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); await assertHttpStatus(r, status);
   if (status !== 200) {const after = await read(id); for (const key of ['revision', 'current_hp', 'combat_state_json']) assert.equal(after[key], before[key], key); assert.deepEqual(after.inventory, before.inventory);}
   return r.json();
 }
 async function command(id: number, selection: unknown, status = 200) {return action(id, {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection}, status);}
-async function put(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body, (await read(id)).revision); assert.equal(r.status, 200, await r.clone().text()); return read(id);}
+async function put(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body, (await read(id)).revision); await assertHttpStatus(r, 200); return read(id);}
 async function create(level = 2, features = featureRows) {
   const r = await req('/characters', 'POST', {name: 'Infusion acceptance', class_id: 'artificer', race_id: 'human', level, max_hp: 40, current_hp: 40,
     ability_scores_json: '{"str":14,"dex":14,"con":14,"int":16,"wis":13,"cha":10}', _classes: [{class_id: 'artificer', level}], _features: features,
     _inventory: [{equipment_id: 'longsword', quantity: 2, is_equipped: 1}, {equipment_id: 'shield', quantity: 1, is_equipped: 1}, {equipment_id: 'handaxe', quantity: 1, is_equipped: 0}]});
-  assert.equal(r.status, 201, await r.clone().text()); const id = (await r.json()).id as number; ids.push(id); return id;
+  await assertHttpStatus(r, 201); const id = (await r.json()).id as number; ids.push(id); return id;
 }
 async function selection(id: number, kind: InfusionKind, itemKey: string, endedIds: string[] = []) {return {ability: 'infuse-item', kind, itemKey, endedIds, restId: state(await read(id)).restId ?? randomUUID(), nonmagical: true, touched: true};}
 try {
@@ -43,7 +44,7 @@ try {
   await command(id, await selection(id, 'returning-weapon', axe.instance_id), 400);
   // Copy/export preserve physical identity, both active slots and the end-of-rest window.
   const copied = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copied.status, 201); const copy = (await copied.json()).id; ids.push(copy);
-  const portable = await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json()); assert.equal(portable.status, 201, await portable.clone().text()); const other = (await portable.json()).id; ids.push(other);
+  const portable = await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json()); await assertHttpStatus(portable, 201); const other = (await portable.json()).id; ids.push(other);
   for (const target of [copy, other]) {const saved = await read(target); assert.equal(state(saved).items[1].itemKey, weaponBinding.itemKey); assert.ok(saved.inventory.some((i: {instance_id: string}) => i.instance_id === weaponBinding.itemKey));}
   await action(copy, {type: 'takeDamage', amount: 80});
   await command(copy, {ability: 'advance-infusion-time', seconds: 86400, elapsedInGame: true});

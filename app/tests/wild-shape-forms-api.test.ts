@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { DRUID_FEATURES as F, WILD_SHAPE_RESOURCE, type WildShapeForm, type WildShapeIssue, type wildShapeLimits } from '../shared/wild-shape-forms.js';
 const base = process.env.API_BASE;
@@ -14,12 +15,12 @@ async function create(level: number, features: string[], fighter = 0) {
     max_hp: 30, current_hp: 21, _classes: [{ class_id: 'druid', level }, ...(fighter ? [{ class_id: 'fighter', level: fighter }] : [])],
     _features: features.map(feature_id => ({ feature_id, name: feature_id })),
   });
-  assert.equal(response.status, 201, await response.clone().text());
+  await assertHttpStatus(response, 201);
   const record = await response.json(); ids.push(record.id); return record;
 }
 async function preview(id: number) {
   const response = await req(`/characters/${id}/wild-shape-forms`);
-  assert.equal(response.status, 200, await response.clone().text()); return await response.json() as Preview;
+  await assertHttpStatus(response, 200); return await response.json() as Preview;
 }
 try {
   const source = await req('/rules/wild-shape-forms'); assert.equal(source.status, 200);

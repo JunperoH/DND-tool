@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_shape_attack.dart';
 import 'native_shape_special_actions.dart';
 import 'native_shape_special_results.dart';
@@ -8,15 +9,35 @@ import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
 
-const _targetNames = {'prone': '击倒', 'web': '蛛网', 'grapple': '抓抱'};
-const _targetStatuses = {
-  'pending': '待力量豁免',
-  'pending-hit': '待命中确认',
-  'active': '效果生效',
-  'saved': '豁免成功',
-  'immune': '目标免疫',
-  'ended': '效果已结束',
+const _targetNames = {
+  'prone': ('击倒', 'Knockdown'),
+  'web': ('蛛网束缚', 'Web restraint'),
+  'grapple': ('抓抱', 'Grapple'),
 };
+const _targetStatuses = {
+  'pending': ('待力量豁免', 'Awaiting Strength save'),
+  'pending-hit': ('待命中确认', 'Awaiting hit confirmation'),
+  'active': ('效果生效', 'Effect active'),
+  'saved': ('豁免成功', 'Save passed'),
+  'immune': ('目标免疫', 'Target immune'),
+  'ended': ('效果已结束', 'Effect ended'),
+};
+const _endReasons = {
+  'swallowed': ('已吞入，原抓抱结束', 'Swallowed. Original grapple ended.'),
+  'escaped': ('目标已挣脱', 'Target escaped'),
+  'form-ended': ('原形态已结束', 'Original form ended'),
+  'incapacitated': ('抓抱者失能', 'Grappler incapacitated'),
+  'web-destroyed': ('蛛网已被摧毁，束缚解除', 'Webbing destroyed. Restraint ended.'),
+  'stood-up': ('目标已起身', 'Target stood up'),
+  'released': ('释放抓抱', 'Release grapple'),
+  'out-of-reach': ('目标已离开触及范围', 'Target moved out of reach'),
+  'external': ('其他效果解除', 'Ended externally'),
+  'cancelled': ('取消此待结算效果', 'Cancel pending effect'),
+  'missed': ('未命中', 'Missed'),
+};
+
+typedef BuildFormBonusDamage =
+    Widget Function(Json bonus, Json binding, Json profile, bool ready);
 
 class NativeShapeTargetResults extends StatelessWidget {
   const NativeShapeTargetResults({
@@ -24,11 +45,15 @@ class NativeShapeTargetResults extends StatelessWidget {
     required this.druid,
     required this.controls,
     required this.combat,
+    required this.history,
     required this.busy,
     required this.command,
+    required this.buildBonusDamage,
   });
 
   final Json druid, controls, combat;
+  final List<Json> history;
+  final BuildFormBonusDamage buildBonusDamage;
   final bool busy;
   final SettleSpell command;
 
@@ -36,523 +61,827 @@ class NativeShapeTargetResults extends StatelessWidget {
   Widget build(BuildContext context) {
     final targets = records(druid['targets']), venoms = records(druid['venom']);
     if (targets.isEmpty && venoms.isEmpty) return const SizedBox.shrink();
-    final shapeId = jsonMap(druid['shape'])['id'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 7,
       children: [
-        const PanelTitle(Icons.gps_fixed, '形态攻击附效'),
-        for (final effect in targets)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 7),
-            child: _ShapeTarget(
-              key: ValueKey(effect['id']),
-              effect: effect,
-              controls: controls,
-              sameForm: effect['shapeId'] == shapeId,
-              combat: combat,
-              busy: busy,
-              command: command,
+        if (venoms.isNotEmpty) ...[
+          PanelTitle(
+            Icons.science_outlined,
+            context.l(
+              '形态攻击 · 毒素豁免与伤害',
+              'Form attacks · venom saves and damage',
             ),
           ),
-        for (final rider in venoms)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 7),
-            child: _ShapeVenom(
-              key: ValueKey(rider['id']),
+          for (final rider in venoms)
+            _ShapeVenom(
+              key: ValueKey(('venom', rider['id'])),
               rider: rider,
+              history: history,
               busy: busy,
               command: command,
             ),
+        ],
+        if (targets.isNotEmpty) ...[
+          PanelTitle(
+            Icons.gps_fixed,
+            context.l('形态攻击 · 目标效果', 'Form attacks · target effects'),
           ),
+          for (final effect in targets)
+            _ShapeTarget(
+              key: ValueKey(('target', effect['id'])),
+              effect: effect,
+              druid: druid,
+              controls: controls,
+              buildBonusDamage: buildBonusDamage,
+              combat: combat,
+              history: history,
+              busy: busy,
+              command: command,
+            ),
+        ],
       ],
     );
   }
 }
 
-class _ShapeTarget extends StatelessWidget {
+class _ShapeTarget extends StatefulWidget {
   const _ShapeTarget({
     super.key,
     required this.effect,
+    required this.druid,
     required this.controls,
-    required this.sameForm,
     required this.combat,
+    required this.history,
     required this.busy,
     required this.command,
+    required this.buildBonusDamage,
   });
 
-  final Json effect, controls, combat;
-  final bool sameForm, busy;
+  final Json effect, druid, controls, combat;
+  final List<Json> history;
+  final BuildFormBonusDamage buildBonusDamage;
+  final bool busy;
   final SettleSpell command;
 
-  Future<bool> _send(String ability, [Json fields = const {}]) =>
-      command(ability, {'id': effect['id'], ...fields});
+  @override
+  State<_ShapeTarget> createState() => _ShapeTargetState();
+}
+
+class _ShapeTargetState extends State<_ShapeTarget> {
+  final _save = FormCheckDraft(outcome: '');
+  final _escape = FormCheckDraft(outcome: '');
+  final _attack = NaturalAttackDraft();
+  var _immune = false, _alreadyProne = false, _escapeAction = false;
+  var _method = 'athletics', _damageType = 'slashing', _webDamage = '1';
+  var _sending = false, _failed = false;
+
+  Json get effect => widget.effect;
+  bool get busy => widget.busy || _sending;
+  bool get web => effect['kind'] == 'web';
+  bool get grapple => effect['kind'] == 'grapple';
+  bool get applied => effect['applied'] == true;
+
+  @override
+  void dispose() {
+    _attack.dispose();
+    super.dispose();
+  }
+
+  void _refresh() => setState(() {});
+
+  Future<void> _run(String ability, Json fields) async {
+    if (busy) return;
+    setState(() {
+      _sending = true;
+      _failed = false;
+    });
+    var saved = false;
+    try {
+      saved = await widget.command(ability, fields);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _failed = !saved;
+          if (saved && ability == 'wild-shape-target-escape') {
+            _escapeAction = false;
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _send(String ability, [Json fields = const {}]) =>
+      _run(ability, {'id': effect['id'], ...fields});
+
+  @override
+  void didUpdateWidget(covariant _ShapeTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.effect['status'] != effect['status']) {
+      _escapeAction = false;
+      _failed = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l;
     final kind = effect['kind'], status = effect['status'];
+    final active = status == 'active';
     final pending = status == 'pending' || status == 'pending-hit';
-    final active = status == 'active', applied = effect['applied'] == true;
     final check = jsonMap(effect['check']), bonus = jsonMap(effect['bonus']);
     final dc = effect['dc'];
-    final sameTurn = sameForm && bonus['turn'] == combat['turn'];
+    final label = _targetNames[kind];
+    final name =
+        (context.language.isEnglish ? effect['nameEn'] : effect['name']) ??
+        effect['name'] ??
+        (label == null ? kind : l(label.$1, label.$2));
+    final phase = _targetStatuses[status];
+    final reason = effect['reason'];
+    final sameTurn =
+        effect['shapeId'] == jsonMap(widget.druid['shape'])['id'] &&
+        bonus['turn'] == widget.combat['turn'];
     final paid =
         sameTurn && bonus['attackId'] != null && bonus['damageId'] == null;
+    final canAct =
+        widget.combat['ownTurn'] == true && widget.combat['cannotAct'] != true;
     final bonusAvailable =
         sameTurn &&
-        combat['ownTurn'] == true &&
-        combat['cannotAct'] != true &&
         bonus['eligible'] == true &&
         applied &&
         status != 'ended' &&
-        bonus['damageId'] == null &&
-        (controls['active'] == true || paid);
+        (widget.controls['active'] == true || paid);
     return V4Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 7,
         children: [
-          PanelTitle(
-            Icons.adjust_outlined,
-            '${effect['target']} · ${_targetNames[kind]}',
-          ),
-          if (effect['name'] != null) note('${effect['name']}'),
-          Tag('${_targetStatuses[status]}', color: arcane),
-          if (kind == 'prone' && active) note('目标倒地'),
-          if (kind == 'grapple')
+          PanelTitle(Icons.adjust_outlined, '${effect['target']} · $name'),
+          Tag(phase == null ? '$status' : l(phase.$1, phase.$2), color: arcane),
+          if (kind == 'prone' && active) note(l('目标倒地', 'Target is prone')),
+          if (grapple)
             note(
-              '${effect['restrained'] == true ? '抓抱并束缚' : '抓抱'} · 挣脱 DC $dc · 可抓抱 ${effect['capacity']} 个目标',
+              l(
+                '${effect['restrained'] == true ? '抓抱并束缚' : '抓抱'} · 挣脱 DC $dc · 此攻击最多抓抱 ${effect['capacity']} 个目标',
+                '${effect['restrained'] == true ? 'Grappled and restrained' : 'Grappled'} · Escape DC $dc · This attack can hold ${effect['capacity']} targets',
+              ),
             ),
-          if (kind == 'web')
-            note('蛛网 AC 10 · 生命 ${effect['webHp']}/5 · 力量挣脱 DC $dc'),
-          if (check.isNotEmpty)
+          if (web)
             note(
-              '${check['purpose'] == 'save' ? '力量豁免' : '挣脱检定'} · ${check['reported'] == true ? '已记录桌上结果' : '${jsonList(check['dice']).join('、')} · 总值 ${check['total']}'} · DC $dc · ${check['passed'] == true ? '成功' : '失败'}',
+              l(
+                '蛛网 AC 10 · 生命 ${effect['webHp']}/5 · 力量挣脱 DC $dc',
+                'Webbing AC 10 · HP ${effect['webHp']}/5 · Strength escape DC $dc',
+              ),
             ),
-          if (effect['reason'] == 'web-destroyed') note('蛛网已被摧毁，束缚解除。'),
-          if (effect['reason'] == 'escaped') note('目标已挣脱。'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 7,
-            children: [
-              if (status == 'pending')
-                actionButton(
-                  '结算击倒豁免',
-                  busy ? null : () => _proneSave(context, bonus.isNotEmpty),
-                  primary: true,
-                ),
-              if (status == 'pending-hit') ...[
-                actionButton(
-                  '确认蛛网命中',
-                  busy ? null : () => _webHit(context),
-                  primary: true,
-                ),
-                actionButton(
-                  '蛛网未命中',
-                  busy || effect['natural'] == 20
-                      ? null
-                      : () => _send('wild-shape-web-hit', {'hit': false}),
-                ),
-              ],
-              if (!pending)
-                actionButton(
-                  applied ? '目标状态已同步' : '同步目标状态',
-                  busy || applied
-                      ? null
-                      : () => _send('wild-shape-target-apply'),
-                ),
-              if (active && kind != 'prone')
-                actionButton('目标尝试挣脱', busy ? null : () => _escape(context)),
-              if (active && kind == 'web')
-                actionButton(
-                  '对蛛网造成伤害',
-                  busy ? null : () => _damageWeb(context),
-                ),
-              if (pending || active)
-                actionButton('结束目标效果', busy ? null : () => _end(context)),
-              if (!active && !pending)
-                actionButton(
-                  '关闭目标记录',
-                  busy || paid ? null : () => _send('close-wild-shape-target'),
-                ),
-            ],
-          ),
-          if (bonus['damageId'] != null)
-            note(bonus['outcome'] == 'miss' ? '附赠攻击未命中／已放弃' : '附赠攻击伤害已记录')
-          else if (bonusAvailable)
-            _bonusAttack(context, bonus)
-          else if (sameTurn && bonus['eligible'] == true && !applied)
-            note('同步目标状态后可结算附赠攻击。'),
-          if (paid &&
-              !bonusAvailable &&
-              combat['ownTurn'] == true &&
-              combat['cannotAct'] != true)
-            actionButton('放弃已掷的附赠攻击', busy ? null : () => _forgoBonus()),
+          if (status == 'pending') ..._saveFields(context, bonus.isNotEmpty),
+          if (status == 'pending-hit') ..._webHitFields(context),
+          if (check.isNotEmpty) _checkResult(context, check),
+          if (!pending)
+            actionButton(
+              applied
+                  ? l('目标状态已同步', 'Target record updated')
+                  : l('同步目标状态', 'Confirm target record updated'),
+              busy || applied ? null : () => _send('wild-shape-target-apply'),
+            ),
+          if (bonus.isNotEmpty)
+            _bonusSection(
+              context,
+              bonus,
+              pending: pending,
+              available: bonusAvailable,
+              canAct: canAct,
+              paid: paid,
+              sameTurn: sameTurn,
+            ),
+          if (active && kind != 'prone') ..._escapeFields(context),
+          if (active && web) ..._webDamageFields(context),
+          if (reason is String && reason.isNotEmpty)
+            note(l('结束原因', 'End reason') + ' · ' + _endLabel(context, reason)),
+          _endActions(context, pending: pending, active: active, paid: paid),
+          if (_failed)
+            note(
+              l(
+                '目标结果未保存，请检查当前状态后重试。',
+                'Could not save the target result. Check the current stage and retry.',
+              ),
+              color: danger,
+            ),
         ],
       ),
     );
   }
 
-  Widget _bonusAttack(BuildContext context, Json bonus) {
+  Widget _checkResult(BuildContext context, Json check) {
+    final l = context.l;
+    final bonus = integer(check['bonus']);
+    final dice = jsonList(check['dice']).join(', ');
+    final result = check['reported'] == true || check['total'] == null
+        ? l('已记录桌上结果', 'Reported outcome')
+        : '[$dice] ${bonus >= 0 ? '+' : '−'} ${bonus.abs()} = ${check['total']}';
+    return note(
+      '${check['purpose'] == 'save' ? l('力量豁免', 'Strength save') : l('挣脱检定', 'Escape check')} · $result · DC ${effect['dc']} · ${check['passed'] == true ? l('成功', 'Passed') : l('失败', 'Failed')}',
+    );
+  }
+
+  List<Widget> _saveFields(BuildContext context, bool hasBonus) {
+    final l = context.l;
+    final choice = _immune
+        ? {'immune': true}
+        : _save.choice == null
+        ? null
+        : {..._save.choice!, 'alreadyProne': _alreadyProne};
+    return [
+      settlementCheck(
+        l('目标免疫倒地', 'Target is immune to prone'),
+        _immune,
+        busy ? null : (value) => setState(() => _immune = value),
+      ),
+      if (!_immune && hasBonus)
+        settlementCheck(
+          l('目标原先已倒地', 'The target was already prone'),
+          _alreadyProne,
+          busy ? null : (value) => setState(() => _alreadyProne = value),
+        ),
+      if (!_immune)
+        ..._save.fields(_refresh, language: context.language, enabled: !busy),
+      actionButton(
+        _immune
+            ? l('记录免疫', 'Record immunity')
+            : l('结算力量豁免', 'Resolve Strength save'),
+        busy || choice == null
+            ? null
+            : () => _send('wild-shape-target-save', choice),
+        primary: true,
+      ),
+    ];
+  }
+
+  List<Widget> _webHitFields(BuildContext context) {
+    final l = context.l;
+    return [
+      settlementCheck(
+        l('目标免疫束缚', 'Target is immune to restrained'),
+        _immune,
+        busy ? null : (value) => setState(() => _immune = value),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 7,
+        children: [
+          actionButton(
+            l('确认蛛网命中', 'Confirm web hit'),
+            busy
+                ? null
+                : () => _send('wild-shape-web-hit', {
+                    'hit': true,
+                    'immune': _immune,
+                  }),
+            primary: true,
+          ),
+          actionButton(
+            l('蛛网未命中', 'Web missed'),
+            busy || effect['natural'] == 20
+                ? null
+                : () => _send('wild-shape-web-hit', {'hit': false}),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _escapeFields(BuildContext context) {
+    final l = context.l;
+    final choice = _escape.choice;
+    return [
+      const Divider(height: 14),
+      if (web) note(l('力量检定', 'Strength check')),
+      settlementCheck(
+        l('目标已使用动作尝试挣脱', 'The target used an action to attempt escape'),
+        _escapeAction,
+        busy ? null : (value) => setState(() => _escapeAction = value),
+      ),
+      if (grapple)
+        selector<String>(
+          l('抓抱挣脱检定', 'Grapple escape skill'),
+          _method,
+          {
+            'athletics': l('力量（运动）', 'Strength (Athletics)'),
+            'acrobatics': l('敏捷（体操）', 'Dexterity (Acrobatics)'),
+          },
+          busy
+              ? null
+              : (value) => setState(() {
+                  _method = value ?? 'athletics';
+                  _escapeAction = false;
+                }),
+        ),
+      ..._escape.fields(_refresh, language: context.language, enabled: !busy),
+      actionButton(
+        l('结算挣脱', 'Resolve escape'),
+        busy || !_escapeAction || choice == null
+            ? null
+            : () => _send('wild-shape-target-escape', {
+                ...choice,
+                'method': web ? 'strength' : _method,
+                'actionConfirmed': true,
+              }),
+        primary: true,
+      ),
+    ];
+  }
+
+  List<Widget> _webDamageFields(BuildContext context) {
+    final l = context.l;
+    final amount = int.tryParse(_webDamage);
+    final valid = amount != null && amount >= 1 && amount <= 10000;
+    final adjusted =
+        !valid ||
+            const {'bludgeoning', 'poison', 'psychic'}.contains(_damageType)
+        ? 0
+        : amount * (_damageType == 'fire' ? 2 : 1);
+    return [
+      const Divider(height: 14),
+      note(
+        l(
+          '蛛网易伤火焰，免疫钝击、毒素和心灵伤害。',
+          'Webbing is vulnerable to fire and immune to bludgeoning, poison and psychic damage.',
+        ),
+      ),
+      settlementInput(
+        l('蛛网原始伤害', 'Raw webbing damage'),
+        (value) => setState(() => _webDamage = value),
+        numeric: true,
+        limit: 5,
+        initial: _webDamage,
+        enabled: !busy,
+      ),
+      selector<String>(
+        l('蛛网所受伤害类型', 'Webbing damage type'),
+        _damageType,
+        {
+          for (final type in damageNames.keys)
+            if (type != 'healing') type: damageName(type, context.language),
+        },
+        busy
+            ? null
+            : (value) => setState(() => _damageType = value ?? 'slashing'),
+      ),
+      if (valid) note(l('调整后伤害 $adjusted', 'Adjusted damage $adjusted')),
+      actionButton(
+        l('记录蛛网伤害', 'Record webbing damage'),
+        busy || !valid
+            ? null
+            : () => _send('wild-shape-web-damage', {
+                'amount': amount,
+                'damageType': _damageType,
+              }),
+      ),
+    ];
+  }
+
+  String _endLabel(BuildContext context, String reason) {
+    final labels = _endReasons[reason];
+    return labels == null ? reason : context.l(labels.$1, labels.$2);
+  }
+
+  Widget _endActions(
+    BuildContext context, {
+    required bool pending,
+    required bool active,
+    required bool paid,
+  }) {
+    final l = context.l;
+    if (!pending && !active) {
+      return actionButton(
+        l('关闭目标记录', 'Close resolved record'),
+        busy || paid ? null : () => _send('close-wild-shape-target'),
+      );
+    }
+    final reason = pending
+        ? 'cancelled'
+        : grapple
+        ? 'released'
+        : web
+        ? 'external'
+        : 'stood-up';
+    return Wrap(
+      spacing: 8,
+      runSpacing: 7,
+      children: [
+        actionButton(
+          web && active
+              ? l('束缚被其他效果解除', 'Restraint ended externally')
+              : _endLabel(context, reason),
+          busy
+              ? null
+              : () => _send('wild-shape-target-end', {'reason': reason}),
+        ),
+        if (grapple && active)
+          actionButton(
+            _endLabel(context, 'out-of-reach'),
+            busy
+                ? null
+                : () => _send('wild-shape-target-end', {
+                    'reason': 'out-of-reach',
+                  }),
+          ),
+      ],
+    );
+  }
+
+  Widget _bonusSection(
+    BuildContext context,
+    Json bonus, {
+    required bool pending,
+    required bool available,
+    required bool canAct,
+    required bool paid,
+    required bool sameTurn,
+  }) {
+    final l = context.l;
+    if (pending)
+      return note(
+        l(
+          '豁免结算后确认目标倒地，可使用一次附赠攻击。',
+          'Resolve the save and confirm the prone target before using the bonus attack.',
+        ),
+      );
+    if (bonus['damageId'] != null) {
+      final missed = bonus['outcome'] == 'miss';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          note(
+            missed
+                ? l('附赠攻击未命中／已放弃', 'Bonus attack missed or forgone')
+                : l('附赠攻击伤害已记录', 'Bonus attack damage recorded'),
+          ),
+          ..._rollDetails(context, widget.history, bonus['damageId']),
+        ],
+      );
+    }
+    if (paid && !available)
+      return actionButton(
+        l('放弃已掷的附赠攻击', 'Forgo the recorded bonus attack'),
+        busy || !canAct ? null : _forgoBonus,
+      );
+    if (bonus['eligible'] != true)
+      return note(
+        l('此次没有可用的附赠攻击。', 'This hit grants no available bonus attack.'),
+      );
+    if (!sameTurn || effect['status'] == 'ended')
+      return note(
+        l('附赠攻击机会已过期或形态已结束。', 'The bonus attack expired or the form ended.'),
+      );
+    if (!applied)
+      return note(
+        l(
+          '同步目标状态后可结算附赠攻击。',
+          'Confirm the target’s state to settle the bonus attack.',
+        ),
+      );
+    if (!available)
+      return note(
+        l('当前形态无法进行附赠攻击。', 'The current form cannot make the bonus attack.'),
+      );
+    return _bonusAttack(context, bonus, canAct);
+  }
+
+  Widget _bonusAttack(BuildContext context, Json bonus, bool canAct) {
     final profile = records(
-      controls['formActions'],
+      widget.controls['formActions'],
     ).where((row) => row['id'] == bonus['actionId']).firstOrNull;
     if (profile == null) return const SizedBox.shrink();
+    final l = context.l;
+    final target = '${bonus['target'] ?? effect['target']}';
+    final name =
+        (context.language.isEnglish ? profile['nameEn'] : profile['name']) ??
+        profile['name'];
+    final rolled = bonus['attackId'] != null;
+    final recorded = jsonMap(bonus['hitOptions']);
+    if (_attack.target.text != target) _attack.target.text = target;
+    final input = _attack.selection(
+      profile,
+      widget.controls,
+      widget.druid,
+      effect['shapeId'],
+    );
     final binding = {
+      if (!rolled) ...?input,
       'shapeId': effect['shapeId'],
       'bonusId': effect['id'],
       'actionId': bonus['actionId'],
-      'target': bonus['target'],
+      'target': target,
       'creature': true,
       'targetProne': true,
     };
-    final rolled = bonus['attackId'] != null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
+    final canPay = rolled || widget.controls['bonusReady'] == true;
+    final ready =
+        !busy &&
+        canAct &&
+        canPay &&
+        _attack.has('targetProne') &&
+        (rolled
+            ? widget.controls['charmed'] != true ||
+                  recorded['targetNotCharmer'] == true ||
+                  input != null
+            : input != null);
+    return V4Panel(
+      padding: const EdgeInsets.all(9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 5,
         children: [
-          note(
-            '附赠攻击 · ${profile['name']} · ${bonus['target']}${rolled ? ' · d20 ${bonus['natural']}' : ''}',
-          ),
+          note('${l('附赠攻击', 'Bonus attack')} · $name · $target', color: arcane),
+          if (!rolled || bonus['natural'] != 1)
+            _attackCheck(
+              l('确认同一目标当前仍倒地', 'Confirm the same target is still prone'),
+              'targetProne',
+              canAct,
+            ),
+          if (!rolled) ...[
+            _attackCheck(
+              l('目标在 5 尺内', 'Target is within 5 ft.'),
+              'within5',
+              canAct,
+            ),
+            if (widget.controls['packTactics'] == true)
+              _attackCheck(
+                l(
+                  '集群战术 · 有未失能盟友在目标 5 尺内',
+                  'Pack Tactics · an able ally is within 5 ft. of the target',
+                ),
+                'packTactics',
+                canAct,
+              ),
+            if (widget.controls['bloodFrenzy'] == true &&
+                profile['melee'] == true)
+              _attackCheck(
+                l('血腥狂热 · 目标已损失生命值', 'Blood Frenzy · the target is missing HP'),
+                'bloodFrenzy',
+                canAct,
+              ),
+            if (widget.controls['charmed'] == true)
+              _attackCheck(
+                l('目标并未魅惑我', 'The target is not charming me'),
+                'targetNotCharmer',
+                canAct,
+              ),
+            if (widget.controls['frightened'] == true)
+              _attackCheck(
+                l('恐惧来源在视线内', 'The source of fear is visible'),
+                'fearSourceVisible',
+                canAct,
+              ),
+            selector<String>(
+              l('附赠形态攻击模式', 'Bonus form attack mode'),
+              _attack.mode,
+              settlementModeLabels(context.language),
+              busy || !canAct
+                  ? null
+                  : (value) => setState(() => _attack.mode = value ?? 'normal'),
+            ),
+          ],
+          if (rolled) ...[
+            note('d20 = ${bonus['natural']}'),
+            ..._rollDetails(context, widget.history, bonus['attackId']),
+          ],
           Wrap(
             spacing: 8,
             runSpacing: 7,
             children: [
               if (!rolled)
                 actionButton(
-                  '掷附赠攻击',
-                  busy || controls['bonusReady'] != true
+                  l('掷附赠攻击', 'Roll bonus attack'),
+                  !ready
                       ? null
-                      : () async {
-                          final input = await naturalAttackChoice(
-                            context,
-                            name: '${profile['name']}',
-                            controls: controls,
-                            profile: profile,
-                            fixedTarget: '${bonus['target']}',
-                            sources: const {},
-                          );
-                          if (context.mounted && input != null)
-                            await command('wild-shape-roll', {
-                              ...binding,
-                              ...input,
-                              'kind': 'attack',
-                            });
-                        },
+                      : () => _run('wild-shape-roll', {
+                          ...binding,
+                          'kind': 'attack',
+                        }),
                   primary: true,
                 ),
-              if (rolled && bonus['natural'] != 1)
-                for (final critical in const [false, true])
-                  if (bonus['natural'] != 20 || critical)
-                    actionButton(
-                      critical ? '附赠攻击重击伤害' : '附赠攻击命中伤害',
-                      busy
-                          ? null
-                          : () => settleNaturalAttackDamage(
-                              context,
-                              command,
-                              controls,
-                              bonus,
-                              binding,
-                              critical,
-                              ranger: jsonMap(combat['ranger']),
-                            ),
-                    ),
-              if (controls['active'] == true || rolled)
-                actionButton('未命中／放弃附赠攻击', busy ? null : () => _forgoBonus()),
+              actionButton(
+                l('未命中／放弃附赠攻击', 'Miss / forgo bonus attack'),
+                busy || !canAct ? null : _forgoBonus,
+              ),
             ],
           ),
+          if (bonus['natural'] != 1)
+            widget.buildBonusDamage(bonus, binding, profile, ready),
         ],
       ),
     );
   }
 
-  Future<bool> _forgoBonus() => command('wild-shape-bonus-miss', {
+  Widget _attackCheck(String label, String key, bool canAct) => settlementCheck(
+    label,
+    _attack.has(key),
+    busy || !canAct ? null : (value) => setState(() => _attack.set(key, value)),
+  );
+
+  Future<void> _forgoBonus() => _run('wild-shape-bonus-miss', {
     'shapeId': effect['shapeId'],
     'bonusId': effect['id'],
   });
-
-  Future<void> _proneSave(BuildContext context, bool bonus) async {
-    var immune = false, alreadyProne = false;
-    final draft = FormCheckDraft();
-    final fields = await settlementDialog(
-      context,
-      title: '${effect['target']} · 力量豁免 DC ${effect['dc']}',
-      submit: '结算力量豁免',
-      fields: (refresh) => [
-        settlementCheck('目标免疫倒地', immune, (value) {
-          immune = value;
-          refresh();
-        }),
-        if (!immune && bonus)
-          settlementCheck('目标原先已倒地', alreadyProne, (value) {
-            alreadyProne = value;
-            refresh();
-          }),
-        if (!immune) ...draft.fields(refresh),
-      ],
-      selection: () => immune
-          ? {'immune': true}
-          : draft.choice == null
-          ? null
-          : {...draft.choice!, 'alreadyProne': alreadyProne},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-target-save', fields);
-  }
-
-  Future<void> _webHit(BuildContext context) async {
-    var immune = false;
-    final fields = await settlementDialog(
-      context,
-      title: '${effect['target']} · 蛛网命中',
-      submit: '结算蛛网束缚',
-      fields: (refresh) => [
-        note('命中后受蛛网束缚。目标可用动作尝试挣脱（力量 DC ${effect['dc']}）。'),
-        settlementCheck('目标免疫束缚', immune, (value) {
-          immune = value;
-          refresh();
-        }),
-      ],
-      selection: () => {'hit': true, 'immune': immune},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-web-hit', fields);
-  }
-
-  Future<void> _escape(BuildContext context) async {
-    final web = effect['kind'] == 'web';
-    var method = web ? 'strength' : 'athletics';
-    var confirmed = false;
-    final draft = FormCheckDraft();
-    final fields = await settlementDialog(
-      context,
-      title: '${effect['target']} · 挣脱 DC ${effect['dc']}',
-      submit: '结算挣脱',
-      fields: (refresh) => [
-        settlementCheck('目标已使用动作尝试挣脱', confirmed, (value) {
-          confirmed = value;
-          refresh();
-        }),
-        if (web)
-          note('力量检定')
-        else
-          selector(
-            '抓抱挣脱检定',
-            method,
-            const {'athletics': '力量（运动）', 'acrobatics': '敏捷（体操）'},
-            (value) {
-              method = value ?? 'athletics';
-              refresh();
-            },
-          ),
-        ...draft.fields(refresh),
-      ],
-      selection: () => !confirmed || draft.choice == null
-          ? null
-          : {...draft.choice!, 'method': method, 'actionConfirmed': true},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-target-escape', fields);
-  }
-
-  Future<void> _damageWeb(BuildContext context) async {
-    var type = 'slashing';
-    int? amount;
-    const immunities = ['bludgeoning', 'poison', 'psychic'];
-    final fields = await settlementDialog(
-      context,
-      title: '${effect['target']} · 蛛网受伤',
-      submit: '记录蛛网伤害',
-      fields: (refresh) => [
-        note('蛛网易伤火焰，免疫钝击、毒素和心灵伤害。'),
-        selector(
-          '蛛网所受伤害类型',
-          type,
-          {
-            for (final entry in damageNames.entries)
-              if (entry.key != 'healing') entry.key: entry.value,
-          },
-          (value) {
-            type = value ?? 'slashing';
-            refresh();
-          },
-        ),
-        settlementInput(
-          '蛛网原始伤害',
-          (value) {
-            amount = int.tryParse(value);
-            refresh();
-          },
-          numeric: true,
-          limit: 5,
-        ),
-        if (amount != null && amount! > 0)
-          note(
-            '调整后伤害 ${immunities.contains(type) ? 0 : amount! * (type == 'fire' ? 2 : 1)}',
-          ),
-      ],
-      selection: () => amount == null || amount! < 1 || amount! > 10000
-          ? null
-          : {'amount': amount, 'damageType': type},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-web-damage', fields);
-  }
-
-  Future<void> _end(BuildContext context) async {
-    var reason = effect['status'] == 'active' ? 'external' : 'cancelled';
-    final options = {
-      if (effect['status'] == 'active' && effect['kind'] == 'prone')
-        'stood-up': '目标起身',
-      if (effect['status'] == 'active' && effect['kind'] == 'grapple') ...{
-        'released': '主动释放',
-        'out-of-reach': '目标离开触及范围',
-      },
-      if (effect['status'] != 'active') 'cancelled': '取消待结算效果',
-      'external': '桌上其他原因',
-    };
-    final fields = await settlementDialog(
-      context,
-      title: '${effect['target']} · 结束${_targetNames[effect['kind']]}',
-      submit: '确认效果结束',
-      fields: (refresh) => [
-        selector('效果结束原因', reason, options, (value) {
-          reason = value ?? reason;
-          refresh();
-        }),
-      ],
-      selection: () => {'reason': reason},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-target-end', fields);
-  }
 }
 
-class _ShapeVenom extends StatelessWidget {
+class _ShapeVenom extends StatefulWidget {
   const _ShapeVenom({
     super.key,
     required this.rider,
+    required this.history,
     required this.busy,
     required this.command,
   });
 
   final Json rider;
+  final List<Json> history;
   final bool busy;
   final SettleSpell command;
 
-  Future<bool> _send(String ability, [Json fields = const {}]) =>
-      command(ability, {'id': rider['id'], ...fields});
+  @override
+  State<_ShapeVenom> createState() => _ShapeVenomState();
+}
+
+class _ShapeVenomState extends State<_ShapeVenom> {
+  final _flags = FormDamageFlags();
+  String? _outcome;
+  var _zero = false, _sending = false, _failed = false, _discard = false;
+
+  Json get rider => widget.rider;
+  bool get busy => widget.busy || _sending;
+
+  Future<void> _send(String ability, [Json fields = const {}]) async {
+    if (busy) return;
+    setState(() {
+      _sending = true;
+      _failed = false;
+    });
+    var saved = false;
+    try {
+      saved = await widget.command(ability, {'id': rider['id'], ...fields});
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _failed = !saved;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l;
     final result = jsonMap(rider['result']);
     final applied = rider['applied'] == true;
+    final half = rider['half'] == true;
+    final prevented = _outcome == 'passed' && !half;
+    final canZero = rider['zero'] == true && integer(result['damage']) > 0;
+    final name =
+        (context.language.isEnglish ? rider['nameEn'] : rider['name']) ??
+        rider['name'] ??
+        l('毒素', 'Venom');
     return V4Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 7,
         children: [
-          PanelTitle(Icons.science_outlined, '${rider['target']} · 毒素'),
-          if (rider['name'] != null) note('${rider['name']}'),
+          PanelTitle(Icons.science_outlined, '${rider['target']} · $name'),
           note(
-            '体质豁免 DC ${rider['dc']} · ${rider['formula']} 毒素 · ${rider['half'] == true ? '成功减半' : '成功免伤'}',
+            l(
+              '体质豁免 DC ${rider['dc']} · ${rider['formula']} 毒素 · ${half ? '成功减半' : '成功免伤'}',
+              'Constitution save DC ${rider['dc']} · ${rider['formula']} poison · ${half ? 'Half on success' : 'None on success'}',
+            ),
           ),
-          if (result.isNotEmpty) ...[
+          if (result.isEmpty) ...[
+            selector<String>(
+              l('毒素豁免结果', 'Venom save outcome'),
+              _outcome,
+              {
+                'failed': l('桌上已判定失败', 'Failed at the table'),
+                'passed': l('桌上已判定成功', 'Passed at the table'),
+              },
+              busy ? null : (value) => setState(() => _outcome = value),
+            ),
+            _flags.fields(
+              () => setState(() {}),
+              label: l('毒素', 'Poison'),
+              language: context.language,
+              enabled: !busy && !prevented,
+            ),
+            actionButton(
+              prevented
+                  ? l('记录豁免免伤', 'Record no damage')
+                  : l('结算毒伤', 'Resolve venom damage'),
+              busy || _outcome == null
+                  ? null
+                  : () => _send('wild-shape-venom', {
+                      'outcome': _outcome,
+                      if (!prevented) ..._flags.choice,
+                    }),
+              primary: true,
+            ),
+          ] else ...[
             note(
-              '豁免${result['outcome'] == 'passed' ? '成功' : '失败'} · 原始毒伤 ${result['rolled']} → 实际毒伤 ${result['damage']}',
-              color: success,
+              l(
+                '豁免${result['outcome'] == 'passed' ? '成功' : '失败'} · 原始毒伤 ${result['rolled']} → 实际毒伤 ${result['damage']}',
+                'Save ${result['outcome'] == 'passed' ? 'passed' : 'failed'} · Rolled poison ${result['rolled']} → adjusted ${result['damage']}',
+              ),
+              color: applied ? muted : arcane,
+            ),
+            ..._rollDetails(context, widget.history, result['rollId']),
+            if (canZero && !applied)
+              settlementCheck(
+                l('此次毒伤使目标降至 0 生命', 'This poison reduced the target to 0 HP'),
+                _zero,
+                busy ? null : (value) => setState(() => _zero = value),
+              ),
+            actionButton(
+              applied
+                  ? l('毒伤已落实', 'Target damage applied')
+                  : l('确认已落实毒伤', 'Confirm damage on the target'),
+              busy || applied
+                  ? null
+                  : () => _send('wild-shape-venom-applied', {
+                      if (canZero) 'reducedToZero': _zero,
+                    }),
             ),
             if (rider['reducedToZero'] == true)
-              note('目标稳定，中毒 1 小时，期间麻痹。恢复生命后该中毒效果仍持续。'),
-          ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 7,
-            children: [
-              if (result.isEmpty)
-                actionButton(
-                  '结算毒素豁免与伤害',
-                  busy ? null : () => _resolve(context),
-                  primary: true,
-                )
-              else
-                actionButton(
-                  applied ? '毒伤已落实' : '确认已落实毒伤',
-                  busy || applied ? null : () => _apply(context, result),
+              note(
+                l(
+                  '目标稳定，中毒 1 小时，期间麻痹。恢复生命后该中毒效果仍持续。',
+                  'The target is stable, poisoned for one hour, and paralyzed while poisoned this way, even after regaining HP.',
                 ),
-              actionButton('关闭毒素记录', busy ? null : () => _close(context)),
-            ],
-          ),
+              ),
+          ],
+          if (_discard && !applied) ...[
+            note(
+              l(
+                '此毒素仍待结算或落实。关闭会移除这条记录。',
+                'This venom is still pending. Closing will remove this record.',
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                actionButton(
+                  l('关闭此记录', 'Close this record'),
+                  busy ? null : () => _send('close-wild-shape-venom'),
+                ),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => _discard = false),
+                  child: Text(l('保留记录', 'Keep record')),
+                ),
+              ],
+            ),
+          ] else
+            actionButton(
+              l('关闭毒素记录', 'Close venom record'),
+              busy
+                  ? null
+                  : () {
+                      if (applied) {
+                        _send('close-wild-shape-venom');
+                      } else {
+                        setState(() => _discard = true);
+                      }
+                    },
+            ),
+          if (_failed)
+            note(
+              l(
+                '毒素结果未保存，请检查记录状态后重试。',
+                'Could not save the venom result. Check the record and retry.',
+              ),
+              color: danger,
+            ),
         ],
       ),
     );
   }
+}
 
-  Future<void> _resolve(BuildContext context) async {
-    String? outcome;
-    final flags = FormDamageFlags();
-    final fields = await settlementDialog(
-      context,
-      title: '${rider['target']} · 体质豁免 DC ${rider['dc']}',
-      submit: '结算毒伤',
-      fields: (refresh) => [
-        selector(
-          '毒素豁免结果',
-          outcome,
-          const {'failed': '桌上已判定失败', 'passed': '桌上已判定成功'},
-          (value) {
-            outcome = value;
-            refresh();
-          },
+List<Widget> _rollDetails(
+  BuildContext context,
+  List<Json> history,
+  Object? id,
+) {
+  if (id == null) return const [];
+  final roll = history.where((row) => row['id'] == id).firstOrNull;
+  if (roll == null) return const [];
+  return [
+    for (final row in records(roll['rows']))
+      if (jsonList(row['dice']).isNotEmpty)
+        note(
+          '${context.language.isEnglish ? row['nameEn'] ?? row['name'] : row['name']} · [${jsonList(row['dice']).join(', ')}] · ${row['total']}',
+          color: arcane,
         ),
-        if (outcome == 'passed' && rider['half'] != true)
-          note('豁免成功，记录免伤。')
-        else ...[
-          note('毒素伤害在应用内掷 ${rider['formula']}。'),
-          flags.fields(refresh, label: '毒素'),
-        ],
-      ],
-      selection: () =>
-          outcome == null ? null : {'outcome': outcome, ...flags.choice},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-venom', fields);
-  }
-
-  Future<void> _apply(BuildContext context, Json result) async {
-    if (rider['zero'] != true || integer(result['damage']) <= 0) {
-      await _send('wild-shape-venom-applied');
-      return;
-    }
-    var zero = false;
-    final fields = await settlementDialog(
-      context,
-      title: '${rider['target']} · 落实 ${result['damage']} 点毒伤',
-      submit: '确认毒伤结果',
-      fields: (refresh) => [
-        settlementCheck('此次毒伤使目标降至 0 生命', zero, (value) {
-          zero = value;
-          refresh();
-        }),
-      ],
-      selection: () => {'reducedToZero': zero},
-    );
-    if (context.mounted && fields != null)
-      await _send('wild-shape-venom-applied', fields);
-  }
-
-  Future<void> _close(BuildContext context) async {
-    if (rider['applied'] == true) {
-      await _send('close-wild-shape-venom');
-      return;
-    }
-    final choice = await settlementDialog(
-      context,
-      title: '${rider['target']} · 关闭毒素记录',
-      submit: '关闭此记录',
-      fields: (_) => [note('此毒素仍待结算或同步。关闭后会移除此条记录。')],
-      selection: () => {},
-    );
-    if (context.mounted && choice != null)
-      await _send('close-wild-shape-venom');
-  }
+  ];
 }

@@ -6,6 +6,7 @@ import { inventoryItemKey } from '../../shared/inventory-identity';
 import { itemSpellSaveDcEffect } from '../../shared/equipment-spell-dc';
 import { druidEquipmentMode } from '../../shared/druid-equipment';
 import { projectDruidCharacter } from '../../shared/druid-view';
+import { inventoryCalculation } from '@/lib/equipment-display';
 import { EquipmentStats } from './EquipmentStats';
 
 type Item = CharacterRecord['inventory'][number];
@@ -31,19 +32,8 @@ export function InventoryItemInfo({ item, character, zh, busy, onAction, equipme
   const rule = { ...equipment, ...item, id: item.equipment_id ?? undefined };
   const fixedAc = parseJson<{ armorClass?: number }>(view.custom_overrides_json, {}).armorClass;
   const base = baseName || (zh ? item.name_zh || item.name_en : item.name_en || item.name_zh)?.replace(/\s*\+\d+$/, '');
-  let calculation = l('说明记录；使用效果按 DM 裁定。', 'Reference record; effects are adjudicated by the DM.');
-  if (!available) calculation = mode === 'merged' ? l('已融入形态，当前无法使用。', 'Merged into the form; unavailable.')
-    : mode === 'dropped' ? l('物品在地上，需要先取回。', 'On the ground; retrieve before use.')
-      : l('需确认此形态能够携带或使用。', 'Confirm this form can carry or use this item.');
-  else if (['weapon', 'armor'].includes(item.category ?? '') && (view.derived_error || !view.derived)) calculation = l('规则计算暂不可用，显示已保存的装备数据。', 'Rules calculation is unavailable; showing saved item data.');
-  else if (item.category === 'armor') calculation = !item.is_equipped ? l('未装备，当前不计入角色 AC。', 'Unequipped; not included in character AC.')
-    : fixedAc !== undefined ? l('已装备；AC 已手动固定，以上为装备参考值。', 'Equipped; AC is manually fixed. Item values above are for reference.')
-      : bonus ? l('已装备，参与自动 AC 计算；额外 AC 已计入。', 'Equipped; included in automatic AC calculation, including extra AC.')
-        : l('已装备，按基础装备参与自动 AC 计算。', 'Equipped; base equipment values are included in automatic AC calculation.');
-  else if (item.category === 'weapon') calculation = !item.is_equipped ? l('未装备，以上为参考攻击数据。', 'Unequipped; reference attack values are shown above.')
-    : attack ? bonus ? l('基础攻击已计算；魔法加值已计入命中和伤害。', 'Base attack calculated; enhancement is included in attack and damage.')
-      : l('基础攻击已计算；当前魔法加值为 0。', 'Base attack calculated; current enhancement is 0.')
-      : l('基础攻击数据暂不可用。', 'Base attack data is currently unavailable.');
+  const calculation = inventoryCalculation({ category: item.category, mode, hasStats: !!view.derived && !view.derived_error,
+    equipped: !!item.is_equipped, fixedAc, bonus, attack: !!attack, zh });
   const changeCharge = (delta: number) => {
     if (item.id && details.charges) void onAction({ type: 'updateInventory', itemId: item.id,
       itemDetails: { ...details, charges: { ...details.charges, current: details.charges.current + delta } } });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'character.dart';
 import 'desktop_language.dart';
+import 'native_features.dart' show NativeRuleBlocks;
 import 'native_ui.dart';
 import 'theme.dart';
 
@@ -25,6 +26,7 @@ class NativeCombatActivity extends StatefulWidget {
     required this.openCast,
     required this.saveNote,
     required this.busy,
+    this.loadFeatureRules,
   });
 
   final Json view;
@@ -32,6 +34,7 @@ class NativeCombatActivity extends StatefulWidget {
   final ValueChanged<String> openCast;
   final Future<bool> Function(String) saveNote;
   final bool busy;
+  final Future<List<Json>> Function()? loadFeatureRules;
 
   @override
   State<NativeCombatActivity> createState() => _NativeCombatActivityState();
@@ -41,51 +44,36 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
   bool expanded = false;
   _ActivityKind filter = _ActivityKind.all;
   int? feature;
+  Future<List<Json>>? featureRules;
+  String noteDraft = '';
+  final _scroll = ScrollController();
 
-  List<(_ActivityKind, Json)> _entries() {
-    final view = widget.view;
-    final activity = jsonMap(view['activity']);
-    final rolls = records(view['history']);
-    final casts = records(view['casts']);
-    final seen = {
-      for (final row in [...rolls, ...casts]) row['id'],
-    };
-    return [
-      for (final roll in rolls) (_ActivityKind.roll, roll),
-      for (final cast in casts) (_ActivityKind.cast, cast),
-      for (final event in records(activity['events']))
-        if (!seen.contains(event['id'])) (_ActivityKind.event, event),
-      for (final note in records(activity['notes'])) (_ActivityKind.note, note),
-    ]..sort((a, b) => _time(b.$2).compareTo(_time(a.$2)));
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
-  int _time(Json row) =>
-      DateTime.tryParse('${row['at']}')?.microsecondsSinceEpoch ?? 0;
+  bool _matches(Json row) => switch (filter) {
+    _ActivityKind.all => true,
+    _ActivityKind.save => row['savingThrow'] == true,
+    _ => row['kind'] == filter.name,
+  };
 
-  bool _matches((_ActivityKind, Json) entry) {
-    final (kind, row) = entry;
-    return switch (filter) {
-      _ActivityKind.all => true,
-      _ActivityKind.save =>
-        kind == _ActivityKind.roll && row['purpose'] == 'save' ||
-            kind == _ActivityKind.event && row['savingThrow'] == true,
-      _ => kind == filter,
-    };
+  void _resetListScroll() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.language.text;
-    final entries = _entries();
+    final entries = records(widget.view['activity']);
     final visible =
         (expanded
                 ? entries.where(_matches)
                 : entries
                       .where(
-                        (entry) => const [
-                          _ActivityKind.roll,
-                          _ActivityKind.cast,
-                        ].contains(entry.$1),
+                        (row) => row['kind'] == 'roll' || row['kind'] == 'cast',
                       )
                       .take(3))
             .toList();
@@ -93,16 +81,38 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
       children: [
         V4Panel(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 7,
             children: [
-              PanelTitle(Icons.history, l('近期掷骰与施法', 'Recent rolls & casts')),
-              TextButton(
-                onPressed: () => setState(() => expanded = !expanded),
-                child: Text(
-                  expanded
-                      ? l('收起记录', 'Hide activity')
-                      : l('查看记录', 'View activity'),
-                ),
+              Row(
+                spacing: 4,
+                children: [
+                  Expanded(
+                    child: PanelTitle(
+                      Icons.history,
+                      l('近期掷骰与施法', 'Recent rolls & casts'),
+                    ),
+                  ),
+                  Semantics(
+                    expanded: expanded,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        _resetListScroll();
+                        setState(() => expanded = !expanded);
+                      },
+                      label: Text(
+                        expanded
+                            ? l('收起记录', 'Hide activity')
+                            : l('查看记录', 'View activity'),
+                      ),
+                      icon: Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                        size: 16,
+                      ),
+                      iconAlignment: IconAlignment.end,
+                    ),
+                  ),
+                ],
               ),
               if (expanded) ...[
                 Wrap(
@@ -112,14 +122,22 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
                     for (final kind in _ActivityKind.values)
                       ChoiceChip(
                         label: Text(l(kind.zh, kind.en)),
+                        showCheckmark: false,
                         selected: filter == kind,
-                        onSelected: (_) => setState(() => filter = kind),
+                        onSelected: (_) {
+                          _resetListScroll();
+                          setState(() => filter = kind);
+                        },
                       ),
                   ],
                 ),
-                actionButton(
-                  l('写备注', 'Add a note'),
-                  widget.busy ? null : _addNote,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.add, size: 16),
+                    label: Text(l('写备注', 'Add a note')),
+                    onPressed: widget.busy ? null : _addNote,
+                  ),
                 ),
               ],
               if (visible.isEmpty)
@@ -131,7 +149,22 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
                           'Results appear after a roll or cast.',
                         ),
                 ),
-              for (final (kind, row) in visible) _row(context, kind, row),
+              if (visible.isNotEmpty)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 352),
+                  child: Scrollbar(
+                    controller: _scroll,
+                    child: SingleChildScrollView(
+                      key: const ValueKey('combat-timeline-entries'),
+                      controller: _scroll,
+                      child: Column(
+                        children: [
+                          for (final row in visible) _row(context, row),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -143,8 +176,11 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
     );
   }
 
-  Widget _row(BuildContext context, _ActivityKind kind, Json row) {
+  Widget _row(BuildContext context, Json row) {
     final language = context.language;
+    final kind = row['kind'];
+    final cast = kind == 'cast';
+    final roll = kind == 'roll';
     final name = ruleName(row, language: language);
     final at = DateTime.tryParse('${row['at']}')?.toLocal();
     final time = at == null
@@ -153,30 +189,57 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
             TimeOfDay.fromDateTime(at),
             alwaysUse24HourFormat: true,
           );
-    final detail = switch (kind) {
-      _ActivityKind.cast =>
-        (language.isEnglish ? row['costEn'] : row['cost']) ??
-            language.text('已施放', 'Cast'),
-      _ =>
-        (language.isEnglish ? row['summaryEn'] : null) ??
-            row['summary'] ??
-            row['formula'],
-    };
-    return ListTile(
-      key: ValueKey((kind, row['id'])),
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: time == null ? null : V4Text(time, color: muted),
-      title: Text(kind == _ActivityKind.note ? '${row['text']}' : name),
-      subtitle: detail == null ? null : note('$detail'),
-      trailing: kind == _ActivityKind.cast
-          ? const Icon(Icons.chevron_right)
-          : row['total'] == null
-          ? null
-          : Tag('${row['total']}', color: arcane),
-      onTap: kind == _ActivityKind.cast && row['id'] is String
-          ? () => widget.openCast(row['id'] as String)
-          : null,
+    final detail =
+        (language.isEnglish ? row['detailEn'] : null) ?? row['detail'];
+    final extended =
+        (language.isEnglish ? row['extendedEn'] : null) ?? row['extended'];
+    final accent = row['savingThrow'] == true
+        ? violet
+        : cast
+        ? arcane
+        : roll
+        ? brass
+        : null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: context.v4Color(hairline)),
+          left: accent == null
+              ? BorderSide.none
+              : BorderSide(color: context.v4Color(accent), width: 2),
+        ),
+      ),
+      child: ListTile(
+        key: ValueKey((kind, row['id'])),
+        dense: true,
+        minVerticalPadding: 5,
+        visualDensity: const VisualDensity(vertical: -2),
+        horizontalTitleGap: 6,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+        leading: time == null
+            ? null
+            : V4Text(time, color: muted, style: const TextStyle(fontSize: 11)),
+        minLeadingWidth: 34,
+        title: Text(kind == 'note' ? '${row['text']}' : name),
+        subtitle: detail == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  note('$detail'),
+                  if (expanded && extended is String && extended.isNotEmpty)
+                    note(extended),
+                ],
+              ),
+        trailing: cast
+            ? const Icon(Icons.chevron_right, size: 16)
+            : row['total'] == null
+            ? null
+            : Tag('${row['total']}', color: brass),
+        onTap: cast && row['id'] is String
+            ? () => widget.openCast(row['id'] as String)
+            : null,
+      ),
     );
   }
 
@@ -186,32 +249,52 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
     final entries = widget.features;
     Widget row(int index) {
       final entry = entries[index];
-      final rules = description(entry, language: language);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          actionButton(ruleName(entry, language: language), () {
-            setState(() => feature = feature == index ? null : index);
-          }),
-          if (feature == index)
-            SelectableText(
-              rules.isEmpty
-                  ? l(
-                      '这项特性没有附带规则说明。',
-                      'No rules text is available for this feature.',
-                    )
-                  : rules,
+      final open = feature == index;
+      return SizedBox(
+        width: open ? double.infinity : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Semantics(
+              expanded: open,
+              child: actionButton(ruleName(entry, language: language), () {
+                setState(() {
+                  feature = open ? null : index;
+                  if (!open) featureRules ??= widget.loadFeatureRules?.call();
+                });
+              }),
             ),
-        ],
+            if (open)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(10, 8, 9, 8),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: context.v4Color(brass), width: 3),
+                  ),
+                  color: context.v4Color(recess),
+                ),
+                child: _featureBody(entry, index),
+              ),
+          ],
+        ),
       );
     }
+
+    Widget links(int from, int to) => Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [for (var i = from; i < to; i++) row(i)],
+    );
 
     return V4Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
         children: [
           PanelTitle(Icons.menu_book_outlined, l('特性速查', 'Feature reference')),
-          for (var i = 0; i < entries.length && i < 4; i++) row(i),
+          links(0, entries.length.clamp(0, 4)),
           if (entries.length > 4)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
@@ -222,78 +305,127 @@ class _NativeCombatActivityState extends State<NativeCombatActivity> {
                   'More features · ${entries.length - 4}',
                 ),
               ),
-              children: [for (var i = 4; i < entries.length; i++) row(i)],
+              children: [links(4, entries.length)],
             ),
         ],
       ),
     );
   }
 
+  Widget _featureBody(Json entry, int index) => FutureBuilder<List<Json>>(
+    future: featureRules,
+    builder: (context, snapshot) {
+      final l = context.language.text;
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return note(l('正在读取特性规则…', 'Loading feature rules…'));
+      }
+      final rules = snapshot.data;
+      if (rules != null && index < rules.length) {
+        final blocks = jsonMap(rules[index]['blocks']);
+        if (records(blocks[context.language.locale.languageCode]).isNotEmpty) {
+          return NativeRuleBlocks(blocks);
+        }
+      }
+      final text = description(entry, language: context.language);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          SelectableText(
+            text.isEmpty
+                ? l(
+                    '这项特性没有附带规则说明。',
+                    'No rules text is available for this feature.',
+                  )
+                : text,
+          ),
+          if (snapshot.hasError)
+            actionButton(l('重试加载规则', 'Retry loading rules'), () {
+              setState(() => featureRules = widget.loadFeatureRules?.call());
+            }),
+        ],
+      );
+    },
+  );
+
   Future<void> _addNote() async {
     final l = context.language.text;
-    var draft = '';
     var saving = false;
     var failed = false;
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, redraw) => AlertDialog(
-          title: Text(l('战斗备注', 'Combat note')),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+        builder: (context, redraw) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
+            scrollable: true,
+            title: Row(
               children: [
-                TextField(
-                  autofocus: true,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 300,
-                  enabled: !saving,
-                  decoration: InputDecoration(labelText: l('备注', 'Note')),
-                  onChanged: (value) => redraw(() => draft = value),
+                Expanded(child: Text(l('战斗备注', 'Combat note'))),
+                IconButton(
+                  tooltip: l('关闭备注', 'Close note'),
+                  onPressed: saving ? null : () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
                 ),
-                if (failed)
-                  note(
-                    l(
-                      '备注未保存，草稿已保留。',
-                      'Could not save the note. Your draft is still here.',
-                    ),
-                    color: danger,
-                  ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(context),
-              child: Text(l('取消', 'Cancel')),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    initialValue: noteDraft,
+                    autofocus: true,
+                    minLines: 3,
+                    maxLines: 5,
+                    maxLength: 300,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: l('备注', 'Note')),
+                    onChanged: (value) => redraw(() => noteDraft = value),
+                  ),
+                  if (failed)
+                    note(
+                      l(
+                        '备注未保存，草稿已保留。',
+                        'Could not save the note. Your draft is still here.',
+                      ),
+                      color: danger,
+                    ),
+                ],
+              ),
             ),
-            FilledButton(
-              onPressed: saving || draft.trim().isEmpty
-                  ? null
-                  : () async {
-                      redraw(() {
-                        saving = true;
-                        failed = false;
-                      });
-                      final ok = await widget.saveNote(draft.trim());
-                      if (!context.mounted) return;
-                      if (ok) {
-                        Navigator.pop(context, true);
-                      } else {
+            actions: [
+              FilledButton(
+                onPressed: saving || widget.busy || noteDraft.trim().isEmpty
+                    ? null
+                    : () async {
                         redraw(() {
-                          saving = false;
-                          failed = true;
+                          saving = true;
+                          failed = false;
                         });
-                      }
-                    },
-              child: Text(l('保存备注', 'Save note')),
-            ),
-          ],
+                        final ok = await widget.saveNote(noteDraft.trim());
+                        if (!context.mounted) return;
+                        if (ok) {
+                          noteDraft = '';
+                          Navigator.pop(context, true);
+                        } else {
+                          redraw(() {
+                            saving = false;
+                            failed = true;
+                          });
+                        }
+                      },
+                child: Text(l('保存备注', 'Save note')),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    if (saved == true && mounted) setState(() => filter = _ActivityKind.all);
+    if (saved == true && mounted) {
+      _resetListScroll();
+      setState(() => filter = _ActivityKind.all);
+    }
   }
 }

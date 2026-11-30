@@ -50,6 +50,25 @@ export const EXPANSION_RULE_SOURCES = [
 
 export type ExpansionRuleSource = typeof EXPANSION_RULE_SOURCES[number]
 
+export const EXPANSION_SOURCE_DETAILS: Record<ExpansionRuleSource, {
+  shortName: string
+  year: string
+  summary: string
+  summaryEn: string
+}> = {
+  xgte2017: { shortName: 'XGtE', year: '2017', summary: '子职、专长与法术', summaryEn: 'Subclasses, feats and spells' },
+  tcoe2020: { shortName: 'TCoE', year: '2020', summary: '奇械师、子职与可选规则', summaryEn: 'Artificer, subclasses and optional rules' },
+  mtof2018: { shortName: 'MToF', year: '2018', summary: '亚种、血脉与专长', summaryEn: 'Subraces, lineages and feats' },
+  vgm2016: { shortName: 'VGM', year: '2016', summary: '怪物种族与亚种', summaryEn: 'Monstrous races and subraces' },
+  motm2022: { shortName: 'MotM', year: '2022', summary: '多元宇宙可玩种族', summaryEn: 'Playable races of the multiverse' },
+  ftod2021: { shortName: 'FToD', year: '2021', summary: '龙裔、子职、专长与法术', summaryEn: 'Dragonborn, subclasses, feats and spells' },
+  gotg2023: { shortName: 'GotG', year: '2023', summary: '巨人主题背景、专长与子职', summaryEn: 'Giant-themed backgrounds, feats and subclasses' },
+  scag2015: { shortName: 'SCAG', year: '2015', summary: '子职、亚种和背景', summaryEn: 'Subclasses, subraces and backgrounds' },
+  egw2020: { shortName: 'EGW', year: '2020', summary: '子职、种族和时空魔法', summaryEn: 'Subclasses, races and dunamancy' },
+  scc2021: { shortName: 'SCC', year: '2021', summary: '学院背景、专长与法术', summaryEn: 'College backgrounds, feats and spells' },
+  dmg2014: { shortName: 'DMG', year: '2014', summary: '死亡领域与破誓者', summaryEn: 'Death Domain and Oathbreaker' },
+}
+
 const EXPANSION_RULE_SOURCE_SET = new Set<string>(EXPANSION_RULE_SOURCES)
 
 export function isExpansionRuleSource(

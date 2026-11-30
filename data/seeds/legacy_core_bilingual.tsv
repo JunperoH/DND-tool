@@ -1,0 +1,232 @@
+table	id	en	zh
+classes	barbarian	A martial warrior who draws on Rage to fight with fierce strength and endure punishment.	以狂暴激发力量、承受伤害的近战斗士。
+classes	bard	A performer and spellcaster who weaves magic through words and music and bolsters allies with Bardic Inspiration.	将话语与音乐化为魔法，并以吟游激励鼓舞同伴的施法者。
+classes	cleric	A divine spellcaster whose chosen domain reflects a source of faith and shapes healing, protection, or battle magic.	从信仰汲取神术的施法者，所选领域影响其治疗、守护或战斗魔法。
+classes	druid	A keeper of nature who draws on its magic and uses Wild Shape to take animal forms.	借助自然施法，并能以荒野形态变为动物的守护者。
+classes	fighter	A combat specialist trained in weapons and armor, whose fighting style and martial archetype shape their tactics.	精通武器与护甲的战斗专家，依靠战斗风格与武术范型发展个人战术。
+classes	monk	A martial artist who channels ki through disciplined movement, precise strikes, and extraordinary physical techniques.	锤炼身心的武术家，以气驱动敏捷身法、精准打击和非凡技巧。
+classes	paladin	An armored champion whose sacred oath guides their service and empowers their spells and Divine Smite.	以神圣誓言指引行动的披甲斗士，誓言赋予其施法和神圣斩的力量。
+classes	ranger	A wilderness scout and hunter who combines weapon training, tracking, and nature magic.	兼具武器训练、追踪经验与自然法术的荒野斥候和猎手。
+classes	rogue	A specialist in stealth, precision, and practical skills who exploits openings to land a Sneak Attack.	擅长潜行、巧技和精准打击的专家，能抓住破绽施展偷袭。
+classes	sorcerer	A spellcaster whose magic springs from an innate origin and can be reshaped with Metamagic.	魔力源于自身天赋或异变，并能以超魔改变施法方式的施法者。
+classes	warlock	A spellcaster who gains occult knowledge from a pact with a patron and develops it through invocations.	从与宗主缔结的契约中取得秘法，并修习魔能祈唤的施法者。
+classes	wizard	A student of arcane magic who records spells in a spellbook and prepares them through study.	研习奥术、在法术书中记录法术，并通过研读准备法术的施法者。
+races	dwarf	Dwarves are sturdy folk associated with stonework, metalcraft, and deep ties to clan and tradition.	矮人以坚韧著称，常擅长石工和金属工艺，并看重氏族与传统。
+races	elf	Elves are long-lived folk with keen senses and traditions closely tied to art, magic, or the natural world.	精灵寿命悠长、感官敏锐，不同族群各有与艺术、魔法或自然相连的传统。
+races	halfling	Halflings are small folk known for resourcefulness and courage, whether they settle in close-knit communities or take to the road.	半身人体型小巧，机敏而勇敢，有的生活在紧密的社群中，有的常年在旅途中。
+races	human	Humans build diverse communities and traditions, and individual humans pursue a wide range of trades and callings.	人类的社群与传统多样，个人也会选择各不相同的职业与志向。
+races	dragonborn	Dragonborn bear draconic features and inherit a breath weapon and resistance tied to their draconic ancestry.	龙裔具有龙的外貌特征，并从巨龙先祖继承对应的吐息武器与伤害抗性。
+races	gnome	Gnomes are small, inquisitive folk whose pursuits often include invention, illusion, and the study of nature.	侏儒身材矮小而富有好奇心，常钻研发明、幻术或自然知识。
+races	half-elf	Half-elves have both human and elven ancestry and may move between the communities of either heritage.	半精灵兼有精灵与人类血统，可以在两种文化的社群之间生活。
+races	half-orc	Half-orcs have both human and orc ancestry, with traits such as Relentless Endurance and Savage Attacks.	半兽人兼有人类与兽人血统，具有坚韧不屈、凶蛮打击等特性。
+races	tiefling	Tieflings carry an infernal legacy that can appear in their features, resistance to fire, and inherited magic.	提夫林承袭炼狱血脉，其外貌、火焰抗性与天生魔法体现了这一传承。
+backgrounds	acolyte	You served a temple or religious community, tending to rituals and learning its traditions.	你曾侍奉神殿或宗教团体，协助主持仪式并熟悉其传统。
+backgrounds	charlatan	You made a living from deception, using disguises, assumed identities, or confidence tricks.	你以行骗为生，善用伪装、假身份或骗术博取信任。
+backgrounds	criminal	You worked outside the law and learned how to deal with people in the criminal underworld.	你曾涉足违法行当，懂得如何与地下社会的人来往。
+backgrounds	entertainer	You earned an audience through performance, whether through music, storytelling, acting, or spectacle.	你凭音乐、讲故事、表演或其他技艺吸引观众，并以此谋生。
+backgrounds	folk-hero	You come from ordinary people, and your deed or reputation made your community look to you for help.	你出身平民，并因一项事迹或声望获得乡邻信赖，人们遇事愿意向你求助。
+backgrounds	guild-artisan	You trained in a craft within a guild and learned the trade as well as the customs of its members.	你在公会里习得一门手艺，也熟悉同行的行规和往来礼节。
+backgrounds	hermit	You lived apart from society for a time, seeking contemplation, study, or a truth hidden from others.	你曾离群索居，潜心冥思、研究或探寻鲜为人知的真相。
+backgrounds	noble	You were raised in a family of rank and learned to navigate obligations, privilege, and courtly society.	你成长于有地位的家族，熟悉身份带来的责任、特权和上流社会规矩。
+backgrounds	outlander	You grew accustomed to life far from settlements and learned to travel and find sustenance in the wild.	你习惯远离城镇的生活，能在荒野中赶路、寻找食物与饮水。
+backgrounds	sage	You devoted yourself to a field of knowledge and learned how to research questions through books and other sources.	你专研过一门学问，懂得利用书籍与其他资料追查答案。
+backgrounds	sailor	You served aboard a vessel and know the work, customs, and hazards of life at sea.	你曾在船上服役，熟悉航海工作、船上规矩和海上险情。
+backgrounds	soldier	You served in a military force and learned its discipline, organization, and demands on campaign.	你曾在军队中服役，熟悉军纪、编制以及行军作战的生活。
+backgrounds	urchin	You grew up without stable shelter or support and learned how to live on city streets.	你在缺少稳定住所和照料的环境中长大，学会了在城市街头求生。
+languages	common	A widely shared language for everyday conversation and trade among different peoples.	不同族群日常交流与贸易时广泛使用的语言。
+languages	dwarvish	Dwarvish speech is marked by hard consonants and sounds formed deep in the throat.	矮人语多硬辅音和喉音。
+languages	elvish	Elvish has flowing speech, subtle intonation, and complex grammar. Its poetry and ballads are widely admired, and bards sometimes learn it for their repertoire.	精灵语音调细腻、语音流畅，语法复杂。精灵诗歌与歌谣广受传唱，有些吟游诗人会专门学习精灵语。
+languages	giant	The language of giants, also used by ogres in the standard language table.	巨人使用的语言。在标准语言表中，食人魔也是典型使用者。
+languages	gnomish	Gnomish uses the Dwarvish script. Its written tradition includes technical works and records of the natural world.	侏儒语采用矮人文字，其著述包括工艺研究与自然知识记录。
+languages	goblin	The language of goblinoid peoples, written in the Dwarvish script.	地精类族群使用的语言，以矮人文字书写。
+languages	halfling	Halflings seldom share their language with outsiders. They have relatively little written literature and a strong oral tradition.	半身人很少向外人传授本族语言。他们的书面文学相对少，但口述传统深厚。
+languages	orc	Orc speech is harsh and consonant-heavy. It uses the Dwarvish script for written texts.	兽人语语音粗砺、辅音较多，采用矮人文字书写。
+languages	abyssal	The language of demons, written in the Infernal script.	恶魔使用的语言，以炼狱文字书写。
+languages	celestial	The language of celestials, with a script of its own.	天界生物使用的语言，有独立的文字。
+languages	draconic	Draconic is considered an ancient language and often appears in magical study. Its speech has numerous hard consonants and sibilants.	龙语被视为古老语言，常用于魔法研究，语音中有许多硬辅音和咝音。
+languages	deep-speech	A language associated with aberrations such as aboleths and cloakers. The exotic language table lists no script for it.	与底栖魔鱼、斗篷怪等异怪相关的语言。异种语言表未列其书写文字。
+languages	infernal	The language of devils, written in the Infernal script.	魔鬼使用的语言，以炼狱文字书写。
+languages	primordial	The language of elementals. Aquan, Auran, Ignan, and Terran are mutually intelligible dialects of it.	元素生物使用的语言。水族语、风族语、火族语与土族语是可以互相听懂的方言。
+languages	sylvan	A language used by fey creatures, written in the Elvish script.	精类生物使用的语言，以精灵文字书写。
+languages	undercommon	A language associated with peoples of the Underdark and written in the Elvish script.	幽暗地域诸族使用的语言，以精灵文字书写。
+languages	gith	The language of the gith peoples.	吉斯各族使用的语言。
+languages	aquan	A dialect of Primordial associated with water.	与水元素相关的原初语方言。
+languages	auran	A dialect of Primordial associated with air.	与气元素相关的原初语方言。
+equipment_categories	weapon		武器
+equipment_categories	armor		护甲
+equipment_categories	adventuring-gear		冒险装备
+equipment_categories	ammunition		弹药
+equipment_categories	tools		工具
+equipment_categories	mounts-and-vehicles		坐骑与载具
+equipment_categories	simple-weapons		简易武器
+equipment_categories	martial-weapons		军用武器
+equipment_categories	melee-weapons		近战武器
+equipment_categories	ranged-weapons		远程武器
+equipment_categories	simple-melee-weapons		简易近战武器
+equipment_categories	simple-ranged-weapons		简易远程武器
+equipment_categories	martial-melee-weapons		军用近战武器
+equipment_categories	martial-ranged-weapons		军用远程武器
+equipment_categories	light-armor		轻甲
+equipment_categories	medium-armor		中甲
+equipment_categories	heavy-armor		重甲
+equipment_categories	shields		盾牌
+equipment_categories	standard-gear		常规装备
+equipment_categories	kits		工具套组
+equipment_categories	equipment-packs		装备套组
+equipment_categories	artisans-tools		工匠工具
+equipment_categories	gaming-sets		游戏器具
+equipment_categories	musical-instruments		乐器
+equipment_categories	other-tools		其他工具
+equipment_categories	mounts-and-other-animals		坐骑与其他动物
+equipment_categories	tack-harness-and-drawn-vehicles		鞍具、挽具与畜力车辆
+equipment_categories	land-vehicles		陆上载具
+equipment_categories	waterborne-vehicles		水上载具
+equipment_categories	arcane-foci		奥术法器
+equipment_categories	druidic-foci		德鲁伊法器
+equipment_categories	holy-symbols		圣徽
+equipment_categories	wondrous-items		奇物
+equipment_categories	rod		权杖
+equipment_categories	potion		药水
+equipment_categories	ring		戒指
+equipment_categories	scroll		卷轴
+equipment_categories	staff		法杖
+equipment_categories	wand		魔杖
+equipment	club	A short, sturdy stick used to deliver blunt blows.	用于钝击的短而结实的棍棒。
+equipment	dagger	A small pointed blade for close combat or throwing.	可用于近身作战或投掷的短刃。
+equipment	greatclub	A heavy club swung with both hands.	需双手挥动的重型棍棒。
+equipment	handaxe	A compact axe light enough to use in one hand or throw.	便于单手挥砍或投掷的小斧。
+equipment	javelin	A light spear designed for throwing.	适于投掷的轻型长矛。
+equipment	light-hammer	A small hammer suitable for striking at close range or throwing.	可近身敲击，也可投掷的小锤。
+equipment	mace	A stout handle topped with a heavy head for blunt strikes.	以粗柄连接沉重锤头的钝击武器。
+equipment	quarterstaff	A long wooden staff that can be wielded in one hand or with both hands.	可单手或双手使用的木制长棍。
+equipment	sickle	A short-handled blade with an inward curve.	短柄配内弯刀刃的镰刀。
+equipment	spear	A pointed shaft that can be thrust or thrown.	带尖头的长杆，可刺击或投掷。
+equipment	crossbow-light	A two-handed crossbow that launches bolts.	用双手操作、发射弩矢的轻型弩。
+equipment	dart	A small pointed projectile thrown by hand.	由手掷出的小型尖头投射物。
+equipment	shortbow	A compact bow that shoots arrows.	弓身较短、用于发射箭矢的弓。
+equipment	sling	A cord sling with a pouch for hurling bullets.	用绳索连接小兜以投射弹丸的投石索。
+equipment	battleaxe	A broad-bladed axe wielded with one hand or two.	刀刃宽阔，可单手或双手挥砍的战斧。
+equipment	flail	A striking head joined to its handle by a flexible link.	打击头以活动连接件连在握柄上的武器。
+equipment	glaive	A long polearm with a cutting blade at its tip.	端部装有砍切刀刃的长柄武器。
+equipment	greataxe	A heavy axe intended for two-handed swings.	用双手挥砍的重型战斧。
+equipment	greatsword	A large sword wielded in both hands.	双手持用的大型长刃剑。
+equipment	halberd	A polearm with an axe-like blade and a point.	兼有斧刃和尖头的长柄武器。
+equipment	lance	A long thrusting weapon for mounted combat. On foot it takes two hands, and attacks on targets within 5 feet have disadvantage.	适于骑乘作战的长柄刺击武器。徒步使用时需要双手，对 5 尺内的目标攻击具有劣势。
+equipment	longsword	A straight sword that can be used one-handed or wielded with two hands.	可用单手持握，也可双手挥舞的直刃剑。
+equipment	maul	A large, heavy hammer for two-handed blows.	以双手挥砸的重型大锤。
+equipment	morningstar	A handle with a fixed, spiked striking head.	握柄端固定有带刺打击头的武器。
+equipment	pike	An especially long spear for keeping opponents at reach.	枪杆特别长，可从较远处刺击对手。
+equipment	rapier	A slender sword designed for precisely placed thrusts.	适于精准刺击的细长剑。
+equipment	scimitar	A light sword with a curved cutting blade.	适于挥砍的轻型弯刃剑。
+equipment	shortsword	A compact sword used for quick thrusts in close combat.	适于近身快速刺击的短刃剑。
+equipment	trident	A three-pronged spear that can also be thrown.	带三个尖叉、也可投掷的长柄武器。
+equipment	war-pick	A close-combat weapon whose pointed head concentrates the impact of a swing.	以尖形镐头集中挥击力量的近战武器。
+equipment	warhammer	A hammer built for fighting, with a grip suited to one or two hands.	用于作战的锤子，握柄可供单手或双手使用。
+equipment	whip	A flexible lash that can strike at reach.	能从较远处抽击的柔韧长鞭。
+equipment	blowgun	A tube that launches small needles by breath.	靠吹气发射细小吹箭针的管状武器。
+equipment	crossbow-hand	A compact crossbow designed to be wielded in one hand.	可用单手持握的小型弩。
+equipment	crossbow-heavy	A large two-handed crossbow that shoots bolts.	用双手操作、发射弩矢的大型弩。
+equipment	longbow	A tall bow intended for shooting arrows at long distances.	弓身较长，适于远距离射出箭矢。
+equipment	net	A thrown net restrains a Large or smaller creature on a hit unless it is formless. A creature can use an action and pass a DC 10 Strength check to free itself or a creature it can reach. Dealing 5 slashing damage to the net (AC 10) destroys it and frees the trapped creature unharmed. Using a net with an action, bonus action, or reaction limits that use to one attack.	捕网命中后可束缚大型或更小的有形生物。生物可用一个动作进行 DC 10 力量检定，成功则解脱自己或自己能触及的生物。对捕网（AC 10）造成 5 点挥砍伤害会破坏捕网，被困生物随即脱困且不受此伤害。以动作、附赠动作或反应使用捕网时，该次只能攻击一次。
+equipment	padded-armor	Layers of quilted fabric make up this light armor.	以多层缝制的织物填垫而成的轻甲。
+equipment	leather-armor	Light armor made of leather, with stiffer sections protecting the torso and shoulders.	以皮革制成的轻甲，躯干和肩部用较硬的皮革保护。
+equipment	studded-leather-armor	Flexible leather armor reinforced with metal studs or rivets.	用金属铆钉或饰钉加固的柔韧皮甲。
+equipment	hide-armor	Medium armor made from thick furs and hides.	由厚毛皮和兽皮制成的中甲。
+equipment	chain-shirt	A shirt of interlocking metal rings worn beneath other clothing or layers.	由相扣金属环编成，可穿在其他衣物或夹层下的甲衫。
+equipment	scale-mail	Small overlapping metal scales reinforce a coat and other protective pieces.	以相互重叠的小片金属甲鳞加固的护甲。
+equipment	breastplate	A fitted metal chest piece worn with supple leather protection.	贴合胸部的金属护板，搭配柔韧的皮革护具。
+equipment	half-plate-armor	Shaped metal plates protect most of the body, with simpler protection on the lower legs.	成形的金属甲板保护身体大部分区域，小腿配有较简单的护具。
+equipment	ring-mail	Leather armor reinforced with attached metal rings.	在皮甲上附加金属环形成的护甲。
+equipment	chain-mail	Heavy armor of interlocking rings worn over a padded layer.	在衬垫外穿着的重甲，由相扣的金属环编成。
+equipment	splint-armor	Strips of metal secured to backing material form this heavy armor.	将金属条固定在衬底上制成的重甲。
+equipment	plate-armor	Fitted metal plates and padded layers cover the body from head to foot.	以贴合身体的金属甲片和内衬从头到脚提供防护。
+equipment	shield	A wood or metal shield carried in one hand. Wielding it grants +2 AC, and only one shield can benefit you at a time.	用一只手持握的木制或金属盾牌。持盾时 AC 增加 2，同一时间只享受一面盾牌的加值。
+equipment	abacus	A counting frame with movable beads for doing arithmetic.	用可移动算珠进行计算的框式器具。
+equipment	arrow	A fletched projectile fired from a bow.	用弓发射、尾部带箭羽的弹药。
+equipment	blowgun-needle	A slender projectile for a blowgun.	供吹箭筒发射的细针。
+equipment	crossbow-bolt	A short projectile for a crossbow.	供弩发射的短矢。
+equipment	sling-bullet	A small rounded projectile for a sling.	供投石索投射的小型圆弹。
+equipment	backpack	A pack carried on the back, with space for up to 1 cubic foot or 30 pounds of gear.	背在身上的装备袋，可容纳至多 1 立方尺或 30 磅装备。
+equipment	barrel	A large, staved container that holds up to 40 gallons of liquid or 4 cubic feet of solids.	用木条围成的大容器，可装至多 40 加仑液体或 4 立方尺固体。
+equipment	basket	A woven container with room for up to 2 cubic feet or 40 pounds of gear.	编织成的容器，可装至多 2 立方尺或 40 磅装备。
+equipment	bedroll	Portable bedding that can be rolled up between camps.	可卷起携带的露营寝具。
+equipment	bell	A small bell that rings when shaken or struck.	摇动或敲击时会发声的小铃。
+equipment	blanket	A covering used for warmth in camp or while traveling.	在营地或旅途中用于保暖的覆盖物。
+equipment	bottle-glass	A glass container that holds up to 1½ pints of liquid.	可装至多 1.5 品脱液体的玻璃容器。
+equipment	bucket	An open container for up to 3 gallons of liquid or half a cubic foot of solids.	可装至多 3 加仑液体或半立方尺固体的敞口容器。
+equipment	chalk-1-piece	One stick of chalk for making temporary marks on hard surfaces.	一支用于在硬质表面留下临时标记的粉笔。
+equipment	chest	A rigid storage box with room for up to 12 cubic feet or 300 pounds of gear.	硬质储物箱，可容纳至多 12 立方尺或 300 磅装备。
+equipment	clothes-common	Everyday clothing suited to ordinary work and travel.	适合日常工作与出行的衣物。
+equipment	clothes-costume	Clothing chosen for a performance or to portray a role.	为演出或扮演角色而准备的衣服。
+equipment	clothes-fine	Well-made clothing suitable for formal occasions or affluent company.	做工精致，适合正式场合或上流社交的衣服。
+equipment	clothes-travelers	Practical clothing for extended travel.	适合长途出行的实用衣物。
+equipment	flask-or-tankard	A small flask or drinking vessel that holds up to 1 pint.	可盛至多 1 品脱液体的小壶或饮杯。
+equipment	grappling-hook	A hook for a line, used to catch on an edge or other suitable anchor.	安装在绳索上的抓钩，可钩住边缘或其他合适的固定点。
+equipment	hammer	A handheld hammer for driving nails, spikes, or similar fittings.	用于敲入钉子、铁桩等物的手锤。
+equipment	hammer-sledge	A heavy hand tool used for forceful hammering and demolition.	用于重击和拆除的重型手锤。
+equipment	hourglass	A sand timer for tracking an interval of time.	通过流沙测量一段时间的计时器。
+equipment	ink-1-ounce-bottle	A one-ounce bottle of writing ink.	装有 1 盎司书写墨水的小瓶。
+equipment	ink-pen	A pen that takes ink from a separate supply.	需从墨水容器蘸取墨水的笔。
+equipment	jug-or-pitcher	A vessel for carrying and pouring up to 1 gallon of liquid.	用于盛装和倾倒液体的容器，容量至多 1 加仑。
+equipment	ladder-10-foot	A 10-foot ladder for reaching elevated places.	用于登高的 10 尺长梯。
+equipment	mirror-steel	A polished steel surface that reflects an image.	以抛光钢面反射影像的镜子。
+equipment	paper-one-sheet	One sheet of paper for notes, drawings, or correspondence.	一张可用于记录、绘图或通信的纸。
+equipment	parchment-one-sheet	One sheet of prepared skin suitable for writing.	一张经过处理、适于书写的羊皮纸。
+equipment	perfume-vial	A small vial of scented liquid.	一小瓶带香味的液体。
+equipment	pick-miners	A pointed hand tool used to break rock or hard earth.	用于破开岩石或硬土的尖头手工具。
+equipment	piton	A spike used as an anchor when secured in a crack or other suitable surface.	固定于裂缝或其他合适表面后用作锚点的岩钉。
+equipment	pole-10-foot	A 10-foot pole used to reach or probe a surface at a distance.	可从远处够取物品或探查表面的 10 尺长杆。
+equipment	pot-iron	An iron cooking vessel holding up to 1 gallon.	容量至多 1 加仑的铁制炊具。
+equipment	robes	Long outer garments with a loose fit.	宽松的长款外衣。
+equipment	sack	A soft bag holding up to 1 cubic foot or 30 pounds of contents.	可装至多 1 立方尺或 30 磅物品的软袋。
+equipment	sealing-wax	Wax used to close a letter or take the impression of a seal.	用于封缄信件或压印印记的蜡。
+equipment	shovel	A broad-bladed hand tool for digging or moving loose material.	用来挖掘或搬动松散物料的宽刃手工具。
+equipment	signal-whistle	A small whistle used to give an audible signal.	用于发出声音信号的小哨。
+equipment	signet-ring	A ring engraved with a design for making a seal impression.	刻有图案、可用于压印印记的戒指。
+equipment	soap	A supply of soap for cleaning cloth, skin, or other surfaces.	用于清洗衣物、皮肤或其他表面的肥皂。
+equipment	spike-iron	An iron spike that can serve as a wedge or fastening point.	可用作楔子或固定点的铁钉。
+equipment	vial	A small container that holds up to 4 ounces of liquid.	可装至多 4 盎司液体的小瓶。
+equipment	waterskin	A flexible water container that holds up to 4 pints.	可装至多 4 品脱水的柔性水囊。
+equipment	whetstone	An abrasive stone used to sharpen edged tools and blades.	用于研磨刀刃和刃具的磨石。
+equipment	burglars-pack	Contains a backpack, 50 ft. of hemp rope, 10 ft. of string, 1,000 ball bearings in a bag, a bell, 5 candles, a crowbar, a hammer, 10 pitons, a hooded lantern, 2 flasks of oil, a tinderbox, a waterskin, and 5 days of rations.	内有背包、50 尺麻绳、10 尺细绳、一袋 1,000 颗滚珠、铃铛、5 根蜡烛、撬棍、铁锤、10 枚岩钉、附盖提灯、2 壶油、火绒盒、水囊和 5 日份口粮。
+equipment	diplomats-pack	Contains a chest, 2 map or scroll cases, fine clothes, a lamp, 2 flasks of oil, an ink bottle, a pen, 5 sheets of paper, a vial of perfume, wax for seals, and soap.	内有箱子、2 个地图或卷轴匣、一套精美服饰、油灯、2 壶油、一瓶墨水、蘸水笔、5 张纸、一瓶香水、封蜡和肥皂。
+equipment	dungeoneers-pack	Contains a backpack, 50 ft. of hemp rope, a crowbar, a hammer, 10 pitons, 10 torches, a tinderbox, a waterskin, and 10 days of rations.	内有背包、50 尺麻绳、撬棍、铁锤、10 枚岩钉、10 支火把、火绒盒、水囊和 10 日份口粮。
+equipment	entertainers-pack	Contains a backpack, a disguise kit, 2 costumes, a bedroll, 5 candles, a waterskin, and 5 days of rations.	内有背包、易容工具、2 套戏服、铺盖卷、5 根蜡烛、水囊和 5 日份口粮。
+equipment	explorers-pack	Contains a backpack, 50 ft. of hemp rope, a bedroll, a mess kit, a tinderbox, 10 torches, a waterskin, and 10 days of rations.	内有背包、50 尺麻绳、铺盖卷、炊具套组、火绒盒、10 支火把、水囊和 10 日份口粮。
+equipment	priests-pack	Contains a backpack, priestly vestments, an alms box, a censer, 2 blocks of incense, 10 candles, a tinderbox, a blanket, a waterskin, and 2 days of rations.	内有背包、祭服、布施箱、香炉、2 块熏香、10 根蜡烛、火绒盒、毛毯、水囊和 2 日份口粮。
+equipment	scholars-pack	Contains a backpack, a book of lore, 10 parchment sheets, an ink bottle, a pen, a small bag of sand, and a small knife.	内有背包、一本学识书籍、10 张羊皮纸、一瓶墨水、蘸水笔、一小袋沙和小刀。
+equipment	camel	A hump-backed mount used to carry riders or cargo over dry terrain.	驼背的坐骑，常在干旱地带载人或运货。
+equipment	donkey	A small, sturdy animal used to carry loads or draw a vehicle.	结实的小型役畜，用来驮货或拉车。
+equipment	mule	A sure-footed pack animal that can also draw a vehicle.	步履稳健的役畜，可驮货，也可拉车。
+equipment	elephant	A very large animal used as a mount or to carry substantial loads.	可作坐骑或运载重物的大型役畜。
+equipment	horse-draft	A horse bred for pulling heavy vehicles and loads.	用于拖曳重型车辆和载荷的马。
+equipment	horse-riding	A horse kept for ordinary mounted travel.	供日常骑乘出行使用的马。
+equipment	mastiff	A large dog that can serve as a mount for a Small rider.	可供小型骑手骑乘的大型犬。
+equipment	pony	A small horse used for riding or carrying loads.	可用于骑乘或驮载的小型马。
+equipment	warhorse	A horse trained to carry its rider into battle.	经过训练、能载着骑手上战场的马。
+equipment	bit-and-bridle	Tack used to guide a mount by its head and mouth.	通过头部与口部控制坐骑的马具。
+equipment	carriage	A drawn passenger vehicle for road travel.	供乘客沿道路出行的畜力车辆。
+equipment	cart	A small drawn vehicle typically used to carry goods.	通常用于运货的小型畜力车辆。
+equipment	chariot	A light drawn vehicle with a standing platform.	带有站立平台的轻型畜力车辆。
+equipment	animal-feed-1-day	One day's feed for an animal.	供动物食用的一日份饲料。
+equipment	saddle-pack	A saddle designed to secure loads on a pack animal.	用于将行李固定在驮兽背上的鞍具。
+equipment	saddle-riding	A saddle designed to seat a rider on a mount.	为坐骑上的骑手提供座位的鞍具。
+equipment	saddlebags	Bags hung from a saddle to carry smaller loads.	挂在鞍两侧，用于携带小件货物的袋子。
+equipment	sled	A drawn platform that slides on runners instead of rolling on wheels.	用滑橇沿地面滑行的畜力载具。
+equipment	stabling-1-day	One day's stable lodging for an animal.	为动物提供一天马厩住宿的费用。
+equipment	wagon	A four-wheeled drawn vehicle with space for cargo.	有货厢或载货空间的四轮畜力车辆。
+equipment	galley	A large vessel propelled primarily by banks of oars and also equipped to sail.	主要靠成排船桨推进、也可扬帆航行的大型船只。
+equipment	longship	A long, narrow vessel that can travel under sail or oars.	船身狭长，可借风帆或船桨航行的船只。
+equipment	sailing-ship	A vessel that relies on sails for ordinary travel and can carry passengers or cargo.	以帆为主要动力，可运载乘客或货物的船只。
+equipment	warship	A vessel built for military service at sea.	为海上军事行动建造的船只。
+equipment	prayer-wheel	A devotional object turned as part of a prayer practice.	祈祷时转动的宗教器物。
+equipment	devotional-incense-stick	A stick of incense kept for prayer or other rites.	用于祈祷或其他仪式的一支香。
+equipment	colored-liquid-bottle	A stoppered bottle of colored liquid carried as a prop for a confidence trick.	装有彩色液体的塞口瓶，可作为骗术道具。
+equipment	weighted-dice	Dice whose weight has been altered to favor certain results.	改变了重量分布、容易掷出特定点数的骰子。
+equipment	marked-playing-cards	Playing cards with identifying marks concealed on their backs or edges.	背面或边缘带有隐蔽识别记号的纸牌。
+equipment	imaginary-noble-signet	A ring bearing the invented seal of a supposed noble.	刻有某位虚构贵族印记的戒指。
+equipment	admirer-favor	A keepsake received from an admirer, such as a love letter or a lock of hair.	仰慕者赠予的纪念物，如情书或一缕头发。
+equipment	guild-introduction-letter	A letter identifying its bearer to others on behalf of a guild.	由公会出具、用于向他人介绍持信人的信件。
+equipment	uthgardt-totem-token	A token of an Uthgardt character's tribal totem.	象征乌斯伽特角色所属部落图腾的信物。
+equipment	uthgardt-tribal-tattoos	Tattoos that identify the wearer's Uthgardt tribal affiliation.	标示其乌斯伽特部落归属的刺青。
+equipment	waterdhavian-noble-brooch	A brooch marking the wearer's connection to Waterdeep nobility.	表明佩戴者与深水城贵族身份有关的胸针。

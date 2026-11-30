@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -8,17 +9,17 @@ async function read(id:number){return (await req(`/characters/${id}`)).json();}
 const state=(c:{combat_state_json:string})=>readCombatState(c.combat_state_json);
 async function action(id:number,selection:ClassCombatSelection,status=200){
   const before=await read(id),command={type:'resolveClassAction',requestId:crypto.randomUUID(),expectedRevision:before.revision,selection};
-  const response=await req(`/characters/${id}/actions`,'POST',command);assert.equal(response.status,status,await response.clone().text());
+  const response=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(response, status);
   if(status!==200){const after=await read(id);for(const key of ['revision','combat_state_json','spell_slots_used_json','feature_resources_json','current_hp'])assert.deepEqual(after[key],before[key],key);}
   return {record:await response.json(),command};
 }
-async function runtime(id:number,body:unknown){const response=await req(`/characters/${id}/actions`,'POST',body);assert.equal(response.status,200,await response.clone().text());return response.json();}
+async function runtime(id:number,body:unknown){const response=await req(`/characters/${id}/actions`,'POST',body);await assertHttpStatus(response, 200);return response.json();}
 async function create(extra={}){
   const response=await req('/characters','POST',{name:'Armor API',race_id:'human',class_id:'wizard',level:10,max_hp:30,current_hp:30,
     ability_scores_json:'{"str":14,"dex":14,"con":14,"int":18,"wis":12,"cha":12}',_classes:[{class_id:'wizard',level:10}],
     _inventory:[{equipment_id:'padded-armor',quantity:1,is_equipped:1},{equipment_id:'quarterstaff',quantity:1,is_equipped:1}],
     _spells:[{spell_id:'fire-bolt',spellcasting_source:'wizard',is_prepared:1},{spell_id:'magic-missile',spellcasting_source:'wizard',is_prepared:1}],...extra});
-  assert.equal(response.status,201,await response.clone().text());const c=await response.json();ids.push(c.id);return c.id as number;
+  await assertHttpStatus(response, 201);const c=await response.json();ids.push(c.id);return c.id as number;
 }
 try {
   const id=await create(), first=await read(id);assert.equal(first.inventory[0].stealth_disadvantage,1);

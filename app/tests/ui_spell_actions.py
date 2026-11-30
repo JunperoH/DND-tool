@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, use_spell_from_rules
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -55,8 +55,9 @@ try:
     id=create(5,_features=[{'feature_id':f,'name':f} for f in features],_rule_choices=picks,combat_state_json=json.dumps(saved))
     page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     panel=page.get_by_test_id('combat-action-spell:fire-bolt')
-    if advanced:ready(panel.get_by_test_id('action-details')).click();panel=page.get_by_role('dialog')
-    button=panel.get_by_test_id('cast-action' if advanced else 'quick-cast-cantrip')
+    if advanced:
+     panel=use_spell_from_rules(page,'fire-bolt')
+    button=panel.get_by_test_id('quick-cast-cantrip')
     ready(panel.get_by_test_id('spell-wild-action')).select_option(grant);ready(panel.get_by_test_id('cast-metamagic')).select_option('quickened')
     expect(ready(button, interact=False)).to_be_disabled();expect(ready(panel.get_by_test_id('spell-wild-action'), interact=False)).to_be_visible();ready(panel.get_by_test_id('spell-wild-action')).select_option('');expect(ready(button, interact=False)).to_be_enabled()
     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(button).click()
@@ -64,14 +65,19 @@ try:
     assert cs['sorcerer']['surge']['actions'][0]['used'] is None and cs['sorcerer']['surge']['actions'][0]['expired']==True
     open_all(page,id,en);row=page.get_by_test_id('combat-action-spell:fire-bolt');expect(ready(row.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_enabled()
     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(row.get_by_test_id('quick-cast-cantrip')).click()
+    close_cast_record(page)
     expect(ready(row.get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled();assert state(id)['classState']['attacks']['normalUsed']==True
     overflow(page);page.close()
   id=create(5,_spells=[{'spell_id':'mage-hand','spellcasting_source':'sorcerer'}])
   page=browser.new_page(viewport={'width':390,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','en')");open_all(page,id,True)
-  ready(page.get_by_test_id('combat-action-spell:mage-hand').get_by_test_id('action-details')).click();dialog=page.get_by_role('dialog')
-  expect(ready(dialog.get_by_test_id('spell-wild-action'), interact=False)).to_be_visible()
-  with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(dialog.get_by_test_id('cast-action')).click()
-  expect(ready(dialog.get_by_test_id('cast-action'), interact=False)).to_be_disabled();cs=state(id)['classState'];assert cs['attacks']['normalUsed']==True and cs['spellCasts'][0]['spellId']=='mage-hand'
+  panel=use_spell_from_rules(page,'mage-hand')
+  expect(panel.get_by_test_id('spell-wild-action')).to_be_visible()
+  with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+   panel.get_by_test_id('quick-cast-cantrip').click()
+  close_cast_record(page)
+  panel=use_spell_from_rules(page,'mage-hand')
+  expect(panel.get_by_test_id('quick-cast-cantrip')).to_be_disabled()
+  cs=state(id)['classState'];assert cs['attacks']['normalUsed']==True and cs['spellCasts'][0]['spellId']=='mage-hand'
   page.screenshot(path=str(artifacts/'mage-hand-advanced-en.png'));overflow(page);open_all(page,id,True);expect(ready(page.get_by_test_id('combat-action-spell:mage-hand').get_by_test_id('quick-cast-cantrip'), interact=False)).to_be_disabled();page.close()
   browser.close()
  print('PASS spell action UI: row/advanced bilingual stale source can be cleared for Quickened, bonus fee, ordinary cantrip afterward and shared action exhaustion')

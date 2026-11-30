@@ -9,6 +9,7 @@ import { computeFinalAbilityScores } from '@/engine/ability-scores';
 import { characterLifeStatus } from '../../shared/character-runtime';
 import { readCombatState } from '../../shared/combat';
 import { isManagedSorcererSpellOwner, sorcererBonusSpells, withoutManagedSorcererSpellChoices } from './sorcerer-bonus-spells';
+import { STRIXHAVEN_INITIATE, STRIXHAVEN_MASCOT } from '../engine/strixhaven.js';
 import type { FeatureChoice, WizardSnapshot } from '@/stores/character-creation';
 import {
   CHARACTER_DATA_VERSION,
@@ -317,8 +318,12 @@ export function buildCharacterDocument({
     ...snapshot.selectedSpells,
     ...Object.values(snapshot.featureChoices).flat().filter(choice => choice.optionType === 'spell').map(choice => choice.id),
   ]);
+  const ordinarySpells = new Set(snapshot.selectedSpells);
+  const distinctFeatureSpells = new Set(computed.grantedSpells.filter(spell => spell.grantOwnerType === 'background'
+    || spell.grantOwnerType === 'feat' && [STRIXHAVEN_INITIATE, STRIXHAVEN_MASCOT].includes(spell.grantOwnerId)).map(spell => spell.id));
   const ordinaryAndSelectedGrants = selectedSpells.filter(id =>
-    !activeBonus?.ids.includes(id) && (!obsoleteBonusChoices.has(id) || retainedSpells.has(id)));
+    !activeBonus?.ids.includes(id) && (!obsoleteBonusChoices.has(id) || retainedSpells.has(id))
+    && (!distinctFeatureSpells.has(id) || ordinarySpells.has(id)));
   const primaryClass = snapshot.classes[0];
   const totalLevel = snapshot.classes.reduce((sum, item) => sum + item.level, 0);
   const customOverrides = parseJson<Partial<Record<'maxHp', number>>>(
@@ -374,8 +379,10 @@ export function buildCharacterDocument({
       is_prepared: spell.prepared ? 1 : 0,
       is_always_prepared: spell.prepared ? 1 : 0,
       casting_origin: ordinary ? 'class' : 'feature',
-      spellcasting_source: spell.grantOwnerId === EYES_OF_THE_DARK && ordinary?.spellcasting_source
-        ? ordinary.spellcasting_source : spell.spellcastingSource,
+      spellcasting_source: ordinary && distinctFeatureSpells.has(spell.id)
+        ? ordinary.spellcasting_source
+        : spell.grantOwnerId === EYES_OF_THE_DARK && ordinary?.spellcasting_source
+          ? ordinary.spellcasting_source : spell.spellcastingSource,
       grant_owner_type: spell.grantOwnerType,
       grant_owner_id: spell.grantOwnerId,
     });

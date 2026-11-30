@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record, close_cast_record
 """Domain interactions on isolated characters: direct rows, reload, duplicate clicks and 390px."""
 import json, os, re, uuid, urllib.request
 from pathlib import Path
@@ -9,7 +9,7 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 F = {'guided': 'war--channel-divinity-guided-strike--lvl2', 'blessing': 'war--channel-divinity-war-god-blessing--lvl6', 'tempest': 'tempest--channel-divinity-destructive-wrath--lvl2', 'grave': 'grave--channel-divinity-path-to-the-grave--lvl2'}
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -51,26 +51,29 @@ try:
         expect(ready(weapon.get_by_test_id('guided-inline'), interact=False)).to_contain_text(f"+ 10 = {attack['total'] + 10}")
         bless = page.get_by_test_id('domain-war-god-blessing')
         ready(bless.get_by_label('祝福攻击者', exact=True)).fill('队友战士'); ready(bless.get_by_label('原命中合计', exact=True)).fill('7')
-        ready(bless.get_by_label('自然骰点（可选）', exact=True)).fill('1'); ready(bless.get_by_label(re.compile('已看到命中骰'))).check()
-        ready(bless.get_by_test_id('resolve-war')).dblclick(); expect(ready(bless, interact=False)).to_contain_text('7 + 10 = 17'); expect(ready(bless, interact=False)).to_contain_text('自然 1 仍未命中')
+        ready(bless.get_by_label(re.compile('已看到命中骰'))).check()
+        with action_dice(page,1,field='natural'):
+            ready(bless.get_by_test_id('resolve-war')).dblclick()
+        expect(ready(bless, interact=False)).to_contain_text('7 + 10 = 17'); expect(ready(bless, interact=False)).to_contain_text('自然 1 仍未命中')
         assert used(war) == 2 and combat(war)['classState']['reactionUsed']
         open_all(page, tempest)
         storm = page.get_by_test_id('domain-destructive-wrath')
         thunder = page.get_by_test_id('combat-action-spell:thunderwave')
         ready(thunder.get_by_test_id('quick-slot')).select_option('regular:3'); ready(thunder.get_by_test_id('quick-cast')).click()
-        damage = thunder.get_by_test_id('spell-roll-instance-0')
+        workspace=page.get_by_test_id('spell-cast-dialog')
+        damage=workspace.get_by_test_id('spell-roll-instance-0')
         ready(damage.get_by_label(re.compile('毁灭狂怒：雷鸣'))).check(); ready(damage.get_by_test_id('spell-roll-damage')).dblclick()
         expect(ready(damage.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('32')
         assert used(tempest) == 1 and combat(tempest)['history'][0]['total'] == 32
-        page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
+        page.reload(wait_until='networkidle');show_cast_record(page)
         expect(ready(damage.get_by_test_id('spell-wrath-receipt'), interact=False)).to_be_visible()
         expect(ready(damage.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('32')
         ready(damage).scroll_into_view_if_needed(); no_overflow(page); page.screenshot(path=str(artifacts/'cleric-domain-desktop.png'))
         action(tempest, {'ability':'next-turn'}); action(tempest, {'ability':'start-own-turn'})
         page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
         ready(thunder.get_by_test_id('quick-slot')).select_option('regular:1'); ready(thunder.get_by_test_id('quick-cast')).click()
-        expect(thunder.get_by_test_id('spell-roll-session')).to_have_count(2)
-        damage = thunder.get_by_test_id('spell-roll-session').first.get_by_test_id('spell-roll-instance-0')
+        expect(workspace.get_by_test_id('spell-roll-session')).to_be_visible()
+        assert len([s for s in combat(tempest)['classState']['spellRolls'] if s['cast']['spellId']=='thunderwave'])==2
         slots_before = json.loads(api(f'/characters/{tempest}')['spell_slots_used_json'])
         ready(damage.get_by_label(re.compile('毁灭狂怒：雷鸣'))).check(); ready(damage.get_by_test_id('spell-roll-damage')).dblclick()
         expect(ready(damage.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('16')
@@ -84,13 +87,16 @@ try:
         page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name='全部', exact=True)).click()
         spell = page.get_by_test_id('combat-action-spell:inflict-wounds')
         ready(spell.get_by_test_id('quick-slot')).select_option('regular:1'); ready(spell.get_by_test_id('quick-cast')).click()
-        expect(ready(spell, interact=False)).to_contain_text('已施放')
-        hit = spell.get_by_test_id('spell-roll-instance-0')
-        ready(hit.get_by_label('录入实体骰', exact=True)).check(); ready(hit.get_by_label('攻击目标', exact=True)).fill('法术目标')
-        ready(hit.get_by_label('命中原始骰点', exact=True)).fill('12'); ready(hit.get_by_test_id('spell-roll-attack')).click()
+        expect(workspace).to_be_visible()
+        hit=workspace.get_by_test_id('spell-roll-instance-0')
+        ready(hit.get_by_label('攻击目标', exact=True)).fill('法术目标')
+        with action_dice(page,[12]):
+            hit.get_by_test_id('spell-roll-attack').click()
+        hit.get_by_test_id('spell-outcome-hit').click()
         ready(hit.get_by_test_id('spell-grave-claim-target')).select_option(combat(spell_grave)['classState']['cleric']['domains']['graves'][0]['id'])
         ready(hit.get_by_test_id('spell-grave-first-hit')).check(); ready(hit.get_by_test_id('spell-grave-claim')).click()
-        ready(hit.get_by_label('伤害原始骰点', exact=True)).fill('3 4 5'); ready(hit.get_by_test_id('spell-roll-damage')).click()
+        with action_dice(page,[[3,4,5]]):
+            hit.get_by_test_id('spell-roll-damage').click()
         ready(hit.get_by_test_id('spell-grave-resolve')).dblclick(); expect(ready(hit.get_by_test_id('spell-grave-final'), interact=False)).to_contain_text('24')
         assert combat(spell_grave)['history'][0]['total'] == combat(spell_grave)['history'][0]['targetDamage']['base'] * 2
         assert used(spell_grave) == 1 and json.loads(api(f'/characters/{spell_grave}')['spell_slots_used_json'])[0] == 1

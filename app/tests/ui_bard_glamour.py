@@ -11,7 +11,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -115,11 +115,9 @@ try:
         ready(page.get_by_role('button',name='Start my turn',exact=True)).click()
         target_save=page.get_by_test_id('glamour-target-save')
         ready(target_save.get_by_label('Target save modifier',exact=True)).fill('2')
-        ready(target_save.get_by_label('Enter target physical dice',exact=True)).check()
-        ready(target_save.get_by_label('First d20',exact=True)).fill('19')
-        ready(target_save.get_by_label('Second d20',exact=True)).fill('3')
         ready(target_save.get_by_label('This is a save against my spell',exact=True)).check()
-        ready(target_save.get_by_role('button',name='Resolve target save',exact=True)).click()
+        with action_dice(page,[19,3]):
+            target_save.get_by_role('button',name='Resolve target save',exact=True).click()
         expect(ready(target_save.get_by_role('status'), interact=False)).to_contain_text('5; disadvantage')
         ready(target_save).scroll_into_view_if_needed()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

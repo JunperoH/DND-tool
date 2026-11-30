@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 import type { CharacterRecord } from '../shared/character-document.js';
@@ -8,7 +9,7 @@ if (!base || /:3001(?:\/|$)/.test(base)) throw new Error('Use an isolated API an
 
 async function request(path: string, method = 'GET', body?: unknown, expected = 200) {
   const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   return response.json();
 }
 

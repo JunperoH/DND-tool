@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_reference
 """Cleric direct actions, target receipts and game-time cooldown acceptance."""
 import json, os, re, uuid, urllib.request
 from pathlib import Path
@@ -8,7 +8,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts=Path(os.environ.get('TEMP','.'))/'dnd-combat-acceptance';artifacts.mkdir(parents=True,exist_ok=True)
 ids=[]
 FEATURES={'turn':'channel-divinity-turn-undead','life':'channel-divinity-preserve-life','light':'light--channel-divinity-radiance-of-the-dawn--lvl2','nature':'nature--channel-divinity-charm-animals-and-plants--lvl2','order':'order--channel-divinity-order-demand--lvl2','peace':'peace--channel-divinity-balm-of-peace--lvl2','divine':'divine-intervention'}
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, action_fields, tracked_creation_body
 
 def api(path,method='GET',body=None):
     body = tracked_creation_body(path, method, body)
@@ -55,8 +55,9 @@ try:
         ready(target(turning,0).get_by_label('目标豁免方式',exact=True)).select_option('failed');ready(target(turning,0).get_by_role('button',name='结算目标豁免',exact=True)).click()
         expect(ready(target(turning,0), interact=False)).to_contain_text('骷髅 · 摧毁')
         pending=target(turning,1);ready(pending.get_by_label('目标豁免方式',exact=True)).select_option('roll');ready(pending.get_by_label('目标当前豁免加值',exact=True)).fill('3')
-        ready(pending.get_by_label('录入实体 d20',exact=True)).check();ready(pending.get_by_label('原始 d20（1 颗，空格分隔）',exact=True)).fill('10')
-        ready(pending.get_by_role('button',name='结算目标豁免',exact=True)).dblclick();expect(ready(pending, interact=False)).to_contain_text('强大亡灵 · 被驱散')
+        with action_dice(page,[10]):
+            ready(pending.get_by_role('button',name='结算目标豁免',exact=True)).dblclick()
+        expect(ready(pending, interact=False)).to_contain_text('强大亡灵 · 被驱散')
         page.reload(wait_until='networkidle');expect(ready(pending, interact=False)).to_contain_text('豁免合计: 13')
         ready(pending.get_by_role('button',name='目标受伤，效果结束',exact=True)).click();expect(ready(pending, interact=False)).to_contain_text('效果已结束')
         unknown=target(turning,2);ready(unknown.get_by_label('目标豁免方式',exact=True)).select_option('failed');ready(unknown.get_by_role('button',name='结算目标豁免',exact=True)).click()
@@ -64,14 +65,20 @@ try:
         ready(unknown.get_by_label('DM 确认的挑战等级',exact=True)).fill('0.5');ready(unknown.get_by_role('button',name='确认 CR',exact=True)).click()
         expect(ready(unknown, interact=False)).to_contain_text('未知亡灵 · 摧毁');expect(ready(unknown.get_by_role('button',name='标记目标卡已处理',exact=True), interact=False)).to_be_enabled()
         ready(page.get_by_role('button',name='全部',exact=True)).click()
-        passive=page.get_by_test_id('combat-action-feature:destroy-undead-cr-1-2-or-below');expect(ready(passive.get_by_test_id('cleric-passive-summary'), interact=False)).to_contain_text('0.5')
-        expect(passive.get_by_role('button',name='配置骰组',exact=True)).not_to_be_visible()
+        close_reference(page)
+        page.get_by_test_id('inspect-action-feature:destroy-undead-cr-1-2-or-below').click()
+        passive=page.get_by_test_id('combat-inspector')
+        expect(passive).to_contain_text('摧毁')
+        expect(passive.get_by_test_id('inspector-use')).to_have_count(0)
+        close_reference(page)
         assert page.get_by_role('dialog').count()==0
 
         page.goto(f'{UI}/characters/{light}',wait_until='networkidle');dawn=row(page,'light')
         ready(form(dawn,0).get_by_label('目标名称',exact=True)).fill('抵抗光耀的敌人');ready(dawn.get_by_role('button',name='添加目标',exact=True)).click();ready(form(dawn,1).get_by_label('目标名称',exact=True)).fill('另一敌人')
-        ready(dawn.get_by_label(re.compile('目标均为 30 尺内的敌对'))).check();ready(dawn.get_by_label('录入实体骰',exact=True)).check();ready(dawn.get_by_label('实体 2d10（两颗，空格分隔）',exact=True)).fill('10 9')
-        ready(dawn.get_by_test_id('resolve-cleric-action')).dblclick();expect(ready(dawn.get_by_test_id('channel-area-result'), interact=False)).to_contain_text('本次伤害 21')
+        ready(dawn.get_by_label(re.compile('目标均为 30 尺内的敌对'))).check()
+        with action_dice(page,[10,9]):
+            ready(dawn.get_by_test_id('resolve-cleric-action')).dblclick()
+        expect(ready(dawn.get_by_test_id('channel-area-result'), interact=False)).to_contain_text('本次伤害 21')
         victim=target(dawn,0);ready(victim.get_by_label('目标豁免方式',exact=True)).select_option('passed');ready(victim.get_by_label('目标光耀伤害修正',exact=True)).select_option('resistant');ready(victim.get_by_role('button',name='结算目标豁免',exact=True)).click()
         expect(ready(victim, interact=False)).to_contain_text('光耀伤害 5');ready(target(dawn,1).get_by_label('目标豁免方式',exact=True)).select_option('failed');ready(target(dawn,1).get_by_role('button',name='结算目标豁免',exact=True)).click()
         expect(ready(target(dawn,1), interact=False)).to_contain_text('光耀伤害 21');assert len(combat(light)['history'])==1
@@ -96,21 +103,24 @@ try:
         command(order,'next-turn');page.reload(wait_until='networkidle');expect(ready(guard, interact=False)).to_contain_text('Effect ended')
         page.goto(f'{UI}/characters/{peace}',wait_until='networkidle');balm=row(page,'peace')
         ready(form(balm,0).get_by_label('Target name',exact=True)).fill('Ally A');ready(balm.get_by_role('button',name='Add target',exact=True)).click();ready(form(balm,1).get_by_label('Target name',exact=True)).fill('Ally B')
-        ready(balm.get_by_label('Enter physical dice',exact=True)).check()
-        ready(form(balm,0).get_by_label('Physical 2d6 (two dice, space separated)',exact=True)).fill('1 2');ready(form(balm,1).get_by_label('Physical 2d6 (two dice, space separated)',exact=True)).fill('6 6')
-        ready(balm.get_by_label(re.compile('Move up to current speed'))).check();ready(balm.get_by_test_id('resolve-cleric-action')).dblclick()
+        ready(balm.get_by_label(re.compile('Move up to current speed'))).check()
+        with action_fields(page,{('targets',0,'rolls'):[1,2],('targets',1,'rolls'):[6,6]}):
+            ready(balm.get_by_test_id('resolve-cleric-action')).dblclick()
         expect(ready(balm.get_by_test_id('channel-healing-result'), interact=False)).to_contain_text('Ally A · +7 HP');expect(ready(balm.get_by_test_id('channel-healing-result'), interact=False)).to_contain_text('Ally B · +16 HP')
         assert api(f'/characters/{peace}')['current_hp']==10;assert len(combat(peace)['history'][0]['rows'])==2
 
         page.goto(f'{UI}/characters/{divine}',wait_until='networkidle');prayer=row(page,'divine')
         ready(prayer.get_by_label('Aid requested from your deity',exact=True)).fill('Protect the village')
-        ready(prayer.get_by_label('Enter physical dice',exact=True)).check();ready(prayer.get_by_label('d100 result (1–100)',exact=True)).fill('100')
-        ready(prayer.get_by_test_id('resolve-cleric-action')).dblclick();expect(ready(prayer.get_by_test_id('intervention-result'), interact=False)).to_contain_text('Request failed')
+        with action_dice(page,100,field='roll'):
+            ready(prayer.get_by_test_id('resolve-cleric-action')).dblclick()
+        expect(ready(prayer.get_by_test_id('intervention-result'), interact=False)).to_contain_text('Request failed')
         expect(ready(prayer.get_by_test_id('resolve-cleric-action'), interact=False)).to_be_disabled()
         api(f'/characters/{divine}/actions','POST',{'type':'shortRest'});page.reload(wait_until='networkidle');expect(ready(prayer, interact=False)).to_contain_text('Retry after a long rest')
         api(f'/characters/{divine}/actions','POST',{'type':'longRest'});page.reload(wait_until='networkidle')
-        ready(prayer.get_by_label('Aid requested from your deity',exact=True)).fill('Lift the curse');ready(prayer.get_by_label('Enter physical dice',exact=True)).check();ready(prayer.get_by_label('d100 result (1–100)',exact=True)).fill('1')
-        ready(prayer.get_by_test_id('resolve-cleric-action')).click();expect(ready(prayer.get_by_test_id('intervention-result'), interact=False)).to_contain_text('Successful request')
+        ready(prayer.get_by_label('Aid requested from your deity',exact=True)).fill('Lift the curse')
+        with action_dice(page,1,field='roll'):
+            ready(prayer.get_by_test_id('resolve-cleric-action')).click()
+        expect(ready(prayer.get_by_test_id('intervention-result'), interact=False)).to_contain_text('Successful request')
         ready(prayer.get_by_label('Aid decided by the DM',exact=True)).fill('The curse ends');ready(prayer.get_by_role('button',name='Record DM ruling',exact=True)).click();expect(ready(prayer, interact=False)).to_contain_text('DM ruling: The curse ends')
         time=page.get_by_test_id('cleric-effects');ready(time.get_by_label('Minutes elapsed outside combat',exact=True)).fill('10079');ready(time.get_by_role('button',name='Advance game time',exact=True)).click()
         expect(ready(time, interact=False)).to_contain_text('1 min remaining');assert state(divine)['intervention']['secondsLeft']==60

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 const base = process.env.API_BASE!; if (!base || /:3001(?:\/|$)/.test(base)) throw Error('Use isolated stack');
 const ids: number[] = [];
@@ -5,19 +6,19 @@ const req = (path: string, method = 'GET', body?: unknown, revision?: number) =>
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const pool = (r: {feature_resources_json: string}, key = 'rule:fighter:indomitable') => JSON.parse(r.feature_resources_json)[key];
 async function put(id: number, body: unknown, status = 200, revision?: number) {
-  const before = await read(id), r = await req(`/characters/${id}`, 'PUT', body, revision ?? before.revision); assert.equal(r.status, status, await r.clone().text());
+  const before = await read(id), r = await req(`/characters/${id}`, 'PUT', body, revision ?? before.revision); await assertHttpStatus(r, status);
   if (status !== 200) assert.equal((await read(id)).feature_resources_json, before.feature_resources_json);
   return read(id);
 }
 async function action(id: number, body: unknown, status = 200) {
-  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); assert.equal(r.status, status, await r.clone().text());
+  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); await assertHttpStatus(r, status);
   if (status !== 200) {const after = await read(id); for (const key of ['revision', 'feature_resources_json']) assert.equal(after[key], before[key]);}
   return r.json();
 }
 async function create(cls: string, level: number, features: string[]) {
   const r = await req('/characters', 'POST', {name: 'Resource continuity acceptance', class_id: cls, race_id: 'human', level, max_hp: 100, current_hp: 100,
     ability_scores_json: '{"str":13,"dex":14,"con":14,"int":14,"wis":14,"cha":18}', _classes: [{class_id: cls, level}], _features: features.map(feature_id => ({feature_id, name: feature_id}))});
-  assert.equal(r.status, 201, await r.clone().text()); const id = (await r.json()).id as number; ids.push(id); return id;
+  await assertHttpStatus(r, 201); const id = (await r.json()).id as number; ids.push(id); return id;
 }
 const fighter = (level: number) => ({level, _classes: [{class_id: 'fighter', level}], _features: level >= 9 ? [{feature_id: level >= 17 ? 'indomitable-3-uses' : 'indomitable-1-use', name: 'Indomitable'}] : []});
 try {
@@ -28,7 +29,7 @@ try {
   // Persisted over-capacity rule pools are valid in full document edits, copies and portable imports.
   const echoed = await put(id, {feature_resources_json: lowered.feature_resources_json}); assert.equal(pool(echoed).used, 3);
   const copied = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copied.status, 201); const copy = (await copied.json()).id; ids.push(copy);
-  const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported); assert.equal(imported.status, 201, await imported.clone().text()); const portable = (await imported.json()).id; ids.push(portable);
+  const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported); await assertHttpStatus(imported, 201); const portable = (await imported.json()).id; ids.push(portable);
   for (const other of [copy, portable]) {const restored = await put(other, fighter(17)); assert.equal(pool(restored).used, 3); assert.equal(pool(restored).max, 3);}
   const removed = await put(id, fighter(8)); assert.equal(pool(removed).inactive, true); assert.equal(pool(removed).max, 0); assert.equal(pool(removed).used, 3);
   await action(id, {type: 'useFeatureResource', resourceId: 'rule:fighter:indomitable'}, 400);

@@ -3,13 +3,16 @@ import { symbolEffects } from '../shared/spell-symbol.js';
 import { glyphPreparedOptions } from '../shared/spell-glyph-options.js';
 import { kiSaveDC } from '../shared/stunning-strike.js';
 import { loadCharacterRecord } from './character-store.js';
-import { getCharactersDb, getDnd5eDb, queryAll } from './db.js';
+import { getCharactersDb, getDnd5eDb, queryAll, queryOne } from './db.js';
 import { withCharacterDerivation } from './character-derivation.js';
-import { buildChoices, newWizard, prepareDesktopBuild, restoreDesktopWizard, wizardCatalogue } from './desktop-wizard.js';
-import { buildCombatActions, canUseCombatAction, resolvePreset, rollAction, type CombatAction } from '../src/lib/combat-presets.js';
+import { desktopWizardOptions, desktopWizardReview, newWizard, prepareDesktopBuild, restoreDesktopWizard, ruleRace, wizardCatalogue, wizardEquipmentCatalogue } from './desktop-wizard.js';
+import { loadAbilityScoreHistory, readAbilityScoreHistory } from '../src/lib/ability-score-history.js';
+import type { FeatSummary } from '../src/lib/api.js';
+import { buildCombatActions, canUseCombatAction, resolvePreset, rollAction, sorceryPointUseGroups, type CombatAction } from '../src/lib/combat-presets.js';
 import { combatActionSummary } from '../src/lib/combat-action-summary.js';
 import { recommendCombatActions } from '../src/lib/combat-recommendations.js';
 import { combatSlotAvailability, combatSlotLabel, combatSlots, combatSpellCasts, combatSpellMethods } from '../src/lib/combat-costs.js';
+import { combatTimelineEntries } from '../src/lib/combat-timeline.js';
 import { quickSpellOptions, tableSpellTargets } from '../src/lib/quick-spell.js';
 import { classCombatProfiles } from '../shared/class-combat.js';
 import { ALLIED_HEALING } from '../shared/allied-healing.js';
@@ -17,7 +20,7 @@ import { EMPOWERED_HEALING, ownsEmpoweredHealing } from '../shared/spell-healing
 import { readCombatState } from '../shared/combat.js';
 import { castingSources } from '../shared/spell-source.js';
 import { availableSorceryPoints, knownCastMetamagic, castMetamagicProfiles } from '../shared/spell-metamagic.js';
-import { spellSavingThrow } from '../shared/spell-save-rules.js';
+import { profileSpellcastingStatistics, spellSavingThrow } from '../shared/spell-save-rules.js';
 import { classLevel, combatAbilityModifier, combatProficiency, hasCombatFeature, isRaging, parseCombatJson } from '../shared/combat-character.js';
 import { activeConditions, cannotAct, curableSelfEffects, effectiveSelfEffects, permanentImmunities, restorativeEffects } from '../shared/conditions.js';
 import { conditionLabels } from '../shared/effect-state.js';
@@ -38,7 +41,7 @@ import { arcaneArmor, arcaneArmorOptions, arcaneArmorTools } from '../shared/arc
 import { defensiveFieldBonusUsed, defensiveFieldLimit } from '../shared/defensive-field.js';
 import type { CharacterRecord } from '../shared/character-document.js';
 import { isSignatureSpell, isWizardPrepared, wizardBookSpell, wizardPreparationReview } from '../shared/wizard-spells.js';
-import { artificerAlwaysPrepared, artificerPreparationReview, artificerPreparedList, artificerSpellLevel, isArtificerPrepared } from '../shared/artificer-preparation.js';
+import { artificerAlwaysPrepared, artificerPreparationReview, artificerPreparedList, artificerSpellLevel } from '../shared/artificer-preparation.js';
 import { readSpellList } from './routes/spells.js';
 import { desktopArtificerCantrips } from './desktop-artificer-cantrips.js';
 import { desktopInfusions, desktopMindSharpener } from './desktop-infusions.js';
@@ -53,6 +56,7 @@ import { desktopSpellSettlement } from './desktop-spell-settlement.js';
 import { desktopWeaponRanger } from './desktop-spell-ranger.js';
 import { desktopSorcererLearning } from './desktop-sorcerer-learning.js';
 import { desktopDruid } from './desktop-druid.js';
+import { desktopNaturalDamage, desktopNaturalDamageInput } from './desktop-druid-natural.js';
 import { desktopMovement, desktopSpeedEffects } from './desktop-movement.js';
 import { prepareDimensionDoorCompanion } from '../shared/dimension-door-companion.js';
 import { hasStrengthGrave } from '../shared/strength-grave.js';
@@ -76,10 +80,11 @@ import type { CombatWeapon } from '../shared/weapon-combat.js';
 import { ownsSorcererOriginFeature } from '../shared/sorcerer-origin.js';
 import { TEMPESTUOUS_MAGIC, tempestuousIssue } from '../shared/tempestuous-magic.js';
 import { HEART_STORM } from '../shared/heart-storm.js';
-import { hasShadowDarkness } from '../shared/shadow-magic.js';
+import { hasShadowDarkness, shadowVisions } from '../shared/shadow-magic.js';
 import { psionicMaterialRequirement } from '../shared/psionic-sorcery.js';
 import { RESTORE_BALANCE } from '../shared/restore-balance.js';
 import { dragonFlightSpeed, divineFlightSpeed } from '../shared/sorcerer-movement.js';
+import { surgeFlightSpeed } from '../shared/surge-flight.js';
 import { windSoulFlight } from '../shared/wind-soul.js';
 import { armorEffects, armorSpellIssue } from '../shared/armor-rules.js';
 import { hasTides, tidesReady } from '../shared/tides-chaos.js';
@@ -114,11 +119,15 @@ import { hasteActionAvailable } from '../shared/haste.js';
 import { hasteLethargy } from '../shared/haste-state.js';
 import { creatureSizeNames, creatureSizes, effectiveCreatureSize, maneuverSizeAllowed } from '../shared/creature-size.js';
 import { isSequenceWeaponAttack } from '../shared/weapon-combat.js';
-import { activeUmbral } from '../shared/shadow-transform.js';
+import { activeUmbral, UMBRAL_RESISTANCES } from '../shared/shadow-transform.js';
+import { polymorphFormFor } from '../shared/polymorph-view-state.js';
+import { hasPsychicDefenses } from '../shared/psychic-defenses.js';
+import type { ComputedCharacterSnapshot } from '../shared/computed-character.js';
 import { levitateMovementActive, levitatePassageCost } from '../shared/levitate-movement.js';
 import { currentMovement } from '../shared/movement-budget.js';
 import { activeSurgeFog } from '../shared/surge-visibility.js';
 import { surgeSightAvailable } from '../shared/surge-sight.js';
+import { requiresVisibleSpellTargets } from '../shared/spell-visible-targets.js';
 import { fleshActive, fleshSpeed } from '../shared/revelation-flesh.js';
 import { cavalcadeSelfSpells } from '../shared/cavalcade-spells.js';
 import { CLOCKWORK_CAVALCADE } from '../shared/clockwork-cavalcade.js';
@@ -174,14 +183,23 @@ desktopRouter.get('/combat/:id/bend-luck-targets', (req, res) => {
 desktopRouter.get('/wizard', (_req, res) => {
   res.json({ draft: newWizard(), catalogue: wizardCatalogue() });
 });
+desktopRouter.get('/wizard/equipment', (_req, res) => {
+  res.json(wizardEquipmentCatalogue());
+});
 desktopRouter.get('/wizard/:id', async (req, res) => {
   try { res.json({ ...await restoreDesktopWizard(Number(req.params.id)), catalogue: wizardCatalogue() }); }
   catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : String(error) }); }
 });
-desktopRouter.post('/wizard/options', (req, res) => {
+desktopRouter.post('/wizard/options', async (req, res) => {
   const existing = req.query.id == null ? undefined : loadCharacterRecord(getCharactersDb(), Number(req.query.id));
   if (req.query.id != null && !existing) { res.status(404).json({ error: '找不到角色' }); return; }
-  res.json(buildChoices(req.body as WizardSnapshot, existing));
+  const draft = req.body as WizardSnapshot;
+  const options = desktopWizardOptions(draft, existing);
+  if (req.query.review === '1') {
+    res.json({...options, review: await desktopWizardReview(draft, options, existing)});
+  } else {
+    res.json(options);
+  }
 });
 desktopRouter.post('/wizard/payload', async (req, res) => {
   try { res.json(await prepareDesktopBuild(req.body.draft as WizardSnapshot, req.body.id, req.body.language === 'en' ? 'en' : 'zh')); }
@@ -200,11 +218,43 @@ desktopRouter.get('/features/:id', (req, res) => {
   res.json(desktopFeatureRules(character));
 });
 
-desktopRouter.get('/combat/:id', async (req, res) => {
-  const original = await withCharacterDerivation(loadCharacterRecord(getCharactersDb(), Number(req.params.id)));
-  if (!original) { res.status(404).json({ error: '找不到角色' }); return; }
-  const character = manualActionCharacter(projectDruidCharacter(original));
+desktopRouter.get('/profile/:id/ability-history', async (req, res) => {
+  const character = loadCharacterRecord(getCharactersDb(), Number(req.params.id));
+  if (!character) { res.status(404).json({error: '找不到角色'}); return; }
+  const db = getDnd5eDb();
+  const build = readAbilityScoreHistory(character);
+  const history = await loadAbilityScoreHistory(character, build, {
+    race: async id => ruleRace(id),
+    feat: async id => queryOne(db, 'SELECT * FROM feats WHERE id=?', [id]) as unknown as FeatSummary | null,
+  });
+  res.json({initial:build.initial, ...history});
+});
+
+export function desktopCombatView(original: CharacterRecord) {
+  const projected = projectDruidCharacter(original);
+  const character = manualActionCharacter(projected);
   const combat = readCombatState(character.combat_state_json);
+  const form = polymorphFormFor(projected) ? 'polymorph' : projected !== original && combat.classState.druid.shape ? 'wild-shape' : undefined;
+  const activeSnapshot = projected.derived?.snapshot ?? parseCombatJson<Partial<ComputedCharacterSnapshot>>(projected.computed_snapshot_json, {});
+  const traits = parseCombatJson<Partial<ComputedCharacterSnapshot>>(original.custom_traits_json, {});
+  const profileProjection = {
+    form,
+    abilityScores: activeSnapshot.abilityScores,
+    skillBonuses: activeSnapshot.skillBonuses,
+    skillProficiencies: activeSnapshot.skillProficiencies,
+    spellcasting: profileSpellcastingStatistics(projected, activeSnapshot),
+    resistances: [...new Set([
+      ...(hasPsychicDefenses(character) ? ['psychic'] : []),
+      ...(activeSnapshot.resistances ?? traits.resistances ?? []),
+      ...(activeUmbral(character, combat) ? UMBRAL_RESISTANCES : []),
+    ])],
+    visions: shadowVisions(character, activeSnapshot.visions ?? traits.visions ?? []),
+    capabilities: original.derived?.snapshot.capabilities ?? traits.capabilities,
+  };
+  const combatStats = bardCombatStats(character, combat);
+  const originFlight = fleshSpeed(character, combat, 'flight') ?? divineFlightSpeed(character, combat) ?? dragonFlightSpeed(character, combat) ?? windSoulFlight(character, combat);
+  const surgeFlight = surgeFlightSpeed(character, combat);
+  const flight = originFlight === null ? surgeFlight : surgeFlight === null ? originFlight : Math.max(originFlight, surgeFlight);
   const baseActions = buildCombatActions(character);
   const actions = [...combat.presets.map(preset => resolvePreset(preset, baseActions, character)), ...baseActions];
   const clericLevel = classLevel(character, 'cleric');
@@ -336,27 +386,28 @@ desktopRouter.get('/combat/:id', async (req, res) => {
     ...actions.filter(action => combat.favorites.includes(action.id)).map(action => action.id),
     ...recommendCombatActions(actions, character).map(action => action.id),
   ])].slice(0, 8);
+  const fog = activeSurgeFog(combat);
+  const sightSourceId = surge?.seeInvisible && surgeSightAvailable(character, combat, surge.seeInvisible.sourceId)
+    ? surge.seeInvisible.sourceId : undefined;
   const spells = actions.filter(action => action.spell).map(action => {
     const spell = action.spell!;
     const sources = castingSources(character, spell);
     const materialRequirement = artificerMaterialRequirement({ material: spell.material ?? null });
+    const quick = quickSpellOptions(character, action);
+    const save = spellSavingThrow(spell);
+    const visibleTarget = requiresVisibleSpellTargets(spell);
     return {
       ...action, spellId: spell.spell_id, sources,
-      prepared: Boolean(spell.is_always_prepared || (spell.level ?? 0) > 0 && (
-        sources.includes('wizard') && isWizardPrepared(character, spell.spell_id) ||
-        sources.includes('artificer') && isArtificerPrepared(character, spell.spell_id) ||
-        (!sources.length || sources.some(source => source !== 'wizard' && source !== 'artificer')) && spell.is_prepared
-      )),
-      prepSources: (spell.level ?? 0) > 0 ? [
-        ...(sources.includes('wizard') && !spell.is_always_prepared && !isSignatureSpell(character, spell.spell_id) &&
-          wizardBookSpell(character, spell.spell_id) ? ['wizard'] : []),
-        ...(sources.includes('artificer') && !artificerAlwaysPrepared(character).includes(spell.spell_id) ? ['artificer'] : []),
-      ] : [],
-      summary: summarize(action), defaultSlotId: quickSpellOptions(character, action)?.defaultSlot?.id,
+      summary: summarize(action), defaultSlotId: quick?.defaultSlot?.id,
+      quickSlotIds: quick?.slots.map(slot => slot.id) ?? null,
       slots: spell.level ? combatSpellMethods(character, spell.spell_id, spell.level).map(slot => ({
         ...describeSlot(slot), twinIssue: twinEligibility(spell, slot.level, character.level),
       })) : [],
-      save: spellSavingThrow(spell),
+      save,
+      targetVisibility: {
+        visibleTarget, fogRequired: visibleTarget && fog.length > 0,
+        surgeSave: Boolean(save && (surge?.nextSave?.seconds ?? 0) > 0),
+      },
       twinIssue: twinEligibility(spell, spell.level ?? 0, character.level),
       materialRequirement,
       psionicMaterial: psionicMaterialRequirement(spell),
@@ -375,11 +426,9 @@ desktopRouter.get('/combat/:id', async (req, res) => {
       defaultTargetsEn: tableSpellTargets(character, spell, false),
     };
   });
-  const savingThrowIds = new Set([
-    ...combat.classState.spellSaves.flatMap(session => session.targets.flatMap(target => target.saves.map(save => save.id))),
-    ...combat.classState.concentrationChecks.flatMap(check => check.rollIds),
-  ]);
-  res.json({
+  const casts = combatSpellCasts(combat);
+  const armor = armorEffects(character);
+  return {
     actions: actions.filter(action => !action.spell).map(action => ({
       ...action, classId: action.classAbility ? classCombatProfiles[action.classAbility].classId : undefined,
       summary: summarize(action), usable: canUseCombatAction(action, character),
@@ -387,9 +436,22 @@ desktopRouter.get('/combat/:id', async (req, res) => {
     })), spells,
     presets: combat.presets, favorites: combat.favorites, suggestedActions,
     resources: combatSlots(character, 1, combat).map(describeSlot),
-    spellbook: desktopSpellbook(character),
+    sorceryPointUses: Object.fromEntries(Object.entries(sorceryPointUseGroups(character, baseActions))
+      .map(([group, choices]) => [group, choices.map(action => action.id)])),
+    spellbook: desktopSpellbook(original),
     rest: desktopRest(original),
-    vitals: {hp: character.current_hp, maxHp: character.max_hp, tempHp: character.temp_hp, life: character.life_status},
+    vitals: {
+      hp: character.current_hp, maxHp: character.max_hp, tempHp: character.temp_hp, life: character.life_status,
+      armorClass: combatStats.armorClass, speed: combatStats.speed,
+      initiative: character.derived?.snapshot.initiative ?? parseCombatJson<{initiative?: number}>(character.computed_snapshot_json, {}).initiative,
+      fly: flight, swim: fleshSpeed(character, combat, 'swim'),
+    },
+    profileProjection,
+    armorNotice: {
+      spellIssue: armorSpellIssue(character, true),
+      spellIssueEn: armorSpellIssue(character),
+      stealth: armor.stealth.map(({name, nameEn}) => ({name, nameEn})),
+    },
     movement: desktopMovement(character, combat),
     speedEffects: desktopSpeedEffects(character, combat),
     selfEffects: {
@@ -439,6 +501,10 @@ desktopRouter.get('/combat/:id', async (req, res) => {
     metamagic: knownCastMetamagic(character).map(id => ({ id, ...castMetamagicProfiles[id] })),
     spellCasting: {
       doorDefense,
+      targetVisibility: {
+        observerId: character.id, revision: character.revision, fog, sightSourceId,
+        canSee: !conditions.has('blinded') && !conditions.has('unconscious'),
+      },
       focus: artificerFocusOptions(character, combat),
       inventory: character.inventory.flatMap((item, index) => item.quantity > 0 ? [{
         itemKey: inventoryItemKey(item, index), name: inventoryItemLabel(character.inventory, inventoryItemKey(item, index), true),
@@ -529,9 +595,7 @@ desktopRouter.get('/combat/:id', async (req, res) => {
           ready: !cannotAct(character, combat) && !isSurprised(combat) && !selfConfusionActive(combat) &&
             !combat.classState.reactionUsed && !conditions.has('blinded') && !combat.classState.polymorph,
           observerId: character.id, revision: character.revision,
-          fog: activeSurgeFog(combat),
-          sightSourceId: surge?.seeInvisible && surgeSightAvailable(character, combat, surge.seeInvisible.sourceId)
-            ? surge.seeInvisible.sourceId : undefined,
+          fog, sightSourceId,
         },
         actionSources: sorcererActionSources,
         cavalcade: sorcerer.cavalcade || ownsSorcererOriginFeature(character, 'clockwork-soul', 18, CLOCKWORK_CAVALCADE) ? {
@@ -581,7 +645,7 @@ desktopRouter.get('/combat/:id', async (req, res) => {
           points: resources[SORCERY_POINTS], recovery: resources[UNEARTHLY_RECOVERY],
           dragonWings: combat.classState.sorcerer.dragonWings, wings: combat.classState.sorcerer.wings,
           dragonSpeed: dragonFlightSpeed(character, combat), divineSpeed: divineFlightSpeed(character, combat),
-          armor: armorEffects(character).worn.filter(item => item.kind !== 'shield').map(({key, name}) => ({key, name})),
+          armor: armor.worn.filter(item => item.kind !== 'shield').map(({key, name}) => ({key, name})),
           windSoul: combat.classState.sorcerer.windSoul, windSpeed: windSoulFlight(character, combat),
           windLimit: Math.max(0, 3 + combatAbilityModifier(character, 'cha')),
           stormGuide: combat.classState.sorcerer.stormGuide, bastion: combat.classState.sorcerer.bastion,
@@ -723,12 +787,7 @@ desktopRouter.get('/combat/:id', async (req, res) => {
           ? [{id: FAVORED_FOE, name: '宿怨', nameEn: 'Favored Foe'}] : []),
       ],
     },
-    activity: {
-      notes: combat.notes ?? [],
-      events: combat.classState.events.map(event => ({...event, savingThrow: savingThrowIds.has(event.id) ||
-        /豁免/.test(event.name) || /\b(?:saving throw|save)\b/i.test(event.nameEn),
-      })),
-    },
+    activity: combatTimelineEntries(combat, casts),
     mindSharpener: desktopMindSharpener(character, combat, concentrationCheck),
     concentrationCheck: concentrationCheck ? {
       ...concentrationCheck, pending: !!pendingCheck, focusName: character.spells.find(spell => spell.spell_id === concentrationCheck.focus)?.name_zh,
@@ -756,16 +815,26 @@ desktopRouter.get('/combat/:id', async (req, res) => {
         ...wizardPreparationReview(character, combat), rests: wizard.rests, open: wizard.rests !== wizard.preparedRest,
         spells: character.spells.filter(spell => wizardBookSpell(character, spell.spell_id) &&
           (spell.level ?? 0) <= Math.ceil(wizardLevel / 2)),
-        selected: character.spells.filter(spell => (spell.level ?? 0) > 0 && isWizardPrepared(character, spell.spell_id)).map(spell => spell.spell_id),
+        selected: wizard.prepared ?? character.spells.filter(spell => (spell.level ?? 0) > 0 &&
+          isWizardPrepared(character, spell.spell_id)).map(spell => spell.spell_id),
+        always: character.spells.filter(spell => spell.is_always_prepared ||
+          isSignatureSpell(character, spell.spell_id)).map(spell => spell.spell_id),
       } : undefined,
       artificer: classLevel(character, 'artificer') ? {
         ...artificerPreparationReview(character, combat), rests: artificer.rests, open: artificer.open,
         spells: readSpellList({ classId: 'artificer' }).filter(row => Number(row.level) > 0 && Number(row.level) <= artificerSpellLevel(character)),
         selected: artificerPreparedList(character, combat), always: artificerAlwaysPrepared(character),
+        maxLevel: artificerSpellLevel(character), last: artificer.last,
       } : undefined,
     },
-    casts: combatSpellCasts(combat).map(cast => desktopSpellSettlement(character, combat, cast)),
-  });
+    casts: casts.map(cast => desktopSpellSettlement(character, combat, cast)),
+  };
+}
+
+desktopRouter.get('/combat/:id', async (req, res) => {
+  const original = await withCharacterDerivation(loadCharacterRecord(getCharactersDb(), Number(req.params.id)));
+  if (!original) { res.status(404).json({ error: '找不到角色' }); return; }
+  res.json(desktopCombatView(original));
 });
 
 desktopRouter.post('/combat/:id/ability-check-plan', async (req, res) => {
@@ -783,6 +852,23 @@ desktopRouter.post('/combat/:id/ability-check-plan', async (req, res) => {
   }
   try {
     res.json(abilityCheckPlan(character, combat, input.data));
+  } catch (error) {
+    if (!(error instanceof CharacterRuntimeError)) throw error;
+    res.status(400).json({error: error.message});
+  }
+});
+
+desktopRouter.post('/combat/:id/natural-damage-plan', async (req, res) => {
+  const original = await withCharacterDerivation(loadCharacterRecord(getCharactersDb(), Number(req.params.id)));
+  if (!original) { res.status(404).json({error: '找不到角色'}); return; }
+  if (req.body?.expectedRevision != null && req.body.expectedRevision !== original.revision) {
+    res.status(409).json({error: '角色状态已改变，请重新打开当前攻击。'}); return;
+  }
+  const input = desktopNaturalDamageInput.safeParse(req.body);
+  if (!input.success) { res.status(400).json({error: '攻击选项无效，请核对当前选择。'}); return; }
+  const character = manualActionCharacter(projectDruidCharacter(original));
+  try {
+    res.json(desktopNaturalDamage(character, readCombatState(character.combat_state_json), input.data));
   } catch (error) {
     if (!(error instanceof CharacterRuntimeError)) throw error;
     res.status(400).json({error: error.message});

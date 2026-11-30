@@ -192,12 +192,16 @@ assert.equal(combatStateSchema.parse({ ...extended.combat, classState: { ...exte
  const owner=c(20,opts,{combat_state_json:JSON.stringify(pending)});
  owner.resolve(cast('fire-bolt'));assert.equal(owner.combat.classState.sorcerer.surge!.nextSave!.seconds,60);next(owner);
  assert.throws(()=>owner.resolve(cast('thunderwave')));assert.ok(owner.combat.classState.sorcerer.surge!.nextSave!.seconds>0);
- owner.resolve({ability:'cast-spell',spellId:'thunderwave',pool:'regular',slotLevel:1,targets:{targets:[{name:'Target A',metamagic:false},{name:'Target B',metamagic:false}],eligibleTargets:true,carefulSavesNow:false,targetNotCharmer:true}});
+ owner.resolve({ability:'cast-spell',spellId:'thunderwave',pool:'regular',slotLevel:1,targets:{targets:[{name:'Target A',metamagic:false},{name:'Target B',metamagic:false},{name:'Target C',metamagic:false}],eligibleTargets:true,carefulSavesNow:false,targetNotCharmer:true}});
  const receipt=owner.combat.classState.spellCasts[0];assert.equal(receipt.surgeSaveId,sourceId);assert.equal(owner.combat.classState.sorcerer.surge!.nextSave!.seconds,0);
  const save={ability:'spell-target-save' as const,castId:receipt.id,index:0,number:1,saveAbility:'con' as const,result:'roll' as const,rolls:[3,18]};
  owner.resolve(save);let session=owner.combat.classState.spellSaves.at(-1)!;assert.equal(session.targets[0].saves[0].mode,'disadvantage');assert.equal(session.targets[0].saves[0].total,3);
  owner.resolve({...save,index:1,advantage:true,rolls:[12]});session=owner.combat.classState.spellSaves.at(-1)!;assert.equal(session.targets[1].saves[0].mode,'normal');
- owner.resolve({ability:'spell-save-applied',castId:receipt.id,index:0,saveId:session.targets[0].saves[0].id});owner.resolve({ability:'wild-surge-time',seconds:60,elapsedInGame:true});owner.resolve({...save,number:2});assert.equal(owner.combat.classState.spellSaves.at(-1)!.targets[0].saves[1].mode,'disadvantage');
+ owner.resolve({ ability: 'spell-save-applied', castId: receipt.id, index: 0, saveId: session.targets[0].saves[0].id });
+ owner.resolve({ ability: 'wild-surge-time', seconds: 60, elapsedInGame: true });
+ assert.throws(() => owner.resolve({ ...save, number: 2 }), /Each target saves only once/);
+ owner.resolve({ ...save, index: 2 });
+ assert.equal(owner.combat.classState.spellSaves.at(-1)!.targets[2].saves[0].mode, 'disadvantage');
  next(owner);owner.resolve(cast('thunderwave',undefined,1));assert.equal(owner.combat.classState.spellCasts[0].surgeSaveId,undefined);
  const expired=c(20,opts,{combat_state_json:JSON.stringify(pending)});expired.resolve({ability:'wild-surge-time',seconds:60,elapsedInGame:true});expired.resolve(cast('thunderwave',undefined,1));assert.equal(expired.combat.classState.spellCasts[0].surgeSaveId,undefined);
 }

@@ -4,6 +4,7 @@ import {
   attachRuleRelations,
   attachRuleRelationsToAll,
 } from '../rule-relations.js';
+import { subraceOverrides } from '../../src/engine/ancestry.js';
 
 const router = Router();
 
@@ -30,8 +31,7 @@ router.get('/', (_req, res) => {
   // Attach subraces to each race
   for (const race of races) {
     const subraces = queryAll(db,
-      `SELECT id, index_key, source, name_en, name_zh, ability_bonuses_json, traits_json
-       FROM subraces WHERE race_id = ?`,
+      `SELECT * FROM subraces WHERE race_id = ?`,
       [race.id as string]
     );
     race.subraces = subraces;
@@ -64,6 +64,7 @@ router.get('/:id', (req, res) => {
   );
   for (const subrace of race.subraces as Record<string, unknown>[]) {
     attachRuleRelations(db, subrace, 'subrace');
+    const replaced = subraceOverrides(subrace).replaceTraits ?? [];
     subrace.traits = attachRuleRelationsToAll(
       db,
       queryAll(db, `
@@ -74,7 +75,7 @@ router.get('/:id', (req, res) => {
         WHERE l.race_id = ? OR l.subrace_id = ?
         GROUP BY rt.id
         ORDER BY inherited DESC, MIN(l.display_order), rt.id
-      `, [req.params.id, req.params.id, subrace.id]),
+      `, [req.params.id, req.params.id, subrace.id]).filter(trait => !replaced.includes(String(trait.id))),
       'race_trait',
     );
   }

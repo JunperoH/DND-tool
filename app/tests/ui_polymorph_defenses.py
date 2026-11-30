@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -48,9 +48,15 @@ try:
    exported=api(f'/characters/{original}/export');body=json.loads(exported['character']['combat_state_json']);body['classState']['polymorph']=state(sheep)['classState']['polymorph'];exported['character']['combat_state_json']=json.dumps(body);id=api('/characters/import','POST',exported)['id'];ids.append(id)
    before=record(id);page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    panel=page.get_by_test_id('damage-modifiers');ready(panel.locator(':scope > summary')).click();ready(panel.get_by_label('Damage type' if en else '伤害类型',exact=True)).select_option('fire');ready(panel.get_by_label('Other resistance' if en else '其他抗性',exact=True)).check()
-   ready(panel.get_by_test_id('bastion-damage-count')).select_option('2');dice=panel.get_by_test_id('bastion-damage-rolls');ready(page.get_by_test_id('hp-amount')).fill('20');button=page.get_by_test_id('take-damage')
-   ready(dice).fill('3');expect(ready(button, interact=False)).to_be_disabled();ready(dice).fill('9 4');expect(ready(button, interact=False)).to_be_disabled();ready(dice).fill('3 4');expect(ready(button, interact=False)).to_be_enabled()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
+   ready(panel.get_by_test_id('bastion-damage-count')).select_option('2');ready(page.get_by_test_id('hp-amount')).fill('20');button=page.get_by_test_id('take-damage')
+   expect(ready(button, interact=False)).to_be_enabled()
+   for invalid in [[3],[9,4]]:
+    with action_dice(page,invalid,selection_key='bastion'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+     ready(button).click()
+    assert response.value.status==400,response.value.text()
+    assert record(id)['revision']==before['revision']
+   with action_dice(page,[3,4],selection_key='bastion'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    ready(button).click()
    assert response.value.status==200,response.value.text()
    after=record(id);c=state(id);assert after['current_hp']==20 and after['temp_hp']==0 and c['classState'].get('polymorph') is None and c['classState']['sorcerer']['bastion']['remaining']==1
    assert after['feature_resources_json']==before['feature_resources_json'] and not c['classState']['reactionUsed'];expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('20');overflow(page)

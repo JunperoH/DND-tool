@@ -10,9 +10,10 @@ function data(spell: SpellDamageSource): Record<string, unknown> {
 }
 // These tables describe only one part of a staged, optional, or mixed-type effect.
 const manualEffects = new Set(['acid-arrow', 'magic-missile', 'feeblemind', 'flame-strike', 'freezing-sphere']);
+const supplementalDamage = new Set(['ravenous-void', 'reality-break']);
 /** Missing automation still offers a cast-bound damage log; incidental damage triggers do not. */
 export function hasSpellDamage(spell: SpellDamageSource) {
-  if (spellRollDefinitions[spellId(spell)]) return true;
+  if (spellRollDefinitions[spellId(spell)] || supplementalDamage.has(spellId(spell))) return true;
   const damage = data(spell);
   if (damage.damage_type && (damage.damage_at_slot_level || damage.damage_at_character_level)) return true;
   const description = spell.desc_en ?? '';

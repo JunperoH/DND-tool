@@ -10,58 +10,13 @@ import {
 } from '@/stores/character-creation';
 import {
   EXPANSION_RULE_SOURCES,
+  EXPANSION_SOURCE_DETAILS,
   ruleSourceLabel,
   type ExpansionRuleSource,
 } from '@/lib/source-labels';
 
-const SOURCE_DETAILS: Record<ExpansionRuleSource, {
-  shortName: string;
-  year: string;
-  summary: string;
-}> = {
-  xgte2017: {
-    shortName: 'XGtE',
-    year: '2017',
-    summary: '子职、专长与法术',
-  },
-  tcoe2020: {
-    shortName: 'TCoE',
-    year: '2020',
-    summary: '奇械师、子职与可选规则',
-  },
-  mtof2018: {
-    shortName: 'MToF',
-    year: '2018',
-    summary: '亚种、血脉与专长',
-  },
-  vgm2016: {
-    shortName: 'VGM',
-    year: '2016',
-    summary: '怪物种族与亚种',
-  },
-  motm2022: {
-    shortName: 'MotM',
-    year: '2022',
-    summary: '多元宇宙可玩种族',
-  },
-  ftod2021: {
-    shortName: 'FToD',
-    year: '2021',
-    summary: '龙裔、子职、专长与法术',
-  },
-  gotg2023: {
-    shortName: 'GotG',
-    year: '2023',
-    summary: '巨人主题背景、专长与子职',
-  },
-  scag2015: { shortName: 'SCAG', year: '2015', summary: '子职、亚种和背景' },
-  egw2020: { shortName: 'EGW', year: '2020', summary: '子职、种族和时空魔法' },
-  scc2021: { shortName: 'SCC', year: '2021', summary: '学院背景、专长与法术' },
-  dmg2014: { shortName: 'DMG', year: '2014', summary: '死亡领域与破誓者' },
-};
-
 export default function RulesSetupStep() {
-  const { tx } = useEarlyStepLocale();
+  const { tx, isZh } = useEarlyStepLocale();
   const { t } = useTranslation();
   const [pendingSources, setPendingSources] = useState<ExpansionRuleSource[] | null>(null);
   const sourceTrigger = useRef<HTMLButtonElement | null>(null);
@@ -167,7 +122,7 @@ export default function RulesSetupStep() {
 
       <div className="grid gap-3 sm:grid-cols-2">
         {EXPANSION_RULE_SOURCES.map((source) => {
-          const detail = SOURCE_DETAILS[source];
+          const detail = EXPANSION_SOURCE_DETAILS[source];
           const enabled = enabledSet.has(source);
           return (
             <button
@@ -201,7 +156,7 @@ export default function RulesSetupStep() {
                   <Badge variant="outline">{detail.shortName}</Badge>
                 </span>
                 <span className="mt-2 block text-xs text-muted-foreground">
-                  {detail.year} · {tx(detail.summary)}
+                  {detail.year} · {isZh ? detail.summary : detail.summaryEn}
                 </span>
               </span>
             </button>

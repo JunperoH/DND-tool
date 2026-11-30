@@ -87,7 +87,7 @@ function normalizeRuleGrant(grant: RuleGrantData): NormalizedGrant | null {
     const id = ruleSlug(strip('ID_RACIAL_TRAIT_'));
     return { category: 'feature', id: aliases[id] ?? id };
   }
-  if (type === 'class_feature') return { category: 'feature', id: raw };
+  if (type === 'class_feature' || type === 'feat') return { category: 'feature', id: raw };
   if (type === 'archetype feature') {
     return { category: 'feature_marker', id: ruleSlug(raw) };
   }
@@ -172,6 +172,7 @@ function grantTargetExists(
     languages: Set<string>;
     raceTraits: Set<string>;
     classFeatures: Set<string>;
+    feats: Set<string>;
     skills: Set<string>;
     equipment: Set<string>;
   },
@@ -183,6 +184,7 @@ function grantTargetExists(
     case 'language':
       return lookups.languages.has(normalized.id);
     case 'feature':
+      if (grant.granted_type === 'feat') return lookups.feats.has(normalized.id);
       return grant.granted_type === 'class_feature'
         ? lookups.classFeatures.has(normalized.id)
         : lookups.raceTraits.has(normalized.id);
@@ -233,6 +235,7 @@ export function auditRuleDatabase(db: Database): RuleDatabaseAudit {
     languages: entityIds(db, 'languages'),
     raceTraits: entityIds(db, 'race_traits'),
     classFeatures: entityIds(db, 'class_features'),
+    feats: entityIds(db, 'feats'),
     skills: entityIds(db, 'skills'),
     equipment: entityIds(db, 'equipment'),
   };

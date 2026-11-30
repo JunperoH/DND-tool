@@ -4,8 +4,9 @@ import { getRuleLabels } from '../rule-labels.js';
 import { auditRuleDatabase } from '../rule-diagnostics.js';
 import { getWildShapeForms } from '../wild-shape-catalog.js';
 import { adventuringGearSubgroups } from '../../shared/rule-reference.js';
-import type { RuleReferenceIndexEntry } from '../../shared/rule-reference.js';
+import type { RuleReferenceDetail, RuleReferenceIndexEntry } from '../../shared/rule-reference.js';
 import { ruleDirectoryPath } from '../../src/lib/rule-reference-directory.js';
+import { ruleReferencePresentation } from '../../src/lib/rule-reference-presentation.js';
 import { RULE_SOURCE_LABELS, RULE_SOURCE_LABELS_EN } from '../../src/lib/source-labels.js';
 
 const router = Router();
@@ -72,6 +73,8 @@ router.get('/reference/:kind/:id', (req, res) => {
   const entry = Object.entries(references).find(([key]) => key === kind);
   if (!entry || !tableExists(entry[1].table)) { res.sendStatus(404); return; }
   const [, fields] = entry;
+  const localizedMonster = kind === 'monster' && queryOne(getDnd5eDb(),
+    "SELECT 1 FROM pragma_table_info('monsters') WHERE name='stat_block_zh_json'") ? ', stat_block_zh_json' : '';
   const magic = kind === 'equipment' && tableExists('magic_item_rules')
     ? ', (SELECT rarity FROM magic_item_rules WHERE equipment_id=rule.id) AS rarity,'
       + ' (SELECT attunement FROM magic_item_rules WHERE equipment_id=rule.id) AS attunement,'
@@ -79,11 +82,16 @@ router.get('/reference/:kind/:id', (req, res) => {
       + ' (SELECT recharge FROM magic_item_rules WHERE equipment_id=rule.id) AS recharge'
     : '';
   const detail = queryOne(getDnd5eDb(), `
-    SELECT ? AS kind, id, name_zh, name_en, ${fields.source} AS source, ${fields.level} AS level, ${fields.detail}${magic}
+    SELECT ? AS kind, id, name_zh, name_en, ${fields.source} AS source, ${fields.level} AS level, ${fields.detail}${magic}${localizedMonster}
     FROM ${fields.table} AS rule WHERE id = ?
   `, [kind, id]);
   if (!detail) { res.sendStatus(404); return; }
-  res.json(detail);
+  if (req.query.presentation !== '1') { res.json(detail); return; }
+  const rule = detail as unknown as RuleReferenceDetail;
+  res.json({ ...rule, presentation: {
+    zh: ruleReferencePresentation(rule, 'zh'),
+    en: ruleReferencePresentation(rule, 'en'),
+  } });
 });
 
 router.get('/wild-shape-forms', (_req, res) => {

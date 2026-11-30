@@ -54,6 +54,11 @@
 | `feature:arcane-archer--curving-shot--lvl7`<br>曲线射击 | 7 | arcane-archer | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:arcane-archer--magic-arrow--lvl7`<br>注魔箭矢 | 7 | arcane-archer | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:arcane-archer--ever-ready-shot--lvl15`<br>有箭无患 | 15 | arcane-archer | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:banneret--rallying-cry--lvl3`<br>振奋呼号 | 3 | banneret | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:banneret--royal-envoy--lvl7`<br>王室使节 | 7 | banneret | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:banneret--inspiring-surge--lvl10`<br>鼓舞如潮 | 10 | banneret | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:banneret--bulwark--lvl15`<br>坚定屏障 | 15 | banneret | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:banneret--inspiring-surge-improvement--lvl18`<br>鼓舞如潮提升 | 18 | banneret | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:battle-master--combat-superiority--lvl3`<br>卓越战技 | 3 | battle-master | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:battle-master--option--commander-strike`<br>指挥官奇袭 | 3 | battle-master | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:battle-master--option--disarming-attack`<br>缴械攻击 | 3 | battle-master | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
@@ -87,6 +92,12 @@
 | `feature:additional-fighting-style`<br>额外战斗风格 | 10 | champion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:superior-critical`<br>精通重击 | 15 | champion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:survivor`<br>求生者 | 18 | champion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:echo-knight--manifest-echo--lvl3`<br>显现回音 | 3 | echo-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:echo-knight--unleash-incarnation--lvl3`<br>释放化身 | 3 | echo-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:echo-knight--echo-avatar--lvl7`<br>回音化身 | 7 | echo-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:echo-knight--shadow-martyr--lvl10`<br>影之殉身 | 10 | echo-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:echo-knight--reclaim-potential--lvl15`<br>回收潜能 | 15 | echo-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:echo-knight--legion-of-one--lvl18`<br>一人成军 | 18 | echo-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:eldritch-knight--spellcasting--lvl3`<br>施法 | 3 | eldritch-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:eldritch-knight--weapon-bond--lvl3`<br>武器联结 | 3 | eldritch-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:eldritch-knight--war-magic--lvl7`<br>战争魔法 | 7 | eldritch-knight | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |

@@ -5,7 +5,7 @@ import { loadCharacterRecord } from '../server/character-store.js';
 import { createTrackedCharacterRecord as createCharacterRecord } from './tracked-fixture.js';
 import { queryOne, queryAll } from '../server/db.js';
 import { classCombatAbilityFor, classCombatCommandSchema, resolveClassCombat, type ClassCombatSelection, type CombatRules } from '../shared/class-combat.js';
-import { combatStateSchema, readCombatState } from '../shared/combat.js';
+import { combatStateSchema, readCombatState, type DicePreset } from '../shared/combat.js';
 import type { CharacterRuntimeState } from '../shared/character-runtime.js';
 import { DOMAIN_FEATURES as F } from '../shared/cleric-domain-effects.js';
 import { makePart, newPreset } from '../shared/combat-rolls.js';
@@ -17,7 +17,7 @@ import { buildCombatActions } from '../src/lib/combat-presets.js';
 const SQL = await initSqlJs();
 const db = new SQL.Database();
 db.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));
-const ruleDb = new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db', import.meta.url)));
+const ruleDb = new SQL.Database(readFileSync(process.env.DND5E_DB_PATH ?? new URL('../../data/generated/dnd5e.db', import.meta.url)));
 const rules: CombatRules = {
   spellClasses: (id) => queryAll(ruleDb, 'SELECT class_id FROM spell_classes WHERE spell_id = ?', [id]).map((row) => String(row.class_id)),
   equipment: (id) => queryOne(ruleDb, 'SELECT * FROM equipment WHERE id = ?', [id]) as unknown as EquipmentData | null,
@@ -58,7 +58,8 @@ function fixture(classes: Array<{ class_id: string; level: number }>, features: 
 
 type Fixture = ReturnType<typeof fixture>;
 const c = (level: number, features: string[], extra = {}) => fixture([{ class_id: 'cleric', level }], features, extra);
-const damage = (featureId: string, damageType: 'weapon' | 'radiant' | 'cold' | 'fire' | 'lightning' | 'thunder' | 'poison' | 'psychic' = 'radiant', extra = {}): ClassCombatSelection => ({
+type StrikeType = NonNullable<NonNullable<DicePreset['weaponOptions']>['divineStrike']>['damageType'];
+const damage = (featureId: string, damageType: StrikeType = 'radiant', extra = {}): ClassCombatSelection => ({
   ability: 'weapon-roll', weaponId: 'rapier', kind: 'damage', hit: true, divineStrikeCreature: true,
   options: { divineStrike: { featureId, damageType } }, ...extra,
 });
@@ -67,7 +68,7 @@ const used = (f: Fixture) => f.combat.classState.usedThisTurn.includes(DIVINE_ST
 assert.deepEqual(divineStrikeDomains.map((domain) => domain.featureId).sort(), queryAll(ruleDb, "SELECT id FROM class_features WHERE id LIKE '%divine-strike%'").map((entry) => String(entry.id)).sort(), 'every installed Divine Strike is covered');
 for (const domain of divineStrikeDomains) {
   const source = String(queryOne(ruleDb, 'SELECT description_en FROM class_features WHERE id=?', [domain.featureId])!.description_en);
-  const expectedTypes = source.includes('same type dealt by the weapon') ? ['weapon'] : ['radiant', 'cold', 'fire', 'lightning', 'thunder', 'poison', 'psychic'].filter((type) => new RegExp(`\\b${type}\\b`).test(source));
+  const expectedTypes = source.includes('same type dealt by the weapon') ? ['weapon'] : ['radiant', 'cold', 'fire', 'lightning', 'thunder', 'poison', 'psychic', 'necrotic'].filter((type) => new RegExp(`\\b${type}\\b`).test(source));
   assert.deepEqual([...domain.types].sort(), expectedTypes.sort(), 'damage types agree with the installed English rules');
   for (const level of [8, 13, 14, 20]) for (const type of domain.types) {
     const f = c(level, [domain.featureId]);
@@ -191,4 +192,4 @@ assert.throws(() => missile.resolve(returned), /own turn/);
 assert.equal(missile.runtime.featureResources['rule:monk:ki'].used, 0, 'failed return does not spend ki');
 assert.equal(missile.combat.classState.monk.missile!.weaponId, null, 'caught missile is still pending');
 db.close(); ruleDb.close();
-console.log('Divine Strike: all 8 domains, level boundaries, own-turn limit, source/type/creature gates, ranged/unarmed, critical combinations, typed maximization, Grave and attack sequences passed');
+console.log(`Divine Strike: all ${divineStrikeDomains.length} domains, level boundaries, own-turn limit, source/type/creature gates, ranged/unarmed, critical combinations, typed maximization, Grave and attack sequences passed`);

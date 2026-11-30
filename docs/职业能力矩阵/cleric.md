@@ -36,6 +36,17 @@
 | `feature:channel-divinity-3-rest`<br>引导神力 | 18 | 基础／共享 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:cleric-ability-score-improvement-5`<br>属性值提升 | 19 | 基础／共享 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:divine-intervention-improvement`<br>神迹干预改进 | 20 | 基础／共享 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:arcana--arcane-initiate--lvl1`<br>奥术启蒙 | 1 | arcana | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:arcana--channel-divinity-arcane-abjuration--lvl2`<br>引导神力：奥术驱逐 | 2 | arcana | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:arcana--spell-breaker--lvl6`<br>破除法术 | 6 | arcana | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:arcana--potent-spellcasting--lvl8`<br>强力施法 | 8 | arcana | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:arcana--arcane-mastery--lvl17`<br>奥术精通 | 17 | arcana | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:death--bonus-proficiency--lvl1`<br>额外熟练 | 1 | death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:death--reaper--lvl1`<br>收割者 | 1 | death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:death--channel-divinity-touch-of-death--lvl2`<br>引导神力：死亡之触 | 2 | death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:death--inescapable-destruction--lvl6`<br>无可避免的毁灭 | 6 | death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:death--divine-strike--lvl8`<br>神圣打击 | 8 | death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:death--improved-reaper--lvl17`<br>精通收割者 | 17 | death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:forge--blessing-of-the-forge--lvl1`<br>锻造祝福 | 1 | forge | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:forge--bonus-proficiencies--lvl1`<br>附赠熟练项 | 1 | forge | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:forge--domain-spells--lvl1`<br>领域法术 | 1 | forge | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |

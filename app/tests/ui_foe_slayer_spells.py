@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """Inline Foe Slayer before/after rolls, using isolated actors in both languages."""
 import json
 import os
@@ -14,7 +14,7 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -45,36 +45,38 @@ try:
             row=page.get_by_test_id('combat-action-spell:thorn-whip')
             def start():
                 cast_button = ready(row.get_by_test_id('quick-cast-cantrip'))
-                prior_sessions = row.get_by_test_id('spell-roll-session').count()
+                prior_sessions=len(combat(id)['classState']['spellRolls'])
                 with page.expect_response(lambda response: '/actions' in response.url and response.request.method == 'POST') as response:
                     cast_button.click()
                 assert response.value.status == 200, response.value.text()
-                expect(row.get_by_test_id('spell-roll-session')).to_have_count(prior_sessions + 1)
-                inst=row.get_by_test_id('spell-roll-instance-0').first
-                ready(inst.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+                assert len(combat(id)['classState']['spellRolls'])==prior_sessions+1
+                inst=page.get_by_test_id('spell-cast-dialog').get_by_test_id('spell-roll-instance-0')
                 ready(inst.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Dragon')
-                ready(inst.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True)).fill('10')
                 return inst
             def enemy(container):
                 ready(container.get_by_label(l('屠灭众敌资格','Foe Slayer eligibility'),exact=True)).select_option('enemy')
                 ready(container.get_by_label(l('屠灭目标生物类型','Foe Slayer target type'),exact=True)).select_option('dragon')
+            def roll_attack(inst):
+                with action_dice(page,[10]):
+                    ready(inst.get_by_test_id('spell-roll-attack')).click()
             def roll_damage(inst):
                 ready(inst.get_by_test_id('spell-outcome-hit')).click()
-                ready(inst.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True)).fill('2,2,2,2')
-                ready(inst.get_by_test_id('spell-roll-damage')).click();expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('8')
-            inst=start();enemy(inst.get_by_test_id('spell-foe-slayer-before'));ready(inst.get_by_test_id('spell-roll-attack')).click()
+                with action_dice(page,[[2,2,2,2]]):
+                    ready(inst.get_by_test_id('spell-roll-damage')).click()
+                expect(inst.get_by_test_id('spell-damage-total')).to_have_text('8')
+            inst=start();enemy(inst.get_by_test_id('spell-foe-slayer-before'));roll_attack(inst)
             expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('24');expect(ready(inst.get_by_test_id('foe-slayer-receipt'), interact=False)).to_contain_text('+4');roll_damage(inst)
             ready(inst.get_by_test_id('spell-roll-applied')).click()
             next_turn(id);page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
-            inst=start();ready(inst.get_by_test_id('spell-roll-attack')).click();expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('20');ready(inst.get_by_test_id('spell-outcome-miss')).click()
+            inst=start();roll_attack(inst);expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('20');ready(inst.get_by_test_id('spell-outcome-miss')).click()
             aw=inst.get_by_test_id('foe-slayer-window-attack');enemy(aw);button=aw.get_by_role('button',name=l('追加屠灭众敌加值','Add Foe Slayer modifier'),exact=True);expect(ready(button, interact=False)).to_be_disabled()
             ready(aw.get_by_label(l('此结果的效果尚未应用','The effects of this result have not been applied'),exact=True)).check();before=record(id);ready(button).dblclick();expect(ready(inst.get_by_test_id('spell-attack-result'), interact=False)).to_contain_text('24');assert record(id)['revision']==before['revision']+1
             roll_damage(inst)
             next_turn(id);page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
-            inst=start();ready(inst.get_by_test_id('spell-roll-attack')).click();roll_damage(inst)
+            inst=start();roll_attack(inst);roll_damage(inst)
             dw=inst.get_by_test_id('foe-slayer-window-damage');enemy(dw);ready(dw.get_by_label(l('此结果的效果尚未应用','The effects of this result have not been applied'),exact=True)).check();ready(dw.get_by_role('button',name=l('追加屠灭众敌加值','Add Foe Slayer modifier'),exact=True)).click();expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('12')
             assert combat(id)['classState']['spellRolls'][-1]['instances'][0]['damage']['revision']==2
-            page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click();inst=row.get_by_test_id('spell-roll-instance-0').first;expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('12')
+            page.reload(wait_until='networkidle');inst=show_cast_record(page).get_by_test_id('spell-roll-instance-0');expect(ready(inst.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('12')
             ready(inst.get_by_test_id('spell-roll-applied')).click();assert combat(id)['classState']['spellRolls'][-1]['instances'][0]['damage']['applied']
             ready(inst.get_by_test_id('spell-damage-result')).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'foe-slayer-spells-{lang}.png'))
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth');assert not errors,errors;context.close()

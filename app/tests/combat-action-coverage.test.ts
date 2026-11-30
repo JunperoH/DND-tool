@@ -10,7 +10,7 @@ import { classCombatAbilityFor, classCombatProfiles } from '../shared/class-comb
 import { isInfusionId } from '../server/infusion-learning.js';
 
 const SQL = await initSqlJs();
-const rules = new SQL.Database(readFileSync(new URL('../../data/generated/dnd5e.db', import.meta.url)));
+const rules = new SQL.Database(readFileSync(process.env.DND5E_DB_PATH ?? new URL('../../data/generated/dnd5e.db', import.meta.url)));
 const characters = new SQL.Database();
 characters.run(readFileSync(new URL('../schema/characters_schema.sql', import.meta.url), 'utf8'));
 const features = rules.exec('SELECT id,class_id FROM class_features ORDER BY class_id,id')[0].values;

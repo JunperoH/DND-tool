@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Monk actions resolve without opening the rules dialog, on isolated characters."""
 import json
 import os
@@ -55,10 +55,9 @@ try:
         page.reload(wait_until='networkidle')
         ready(card.get_by_label('激励用途', exact=True)).select_option('attack')
         ready(card.get_by_label('原掷骰／治疗合计', exact=True)).fill('12')
-        ready(card.get_by_label('使用实体激励骰', exact=True)).check()
-        ready(card.get_by_label('激励骰点', exact=True)).fill('7')
         ready(card.get_by_label('目标选择现在使用，尚未宣布成败', exact=True)).check()
-        ready(card.get_by_role('button', name='使用这颗激励骰', exact=True)).dblclick()
+        with action_dice(page,7,field='roll'):
+            ready(card.get_by_role('button', name='使用这颗激励骰', exact=True)).dblclick()
         expect(card).to_have_count(0)
         expect(ready(page.get_by_test_id('bard-effects').get_by_role('status'), interact=False)).to_contain_text('19')
         assert used(bard) == 1
@@ -78,24 +77,29 @@ try:
         api(f'/characters/{bard}/actions', 'POST', {'type':'takeDamage', 'amount':30})
         page.reload(wait_until='networkidle')
         ready(page.get_by_test_id('class-controls-song-of-rest').get_by_role('link', name='自身治疗在短休中结算', exact=True)).click()
+        hit_dice=page.get_by_test_id('rest-controls').locator(':scope > details')
+        if hit_dice.get_attribute('open') is None:
+            hit_dice.locator(':scope > summary').click()
         hd = page.get_by_test_id('hit-dice-bard')
-        ready(hd.get_by_role('spinbutton')).fill('4')
-        ready(hd.get_by_role('button')).click()
+        with page.expect_response(lambda r:r.request.method=='POST' and r.request.post_data_json.get('type')=='spendHitDie') as die_response:
+            ready(hd.get_by_role('button')).click()
+        hit_die=die_response.value.request.post_data_json['roll']
+        assert 1<=hit_die<=8
         expect(ready(hd, interact=False)).to_contain_text('5/6')
         ready(page.get_by_test_id('short-rest')).click()
         song = page.get_by_test_id('song-of-rest-self')
         ready(song.get_by_role('checkbox')).check()
-        ready(song.get_by_role('spinbutton')).fill('6')
         ready(page.get_by_test_id('confirm-rest')).dblclick()
         expect(page.get_by_test_id('rest-preview')).not_to_be_visible()
-        assert api(f'/characters/{bard}')['current_hp'] == 82 and used(bard) == 0
+        healed_hp=api(f'/characters/{bard}')['current_hp']
+        assert 1<=healed_hp-72-hit_die<=6 and used(bard)==0
         ally_song = page.get_by_test_id('class-controls-song-of-rest')
         ready(ally_song.get_by_label('友方目标名称', exact=True)).fill('牧师队友')
-        ready(ally_song.get_by_role('spinbutton')).fill('3')
         ready(ally_song.get_by_role('checkbox')).check()
-        ready(ally_song.get_by_role('button')).click()
+        with action_dice(page,3,field='roll'):
+            ready(ally_song.get_by_role('button')).click()
         expect(ready(ally_song.get_by_role('status'), interact=False)).to_contain_text('额外恢复 3 HP')
-        assert api(f'/characters/{bard}')['current_hp'] == 82
+        assert api(f'/characters/{bard}')['current_hp'] == healed_hp
         ready(page.get_by_test_id('class-controls-bardic-inspiration')).scroll_into_view_if_needed()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         page.screenshot(path=str(artifacts / 'bard-actions-desktop.png'))
@@ -103,11 +107,10 @@ try:
         cutting = page.get_by_test_id('class-controls-cutting-words')
         ready(cutting.get_by_label('目标名称', exact=True)).fill('兽人')
         ready(cutting.get_by_label('原掷骰合计', exact=True)).fill('18')
-        ready(cutting.get_by_label('使用实体激励骰', exact=True)).check()
-        ready(cutting.get_by_label('激励骰点', exact=True)).fill('8')
         ready(cutting.get_by_label('已掷原骰，但尚未宣布成败或造成伤害', exact=True)).check()
         ready(cutting.get_by_label('60 尺内可见目标能听见我，且不免疫魅惑', exact=True)).check()
-        ready(cutting.get_by_test_id('resolve-class-action')).click()
+        with action_dice(page,8,field='roll'):
+            ready(cutting.get_by_test_id('resolve-class-action')).click()
         expect(ready(cutting.get_by_role('status'), interact=False)).to_contain_text('18 − 8 = 10')
         expect(ready(cutting.get_by_test_id('resolve-class-action'), interact=False)).to_be_disabled()
         assert state(lore)['classState']['reactionUsed']
@@ -121,10 +124,9 @@ try:
         card = page.get_by_test_id('inspiration-target')
         expect(card).to_have_count(1)
         ready(card.get_by_label('Original roll / healing total', exact=True)).fill('10')
-        ready(card.get_by_label('Use physical inspiration die', exact=True)).check()
-        ready(card.get_by_label('Inspiration die result', exact=True)).fill('2')
         ready(card.get_by_label('Target chooses to use it before success/failure is announced', exact=True)).check()
-        ready(card.get_by_role('button', name='Use this inspiration die', exact=True)).click()
+        with action_dice(page,2,field='roll'):
+            ready(card.get_by_role('button', name='Use this inspiration die', exact=True)).click()
         expect(ready(card.get_by_role('status'), interact=False)).to_contain_text('total 12')
         page.reload(wait_until='networkidle')
         expect(ready(card.get_by_role('status'), interact=False)).to_contain_text('total 12')

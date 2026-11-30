@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -64,8 +64,16 @@ try:
    turn(id);open_all(page,id,en);ready(panel.get_by_test_id('presence-start')).click();expect(ready(panel.get_by_test_id('presence-status'), interact=False)).to_contain_text('19')
    ready(panel.get_by_test_id('presence-name')).fill('Rolled guard');ready(panel.get_by_test_id('presence-add')).click();expect(panel.get_by_test_id('presence-target').locator('option')).to_have_count(3)
    rid=state(id)['classState']['sorcerer']['presence']['targets'][1]['id'];ready(panel.get_by_test_id('presence-target')).select_option(rid)
-   ready(panel.get_by_test_id('presence-input-mode')).select_option('physical');ready(panel.get_by_test_id('presence-advantage')).check();ready(panel.get_by_test_id('presence-bonus')).fill('-5');ready(panel.get_by_test_id('presence-dice')).fill('2');ready(panel.get_by_test_id('presence-confirm')).check();expect(ready(panel.get_by_test_id('presence-save'), interact=False)).to_be_disabled()
-   ready(panel.get_by_test_id('presence-dice')).fill('2 19');ready(panel.get_by_test_id('presence-note')).fill('Wisdom adjustment');ready(panel.get_by_test_id('presence-save')).click();expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('[2, 19]');expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('= 14')
+   ready(panel.get_by_test_id('presence-input-mode')).select_option('auto');ready(panel.get_by_test_id('presence-advantage')).check();ready(panel.get_by_test_id('presence-bonus')).fill('-5');ready(panel.get_by_test_id('presence-confirm')).check()
+   before=record(id);button=panel.get_by_test_id('presence-save')
+   with action_dice(page,[2]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as rejected:
+    ready(button).click()
+   assert rejected.value.status==400,rejected.value.text()
+   assert record(id)['revision']==before['revision']
+   ready(panel.get_by_test_id('presence-note')).fill('Wisdom adjustment')
+   with action_dice(page,[2,19]):
+    ready(button).click()
+   expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('[2, 19]');expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('= 14')
    ready(panel.get_by_test_id('presence-roll-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('draconic-presence-roll-en.png' if en else 'draconic-presence-roll-zh.png')))
    open_all(page,id,en);ready(panel.get_by_test_id('presence-target')).select_option(rid);expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('Wisdom adjustment')
    ready(panel.get_by_test_id('presence-bonus')).fill('-100');ready(panel.get_by_test_id('presence-confirm')).check();ready(panel.get_by_test_id('presence-save')).click();expect(ready(panel.get_by_test_id('presence-roll-receipt'), interact=False)).to_contain_text('modifier -100' if en else '修正 -100')

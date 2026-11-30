@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
@@ -13,7 +14,7 @@ const objects = (c: {combat_state_json: string}) => state(c).classState.artifice
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -21,13 +22,13 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 const features = [MAGICAL_TINKERING, 'artificer--infuse-item--lvl2', 'tcoe2020--artificer-infusion-enhanced-weapon'].map(feature_id => ({feature_id, name: feature_id}));
 async function create() {
   const response = await req('/characters', 'POST', {name: 'Magical Tinkering API', race_id: 'human', class_id: 'artificer', level: 3, max_hp: 30, current_hp: 30,
     ability_scores_json: '{"str":13,"dex":14,"con":14,"int":14,"wis":13,"cha":13}', _classes: [{class_id: 'artificer', level: 2}, {class_id: 'warlock', level: 1}], _features: features,
     _inventory: [{equipment_id: 'dagger', quantity: 3}, {equipment_id: 'thieves-tools', quantity: 1}, {equipment_id: 'smiths-tools', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); const c = await response.json(); ids.push(c.id); return c;
+  await assertHttpStatus(response, 201); const c = await response.json(); ids.push(c.id); return c;
 }
 try {
   let c = await create(); const id = c.id, tool = c.inventory[1].instance_id, dagger = c.inventory[0].instance_id;
@@ -84,7 +85,7 @@ try {
   await action(id, choice('Too small', {kind: 'light'}, [messageId]), 400);
   const kept = objects(c);
   const copies = [await req(`/characters/${id}/copy`, 'POST'), await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json())];
-  for (const response of copies) {assert.equal(response.status, 201, await response.clone().text()); const cloned = await response.json(); ids.push(cloned.id); assert.deepEqual(objects(await read(cloned.id)), kept);}
+  for (const response of copies) {await assertHttpStatus(response, 201); const cloned = await response.json(); ids.push(cloned.id); assert.deepEqual(objects(await read(cloned.id)), kept);}
   const forged = state(c); forged.classState.artificer.tinkering.objects = [];
   c = await patch(id, {combat_state_json: JSON.stringify(forged)}); assert.deepEqual(objects(c), kept);
   // An indefinite object survives loss of the class and its creator; another creature can still tap it.

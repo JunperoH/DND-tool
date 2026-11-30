@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import {dragonFlightSpeed} from '../shared/sorcerer-movement.js';
 import {armorEffects} from '../shared/armor-rules.js';
@@ -8,12 +9,12 @@ const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(trackedCreationBody(p, method, body))});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
-async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);assert.equal(r.status,status,await r.clone().text());const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json'])assert.equal(after[k],before[k],k);return {after,command};}
-async function create(level=14,extra={}){const r=await req('/characters','POST',{name:'Dragon Wings acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'draconic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'draconic',level}],_features:[{feature_id:'dragon-wings',name:'Dragon Wings'}],...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()},r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);const after=await read(id);if(status!==200)for(const k of ['revision','combat_state_json','feature_resources_json'])assert.equal(after[k],before[k],k);return {after,command};}
+async function create(level=14,extra={}){const r=await req('/characters','POST',{name:'Dragon Wings acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'draconic',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'draconic',level}],_features:[{feature_id:'dragon-wings',name:'Dragon Wings'}],...extra});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);return id;}
 const wing=(r:{combat_state_json:string})=>combat(r).classState.sorcerer.dragonWings;
 async function turn(id:number){await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});}
 const manifest={ability:'dragon-wings',manifest:true,bonusAvailable:true,clothing:'adapted'};
-async function patch(id:number,body:unknown){const r=await req(`/characters/${id}`,'PUT',body);assert.equal(r.status,200,await r.clone().text());return read(id);}
+async function patch(id:number,body:unknown){const r=await req(`/characters/${id}`,'PUT',body);await assertHttpStatus(r, 200);return read(id);}
 try{
  const id=await create();await act(id,{...manifest,clothing:undefined},400);
  const first=await act(id,manifest);assert.ok(wing(first.after));assert.equal(dragonFlightSpeed(first.after,combat(first.after)),30);

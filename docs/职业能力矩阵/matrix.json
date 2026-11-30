@@ -99,6 +99,12 @@
       "name_zh": "先祖守卫"
     },
     {
+      "id": "battlerager",
+      "class_id": "barbarian",
+      "name_en": "Path of the Battlerager",
+      "name_zh": "战狂道途"
+    },
+    {
       "id": "beast",
       "class_id": "barbarian",
       "name_en": "Path of the Beast",
@@ -181,6 +187,18 @@
       "class_id": "bard",
       "name_en": "College of Whispers",
       "name_zh": "低语学院"
+    },
+    {
+      "id": "arcana",
+      "class_id": "cleric",
+      "name_en": "Arcana Domain",
+      "name_zh": "奥秘领域"
+    },
+    {
+      "id": "death",
+      "class_id": "cleric",
+      "name_en": "Death Domain",
+      "name_zh": "死亡领域"
     },
     {
       "id": "forge",
@@ -303,6 +321,12 @@
       "name_zh": "魔射手"
     },
     {
+      "id": "banneret",
+      "class_id": "fighter",
+      "name_en": "Purple Dragon Knight (Banneret)",
+      "name_zh": "紫龙骑士"
+    },
+    {
       "id": "battle-master",
       "class_id": "fighter",
       "name_en": "Battle Master",
@@ -319,6 +343,12 @@
       "class_id": "fighter",
       "name_en": "Champion",
       "name_zh": "冠军勇士"
+    },
+    {
+      "id": "echo-knight",
+      "class_id": "fighter",
+      "name_en": "Echo Knight",
+      "name_zh": "回音骑士"
     },
     {
       "id": "eldritch-knight",
@@ -375,6 +405,12 @@
       "name_zh": "剑圣宗"
     },
     {
+      "id": "long-death",
+      "class_id": "monk",
+      "name_en": "Way of the Long Death",
+      "name_zh": "长死宗"
+    },
+    {
       "id": "mercy",
       "class_id": "monk",
       "name_en": "Way of Mercy",
@@ -411,6 +447,12 @@
       "name_zh": "征服之誓"
     },
     {
+      "id": "crown",
+      "class_id": "paladin",
+      "name_en": "Oath of the Crown",
+      "name_zh": "王冠之誓"
+    },
+    {
       "id": "devotion",
       "class_id": "paladin",
       "name_en": "Oath of Devotion",
@@ -421,6 +463,12 @@
       "class_id": "paladin",
       "name_en": "Oath of Glory",
       "name_zh": "荣耀之誓"
+    },
+    {
+      "id": "oathbreaker",
+      "class_id": "paladin",
+      "name_en": "Oathbreaker",
+      "name_zh": "破誓者"
     },
     {
       "id": "redemption",
@@ -627,6 +675,12 @@
       "name_zh": "咒剑士"
     },
     {
+      "id": "undying",
+      "class_id": "warlock",
+      "name_en": "The Undying",
+      "name_zh": "不朽宗主"
+    },
+    {
       "id": "abjuration",
       "class_id": "wizard",
       "name_en": "School of Abjuration",
@@ -637,6 +691,12 @@
       "class_id": "wizard",
       "name_en": "Bladesinging",
       "name_zh": "剑咏者"
+    },
+    {
+      "id": "chronurgy",
+      "class_id": "wizard",
+      "name_en": "Chronurgy Magic",
+      "name_zh": "时序魔法"
     },
     {
       "id": "conjuration",
@@ -661,6 +721,12 @@
       "class_id": "wizard",
       "name_en": "School of Evocation",
       "name_zh": "塑能学派"
+    },
+    {
+      "id": "graviturgy",
+      "class_id": "wizard",
+      "name_en": "Graviturgy Magic",
+      "name_zh": "重力魔法"
     },
     {
       "id": "illusion",
@@ -2686,7 +2752,7 @@
           },
           "dispatch": {
             "path": "app/shared/ability-checks.ts",
-            "anchor": "selection.tool ? resolveToolCheck(character, combat, attribute, selection.tool)",
+            "anchor": "const toolCheck = selection.tool ? resolveToolCheck(",
             "kind": "implementation"
           },
           "rules": {
@@ -7347,6 +7413,94 @@
       "review": null
     },
     {
+      "key": "feature:battlerager--battlerager-armor--lvl3",
+      "source_hash": "00341b35851d54f387cb0db3e4102c74f977a9ef30b7d0eea0475a16ba338399",
+      "source": {
+        "id": "battlerager--battlerager-armor--lvl3",
+        "index_key": "battlerager--battlerager-armor--lvl3",
+        "class_id": "barbarian",
+        "subclass_id": "battlerager",
+        "source": "scag2015",
+        "name_en": "Battlerager Armor",
+        "name_zh": "战狂护甲",
+        "level": 3,
+        "description_en": "While raging in spiked armor, make a 1d4 piercing melee attack as a bonus action. A successful grapple as part of the Attack action deals 3 piercing damage.",
+        "description_zh": "穿尖刺护甲狂暴时，可用附赠动作作一次 1d4 穿刺近战攻击。以攻击动作擒抱成功时造成 3 点穿刺伤害。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:battlerager--reckless-abandon--lvl6",
+      "source_hash": "f1085f876beb6f6ca6c36a6390a790a8c1805208cf3c821c0a1ce168dcb5e936",
+      "source": {
+        "id": "battlerager--reckless-abandon--lvl6",
+        "index_key": "battlerager--reckless-abandon--lvl6",
+        "class_id": "barbarian",
+        "subclass_id": "battlerager",
+        "source": "scag2015",
+        "name_en": "Reckless Abandon",
+        "name_zh": "鲁莽放纵",
+        "level": 6,
+        "description_en": "Using Reckless Attack while raging grants temporary HP equal to Constitution modifier, minimum 1.",
+        "description_zh": "狂暴中使用鲁莽攻击时获得等于体质调整值的临时生命，至少 1 点。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:battlerager--battlerager-charge--lvl10",
+      "source_hash": "bdaaf6032e0de4578ed2903ee16483940d51029b005d98c6aeaa8991958b1d66",
+      "source": {
+        "id": "battlerager--battlerager-charge--lvl10",
+        "index_key": "battlerager--battlerager-charge--lvl10",
+        "class_id": "barbarian",
+        "subclass_id": "battlerager",
+        "source": "scag2015",
+        "name_en": "Battlerager Charge",
+        "name_zh": "战狂冲锋",
+        "level": 10,
+        "description_en": "You can Dash as a bonus action while raging.",
+        "description_zh": "狂暴时可用附赠动作疾走。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:battlerager--spiked-retribution--lvl14",
+      "source_hash": "bacba4dcd4ba2ec119d0b1d40b5de086671d95d302838c79978bc1ae55dcf2c4",
+      "source": {
+        "id": "battlerager--spiked-retribution--lvl14",
+        "index_key": "battlerager--spiked-retribution--lvl14",
+        "class_id": "barbarian",
+        "subclass_id": "battlerager",
+        "source": "scag2015",
+        "name_en": "Spiked Retribution",
+        "name_zh": "尖刺反伤",
+        "level": 14,
+        "description_en": "A creature within 5 feet that hits you with a melee attack takes 3 piercing damage while you rage in spiked armor and are conscious.",
+        "description_zh": "穿尖刺护甲且狂暴时，5 尺内生物以近战攻击命中你，受到 3 点穿刺伤害。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
       "key": "feature:beast--form-of-the-beast--lvl3",
       "source_hash": "3f4e553e0859ba1d4d9b1d3959b8b1ac4966602b9b854115b16787a834a80d20",
       "source": {
@@ -11651,6 +11805,248 @@
         "is_optional": 0,
         "feature_type": "class",
         "url": "/api/2014/features/divine-intervention-improvement"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:arcana--arcane-initiate--lvl1",
+      "source_hash": "cedf5a535bfaf743942f5a733fbc0bf7aab5a73b25d691f8e23e7913e9ea8d18",
+      "source": {
+        "id": "arcana--arcane-initiate--lvl1",
+        "index_key": "arcana--arcane-initiate--lvl1",
+        "class_id": "cleric",
+        "subclass_id": "arcana",
+        "source": "scag2015",
+        "name_en": "Arcane Initiate",
+        "name_zh": "奥术启蒙",
+        "level": 1,
+        "description_en": "Gain Arcana proficiency and choose two wizard cantrips, which count as cleric cantrips for you.",
+        "description_zh": "获得奥秘熟练，从法师列表选择两个戏法，它们对你视为牧师戏法。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:arcana--channel-divinity-arcane-abjuration--lvl2",
+      "source_hash": "abe2f2260c2bdb1ad2fb37b54b488db3a35efb134f109dd45e87d7bbcbd13804",
+      "source": {
+        "id": "arcana--channel-divinity-arcane-abjuration--lvl2",
+        "index_key": "arcana--channel-divinity-arcane-abjuration--lvl2",
+        "class_id": "cleric",
+        "subclass_id": "arcana",
+        "source": "scag2015",
+        "name_en": "Channel Divinity: Arcane Abjuration",
+        "name_zh": "引导神力：奥术驱逐",
+        "level": 2,
+        "description_en": "Present your holy symbol. A celestial, elemental, fey or fiend within 30 feet that can see or hear you makes a Wisdom save. Failure turns it and can temporarily banish low-CR creatures.",
+        "description_zh": "展示圣徽，30 尺内能看见或听见你的一个天界、元素、精类或邪魔生物做感知豁免，失败被驱散，特定低 CR 生物可能暂时被放逐。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:arcana--spell-breaker--lvl6",
+      "source_hash": "c0dec7b953ebb23d39992cc407b41de429a87f54665bdb3482a92bc494a2dc65",
+      "source": {
+        "id": "arcana--spell-breaker--lvl6",
+        "index_key": "arcana--spell-breaker--lvl6",
+        "class_id": "cleric",
+        "subclass_id": "arcana",
+        "source": "scag2015",
+        "name_en": "Spell Breaker",
+        "name_zh": "破除法术",
+        "level": 6,
+        "description_en": "When a leveled spell heals an ally, you may end one spell on them of no higher level than the slot spent.",
+        "description_zh": "用一环或更高法术恢复盟友生命时，可结束其身上一个环级不高于所用法术位的法术。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:arcana--potent-spellcasting--lvl8",
+      "source_hash": "16fc953e2317e724f0068608dccc75df29ba44d4c2693261fb5fe7608f4f310b",
+      "source": {
+        "id": "arcana--potent-spellcasting--lvl8",
+        "index_key": "arcana--potent-spellcasting--lvl8",
+        "class_id": "cleric",
+        "subclass_id": "arcana",
+        "source": "scag2015",
+        "name_en": "Potent Spellcasting",
+        "name_zh": "强力施法",
+        "level": 8,
+        "description_en": "Add your Wisdom modifier to damage dealt by cleric cantrips.",
+        "description_zh": "牧师戏法的伤害加上感知调整值。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:arcana--arcane-mastery--lvl17",
+      "source_hash": "2585edf5c47179973c64d90c8eff01a4ea45c728bd66d298b101a61fc6a5bfdc",
+      "source": {
+        "id": "arcana--arcane-mastery--lvl17",
+        "index_key": "arcana--arcane-mastery--lvl17",
+        "class_id": "cleric",
+        "subclass_id": "arcana",
+        "source": "scag2015",
+        "name_en": "Arcane Mastery",
+        "name_zh": "奥术精通",
+        "level": 17,
+        "description_en": "Choose one wizard spell each of levels 6, 7, 8 and 9. They become domain spells.",
+        "description_zh": "从法师法术表各选一个六、七、八、九环法术，成为领域法术。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:death--bonus-proficiency--lvl1",
+      "source_hash": "79e2500aab525027941df61adf855e30b4f127a95c4421f69ffa84253c066f79",
+      "source": {
+        "id": "death--bonus-proficiency--lvl1",
+        "index_key": "death--bonus-proficiency--lvl1",
+        "class_id": "cleric",
+        "subclass_id": "death",
+        "source": "dmg2014",
+        "name_en": "Bonus Proficiency",
+        "name_zh": "额外熟练",
+        "level": 1,
+        "description_en": "Gain martial weapon proficiency.",
+        "description_zh": "获得军用武器熟练。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:death--reaper--lvl1",
+      "source_hash": "91152164209fbadbae151320c0756dd06904da72a03f1362ed0e24caa8f49237",
+      "source": {
+        "id": "death--reaper--lvl1",
+        "index_key": "death--reaper--lvl1",
+        "class_id": "cleric",
+        "subclass_id": "death",
+        "source": "dmg2014",
+        "name_en": "Reaper",
+        "name_zh": "收割者",
+        "level": 1,
+        "description_en": "Learn a necromancy cantrip from any spell list. Single-target necromancy cantrips can affect two targets next to each other.",
+        "description_zh": "从任意法术表学会一个死灵戏法。通常只指定单一生物的死灵戏法可影响彼此相距五尺内的两个目标。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:death--channel-divinity-touch-of-death--lvl2",
+      "source_hash": "6044a2da94b0001fe586a2c87ee1ae1bcaae40ec56c9a91847d0f9d09510cbe2",
+      "source": {
+        "id": "death--channel-divinity-touch-of-death--lvl2",
+        "index_key": "death--channel-divinity-touch-of-death--lvl2",
+        "class_id": "cleric",
+        "subclass_id": "death",
+        "source": "dmg2014",
+        "name_en": "Channel Divinity: Touch of Death",
+        "name_zh": "引导神力：死亡之触",
+        "level": 2,
+        "description_en": "After a melee hit, expend Channel Divinity to deal extra necrotic damage equal to 5 plus twice your cleric level.",
+        "description_zh": "近战攻击命中后可用引导神力，额外造成 5 加两倍牧师等级的黯蚀伤害。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:death--inescapable-destruction--lvl6",
+      "source_hash": "811496c7fea292a496292e66a3087d29da6745795113f94ab66d71755f413f82",
+      "source": {
+        "id": "death--inescapable-destruction--lvl6",
+        "index_key": "death--inescapable-destruction--lvl6",
+        "class_id": "cleric",
+        "subclass_id": "death",
+        "source": "dmg2014",
+        "name_en": "Inescapable Destruction",
+        "name_zh": "无可避免的毁灭",
+        "level": 6,
+        "description_en": "Necrotic damage from cleric spells and Channel Divinity ignores resistance.",
+        "description_zh": "牧师法术和引导神力造成的黯蚀伤害忽略抗性。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:death--divine-strike--lvl8",
+      "source_hash": "2a5e7eb4f0c643c014883183606791865b985545afe418e47f2bbd84c06ae3cd",
+      "source": {
+        "id": "death--divine-strike--lvl8",
+        "index_key": "death--divine-strike--lvl8",
+        "class_id": "cleric",
+        "subclass_id": "death",
+        "source": "dmg2014",
+        "name_en": "Divine Strike",
+        "name_zh": "神圣打击",
+        "level": 8,
+        "description_en": "Once on each of your turns, add 1d8 necrotic damage to a weapon hit, increasing to 2d8 at level 14.",
+        "description_zh": "每个自己的回合一次，武器命中时额外造成 1d8 黯蚀伤害，14 级增至 2d8。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:death--improved-reaper--lvl17",
+      "source_hash": "d00b554a363cb983a7f0cf7d39b9c36c824a0e49a29670b71a207d448a7f55ff",
+      "source": {
+        "id": "death--improved-reaper--lvl17",
+        "index_key": "death--improved-reaper--lvl17",
+        "class_id": "cleric",
+        "subclass_id": "death",
+        "source": "dmg2014",
+        "name_en": "Improved Reaper",
+        "name_zh": "精通收割者",
+        "level": 17,
+        "description_en": "Qualifying single-target necromancy spells of levels 1–5 can target two adjacent creatures. Supply consumed materials for each target.",
+        "description_zh": "允许符合条件的一至五环单目标死灵法术影响两个相邻目标，消耗材料按每个目标准备。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
       },
       "status": null,
       "review": null
@@ -18268,6 +18664,116 @@
       "review": null
     },
     {
+      "key": "feature:banneret--rallying-cry--lvl3",
+      "source_hash": "630ad205eb0daedfbdc3bf46856f399e612d3d28a9c180065a86e9f87f0b0af1",
+      "source": {
+        "id": "banneret--rallying-cry--lvl3",
+        "index_key": "banneret--rallying-cry--lvl3",
+        "class_id": "fighter",
+        "subclass_id": "banneret",
+        "source": "scag2015",
+        "name_en": "Rallying Cry",
+        "name_zh": "振奋呼号",
+        "level": 3,
+        "description_en": "When you use Second Wind, up to three allies within 60 feet that can see or hear you regain HP equal to your fighter level.",
+        "description_zh": "使用回气时，60 尺内至多三名能看见或听见你的盟友各恢复等于战士等级的生命。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:banneret--royal-envoy--lvl7",
+      "source_hash": "9ed9aaf3b53b9ee4b6d3e9b69586f823d3a151d840776417ff1f29d4883dac4c",
+      "source": {
+        "id": "banneret--royal-envoy--lvl7",
+        "index_key": "banneret--royal-envoy--lvl7",
+        "class_id": "fighter",
+        "subclass_id": "banneret",
+        "source": "scag2015",
+        "name_en": "Royal Envoy",
+        "name_zh": "王室使节",
+        "level": 7,
+        "description_en": "Gain Persuasion proficiency or an alternate listed proficiency if you already have it. Double your proficiency bonus on Persuasion checks.",
+        "description_zh": "获得说服熟练，已有则在指定候选中改选。说服检定的熟练加值翻倍。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:banneret--inspiring-surge--lvl10",
+      "source_hash": "3fa1195fe79209cecd3411ade24dc15ab5090a90d3c8fed86ab24214b85b9ae4",
+      "source": {
+        "id": "banneret--inspiring-surge--lvl10",
+        "index_key": "banneret--inspiring-surge--lvl10",
+        "class_id": "fighter",
+        "subclass_id": "banneret",
+        "source": "scag2015",
+        "name_en": "Inspiring Surge",
+        "name_zh": "鼓舞如潮",
+        "level": 10,
+        "description_en": "When using Action Surge, an ally within 60 feet that can see or hear you may make one weapon attack as a reaction.",
+        "description_zh": "使用动作如潮时，可让 60 尺内一名能看见或听见你的盟友用反应进行一次武器攻击。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:banneret--bulwark--lvl15",
+      "source_hash": "06df8af77c232e01636d9c0d8b840b0a5bde787c89e1fcab67565de97498dd01",
+      "source": {
+        "id": "banneret--bulwark--lvl15",
+        "index_key": "banneret--bulwark--lvl15",
+        "class_id": "fighter",
+        "subclass_id": "banneret",
+        "source": "scag2015",
+        "name_en": "Bulwark",
+        "name_zh": "坚定屏障",
+        "level": 15,
+        "description_en": "When Indomitable rerolls a failed Intelligence, Wisdom or Charisma save, an eligible ally who failed against the same effect can also reroll.",
+        "description_zh": "用不屈重掷失败的智力、感知或魅力豁免时，可让同一效果下失败的合格盟友也重掷。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:banneret--inspiring-surge-improvement--lvl18",
+      "source_hash": "54dc4874dee8171c72c83fa4e144c1bb70a8660fd256bc3b22f1259f248a3aed",
+      "source": {
+        "id": "banneret--inspiring-surge-improvement--lvl18",
+        "index_key": "banneret--inspiring-surge-improvement--lvl18",
+        "class_id": "fighter",
+        "subclass_id": "banneret",
+        "source": "scag2015",
+        "name_en": "Inspiring Surge Improvement",
+        "name_zh": "鼓舞如潮提升",
+        "level": 18,
+        "description_en": "Inspiring Surge can now benefit two allies.",
+        "description_zh": "使用鼓舞如潮时可选择两名盟友。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
       "key": "feature:battle-master--combat-superiority--lvl3",
       "source_hash": "a28f2c8eb0636433eac2f4a89b29b14d0f6fdf7c4c64dd196e4fc7b7ada3762d",
       "source": {
@@ -18989,6 +19495,138 @@
         "is_optional": 0,
         "feature_type": "subclass",
         "url": "community://aurora/core/players-handbook/archetypes/fighter-champion.xml#survivor"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:echo-knight--manifest-echo--lvl3",
+      "source_hash": "4621f92af8c28fc07b3c8fef66370451ae2d7daba3e0d0d983f2d96674918f15",
+      "source": {
+        "id": "echo-knight--manifest-echo--lvl3",
+        "index_key": "echo-knight--manifest-echo--lvl3",
+        "class_id": "fighter",
+        "subclass_id": "echo-knight",
+        "source": "egw2020",
+        "name_en": "Manifest Echo",
+        "name_zh": "显现回音",
+        "level": 3,
+        "description_en": "Manifest an echo within 15 feet as a bonus action. It has AC 14 plus proficiency bonus and 1 HP. You can attack from it, swap places with it, or make opportunity attacks through it.",
+        "description_zh": "附赠动作在 15 尺内显现实像回音。回音 AC 为 14 加熟练加值，1 HP。你可从其位置攻击，与它换位或在符合条件时经它作借机攻击。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:echo-knight--unleash-incarnation--lvl3",
+      "source_hash": "30f24ca7373dfcfdf6f57468d21f750b7299bee0072b48fe9263aa90bad5ade8",
+      "source": {
+        "id": "echo-knight--unleash-incarnation--lvl3",
+        "index_key": "echo-knight--unleash-incarnation--lvl3",
+        "class_id": "fighter",
+        "subclass_id": "echo-knight",
+        "source": "egw2020",
+        "name_en": "Unleash Incarnation",
+        "name_zh": "释放化身",
+        "level": 3,
+        "description_en": "When you take the Attack action, you may make one additional melee attack from the echo. Uses equal Constitution modifier, minimum 1, per long rest.",
+        "description_zh": "执行攻击动作时可从回音位置追加一次近战攻击。每长休次数等于体质调整值，至少一次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:echo-knight--echo-avatar--lvl7",
+      "source_hash": "60992b6d21634f8bfd3a594dadc41495fe1eab9ec9eb3c8d421a32dd6de8100d",
+      "source": {
+        "id": "echo-knight--echo-avatar--lvl7",
+        "index_key": "echo-knight--echo-avatar--lvl7",
+        "class_id": "fighter",
+        "subclass_id": "echo-knight",
+        "source": "egw2020",
+        "name_en": "Echo Avatar",
+        "name_zh": "回音化身",
+        "level": 7,
+        "description_en": "Use an action to perceive through the echo for up to ten minutes. Your body is blinded and deafened while the echo can range up to 1,000 feet away.",
+        "description_zh": "花动作透过回音感知。持续至多十分钟，其间你的身体目盲、耳聋，回音可离开你最远 1000 尺。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:echo-knight--shadow-martyr--lvl10",
+      "source_hash": "c396d764a049aa49322e7ebe22b96acd56769db249380515a7f3e1c6e23b55dc",
+      "source": {
+        "id": "echo-knight--shadow-martyr--lvl10",
+        "index_key": "echo-knight--shadow-martyr--lvl10",
+        "class_id": "fighter",
+        "subclass_id": "echo-knight",
+        "source": "egw2020",
+        "name_en": "Shadow Martyr",
+        "name_zh": "影之殉身",
+        "level": 10,
+        "description_en": "Before an attack roll, use your reaction to teleport the echo within 5 feet of the target and redirect the attack to it. Once per short or long rest.",
+        "description_zh": "攻击掷骰前用反应，让回音传送到目标 5 尺内代受该次攻击。每短休或长休一次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:echo-knight--reclaim-potential--lvl15",
+      "source_hash": "8db856aae7755aa403ba0a74aa4b4ab7f3e4e66c279635c3e203bdd668af48ab",
+      "source": {
+        "id": "echo-knight--reclaim-potential--lvl15",
+        "index_key": "echo-knight--reclaim-potential--lvl15",
+        "class_id": "fighter",
+        "subclass_id": "echo-knight",
+        "source": "egw2020",
+        "name_en": "Reclaim Potential",
+        "name_zh": "回收潜能",
+        "level": 15,
+        "description_en": "When an echo is destroyed by damage and you have no temporary HP, gain 2d6 plus Constitution modifier temporary HP. Uses equal Constitution modifier, minimum 1, per long rest.",
+        "description_zh": "回音因受伤被摧毁且你没有临时生命时，获得 2d6 加体质调整值的临时生命，每长休体质调整值次，至少一次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:echo-knight--legion-of-one--lvl18",
+      "source_hash": "51f66f20edf2aecf369d30860de2551b7e72e035d891088ffd890a4d802d0ce3",
+      "source": {
+        "id": "echo-knight--legion-of-one--lvl18",
+        "index_key": "echo-knight--legion-of-one--lvl18",
+        "class_id": "fighter",
+        "subclass_id": "echo-knight",
+        "source": "egw2020",
+        "name_en": "Legion of One",
+        "name_zh": "一人成军",
+        "level": 18,
+        "description_en": "Manifest two echoes at once. Regain one use of Unleash Incarnation when rolling initiative with none left.",
+        "description_zh": "可同时显现两个回音。掷先攻时若用完释放化身次数，恢复一次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
       },
       "status": null,
       "review": null
@@ -22728,6 +23366,94 @@
       "review": null
     },
     {
+      "key": "feature:long-death--touch-of-death--lvl3",
+      "source_hash": "46f073a83367ab717ef8d8e3a28b180b9cfb8b346e81c41cbc928b262f9b5b3e",
+      "source": {
+        "id": "long-death--touch-of-death--lvl3",
+        "index_key": "long-death--touch-of-death--lvl3",
+        "class_id": "monk",
+        "subclass_id": "long-death",
+        "source": "scag2015",
+        "name_en": "Touch of Death",
+        "name_zh": "死亡之触",
+        "level": 3,
+        "description_en": "Reducing a creature within 5 feet to 0 HP grants temporary HP equal to monk level plus Wisdom modifier, minimum 1.",
+        "description_zh": "将 5 尺内生物打至 0 HP 时，获得武僧等级加感知调整值的临时生命，至少 1 点。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:long-death--hour-of-reaping--lvl6",
+      "source_hash": "d6357c4152b56354ce96b443fe4a31592951c475e491116bb10239af9d7b1bd8",
+      "source": {
+        "id": "long-death--hour-of-reaping--lvl6",
+        "index_key": "long-death--hour-of-reaping--lvl6",
+        "class_id": "monk",
+        "subclass_id": "long-death",
+        "source": "scag2015",
+        "name_en": "Hour of Reaping",
+        "name_zh": "收割时刻",
+        "level": 6,
+        "description_en": "As an action, creatures within 30 feet that can see you make a Wisdom save or become frightened until the end of your next turn.",
+        "description_zh": "花一个动作，30 尺内能看见你的生物进行感知豁免，失败恐惧至你下回合结束。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:long-death--mastery-of-death--lvl11",
+      "source_hash": "d76d6f4ecbbfdec0d67e1d5f1b41eb92d7e8db87b746549ab63abdf065d7eb1c",
+      "source": {
+        "id": "long-death--mastery-of-death--lvl11",
+        "index_key": "long-death--mastery-of-death--lvl11",
+        "class_id": "monk",
+        "subclass_id": "long-death",
+        "source": "scag2015",
+        "name_en": "Mastery of Death",
+        "name_zh": "驾驭死亡",
+        "level": 11,
+        "description_en": "Spend 1 ki when reduced to 0 HP to drop to 1 HP instead.",
+        "description_zh": "降至 0 HP 时可花 1 气改为降至 1 HP。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:long-death--touch-of-the-long-death--lvl17",
+      "source_hash": "7907bbdbd6fa63a767360c79ace98a844fb3ff9ce57d1ba1684a420085a00a32",
+      "source": {
+        "id": "long-death--touch-of-the-long-death--lvl17",
+        "index_key": "long-death--touch-of-the-long-death--lvl17",
+        "class_id": "monk",
+        "subclass_id": "long-death",
+        "source": "scag2015",
+        "name_en": "Touch of the Long Death",
+        "name_zh": "长死之触",
+        "level": 17,
+        "description_en": "As an action touch a creature within 5 feet and spend 1 to 10 ki. It makes a Constitution save, taking 2d10 necrotic damage per ki, half on success.",
+        "description_zh": "动作触碰 5 尺内生物并花 1 至 10 气，体质豁免失败每点气受 2d10 黯蚀伤害，成功半伤。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
       "key": "feature:mercy--hand-of-harm--lvl3",
       "source_hash": "5c3d9e82d3eca024543c9483e4d9d3eddee7e3766a2c62edcf50145082f650ee",
       "source": {
@@ -24216,6 +24942,94 @@
       "review": null
     },
     {
+      "key": "feature:crown--channel-divinity--lvl3",
+      "source_hash": "6a81e1d88b296e03d0c5150ef97f1e184979d1a609f6e7c8d32beaaa65572642",
+      "source": {
+        "id": "crown--channel-divinity--lvl3",
+        "index_key": "crown--channel-divinity--lvl3",
+        "class_id": "paladin",
+        "subclass_id": "crown",
+        "source": "scag2015",
+        "name_en": "Channel Divinity",
+        "name_zh": "引导神力",
+        "level": 3,
+        "description_en": "Champion Challenge keeps affected foes nearby. Turn the Tide heals eligible creatures that can hear you and have no more than half their HP.",
+        "description_zh": "以冠军挑战限制敌人远离你，或用扭转战局治疗能听见你且生命值不超过一半的合格生物。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:crown--divine-allegiance--lvl7",
+      "source_hash": "96900b962174039bbe03f16bd6ceefd250c91b806a0818418aefd3dd45824e14",
+      "source": {
+        "id": "crown--divine-allegiance--lvl7",
+        "index_key": "crown--divine-allegiance--lvl7",
+        "class_id": "paladin",
+        "subclass_id": "crown",
+        "source": "scag2015",
+        "name_en": "Divine Allegiance",
+        "name_zh": "神圣忠诚",
+        "level": 7,
+        "description_en": "React to damage to a creature within 5 feet by taking it instead. This damage cannot be reduced.",
+        "description_zh": "5 尺内生物受伤时，可用反应代替其承伤。该伤害不能减免。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:crown--unyielding-spirit--lvl15",
+      "source_hash": "34e97c42fab39ef2399c508f4ff2fe6f8d36d0bceb9e1847996c0a1c8ba35eb8",
+      "source": {
+        "id": "crown--unyielding-spirit--lvl15",
+        "index_key": "crown--unyielding-spirit--lvl15",
+        "class_id": "paladin",
+        "subclass_id": "crown",
+        "source": "scag2015",
+        "name_en": "Unyielding Spirit",
+        "name_zh": "不屈精神",
+        "level": 15,
+        "description_en": "Gain advantage on saves against paralysis and stunning.",
+        "description_zh": "对避免麻痹或震慑的豁免有优势。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:crown--exalted-champion--lvl20",
+      "source_hash": "dd542a00e90685506a3d9b9834994f4e01d03039effd1b236e206cecab677de0",
+      "source": {
+        "id": "crown--exalted-champion--lvl20",
+        "index_key": "crown--exalted-champion--lvl20",
+        "class_id": "paladin",
+        "subclass_id": "crown",
+        "source": "scag2015",
+        "name_en": "Exalted Champion",
+        "name_zh": "崇高冠军",
+        "level": 20,
+        "description_en": "Use an action for an hour of protection, gaining resistance to nonmagical weapon damage and granting nearby allies specified save advantages.",
+        "description_zh": "花动作进入一小时的保护状态，为自己获得非魔法武器伤害抗性，并给附近盟友提供指定豁免优势。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
       "key": "feature:channel-divinity-sacred-weapon",
       "source_hash": "21cdd2cd39ca11f0651f43f3b88ccec07b9ee6a1c10bf6d31ffc1f2a1eda43e2",
       "source": {
@@ -24475,6 +25289,94 @@
         "is_optional": 0,
         "feature_type": "subclass",
         "url": "community://aurora/supplements/tashas-cauldron-of-everything/archetypes/paladin-glory.xml#ID_WOTC_TCOE_ARCHETYPE_FEATURE_OATH_OF_GLORY_LIVING_LEGEND"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:oathbreaker--channel-divinity--lvl3",
+      "source_hash": "7b6a0ae3d656ac76e396a5a3927dc82205fedd92111238b8d911e0bd20564750",
+      "source": {
+        "id": "oathbreaker--channel-divinity--lvl3",
+        "index_key": "oathbreaker--channel-divinity--lvl3",
+        "class_id": "paladin",
+        "subclass_id": "oathbreaker",
+        "source": "dmg2014",
+        "name_en": "Channel Divinity",
+        "name_zh": "引导神力",
+        "level": 3,
+        "description_en": "Channel Divinity can control an undead creature or frighten nearby foes that can see you.",
+        "description_zh": "可尝试控制不死生物，或以恐惧仪容使附近能看见你的敌人恐惧。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:oathbreaker--aura-of-hate--lvl7",
+      "source_hash": "cfd8f742b36a184b8b18613ea4586667285d2f2fda37a9d0ce90467e9e38e320",
+      "source": {
+        "id": "oathbreaker--aura-of-hate--lvl7",
+        "index_key": "oathbreaker--aura-of-hate--lvl7",
+        "class_id": "paladin",
+        "subclass_id": "oathbreaker",
+        "source": "dmg2014",
+        "name_en": "Aura of Hate",
+        "name_zh": "憎恨灵光",
+        "level": 7,
+        "description_en": "You and nearby fiends and undead add your Charisma modifier, minimum +1, to melee weapon damage. The range expands at level 18.",
+        "description_zh": "你和附近的邪魔、不死生物对近战武器伤害加上你的魅力调整值，至少 +1。18 级扩大范围。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:oathbreaker--supernatural-resistance--lvl15",
+      "source_hash": "8d369e3661a851534e18f5fa4d0402e2a09c4818e42435029acec6f10c5d8993",
+      "source": {
+        "id": "oathbreaker--supernatural-resistance--lvl15",
+        "index_key": "oathbreaker--supernatural-resistance--lvl15",
+        "class_id": "paladin",
+        "subclass_id": "oathbreaker",
+        "source": "dmg2014",
+        "name_en": "Supernatural Resistance",
+        "name_zh": "超自然抗性",
+        "level": 15,
+        "description_en": "Resist bludgeoning, piercing and slashing damage from nonmagical weapons.",
+        "description_zh": "对非魔法武器的钝击、穿刺、挥砍伤害具有抗性。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:oathbreaker--dread-lord--lvl20",
+      "source_hash": "e81d982df487ba75aca7e7bb3523f59b268f6a105cc4144949da77b9a086aa86",
+      "source": {
+        "id": "oathbreaker--dread-lord--lvl20",
+        "index_key": "oathbreaker--dread-lord--lvl20",
+        "class_id": "paladin",
+        "subclass_id": "oathbreaker",
+        "source": "dmg2014",
+        "name_en": "Dread Lord",
+        "name_zh": "恐惧领主",
+        "level": 20,
+        "description_en": "Create a one-minute shadow aura as an action. It dims light, harms frightened foes, and enables a necrotic attack as a bonus action.",
+        "description_zh": "以动作投射持续一分钟的暗影灵光，压暗亮光，伤害恐惧中的敌人，并可用附赠动作挥出黯蚀攻击。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/dmg-2014"
       },
       "status": null,
       "review": null
@@ -34854,7 +35756,7 @@
     },
     {
       "key": "feature:dark-ones-own-luck",
-      "source_hash": "8a927e9a6525ec9258a2df71763c980daaf8fea7b09a59ebfd69bf49742ee3cd",
+      "source_hash": "7dd3ec548abf3a8503b3bcf3fc2fe381bfc5cf30e9105daf418eaeb00cde5e58",
       "source": {
         "id": "dark-ones-own-luck",
         "index_key": "dark-ones-own-luck",
@@ -34862,10 +35764,10 @@
         "subclass_id": "fiend",
         "source": "phb2014",
         "name_en": "Dark One's Own Luck",
-        "name_zh": "黑暗幸运",
+        "name_zh": "黑暗强运",
         "level": 6,
         "description_en": "Starting at 6th level, you can call on your patron to alter fate in your favor. When you make an ability check or a saving throw, you can use this feature to add a d10 to your roll. You can do so after seeing the initial roll but before any of the roll's effects occur.\n\nOnce you use this feature, you can't use it again until you finish a short or long rest.",
-        "description_zh": "从6级开始，你可以呼唤你的宗主在关键时刻改变命运。当你进行属性检定或豁免检定时，你可以使用此特性加上你的魅力调整值加到检定结果上。你必须在看到投掷结果后、GM宣布结果之前使用此特性。\n\n你必须在完成短休息或长休息后才能再次使用此特性。",
+        "description_zh": "第 6 级起，当你进行属性检定或豁免检定时，可在看到原骰后、结果生效前为该次检定追加 1d10。完成短休或长休后才能再次使用。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -34873,10 +35775,10 @@
       },
       "status": "missing",
       "review": {
-        "source_hash": "8a927e9a6525ec9258a2df71763c980daaf8fea7b09a59ebfd69bf49742ee3cd",
+        "source_hash": "7dd3ec548abf3a8503b3bcf3fc2fe381bfc5cf30e9105daf418eaeb00cde5e58",
         "reviewed_at": "2026-09-10",
         "status": "missing",
-        "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。基础中文把d10误写为魅力修正，随能力实施修正。通用骰子不代表能力完成。",
+        "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。中文规则已修正为追加 1d10。通用骰子不代表能力完成。",
         "stages": {
           "action": "missing",
           "resolution": "missing",
@@ -34908,7 +35810,7 @@
     },
     {
       "key": "feature:fiend--dark-one-own-luck--lvl6",
-      "source_hash": "a4222917c034652ef6a673cc43c5ddffe58ee0a1c8cfe23a3f648d379120c7ab",
+      "source_hash": "5ee238a0a6f3e62905b6c222c367f28933f486d5e1560b0223784f9c8a9db7c7",
       "source": {
         "id": "fiend--dark-one-own-luck--lvl6",
         "index_key": "dark-one-own-luck",
@@ -34919,7 +35821,7 @@
         "name_zh": "黑暗强运",
         "level": 6,
         "description_en": "Starting at 6th level, you can call on your patron to alter fate in your favor. When you make an ability check or a saving throw, you can use this feature to add a d10 to your roll. You can do so after seeing the initial roll but before any of the roll’s effects occur.\n\nOnce you use this feature, you can’t use it again until you finish a short or long rest.",
-        "description_zh": "第 6 级起，你可以呼唤你的宗主有利的改写你的命运。当你进行属性检定或豁免检定时，可以使用该特性为此次掷 骰 增添一个 d10 骰 。你可在看到掷 骰 结果后，其结果生效前使用该特性。 直到你必须完成 一 次长休或 短休才能 再次使用该特性。 邪魔体魄",
+        "description_zh": "第 6 级起，当你进行属性检定或豁免检定时，可在看到原骰后、结果生效前为该次检定追加 1d10。完成短休或长休后才能再次使用。",
         "choices_json": null,
         "is_optional": 0,
         "feature_type": "subclass",
@@ -34927,10 +35829,10 @@
       },
       "status": "missing",
       "review": {
-        "source_hash": "a4222917c034652ef6a673cc43c5ddffe58ee0a1c8cfe23a3f648d379120c7ab",
+        "source_hash": "5ee238a0a6f3e62905b6c222c367f28933f486d5e1560b0223784f9c8a9db7c7",
         "reviewed_at": "2026-09-10",
         "status": "missing",
-        "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。基础中文把d10误写为魅力修正，随能力实施修正。通用骰子不代表能力完成。",
+        "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。中文规则已修正为追加 1d10。通用骰子不代表能力完成。",
         "stages": {
           "action": "missing",
           "resolution": "missing",
@@ -35440,6 +36342,94 @@
         "is_optional": 0,
         "feature_type": "subclass",
         "url": "community://aurora/supplements/xanathars-guide-to-everything/archetypes/warlock-hexblade.xml#ID_WOTC_XGTE_ARCHETYPE_FEATURE_HEXBLADE_MASTER_OF_HEXES"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:undying--among-the-dead--lvl1",
+      "source_hash": "8f7c1598ab82cdd8eb8e59d76e5378999c546331218b542be67049a058fca4fe",
+      "source": {
+        "id": "undying--among-the-dead--lvl1",
+        "index_key": "undying--among-the-dead--lvl1",
+        "class_id": "warlock",
+        "subclass_id": "undying",
+        "source": "scag2015",
+        "name_en": "Among the Dead",
+        "name_zh": "亡者之间",
+        "level": 1,
+        "description_en": "Learn Spare the Dying and gain advantage on saves against disease. Undead usually must pass a Wisdom save to target you directly with a harmful spell or attack.",
+        "description_zh": "学会维生术，对抗疾病豁免有优势。不死生物直接以攻击或有害法术指定你时，通常须成功通过感知豁免。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:undying--defy-death--lvl6",
+      "source_hash": "2a69ee254113f672df0abc33df6b8ab8d2077c6996779831fcb3c2baba896cb7",
+      "source": {
+        "id": "undying--defy-death--lvl6",
+        "index_key": "undying--defy-death--lvl6",
+        "class_id": "warlock",
+        "subclass_id": "undying",
+        "source": "scag2015",
+        "name_en": "Defy Death",
+        "name_zh": "抗拒死亡",
+        "level": 6,
+        "description_en": "Once per long rest, succeeding at a death save or stabilizing someone with Spare the Dying can restore 1d8 plus Constitution modifier HP, minimum 1.",
+        "description_zh": "成功通过死亡豁免或用维生术稳定他人后可恢复 1d8 加体质调整值生命，至少 1 点，每长休一次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:undying--undying-nature--lvl10",
+      "source_hash": "d2d9b54043195a909c6194380ea9fd3bcd46dd9c2d34c50b66a7f14b65ea527b",
+      "source": {
+        "id": "undying--undying-nature--lvl10",
+        "index_key": "undying--undying-nature--lvl10",
+        "class_id": "warlock",
+        "subclass_id": "undying",
+        "source": "scag2015",
+        "name_en": "Undying Nature",
+        "name_zh": "不朽本质",
+        "level": 10,
+        "description_en": "Hold your breath indefinitely without needing food, water or sleep. Age one year per decade and ignore magical aging.",
+        "description_zh": "可无限屏息，无需食物、饮水或睡眠，正常衰老速度降至十分之一，免疫魔法衰老。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:undying--indestructible-life--lvl14",
+      "source_hash": "24e4d1d3c9945034528595b6b159938874763f66d91e96d78e7505f6e79e9834",
+      "source": {
+        "id": "undying--indestructible-life--lvl14",
+        "index_key": "undying--indestructible-life--lvl14",
+        "class_id": "warlock",
+        "subclass_id": "undying",
+        "source": "scag2015",
+        "name_en": "Indestructible Life",
+        "name_zh": "不灭生命",
+        "level": 14,
+        "description_en": "As a bonus action regain 1d8 plus warlock level HP and optionally reattach a severed part. Recharges on a short or long rest.",
+        "description_zh": "以附赠动作恢复 1d8 加邪术师等级的生命，也可接回断肢，每短休或长休一次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/scag"
       },
       "status": null,
       "review": null
@@ -37430,6 +38420,116 @@
       "review": null
     },
     {
+      "key": "feature:chronurgy--chronal-shift--lvl2",
+      "source_hash": "bec244e083a172fe19ded7777fb8f64a458d8ae964ee7d8dec3eb8705b5e2c21",
+      "source": {
+        "id": "chronurgy--chronal-shift--lvl2",
+        "index_key": "chronurgy--chronal-shift--lvl2",
+        "class_id": "wizard",
+        "subclass_id": "chronurgy",
+        "source": "egw2020",
+        "name_en": "Chronal Shift",
+        "name_zh": "时序偏移",
+        "level": 2,
+        "description_en": "React to a visible creature within 60 feet making a check, attack, or save to force a reroll using the new result. Twice per long rest.",
+        "description_zh": "60 尺内你可见生物检定、攻击或豁免后可用反应要求重掷并采用新结果，每长休两次。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:chronurgy--temporal-awareness--lvl2",
+      "source_hash": "362d60986f2c6da7a9b36fa1aa521acf7fd75bead49888ded1695602770da19d",
+      "source": {
+        "id": "chronurgy--temporal-awareness--lvl2",
+        "index_key": "chronurgy--temporal-awareness--lvl2",
+        "class_id": "wizard",
+        "subclass_id": "chronurgy",
+        "source": "egw2020",
+        "name_en": "Temporal Awareness",
+        "name_zh": "时间感知",
+        "level": 2,
+        "description_en": "Add your Intelligence modifier to initiative.",
+        "description_zh": "先攻加上智力调整值。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:chronurgy--momentary-stasis--lvl6",
+      "source_hash": "b760fa54399a3f6773c2ec77030fab986956a23bd2e8d4549a3f551c30b6941d",
+      "source": {
+        "id": "chronurgy--momentary-stasis--lvl6",
+        "index_key": "chronurgy--momentary-stasis--lvl6",
+        "class_id": "wizard",
+        "subclass_id": "chronurgy",
+        "source": "egw2020",
+        "name_en": "Momentary Stasis",
+        "name_zh": "瞬间停滞",
+        "level": 6,
+        "description_en": "As an action, force a visible Large or smaller creature within 60 feet to save Constitution or become incapacitated with speed 0 until your next turn ends or it takes damage.",
+        "description_zh": "动作令 60 尺内可见的大型或更小生物做体质豁免，失败则失能、速度为零至你下回合结束或其受伤。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:chronurgy--arcane-abeyance--lvl10",
+      "source_hash": "7fcbbc981a1e569ff26de47bd6527226f427a989aa4f0e2170a000152908f54f",
+      "source": {
+        "id": "chronurgy--arcane-abeyance--lvl10",
+        "index_key": "chronurgy--arcane-abeyance--lvl10",
+        "class_id": "wizard",
+        "subclass_id": "chronurgy",
+        "source": "egw2020",
+        "name_en": "Arcane Abeyance",
+        "name_zh": "奥术悬置",
+        "level": 10,
+        "description_en": "You can store a spell cast with a slot of fourth level or lower in a bead for one hour. The holder can release it with an action.",
+        "description_zh": "使用法术位施放四环或更低法术时，可将其暂存为珠。珠可保留一小时，持有者能用动作释放。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:chronurgy--convergent-future--lvl14",
+      "source_hash": "38a82ef5e0b3d050588ee5374fc3177269a86654c8e447c2504d63574a1089e5",
+      "source": {
+        "id": "chronurgy--convergent-future--lvl14",
+        "index_key": "chronurgy--convergent-future--lvl14",
+        "class_id": "wizard",
+        "subclass_id": "chronurgy",
+        "source": "egw2020",
+        "name_en": "Convergent Future",
+        "name_zh": "收束未来",
+        "level": 14,
+        "description_en": "Use a reaction to make a visible creature within 60 feet just succeed or just fail an attack, check, or save. Gain a level of exhaustion.",
+        "description_zh": "以反应使 60 尺内可见生物的攻击、属性检定或豁免恰好成功或恰好失败。每次使用获得一级力竭。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
       "key": "feature:conjuration--conjuration-savant--lvl2",
       "source_hash": "41fabe6f8b2ee1acfee6b26a1446282033800cebade1755174ca01133e404beb",
       "source": {
@@ -37865,6 +38965,94 @@
         "is_optional": 0,
         "feature_type": "subclass",
         "url": "community://aurora/core/players-handbook/archetypes/wizard-evocation.xml#overchannel"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:graviturgy--adjust-density--lvl2",
+      "source_hash": "2bd0b60dc5fec8573a8e7374c56cec4d1dc6b96e9f9470be80115083d9f8cb85",
+      "source": {
+        "id": "graviturgy--adjust-density--lvl2",
+        "index_key": "graviturgy--adjust-density--lvl2",
+        "class_id": "wizard",
+        "subclass_id": "graviturgy",
+        "source": "egw2020",
+        "name_en": "Adjust Density",
+        "name_zh": "调整密度",
+        "level": 2,
+        "description_en": "As an action, halve or double the weight of a visible Large or smaller target within 30 feet. Lighter targets gain mobility but suffer on Strength checks and saves. Concentration applies.",
+        "description_zh": "动作改变 30 尺内可见大型或更小目标的重量，减半时更灵活但力量检定及豁免不利，翻倍时相反。专注维持。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:graviturgy--gravity-well--lvl6",
+      "source_hash": "a4f60b8209f475d157ba61b2980198fddfa3e09529a8df8a5296c5a08efdae19",
+      "source": {
+        "id": "graviturgy--gravity-well--lvl6",
+        "index_key": "graviturgy--gravity-well--lvl6",
+        "class_id": "wizard",
+        "subclass_id": "graviturgy",
+        "source": "egw2020",
+        "name_en": "Gravity Well",
+        "name_zh": "重力井",
+        "level": 6,
+        "description_en": "Move a creature up to 5 feet when you hit it with a spell, it fails its save against your spell, or it willingly accepts the spell.",
+        "description_zh": "施法命中、目标豁免失败或自愿接受法术时，可将目标移至五尺内的空位。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:graviturgy--violent-attraction--lvl10",
+      "source_hash": "4bb93703d7f0ad21e7ba5483d1654d6ff4b37e84f7e4627c8eef85ab1607c462",
+      "source": {
+        "id": "graviturgy--violent-attraction--lvl10",
+        "index_key": "graviturgy--violent-attraction--lvl10",
+        "class_id": "wizard",
+        "subclass_id": "graviturgy",
+        "source": "egw2020",
+        "name_en": "Violent Attraction",
+        "name_zh": "暴烈吸引",
+        "level": 10,
+        "description_en": "Use a reaction to add 1d10 to a weapon hit within 60 feet or add 2d10 to falling damage.",
+        "description_zh": "可用反应增加 60 尺内命中的武器攻击伤害 1d10，或增加坠落伤害 2d10。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
+      },
+      "status": null,
+      "review": null
+    },
+    {
+      "key": "feature:graviturgy--event-horizon--lvl14",
+      "source_hash": "fa13a5b54fd247d942b6987ec49d6bea0d7a8f18f17e5f72a3d13c1f0fd7df1f",
+      "source": {
+        "id": "graviturgy--event-horizon--lvl14",
+        "index_key": "graviturgy--event-horizon--lvl14",
+        "class_id": "wizard",
+        "subclass_id": "graviturgy",
+        "source": "egw2020",
+        "name_en": "Event Horizon",
+        "name_zh": "事件视界",
+        "level": 14,
+        "description_en": "Use an action and concentration to create a gravity field. Hostile creatures ending a turn inside make a Strength save against force damage and movement restrictions.",
+        "description_zh": "以动作并专注在身边形成引力区。结束回合在区内的敌人须做力量豁免，失败受力场伤害且速度降至零，成功半伤且仍受移动限制。",
+        "choices_json": null,
+        "is_optional": 0,
+        "feature_type": "subclass",
+        "url": "https://www.dndbeyond.com/sources/dnd/egtw"
       },
       "status": null,
       "review": null

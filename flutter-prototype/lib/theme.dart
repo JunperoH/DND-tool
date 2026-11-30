@@ -11,11 +11,37 @@ const gold = Color(0xffe4bd74);
 const frame = Color(0xff52432c);
 const hairline = Color(0xff372d20);
 const arcane = Color(0xff7fb2f0);
+const arcaneSurface = Color(0x701f385c);
+const arcaneEdge = Color(0x617fb2f0);
 const violet = Color(0xffc09ef5);
 const success = Color(0xff70c9a0);
 const danger = Color(0xffee897e);
+const dangerSurface = Color(0xff321815);
+const warning = Color(0xffefb868);
+const warningSurface = Color(0xff2f2111);
+const warningEdge = Color(0x6befb868);
 const selection = Color(0xff302719);
 const popover = Color(0xff24201b);
+
+const _bodyFallback = ['PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC'];
+
+TextStyle v4HeadingStyle(double size) => TextStyle(
+  fontFamily: 'Cinzel',
+  fontFamilyFallback: const ['Noto Serif SC', 'Songti SC', 'SimSun', 'Georgia'],
+  fontSize: size,
+  fontWeight: FontWeight.w700,
+  fontVariations: const [FontVariation('wght', 700)],
+);
+
+TextStyle v4NumericStyle(double size, {FontWeight weight = FontWeight.w600}) =>
+    TextStyle(
+      fontFamily: 'JetBrains Mono',
+      fontFamilyFallback: const ['Geist', ..._bodyFallback],
+      fontSize: size,
+      fontWeight: weight,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      fontVariations: [FontVariation('wght', weight.value.toDouble())],
+    );
 
 const _onGold = Color(0xff1d140a);
 const _selectionInk = Color(0xfff6dfad);
@@ -34,9 +60,15 @@ final _parchment = {
   frame: Color(0x61825c29),
   hairline: Color(0x2e5e4524),
   arcane: Color(0xff2159a3),
+  arcaneSurface: Color(0xffe7f0fb),
+  arcaneEdge: Color(0x4d2159a3),
   violet: Color(0xff6237a8),
   success: Color(0xff1b6d4a),
   danger: Color(0xffa93228),
+  dangerSurface: Color(0xfffbe8e6),
+  warning: Color(0xff9a5d0e),
+  warningSurface: Color(0xfffbf0db),
+  warningEdge: Color(0x579a5d0e),
   selection: Color(0xffefe4cf),
   _onGold: Color(0xfffffaf0),
   _selectionInk: Color(0xff5c3b10),
@@ -82,11 +114,8 @@ ThemeData _buildTheme(Brightness brightness) {
       outlineVariant: tone(hairline),
       error: tone(danger),
     ),
-    fontFamilyFallback: const [
-      'Microsoft YaHei UI',
-      'PingFang SC',
-      'Noto Sans CJK SC',
-    ],
+    fontFamily: 'Geist',
+    fontFamilyFallback: _bodyFallback,
     dividerColor: tone(hairline),
     dividerTheme: DividerThemeData(
       color: tone(hairline),
@@ -129,6 +158,13 @@ ThemeData _buildTheme(Brightness brightness) {
     dialogTheme: DialogThemeData(
       backgroundColor: tone(popover),
       surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: tone(frame)),
+      ),
+      shadowColor: brightness == Brightness.light
+          ? const Color(0x3820160a)
+          : const Color(0x9e000000),
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
@@ -139,30 +175,119 @@ ThemeData _buildTheme(Brightness brightness) {
   );
 }
 
+/// The fixed brass and arcane lighting behind the V4 workbench.
+class V4WorkbenchBackdrop extends StatelessWidget {
+  const V4WorkbenchBackdrop({super.key});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: CustomPaint(
+      painter: _WorkbenchLighting(
+        context.v4Color(brass),
+        context.v4Color(arcane),
+      ),
+    ),
+  );
+}
+
+class _WorkbenchLighting extends CustomPainter {
+  const _WorkbenchLighting(this.brassLight, this.arcaneLight);
+
+  final Color brassLight;
+  final Color arcaneLight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    void glow(Offset center, Size radii, Color color, double stop) {
+      const bounds = Rect.fromLTRB(-1, -1, 1, 1);
+      final shader = RadialGradient(
+        radius: .5,
+        colors: [color, color.withValues(alpha: 0)],
+        stops: [0, stop],
+      ).createShader(bounds);
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(radii.width, radii.height);
+      canvas.drawRect(bounds, Paint()..shader = shader);
+      canvas.restore();
+    }
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    glow(
+      Offset(size.width * .14, -size.height * .06),
+      const Size(1024, 544),
+      brassLight.withValues(alpha: .08),
+      .65,
+    );
+    glow(
+      Offset(size.width * .88, 0),
+      const Size(800, 448),
+      arcaneLight.withValues(alpha: .05),
+      .62,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_WorkbenchLighting previous) =>
+      brassLight != previous.brassLight || arcaneLight != previous.arcaneLight;
+}
+
 class V4Panel extends StatelessWidget {
   const V4Panel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(18),
+    this.borderColor = hairline,
+    this.surfaceColor = panel,
   });
   final Widget child;
   final EdgeInsets padding;
+  final Color borderColor;
+  final Color surfaceColor;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: padding,
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [context.v4Color(raised), context.v4Color(panel)],
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: context.v4Color(surfaceColor),
+        border: Border.all(color: context.v4Color(borderColor)),
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: [
+          if (light)
+            const BoxShadow(
+              color: Color(0x142d2010),
+              offset: Offset(0, 1),
+              blurRadius: 4,
+            )
+          else
+            const BoxShadow(
+              color: Color(0x47000000),
+              offset: Offset(0, 2),
+              blurRadius: 8,
+            ),
+        ],
       ),
-      border: Border.all(color: context.v4Color(hairline)),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: child,
-  );
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned(
+            left: 9,
+            right: 9,
+            top: 0,
+            height: 1,
+            child: ColoredBox(
+              color: light ? const Color(0xccffffff) : const Color(0x0efff0ce),
+            ),
+          ),
+          Padding(padding: padding, child: child),
+        ],
+      ),
+    );
+  }
 }
 
 class PanelTitle extends StatelessWidget {
@@ -176,12 +301,7 @@ class PanelTitle extends StatelessWidget {
     children: [
       V4Icon(icon, size: 19, color: color),
       const SizedBox(width: 9),
-      Flexible(
-        child: Text(
-          title,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-      ),
+      Flexible(child: Text(title, style: v4HeadingStyle(17))),
     ],
   );
 }
@@ -201,7 +321,7 @@ class V4ArtworkPanel extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         border: Border.all(color: context.v4Color(frame)),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Stack(
         children: [
@@ -209,7 +329,7 @@ class V4ArtworkPanel extends StatelessWidget {
             child: Image.asset(
               'assets/river-ruins.webp',
               fit: BoxFit.cover,
-              alignment: const Alignment(1, -.2),
+              alignment: const Alignment(0, -.08),
             ),
           ),
           Positioned.fill(
@@ -241,9 +361,10 @@ class V4ArtworkPanel extends StatelessWidget {
 }
 
 class Tag extends StatelessWidget {
-  const Tag(this.text, {super.key, this.color = brass});
+  const Tag(this.text, {super.key, this.color = brass, this.numeric = false});
   final String text;
   final Color color;
+  final bool numeric;
 
   @override
   Widget build(BuildContext context) {
@@ -258,11 +379,13 @@ class Tag extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Text(
           text,
-          style: TextStyle(
-            color: tone,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
+          style: numeric
+              ? v4NumericStyle(12).copyWith(color: tone)
+              : TextStyle(
+                  color: tone,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
         ),
       ),
     );
@@ -302,22 +425,73 @@ class TwoColumns extends StatelessWidget {
     required this.right,
     this.narrowRatio = 3,
     this.wideRatio = 5,
+    this.wideDetailHeight,
+    this.detailHeader,
   });
   final Widget left, right;
   final int narrowRatio, wideRatio;
+  final double? wideDetailHeight;
+  final Widget? detailHeader;
+
+  Widget _detail(bool wide) {
+    final height = wide ? wideDetailHeight : null;
+    final header = detailHeader;
+    if (header == null && height == null) return right;
+    if (header == null) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: height!),
+        child: SingleChildScrollView(
+          key: right.key,
+          primary: false,
+          child: right,
+        ),
+      );
+    }
+    const padding = EdgeInsets.all(14);
+    final body = height == null
+        ? Padding(padding: padding, child: right)
+        : Flexible(
+            child: SingleChildScrollView(
+              key: right.key,
+              primary: false,
+              padding: padding,
+              child: right,
+            ),
+          );
+    final panel = V4Panel(
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: padding, child: header),
+          const Divider(height: 1),
+          body,
+        ],
+      ),
+    );
+    return height == null
+        ? panel
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height),
+            child: panel,
+          );
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (constraints.maxWidth < 820) {
-        return Column(children: [left, const SizedBox(height: 14), right]);
+        return Column(
+          children: [left, const SizedBox(height: 14), _detail(false)],
+        );
       }
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(flex: narrowRatio, child: left),
           const SizedBox(width: 14),
-          Expanded(flex: wideRatio, child: right),
+          Expanded(flex: wideRatio, child: _detail(true)),
         ],
       );
     },

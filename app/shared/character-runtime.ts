@@ -29,6 +29,13 @@ export interface CharacterResourceState {
 export interface HitDiePool { die: number; total: number; used: number; inactive?: boolean }
 export type HitDicePools = Record<string, HitDiePool>;
 
+export function availableHitDice(pools: HitDicePools, aggregateUsed: number) {
+  const entries = Object.entries(pools);
+  if (entries.reduce((sum, [, pool]) => sum + pool.used, 0) !== aggregateUsed) return [];
+  return entries.flatMap(([id, pool]) => !pool.inactive && pool.used < pool.total
+    ? [{ id, die: pool.die, remaining: pool.total - pool.used }] : []);
+}
+
 export type OriginalFormLife = Pick<CharacterRuntimeState,
   'maxHp' | 'currentHp' | 'lifeStatus' | 'deathSaveSuccesses' | 'deathSaveFailures'
   | 'hitDiceTotal' | 'hitDiceUsed' | 'hitDicePools' | 'constitutionModifier'>;
@@ -106,6 +113,23 @@ export class CharacterRuntimeError extends Error {
     super(message);
     this.name = 'CharacterRuntimeError';
   }
+}
+
+/** Reserve the exact class pools for a healing spell before applying its separate healing receipt. */
+export function reserveSpellHitDice(current: CharacterRuntimeState, ids: readonly string[]) {
+  if (characterLifeStatus(current.currentHp, current.deathSaveFailures, current.lifeStatus) === 'dead' || current.polymorph) {
+    throw new CharacterRuntimeError('This body cannot spend its Hit Dice for this spell');
+  }
+  const state = cloneState(current);
+  const pools = state.hitDicePools ?? {};
+  const sides = ids.map(id => {
+    const pool = availableHitDice(pools, state.hitDiceUsed).find(candidate => candidate.id === id);
+    if (!pool) throw new CharacterRuntimeError('Choose unspent Hit Dice from the target’s current pools');
+    pools[id].used++;
+    state.hitDiceUsed++;
+    return pool.die;
+  });
+  return { runtime: state, sides };
 }
 
 function positiveInteger(value: number, label: string) {

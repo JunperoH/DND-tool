@@ -52,10 +52,10 @@ try:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'))
    page.goto(f'{UI}/characters/{id}',wait_until='networkidle')
-   ready(page.get_by_role('tab',name='Abilities' if en else '能力',exact=True)).click()
+   page.get_by_test_id('character-tab-abilities').click()
    label=page.get_by_text('Darkvision 120 ft (Eyes of the Dark)' if en else '黑暗视觉 120 尺（黑暗之眼）',exact=True)
    expect(ready(label, interact=False)).to_be_visible();ready(label).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('shadow-vision-en.png' if en else 'shadow-vision-zh.png')))
-   page.reload(wait_until='networkidle');ready(page.get_by_role('tab',name='Abilities' if en else '能力',exact=True)).click();expect(ready(label, interact=False)).to_be_visible();assert not errors,errors
+   page.reload(wait_until='networkidle');page.get_by_test_id('character-tab-abilities').click();expect(ready(label, interact=False)).to_be_visible();assert not errors,errors
    caster=create(3,subclass_id='shadow-magic',_classes=[{'class_id':'sorcerer','subclass_id':'shadow-magic','level':3}],_features=[{'feature_id':f,'name':f} for f in ['font-of-magic','shadow-magic--eyes-of-the-dark--lvl1']],_spells=[],_inventory=[],spell_slots_total_json='[4,2]')
    open_all(page,caster,en);row=page.get_by_test_id('combat-action-spell:darkness');ready(row.get_by_test_id('quick-slot')).select_option('shadow:darkness');ready(row.get_by_test_id('quick-cast')).click()
    sight=row.get_by_test_id('shadow-darkness-sight');expect(ready(sight, interact=False)).to_contain_text('600');expect(ready(row.get_by_test_id('shadow-darkness-receipt'), interact=False)).to_contain_text('2');assert used(caster)==2

@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -59,14 +59,17 @@ try:
     if result==63:selection['area']={'location':'Courtyard'}
     action(id,selection)
    page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('bend-luck-controls');ready(panel.get_by_test_id('bend-target')).fill('Guard');ready(panel.get_by_test_id('bend-surge-sight')).check();ready(panel.get_by_test_id('bend-before')).check();ready(panel.get_by_test_id('bend-die')).fill('2');ray=panel.get_by_test_id('bend-fog-ray');expect(ready(ray, interact=False)).to_have_value('unknown')
+   panel=page.get_by_test_id('bend-luck-controls');ready(panel.get_by_test_id('bend-target')).fill('Guard');ready(panel.get_by_test_id('bend-surge-sight')).check();ready(panel.get_by_test_id('bend-before')).check();ray=panel.get_by_test_id('bend-fog-ray');expect(ready(ray, interact=False)).to_have_value('unknown')
    before=record(id)
    for relation in ['unknown','observer-inside','target-inside','crosses']:
     ready(ray).select_option(relation);expect(ready(panel.get_by_test_id('bend-visible'), interact=False)).to_be_disabled();expect(ready(panel.get_by_test_id('bend-use'), interact=False)).to_be_disabled();expect(ready(panel.get_by_test_id('bend-visual-blocked'), interact=False)).to_be_visible()
    ready(ray).select_option('clear');ready(panel.get_by_test_id('bend-obstructed')).check();expect(ready(panel.get_by_test_id('bend-visible'), interact=False)).to_be_disabled();ready(panel.get_by_test_id('bend-obstructed')).uncheck();ready(panel.get_by_test_id('bend-visible')).check();expect(ready(panel.get_by_test_id('bend-use'), interact=False)).to_be_enabled()
    assert record(id)['revision']==before['revision'];assert used(id)==0
    click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));expect(ready(ray, interact=False)).to_have_value('unknown');expect(ready(panel.get_by_test_id('bend-use'), interact=False)).to_be_disabled()
-   ready(ray).select_option('clear');ready(panel.get_by_test_id('bend-visible')).check();click(page,panel.get_by_test_id('bend-use'));expect(ready(panel.get_by_test_id('bend-result'), interact=False)).to_contain_text('12');expect(ready(panel.get_by_test_id('bend-visual-evidence'), interact=False)).to_contain_text('1');assert used(id)==2
+   ready(ray).select_option('clear');ready(panel.get_by_test_id('bend-visible')).check()
+   with action_dice(page,2,field='roll'):
+    click(page,panel.get_by_test_id('bend-use'))
+   expect(ready(panel.get_by_test_id('bend-result'), interact=False)).to_contain_text('12');expect(ready(panel.get_by_test_id('bend-visual-evidence'), interact=False)).to_contain_text('1');assert used(id)==2
    saved=state(id)['classState']['sorcerer']['bendLuck'][0];assert saved['visual']['fog'][0]['relation']=='clear';assert saved['visual']['surgeSightSourceId']==source
    action(id,{'ability':'wild-surge-area-ended','castId':saved['visual']['fog'][0]['castId'],'reason':'wind','windMph':10,'note':'Wind dispersed cloud','resolvedAtTable':True});open_all(page,id,en);expect(panel.get_by_test_id('bend-fog-ray')).to_have_count(0);expect(ready(panel.get_by_test_id('bend-visual-evidence'), interact=False)).to_contain_text('1');click(page,panel.get_by_test_id('bend-applied'));assert used(id)==2;assert state(id)['classState']['sorcerer']['bendLuck'][0]['visual']==saved['visual'];overflow(page);assert not errors,errors;page.close()
   browser.close()

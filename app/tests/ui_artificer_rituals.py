@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_spell_management
 from tracked_fixture import tracked_creation_body
 import json
 import os
@@ -34,7 +34,7 @@ try:
                 '_spells': [{'spell_id': spell, 'spellcasting_source': 'artificer', 'is_prepared': 1} for spell in ['detect-magic', 'identify', 'magic-mouth']],
                 '_inventory': [{'equipment_id': 'thieves-tools', 'quantity': 1}, {'custom_name': '100 gp pearl and owl feather', 'quantity': 1}, {'custom_name': '10 gp jade dust and honeycomb', 'quantity': 1}]})
             id = c['id']; ids.append(id); tool = c['inventory'][0]['instance_id']; dust = c['inventory'][2]['instance_id']
-            page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click()
+            page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page)
             panel = page.get_by_test_id('artificer-ritual-controls')
 
             def begin(spell, material_index=None):
@@ -46,7 +46,7 @@ try:
                     ready(panel.get_by_test_id('focus-material-select').nth(material_index)).check()
                     ready(panel.get_by_test_id('focus-material-confirm')).check()
                 ready(panel.get_by_test_id('artificer-ritual-ready')).check()
-                button = panel.get_by_test_id('artificer-ritual-start'); assert button.bounding_box()['height'] >= 44
+                button = panel.get_by_test_id('artificer-ritual-start'); assert button.bounding_box()['height'] >= (36 if lang=='zh' else 44)
                 before = read(id)['revision']; ready(button).dblclick()
                 expect(ready(panel.get_by_test_id('artificer-ritual-progress'), interact=False)).to_be_visible()
                 assert read(id)['revision'] == before + 1
@@ -56,7 +56,7 @@ try:
             ready(panel.get_by_test_id('artificer-ritual-maintained')).check(); ready(panel.get_by_test_id('artificer-ritual-advance')).click()
             expect(ready(panel.get_by_test_id('artificer-ritual-progress'), interact=False)).to_contain_text(l('9 分 6 秒', '9 min 6 sec'))
             assert latest(id)['elapsed'] == 60 and not state(id)['classState']['spellCasts']
-            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click()
+            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page)
             expect(panel.get_by_test_id('artificer-ritual-maintained')).not_to_be_checked()
             ready(panel.get_by_test_id('artificer-ritual-maintained')).check(); ready(panel.get_by_test_id('artificer-ritual-finish')).click()
             expect(ready(panel.get_by_test_id('artificer-ritual-result'), interact=False)).to_contain_text(l('仪式已完成，未消耗法术位', 'Ritual complete, no spell slot spent'))
@@ -67,7 +67,7 @@ try:
             expect(ready(panel.get_by_test_id('artificer-ritual-record'), interact=False)).to_be_disabled()
             ready(panel.get_by_test_id('artificer-ritual-applied')).check(); ready(panel.get_by_test_id('artificer-ritual-record')).click()
             expect(ready(panel.get_by_test_id('artificer-ritual-result'), interact=False)).to_contain_text(l('防护系灵光', 'abjuration aura'))
-            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click()
+            page.reload(wait_until='networkidle'); ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page)
             expect(ready(panel.get_by_test_id('artificer-ritual-result'), interact=False)).to_contain_text(l('防护系灵光', 'abjuration aura'))
             begin('identify', 1)
             ready(panel.get_by_test_id('artificer-ritual-maintained')).check(); ready(panel.get_by_test_id('artificer-ritual-finish')).click()

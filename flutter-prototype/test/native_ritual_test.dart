@@ -62,7 +62,7 @@ void main() {
       null;
 
   testWidgets(
-    'class actions exposes separate wizard spellbook and artificer ritual panels',
+    'V4 spell workspaces expose the wizard and artificer rituals in context',
     (tester) async {
       final actor = jsonMap(fixture['initialCharacter']);
       final commands = Commands();
@@ -81,20 +81,39 @@ void main() {
           busy: false,
         ),
       );
-      await press(tester, 'Class actions');
-
       final wizard = find.text('Wizard ritual casting');
       final artificer = find.text('Artificer ritual casting');
-      expect(wizard, findsOneWidget);
-      expect(artificer, findsOneWidget);
-      expect(find.text('Ritual in your spellbook'), findsOneWidget);
-      expect(find.text('Prepared ritual'), findsOneWidget);
-      await pick<String>(
-        tester,
-        'Ritual in your spellbook',
-        'Comprehend Languages',
+      final search = find.widgetWithText(
+        TextField,
+        'Search weapons, spells, features or damage',
       );
-      await pick<String>(tester, 'Prepared ritual', 'Magic Mouth');
+      Future<void> open(String spell, String spellId) async {
+        await tester.ensureVisible(search);
+        await tester.enterText(search, spell);
+        await tester.pumpAndSettle();
+        final use = find.byKey(ValueKey('use-spell:$spellId'));
+        await tester.ensureVisible(use);
+        await tester.tap(use);
+        await tester.pumpAndSettle();
+      }
+
+      await open('Comprehend Languages', 'comprehend-languages');
+      expect(wizard, findsOneWidget);
+      expect(
+        find.text('Prepare an eligible artificer ritual first.'),
+        findsOneWidget,
+      );
+      expect(find.text(begin), findsOneWidget);
+      expect(find.text('Ritual in your spellbook'), findsNothing);
+      final close = find.byTooltip('Close workspace');
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+
+      await open('Magic Mouth', 'magic-mouth');
+      expect(wizard, findsNothing);
+      expect(artificer, findsOneWidget);
+      expect(find.text(begin), findsOneWidget);
+      expect(find.text('Prepared ritual'), findsNothing);
       expect(commands.calls, isEmpty);
     },
   );

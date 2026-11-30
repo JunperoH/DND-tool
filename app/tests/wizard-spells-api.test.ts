@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import { newPreset } from '../shared/combat-rolls.js';
 import { calculateMulticlassSpellSlots } from '../src/engine/spell-slots.js';
@@ -16,7 +17,7 @@ const combat = (record: { combat_state_json: string }) => readCombatState(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'feature_resources_json', 'spell_slots_used_json', 'pact_slots_used']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -28,9 +29,9 @@ const state=(r:{combat_state_json:string})=>combat(r).classState.wizardSpells;
 const selectedSpells=['magic-missile','shield','scorching-ray','misty-step','web','fireball','counterspell','fly','cure-wounds'];
 const configure=(mode:'mastery'|'signature',spells:[string,string],studiedEightHours?:true):ClassCombatSelection=>({ability:'configure-wizard-spells',mode,spells,inSpellbook:true,studiedEightHours});
 const cast=(spellId:string,wizardCasting:'mastery'|'signature',slotLevel:number):ClassCombatSelection=>({ability:'cast-spell',spellId,wizardCasting,slotLevel,castingClass:'wizard'});
-async function runtime(id:number,input:unknown){const response=await req(`/characters/${id}/actions`,'POST',input);assert.equal(response.status,200,await response.clone().text());return response.json();}
-async function put(id:number,patch:unknown){const before=await read(id),response=await req(`/characters/${id}`,'PUT',patch,before.revision);assert.equal(response.status,200,await response.clone().text());return read(id);}
-async function create(level=20,classes=[{class_id:'wizard',level}],custom=false){const response=await req('/characters','POST',{name:'Wizard spell talents API acceptance',race_id:'human',class_id:'wizard',level:classes.reduce((n,c)=>n+c.level,0),max_hp:80,current_hp:60,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":18,"wis":14,"cha":16}',spell_slots_total_json:JSON.stringify(calculateMulticlassSpellSlots(level)),spell_slots_used_json:'[0,0,0,0,0,0,0,0,0]',_classes:classes,_features:['spell-mastery','signature-spell'].map(feature_id=>({feature_id,name:feature_id,is_custom:custom?1:0})),_spells:selectedSpells.map(spell_id=>({spell_id,spellcasting_source:'wizard',is_prepared:0}))});assert.equal(response.status,201,await response.clone().text());const id=(await response.json()).id;ids.push(id);return id;}
+async function runtime(id:number,input:unknown){const response=await req(`/characters/${id}/actions`,'POST',input);await assertHttpStatus(response, 200);return response.json();}
+async function put(id:number,patch:unknown){const before=await read(id),response=await req(`/characters/${id}`,'PUT',patch,before.revision);await assertHttpStatus(response, 200);return read(id);}
+async function create(level=20,classes=[{class_id:'wizard',level}],custom=false){const response=await req('/characters','POST',{name:'Wizard spell talents API acceptance',race_id:'human',class_id:'wizard',level:classes.reduce((n,c)=>n+c.level,0),max_hp:80,current_hp:60,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":18,"wis":14,"cha":16}',spell_slots_total_json:JSON.stringify(calculateMulticlassSpellSlots(level)),spell_slots_used_json:'[0,0,0,0,0,0,0,0,0]',_classes:classes,_features:['spell-mastery','signature-spell'].map(feature_id=>({feature_id,name:feature_id,is_custom:custom?1:0})),_spells:selectedSpells.map(spell_id=>({spell_id,spellcasting_source:'wizard',is_prepared:0}))});await assertHttpStatus(response, 201);const id=(await response.json()).id;ids.push(id);return id;}
 async function nextActionTurn(id:number){await action(id,{ability:'next-turn'});await action(id,{ability:'start-own-turn'});}
 try{
  const low=await create(17),high=await create(18),nineteen=await create(19),id=await create();
@@ -55,7 +56,7 @@ try{
  const beforeEdit=await read(id), forgedCast=combat(beforeEdit), protectedSession=forgedCast.classState.spellRolls.find(session=>session.cast.id===fireCast.id)!;protectedSession.cast.pool='regular';protectedSession.cast.castLevel=9;protectedSession.cast.wizardCasting=undefined;protectedSession.instances[0].damage!.total=999;
  const protectedResult=await put(id,{combat_state_json:JSON.stringify(forgedCast)});assert.deepEqual(combat(protectedResult).classState.spellRolls.find(session=>session.cast.id===fireCast.id),combat(beforeEdit).classState.spellRolls.find(session=>session.cast.id===fireCast.id));
  const beforeDense=await read(id),dense=combat(beforeDense),template=dense.classState.spellRolls.find(session=>session.cast.id===fireCast.id)!;dense.classState.spellRolls=Array.from({length:40},()=>{const entry=structuredClone(template);entry.cast.id=crypto.randomUUID();entry.cast.wizardCasting=undefined;return entry;});
- const invalidMerge=await req(`/characters/${id}`,'PUT',{combat_state_json:JSON.stringify(dense)},beforeDense.revision);assert.equal(invalidMerge.status,400,await invalidMerge.clone().text());assert.equal((await read(id)).revision,beforeDense.revision);assert.equal((await read(id)).combat_state_json,beforeDense.combat_state_json);
+ const invalidMerge=await req(`/characters/${id}`,'PUT',{combat_state_json:JSON.stringify(dense)},beforeDense.revision);await assertHttpStatus(invalidMerge, 400);assert.equal((await read(id)).revision,beforeDense.revision);assert.equal((await read(id)).combat_state_json,beforeDense.combat_state_json);
  const replayBefore=await read(id);assert.equal((await req(`/characters/${id}/actions`,'POST',fire.command)).status,200);assert.equal((await read(id)).revision,replayBefore.revision);
  const frozen=state(await read(id));const fake=combat(await read(id));fake.classState.wizardSpells.signatureUsed=[];fake.classState.wizardSpells.signature=null;await put(id,{combat_state_json:JSON.stringify(fake)});assert.deepEqual(state(await read(id)),frozen);
  await put(id,{_features:[]});await action(id,cast('fireball','signature',3),400);await put(id,{_features:[{feature_id:'signature-spell',name:'Signature Spells'}]});await action(id,cast('fireball','signature',3),400);
@@ -68,7 +69,7 @@ try{
  await put(mixed,{_spells:[{spell_id:'magic-missile',spellcasting_source:'sorcerer',is_prepared:1}]});await action(mixed,{...cast('magic-missile','mastery',1),castingClass:'sorcerer'},400);
  const beforeAmbiguous=await read(mixed);
  const ambiguous=await req(`/characters/${mixed}`,'PUT',{_spells:[{spell_id:'magic-missile',spellcasting_source:null,is_prepared:1},{spell_id:'web',spellcasting_source:'wizard',is_prepared:1}]},beforeAmbiguous.revision);
- assert.equal(ambiguous.status,400,await ambiguous.clone().text());assert.equal((await ambiguous.json()).code,'invalid-sorcerer-learning');
+ await assertHttpStatus(ambiguous, 400);assert.equal((await ambiguous.json()).code,'invalid-sorcerer-learning');
  const afterAmbiguous=await read(mixed);for(const field of ['revision','combat_state_json','spell_slots_used_json'])assert.equal(afterAmbiguous[field],beforeAmbiguous[field]);assert.deepEqual(afterAmbiguous.spells,beforeAmbiguous.spells);
  await put(mixed,{_spells:[{spell_id:'magic-missile',spellcasting_source:'wizard',is_prepared:1},{spell_id:'web',spellcasting_source:'wizard',is_prepared:1}]});await nextActionTurn(mixed);const legacyWizard=await action(mixed,cast('magic-missile','mastery',1));assert.equal(combat(legacyWizard.record).classState.spellCasts[0].castingClass,'wizard');await action(mixed,{...cast('magic-missile','mastery',1),castingClass:'sorcerer'},400);
  assert.equal((await req(`/characters/${high}/actions`,'POST',changed.command)).status,200);const before=await read(high);assert.equal((await req(`/characters/${high}/actions`,'POST',{...changed.command,requestId:crypto.randomUUID()})).status,409);assert.equal((await read(high)).revision,before.revision);

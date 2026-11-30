@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 import json
 import os
 import uuid
@@ -46,27 +46,31 @@ try:
             expect(ready(panel.get_by_test_id('glimmer-active'), interact=False)).to_contain_text('8');assert read(id)['revision']==before+1
             sword=page.get_by_test_id('weapon-controls').filter(has=page.get_by_test_id('weapon-attack-longsword'))
             ready(sword.get_by_label(l('本击目标','Attack target'),exact=True)).fill('Ogre');expect(ready(sword.get_by_test_id('quick-attack'), interact=False)).to_be_enabled()
-            ready(sword.get_by_test_id('quick-options')).click();ready(sword.get_by_label(l('实体骰录入','Physical dice'),exact=True)).check()
-            ready(sword.get_by_label(l('实体骰类型','Physical roll kind'),exact=True)).select_option('attack')
-            ready(sword.get_by_label(l('命中合计 · 包含加值的合计','Attack total · Total including modifiers'),exact=True)).fill('25')
-            before=read(id)['revision'];ready(sword.get_by_role('button',name=l('记录并结算','Record & resolve'),exact=True)).dblclick();expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text('25');assert read(id)['revision']==before+1
-            ready(sword.get_by_label(l('命中情况','Attack outcome'),exact=True)).select_option('critical');ready(sword.get_by_label(l('实体骰类型','Physical roll kind'),exact=True)).select_option('damage')
-            ready(sword.get_by_label(l('长剑 · 挥砍 · 包含加值的合计','Longsword · Slashing · Total including modifiers'),exact=True)).fill('9')
-            ready(sword.get_by_label(l('完美装甲发光附伤 · 闪电 · 包含加值的合计','Perfected Armor glimmer damage · Lightning · Total including modifiers'),exact=True)).fill('7')
-            ready(sword.get_by_role('button',name=l('记录并结算','Record & resolve'),exact=True)).click();expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text(l('闪电附伤 7','Extra lightning damage 7'))
+            before=read(id)['revision']
+            with action_dice(page,[25],field='manual'):
+                ready(sword.get_by_test_id('quick-attack')).dblclick()
+            expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text('25')
+            assert read(id)['revision']==before+1
+            ready(sword.get_by_label(l('命中情况','Attack outcome'),exact=True)).select_option('critical')
+            with action_dice(page,[9,7],field='manual'):
+                ready(sword.get_by_test_id('quick-damage')).click()
+            expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text(l('闪电附伤 7','Extra lightning damage 7'))
             ready(panel.get_by_test_id('glimmer-apply-bonus')).click();expect(ready(panel.get_by_test_id('glimmer-bonus-applied'), interact=False)).to_be_visible()
             page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text('7');expect(ready(panel.get_by_test_id('glimmer-bonus-applied'), interact=False)).to_be_visible()
-            incoming=panel.get_by_test_id('glimmer-incoming');ready(incoming.get_by_test_id('glimmer-attack-confirm')).check();ready(incoming.get_by_test_id('glimmer-modifier')).fill('3');ready(incoming.get_by_test_id('glimmer-attack-raw')).fill('3 16')
-            with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(incoming.get_by_test_id('glimmer-roll-attack')).click()
+            incoming=panel.get_by_test_id('glimmer-incoming');ready(incoming.get_by_test_id('glimmer-attack-confirm')).check();ready(incoming.get_by_test_id('glimmer-modifier')).fill('3')
+            with action_dice(page,[3,16]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+                ready(incoming.get_by_test_id('glimmer-roll-attack')).click()
             assert response.value.status==200;assert state(id)['history'][0]['total']==6
             rest=page.get_by_test_id('rest-controls')
             if rest.get_attribute('open') is None:ready(rest.locator('summary').first).click()
             ready(page.get_by_test_id('short-rest')).click();ready(page.get_by_test_id('confirm-rest')).click();expect(page.get_by_test_id('rest-preview')).to_have_count(0);expect(panel.get_by_test_id('glimmer-incoming')).to_have_count(0)
             shoot();page.reload(wait_until='networkidle');ready(panel.get_by_test_id('glimmer-actual')).fill('8');ready(panel.get_by_test_id('glimmer-applied')).check();ready(panel.get_by_test_id('glimmer-confirm-damage')).click()
-            external=panel.get_by_test_id('glimmer-external');expect(ready(external, interact=False)).to_be_visible();ready(external.get_by_test_id('glimmer-attacker')).fill('Ally');ready(external.get_by_test_id('glimmer-attack-confirm')).check();ready(external.get_by_test_id('glimmer-attack-raw')).fill('20')
-            expect(ready(external.get_by_test_id('glimmer-roll-attack'), interact=False)).to_be_disabled();ready(external.get_by_test_id('glimmer-attack-raw')).fill('20 8');ready(external.get_by_test_id('glimmer-roll-attack')).click()
+            external=panel.get_by_test_id('glimmer-external');expect(ready(external, interact=False)).to_be_visible();ready(external.get_by_test_id('glimmer-attacker')).fill('Ally');ready(external.get_by_test_id('glimmer-attack-confirm')).check()
+            with action_dice(page,[20,8]):
+                ready(external.get_by_test_id('glimmer-roll-attack')).click()
             result=panel.get_by_test_id('glimmer-external-result');expect(ready(result.get_by_test_id('glimmer-outcome'), interact=False)).to_have_value('critical');expect(ready(result.get_by_test_id('glimmer-outcome'), interact=False)).to_be_disabled()
-            ready(result.get_by_test_id('glimmer-damage-raw')).fill('3');expect(ready(result.get_by_test_id('glimmer-resolve-damage'), interact=False)).to_be_disabled();ready(result.get_by_test_id('glimmer-damage-raw')).fill('3 4');ready(result.get_by_test_id('glimmer-resolve-damage')).click()
+            with action_dice(page,[3,4]):
+                ready(result.get_by_test_id('glimmer-resolve-damage')).click()
             ready(panel.get_by_test_id('glimmer-apply-bonus')).click();expect(ready(panel.get_by_test_id('glimmer-bonus-applied'), interact=False)).to_be_visible();expect(panel.get_by_test_id('glimmer-external')).to_have_count(0);expect(ready(panel.get_by_test_id('glimmer-incoming'), interact=False)).to_be_visible()
             page.reload(wait_until='networkidle');expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text('Ally');expect(ready(panel.get_by_test_id('glimmer-claim'), interact=False)).to_contain_text('7')
             assert not errors,errors;assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

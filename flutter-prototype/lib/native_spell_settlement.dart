@@ -62,6 +62,7 @@ Widget settlementInput(
   ValueChanged<String> onChanged, {
   Key? key,
   String initial = '',
+  bool enabled = true,
   bool numeric = false,
   int limit = 100,
   bool signed = false,
@@ -70,6 +71,7 @@ Widget settlementInput(
 }) => TextFormField(
   key: key,
   initialValue: initial,
+  enabled: enabled,
   keyboardType: numeric
       ? TextInputType.numberWithOptions(signed: signed, decimal: decimal)
       : (lines == 1 ? TextInputType.text : TextInputType.multiline),
@@ -82,13 +84,13 @@ Widget settlementInput(
   onChanged: onChanged,
 );
 
-Widget settlementCheck(String label, bool value, ValueChanged<bool> change) =>
+Widget settlementCheck(String label, bool value, ValueChanged<bool>? change) =>
     CheckboxListTile(
       contentPadding: EdgeInsets.zero,
       controlAffinity: ListTileControlAffinity.leading,
       title: Text(label),
       value: value,
-      onChanged: (value) => change(value == true),
+      onChanged: change == null ? null : (value) => change(value == true),
     );
 
 const settlementModes = {
@@ -145,297 +147,6 @@ Future<Json?> settleElapsedTime(
       return confirmed && elapsed != null && elapsed > 0 && elapsed <= maximum
           ? {'seconds': elapsed, 'elapsedInGame': true}
           : null;
-    },
-  );
-}
-
-Future<Json?> addSpellSaveTarget(
-  BuildContext context,
-  Iterable<String> existing,
-) {
-  final l = context.l;
-  var name = '';
-  bool eligible = false;
-  final taken = existing.map((name) => name.toLowerCase()).toSet();
-  return settlementDialog(
-    context,
-    title: l('添加豁免目标', 'Add saving throw target'),
-    submit: l('添加目标', 'Add target'),
-    fields: (refresh) => [
-      settlementInput(l('目标名称', 'Target name'), (value) {
-        name = value.trim();
-        refresh();
-      }),
-      if (taken.contains(name.toLowerCase()))
-        note(
-          l('这个目标已在本次法术中。', 'This creature is already a target of this spell.'),
-          color: danger,
-        ),
-      settlementCheck(
-        l(
-          '目标在法术范围内且符合目标条件',
-          'The target is within range and meets the spell’s targeting requirements',
-        ),
-        eligible,
-        (value) {
-          eligible = value;
-          refresh();
-        },
-      ),
-    ],
-    selection: () =>
-        name.isNotEmpty && eligible && !taken.contains(name.toLowerCase())
-        ? {'name': name, 'eligibleTarget': true}
-        : null,
-  );
-}
-
-Future<Json?> spellSaveChoice(BuildContext context, Json target, Json profile) {
-  final language = context.language;
-  final l = language.text;
-  var ability = '${profile['ability']}',
-      mode = 'normal',
-      result = 'roll',
-      bonus = '0';
-  var confirmed = false;
-  var triggered = false;
-  String? triggerId, symbolEvent;
-  final triggers = records(target['triggers']);
-  final hasTriggers = triggers.isNotEmpty;
-  final symbolEvents = jsonList(target['symbolEvents']);
-  if (symbolEvents.isNotEmpty) triggerId = triggers.single['id'] as String;
-  Json selectedTrigger() => triggers.firstWhere(
-    (phase) => phase['id'] == triggerId,
-    orElse: () => const {},
-  );
-  final options = {
-    for (final id in jsonList(profile['abilities']))
-      '$id': abilityName('$id', language),
-  };
-  final name = '${target['name']}';
-  final next = integer(target['nextNumber'], 1);
-  final saveModes = jsonMap(target['saveModes']);
-  final hound = jsonList(target['houndIds']).isNotEmpty;
-  final majesty = target['majestyDisadvantage'] == true;
-  final careful = jsonMap(saveModes['normal'])['metamagic'] == 'careful';
-  String requiredMode() {
-    final projected = jsonMap(saveModes[mode])['mode'];
-    if (projected is String) return projected;
-    if (hound || majesty)
-      return mode == 'advantage' ? 'normal' : 'disadvantage';
-    return mode;
-  }
-
-  return settlementDialog(
-    context,
-    title: l('$name · 第 $next 次豁免', '$name · Save $next'),
-    submit: l('结算豁免', 'Resolve save'),
-    fields: (refresh) => [
-      if (symbolEvents.isNotEmpty)
-        selector(
-          l('触发目标豁免的事件', 'Event triggering the target’s save'),
-          symbolEvent,
-          {
-            for (final event in symbolEvents)
-              '${jsonList(event).first}':
-                  pairedRuleText(jsonList(event)[1], language) ??
-                  '${jsonList(event).first}',
-          },
-          (value) {
-            symbolEvent = value;
-            triggered = false;
-            refresh();
-          },
-        )
-      else if (hasTriggers)
-        selector(
-          l('豁免触发条件', 'Saving throw trigger'),
-          triggerId,
-          {
-            for (final phase in triggers)
-              '${phase['id']}':
-                  '${pairedRuleText(phase['label'], language)} · ${abilityName('${phase['ability']}', language)}',
-          },
-          (value) {
-            triggerId = value;
-            ability = '${selectedTrigger()['ability'] ?? profile['ability']}';
-            triggered = false;
-            confirmed = false;
-            refresh();
-          },
-        )
-      else
-        selector(l('豁免属性', 'Saving throw ability'), ability, options, (value) {
-          if (value != null && value != ability) triggered = false;
-          if (value != null) ability = value;
-          confirmed = false;
-          refresh();
-        }),
-      if (hasTriggers &&
-          triggerId != null &&
-          (symbolEvents.isEmpty || symbolEvent != null))
-        settlementCheck(l('确认该触发已发生', 'The trigger has occurred'), triggered, (
-          value,
-        ) {
-          triggered = value;
-          refresh();
-        }),
-      if (!hasTriggers && next > 1) ...[
-        if ((language.isEnglish
-                ? profile['rulesEn'] ?? profile['rules']
-                : profile['rules'])
-            case final String rules when rules.isNotEmpty)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(
-              l('查看本法术的豁免触发规则', 'View this spell’s saving throw triggers'),
-            ),
-            children: [note(rules)],
-          ),
-        settlementCheck(
-          l(
-            '目标已满足本法术再次豁免的触发条件',
-            'The target meets the conditions for another save',
-          ),
-          triggered,
-          (value) {
-            triggered = value;
-            refresh();
-          },
-        ),
-      ],
-      if (!hasTriggers || triggerId != null)
-        note(
-          '${abilityName(ability, language)} DC ${profile['dc']}',
-          color: arcane,
-        ),
-      selector(
-        l('结算方式', 'Resolution method'),
-        result,
-        {
-          'roll': l('应用内投掷', 'Roll in app'),
-          'passed': l('桌上已判定成功', 'Passed at the table'),
-          if (!careful) 'failed': l('桌上已判定失败', 'Failed at the table'),
-          'immune': l('目标免疫', 'Target is immune'),
-        },
-        (value) {
-          if (value != null) result = value;
-          confirmed = false;
-          refresh();
-        },
-      ),
-      if (careful && result != 'immune')
-        note(
-          l(
-            '谨慎法术 · 本次豁免自动成功。',
-            'Careful Spell · The target automatically succeeds on this save.',
-          ),
-          color: arcane,
-        ),
-      if (!careful && result != 'immune') ...[
-        if (hound)
-          note(
-            l(
-              '凶兆猎犬在目标 5 尺内，目标对你的法术豁免具有劣势。',
-              'The Hound of Ill Omen is within 5 feet. The target has disadvantage on saves against your spells.',
-            ),
-            color: arcane,
-          ),
-        if (majesty && !hound)
-          note(
-            mode == 'advantage'
-                ? l(
-                    '优势和绝对统御的劣势抵消，掷 1d20。',
-                    'Advantage cancels the disadvantage from Unbreakable Majesty. Roll 1d20.',
-                  )
-                : l(
-                    '绝对统御的劣势生效，掷 2d20 取低值。',
-                    'Unbreakable Majesty imposes disadvantage. Roll 2d20 and keep the lower result.',
-                  ),
-            color: arcane,
-          ),
-        if ((!majesty || hound) && (hound || saveModes.isNotEmpty))
-          note(switch (requiredMode()) {
-            'advantage' => l(
-              '本次掷 2d20，取高值。',
-              'Roll 2d20 and keep the higher result.',
-            ),
-            'disadvantage' => l(
-              '本次掷 2d20，取低值。',
-              'Roll 2d20 and keep the lower result.',
-            ),
-            _ => l('本次掷 1d20。', 'Roll 1d20.'),
-          }, color: arcane),
-        selector(
-          l('目标投掷方式', 'Target’s roll mode'),
-          mode,
-          settlementModeLabels(language),
-          (value) {
-            if (value != null) mode = value;
-            confirmed = false;
-            refresh();
-          },
-        ),
-      ],
-      if (result == 'roll' && !careful)
-        settlementInput(
-          l('目标豁免调整', 'Target’s saving throw modifier'),
-          (value) {
-            bonus = value;
-            refresh();
-          },
-          initial: bonus,
-          numeric: true,
-          signed: true,
-          limit: 4,
-        ),
-      if (!careful && (result == 'passed' || result == 'failed'))
-        settlementCheck(
-          l(
-            '桌上已按本次豁免要求处理优势或劣势',
-            'The tabletop save accounted for any required advantage or disadvantage',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
-    ],
-    selection: () {
-      if (symbolEvents.isNotEmpty && symbolEvent == null) return null;
-      if (hasTriggers
-          ? triggerId == null || !triggered
-          : next > 1 && !triggered)
-        return null;
-      final modifier = bonus.trim().isEmpty ? 0 : int.tryParse(bonus.trim());
-      if (!careful &&
-          result == 'roll' &&
-          (modifier == null || modifier.abs() > 100))
-        return null;
-      if (!careful &&
-          (result == 'passed' || result == 'failed') &&
-          requiredMode() != 'normal' &&
-          !confirmed)
-        return null;
-      return {
-        'number': next,
-        'saveAbility': ability,
-        if (hasTriggers) 'trigger': triggerId,
-        if (hasTriggers) 'triggerConfirmed': true,
-        if (symbolEvent != null) 'symbolEvent': symbolEvent,
-        'result': result,
-        if (result == 'roll' && !careful) ...{
-          'bonus': modifier,
-          'advantage': mode == 'advantage',
-          'disadvantage': mode == 'disadvantage',
-        },
-        if (result == 'passed' || result == 'failed') ...{
-          'resolvedWithRequiredMode': confirmed,
-          if (mode == 'advantage') 'advantage': true,
-          if (mode == 'disadvantage') 'disadvantage': true,
-        },
-      };
     },
   );
 }
@@ -1299,7 +1010,6 @@ Future<Json?> spellDamageStage(
 
 Future<Json?> spellDamageAmounts(
   BuildContext context, {
-  required bool afterSave,
   bool maximized = false,
   List<Json> preset = const [],
   String? convertedFrom,
@@ -1323,23 +1033,13 @@ Future<Json?> spellDamageAmounts(
   ];
   return settlementDialog(
     context,
-    title: afterSave
-        ? l('登记目标受到的伤害', 'Record damage to target')
-        : l('登记桌上伤害', 'Record tabletop damage'),
+    title: l('登记桌上伤害', 'Record tabletop damage'),
     submit: l('保存伤害', 'Save damage'),
     fields: (refresh) => [
-      if (!afterSave)
-        settlementInput(l('实际触发的效果', 'Effect that triggered'), (value) {
-          phase = value.trim();
-          refresh();
-        }, limit: 200),
-      if (afterSave)
-        note(
-          l(
-            '按伤害类型录入豁免及减免后的实际伤害。',
-            'Enter the actual damage by type after the saving throw and any reductions.',
-          ),
-        ),
+      settlementInput(l('实际触发的效果', 'Effect that triggered'), (value) {
+        phase = value.trim();
+        refresh();
+      }, limit: 200),
       for (final (index, row) in groups.indexed)
         Row(
           children: [
@@ -1389,11 +1089,9 @@ Future<Json?> spellDamageAmounts(
           }),
         ),
       ...presetDraft.fields(refresh, onToggle: affinityDraft.clear),
-      if (!afterSave) ...affinityDraft.fields(affinityParts(), refresh),
+      ...affinityDraft.fields(affinityParts(), refresh),
       settlementCheck(
-        afterSave
-            ? l('这些伤害已经按本次豁免结算', 'This damage reflects the saving throw result')
-            : maximized
+        maximized
             ? l(
                 '已触发，并按狂野魔法取最大伤害',
                 'The effect triggered and deals maximum damage from Wild Magic',
@@ -1409,23 +1107,18 @@ Future<Json?> spellDamageAmounts(
     selection: () {
       final amounts = groups.map((row) => int.tryParse(row.amount)).toList();
       if (!confirmed ||
-          (!afterSave && phase.isEmpty) ||
+          phase.isEmpty ||
           !presetDraft.ready ||
           groups.any((row) => row.type == null) ||
           groups.map((row) => row.type).toSet().length != groups.length ||
           amounts.any((amount) => amount == null || amount > 100000))
         return null;
       return {
-        if (afterSave) ...{
-          'mode': 'final',
-          'damageUsesThisSave': true,
-        } else ...{
-          'effect': phase,
-          'damageTriggered': true,
-          ...presetDraft.selection,
-          ...affinityDraft.selection(affinityParts()),
-          if (maximized) 'surgeMaximumConfirmed': true,
-        },
+        'effect': phase,
+        'damageTriggered': true,
+        ...presetDraft.selection,
+        ...affinityDraft.selection(affinityParts()),
+        if (maximized) 'surgeMaximumConfirmed': true,
         'groups': [
           for (final (index, row) in groups.indexed)
             {'type': row.type, 'amount': amounts[index]},
@@ -1688,181 +1381,6 @@ class _MissileSettlementState extends State<MissileSettlement> {
       'index': index,
     });
   }
-}
-
-Future<Json?> healingTargets(BuildContext context, Json healing) {
-  final l = context.l;
-  final count = integer(healing['maxTargets'], 1);
-  final names = records(
-    healing['targets'],
-  ).map((row) => '${row['name']}').toList();
-  if (names.isEmpty) names.add('');
-  var share = healing['sharedDice'] == true, eligible = false;
-  return settlementDialog(
-    context,
-    title: l('治疗目标', 'Healing targets'),
-    submit: l('确认目标', 'Confirm targets'),
-    fields: (refresh) => [
-      note(l('最多选择 $count 个治疗目标。', 'Choose up to $count healing targets.')),
-      for (final (index, name) in names.indexed)
-        settlementInput(l('治疗目标 ${index + 1}', 'Healing target ${index + 1}'), (
-          value,
-        ) {
-          names[index] = value.trim();
-          refresh();
-        }, initial: name),
-      if (names.length < count)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: actionButton(l('添加治疗目标', 'Add healing target'), () {
-            names.add('');
-            refresh();
-          }),
-        ),
-      settlementCheck(
-        l('多个目标共用同一组治疗骰', 'Targets share the same healing roll'),
-        share,
-        (value) {
-          share = value;
-          refresh();
-        },
-      ),
-      settlementCheck(
-        l(
-          '所有目标均符合法术的治疗条件',
-          'All targets meet the spell’s healing requirements',
-        ),
-        eligible,
-        (value) {
-          eligible = value;
-          refresh();
-        },
-      ),
-    ],
-    selection: () =>
-        eligible &&
-            !names.contains('') &&
-            names.map((name) => name.toLowerCase()).toSet().length ==
-                names.length
-        ? {
-            'targets': List<String>.of(names),
-            'sharedDice': share,
-            'eligibleTargets': true,
-          }
-        : null,
-  );
-}
-
-Future<Json?> healingRollTarget(BuildContext context, Json row) {
-  final l = context.l;
-  var name = '${row['name'] ?? ''}', eligible = false;
-  return settlementDialog(
-    context,
-    title: l('投掷治疗', 'Roll healing'),
-    submit: l('掷治疗骰', 'Roll healing dice'),
-    fields: (refresh) => [
-      settlementInput(l('治疗目标', 'Healing target'), (value) {
-        name = value.trim();
-        refresh();
-      }, initial: name),
-      settlementCheck(
-        l('该目标符合法术的治疗条件', 'This target meets the spell’s healing requirements'),
-        eligible,
-        (value) {
-          eligible = value;
-          refresh();
-        },
-      ),
-    ],
-    selection: () => eligible && name.isNotEmpty
-        ? {'target': name, 'eligibleTarget': true}
-        : null,
-  );
-}
-
-Future<Json?> spellSaveDamageAmounts(
-  BuildContext context,
-  Json save,
-  Json roll,
-) {
-  final language = context.language;
-  final l = language.text;
-  final totals = <String, int>{};
-  for (final part in records(roll['parts'])) {
-    final key = '${part['type']}';
-    totals[key] = (totals[key] ?? 0) + integer(part['total']);
-  }
-  final traits = <String, Set<String>>{};
-  final rule = jsonMap(save['damageRule'])['success'];
-  final passed = save['result'] == 'passed';
-  int preview(String type, int base) {
-    final set = traits[type] ?? {};
-    if (set.contains('immune') || (passed && rule == 'none')) return 0;
-    var amount = passed && rule == 'half' ? base ~/ 2 : base;
-    if (set.contains('resistant')) amount ~/= 2;
-    if (set.contains('vulnerable')) amount *= 2;
-    return amount;
-  }
-
-  return settlementDialog(
-    context,
-    title: l('目标受伤结算', 'Resolve target damage'),
-    submit: l('登记结算结果', 'Record result'),
-    fields: (refresh) => [
-      note(
-        passed
-            ? (rule == 'half'
-                  ? l('豁免成功，伤害减半。', 'The save succeeded. Take half damage.')
-                  : l('豁免成功，免受伤害。', 'The save succeeded. Take no damage.'))
-            : l(
-                '豁免失败，承受完整伤害，再处理目标减免。',
-                'The save failed. Take full damage before applying the target’s reductions.',
-              ),
-      ),
-      for (final row in totals.entries) ...[
-        note(
-          '${damageName(row.key, language)} · ${row.value} → ${preview(row.key, row.value)}',
-          color: danger,
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final trait in {
-              'resistant': l('抗性', 'Resistant'),
-              'vulnerable': l('易伤', 'Vulnerable'),
-              'immune': l('免疫', 'Immune'),
-            }.entries)
-              FilterChip(
-                label: Text(trait.value),
-                selected: traits[row.key]?.contains(trait.key) == true,
-                onSelected: (selected) {
-                  final set = traits.putIfAbsent(row.key, () => <String>{});
-                  if (selected) {
-                    set.add(trait.key);
-                  } else {
-                    set.remove(trait.key);
-                  }
-                  refresh();
-                },
-              ),
-          ],
-        ),
-      ],
-    ],
-    selection: () => {
-      'mode': 'base',
-      'damageUsesThisSave': true,
-      'sourceRoll': {'id': roll['id'], 'revision': roll['revision']},
-      'groups': [
-        for (final row in totals.entries)
-          {
-            'type': row.key,
-            'amount': row.value,
-            for (final trait in traits[row.key] ?? <String>{}) trait: true,
-          },
-      ],
-    },
-  );
 }
 
 Future<Json?> twinEffect(BuildContext context, Json target) {

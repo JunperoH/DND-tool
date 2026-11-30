@@ -39,6 +39,7 @@ import {
 } from './rule-interpreter.js';
 import { collectRuleSources } from './rule-sources.js';
 import { calculateSkillBonus } from './skill-proficiency.js';
+import { inheritedRaceTraitIds, selectedAncestryBonuses, selectedAncestrySize, subraceOverrides } from './ancestry.js';
 
 /**
  * Build a complete computed character from input data + rule data.
@@ -52,16 +53,10 @@ export async function buildCharacter(
 
   // ---- Load core rule data ----
   const race = await provider.getRace(input.raceId);
-  const raceAbilityBonuses = parseJson<AbilityBonus[]>(
-    race.ability_bonuses_json,
-    [],
-  );
-
-  let subraceAbilityBonuses: AbilityBonus[] = [];
-  if (input.subraceId) {
-    const subrace = await provider.getSubrace(input.subraceId);
-    subraceAbilityBonuses = parseJson(subrace.ability_bonuses_json, []);
-  }
+  const subrace = input.subraceId ? await provider.getSubrace(input.subraceId) : undefined;
+  const raceAbilityBonuses = subraceOverrides(subrace).replaceAbilityBonuses
+    ? [] : parseJson<AbilityBonus[]>(race.ability_bonuses_json, []);
+  const subraceAbilityBonuses = parseJson<AbilityBonus[]>(subrace?.ability_bonuses_json, []);
 
   // Load all class data
   const classDataMap = new Map<string, ClassData>();
@@ -85,8 +80,10 @@ export async function buildCharacter(
   const classLevels = Object.fromEntries(
     input.classes.map((item) => [item.classId, item.level]),
   );
+  const collectedRules = await collectRuleSources(input, provider);
   const selectedFeatIds = [
     ...new Set([
+      ...collectedRules.backgroundFeatIds,
       ...(input.selectedFeatIds ?? []),
       ...input.levelChoices
         .filter((choice) => choice.type === 'feat' && choice.featId)
@@ -96,7 +93,6 @@ export async function buildCharacter(
         .map((choice) => choice.optionId),
     ]),
   ];
-  const collectedRules = await collectRuleSources(input, provider);
   const preliminaryContext: RuleEvaluationContext = {
     totalLevel,
     classLevels,
@@ -121,10 +117,16 @@ export async function buildCharacter(
       ability,
       bonus: interpretedRacialBonuses[ability] ?? 0,
     }));
+  const ancestryPicks: Record<string, { id: string }[]> = {};
+  for (const option of input.ruleChoices ?? []) {
+    if (option.ownerType !== 'race' && option.ownerType !== 'subrace') continue;
+    (ancestryPicks[option.choiceId] ??= []).push({ id: option.optionId });
+  }
   const allRacialBonuses = input.racialAbilityBonuses
-    ?? (databaseRacialBonuses.length > 0
-      ? databaseRacialBonuses
-      : [...raceAbilityBonuses, ...subraceAbilityBonuses]);
+    ?? [
+      ...(databaseRacialBonuses.length > 0 ? databaseRacialBonuses : [...raceAbilityBonuses, ...subraceAbilityBonuses]),
+      ...selectedAncestryBonuses([...(race.choices ?? []), ...(subrace?.choices ?? [])], ancestryPicks),
+    ];
   const featAbilityJsons: (string | null)[] = [];
   for (const featId of selectedFeatIds) {
     const interpretedFeatBonuses = abilityBonusesFromInterpretation(
@@ -175,7 +177,7 @@ export async function buildCharacter(
   const savingThrowProfs = mergeSavingThrows(classDataArray);
 
   // ---- 4. Skills ----
-  const raceTraits = parseJson<string[]>(race.traits_json, []);
+  const raceTraits = inheritedRaceTraitIds(race, subrace);
   const racialSkills = extractRacialSkills(raceTraits);
 
   let backgroundSkills: string[] = [];
@@ -286,6 +288,7 @@ export async function buildCharacter(
 
   const equippedTags = new Set<string>();
   equippedTags.add(equippedArmor ? '[armor:any]' : '[armor:none]');
+  if (equippedArmor?.subcategory) equippedTags.add(`[armor:${equippedArmor.subcategory.toLowerCase()}]`);
   if (hasShield) equippedTags.add('[secondary:shield]');
   if (equippedWeapons[0]) {
     equippedTags.add('[primary:any]');
@@ -517,7 +520,7 @@ export async function buildCharacter(
 
   // ---- Assemble output ----
   return {
-    size: race.size,
+    size: selectedAncestrySize(race, ancestryPicks),
     input,
     abilityScores: finalAbilityScores,
     abilityModifiers: mods,
@@ -541,7 +544,9 @@ export async function buildCharacter(
     resistances: ruleInterpretation.resistances,
     visions: [...new Set([...ruleInterpretation.visions,...(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=1)&&features.some(f=>f.id===EYES_OF_THE_DARK)?[SHADOW_DARKVISION]:[])])],
     capabilities: ruleInterpretation.capabilities,
-    grantedSpells: [...input.classes.filter(c=>c.classId==='sorcerer'&&c.subclassId==='clockwork-soul'&&features.some(f=>f.id===CLOCKWORK_MAGIC)).flatMap(c=>defaultClockworkSpells(c.level).map(s=>({id:s.spell,prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:CLOCKWORK_MAGIC}))),...ruleInterpretation.spells.filter(s=>s.grantOwnerId!==EYES_OF_THE_DARK&&s.grantOwnerId!==PSIONIC_SPELLS&&s.grantOwnerId!==CLOCKWORK_MAGIC),...input.classes.filter(c=>c.classId==='sorcerer'&&c.subclassId==='aberrant-mind'&&features.some(f=>f.id===PSIONIC_SPELLS)).flatMap(c=>defaultPsionicSpells(c.level).map(s=>({id:s.spell,prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:PSIONIC_SPELLS}))),...(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=3)&&features.some(f=>f.id===EYES_OF_THE_DARK)?[{id:'darkness',prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:EYES_OF_THE_DARK}]:[])],
+    grantedSpells: [...input.classes.filter(c=>c.classId==='sorcerer'&&c.subclassId==='clockwork-soul'&&features.some(f=>f.id===CLOCKWORK_MAGIC)).flatMap(c=>defaultClockworkSpells(c.level).map(s=>({id:s.spell,prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:CLOCKWORK_MAGIC}))),...ruleInterpretation.spells.filter(s=>s.grantOwnerId!==EYES_OF_THE_DARK&&s.grantOwnerId!==PSIONIC_SPELLS&&s.grantOwnerId!==CLOCKWORK_MAGIC),
+      ...collectedRules.selectedSpellGrants.map(spell => ({ ...spell, prepared: false })),
+      ...input.classes.filter(c=>c.classId==='sorcerer'&&c.subclassId==='aberrant-mind'&&features.some(f=>f.id===PSIONIC_SPELLS)).flatMap(c=>defaultPsionicSpells(c.level).map(s=>({id:s.spell,prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:PSIONIC_SPELLS}))),...(input.classes.some(c=>c.classId==='sorcerer'&&c.subclassId==='shadow-magic'&&c.level>=3)&&features.some(f=>f.id===EYES_OF_THE_DARK)?[{id:'darkness',prepared:false,spellcastingSource:'sorcerer',grantOwnerType:'class_feature',grantOwnerId:EYES_OF_THE_DARK}]:[])],
     spellcastingAbility,
     spellcastingStats: input.classes.flatMap((entry) => {
       const data = classDataMap.get(entry.classId);

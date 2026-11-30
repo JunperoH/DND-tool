@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { basicRules, type BasicRule } from '@/lib/basic-rule-reference'
 import { matchesCharacterSearch } from '@/lib/character-search'
 import { ruleDirectoryPath, type RuleDirectoryLabel } from '@/lib/rule-reference-directory'
+import { formatRuleChallenge } from '@/lib/rule-reference-presentation'
 import { ruleSourceLabel } from '@/lib/source-labels'
 import { CombatDialog } from './CombatDialog'
 
@@ -43,15 +44,10 @@ function ruleSource(rule: RulebookEntry, zh: boolean) {
 }
 
 function ruleLevel(rule: RulebookEntry, zh: boolean) {
-  if (rule.kind === 'monster' && rule.cr != null) return `CR ${formatCr(rule.cr)}`
+  if (rule.kind === 'monster' && rule.cr != null) return formatRuleChallenge(rule.cr)
   if (rule.level === null) return ''
   if (rule.kind === 'spell') return rule.level ? (zh ? `${rule.level}环` : `Level ${rule.level}`) : (zh ? '戏法' : 'Cantrip')
   return zh ? `${rule.level}级` : `Level ${rule.level}`
-}
-
-const fractionalCr = new Map([[0.125, '1/8'], [0.25, '1/4'], [0.5, '1/2']])
-function formatCr(cr: number) {
-  return fractionalCr.get(cr) ?? String(cr)
 }
 
 function groupRules(results: LookupResult[], depth: 0 | 1, zh: boolean) {

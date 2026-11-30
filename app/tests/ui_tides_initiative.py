@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -56,9 +56,16 @@ try:
     open_all(page,id,en);tides=page.get_by_test_id('tides-controls');ready(tides.get_by_test_id('tides-kind')).select_option('check')
     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(tides.get_by_test_id('tides-arm')).click()
     initiative=show_initiative(page).get_by_test_id('initiative-controls');expect(ready(initiative.get_by_test_id('initiative-tides-preview'), interact=False)).to_be_visible();expect(ready(initiative.get_by_test_id('initiative-preview'), interact=False)).to_contain_text('1d20' if poison else '2d20kh1')
-    ready(initiative.get_by_test_id('initiative-new-confirm')).check();ready(initiative.get_by_test_id('initiative-raw')).fill('1 20' if poison else '3');expect(ready(initiative.get_by_test_id('initiative-roll'), interact=False)).to_be_disabled();assert not state(id)['classState']['sorcerer']['tides']['used']
-    ready(initiative.get_by_test_id('initiative-raw')).fill('7' if poison else '3 17')
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(initiative.get_by_test_id('initiative-roll')).click()
+    ready(initiative.get_by_test_id('initiative-new-confirm')).check()
+    button=ready(initiative.get_by_test_id('initiative-roll'))
+    before=record(id)['revision']
+    with action_dice(page,[1,20] if poison else [3]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as rejected:
+     button.click()
+    assert not rejected.value.ok and record(id)['revision']==before
+    assert not state(id)['classState']['sorcerer']['tides']['used']
+    with action_dice(page,[7] if poison else [3,17]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as accepted:
+     button.click()
+    assert accepted.value.ok, accepted.value.text()
     expect(ready(initiative.get_by_test_id('initiative-result'), interact=False)).to_contain_text('9' if poison else '19');expect(ready(initiative.get_by_test_id('initiative-tides-result'), interact=False)).to_be_visible();page.keyboard.press('Escape');expect(ready(tides.get_by_test_id('tides-status'), interact=False)).to_contain_text('Spent' if en else '已使用');assert used(id)==0
     enc=state(id)['initiative']['encounters'][0];assert enc['tidesOfChaos'];action(id,{'ability':'close-ability-check','checkId':enc['checkId'],'resolvedOrCancelled':True});open_all(page,id,en);show_initiative(page);expect(ready(initiative.get_by_test_id('initiative-tides-result'), interact=False)).to_be_visible();expect(ready(initiative.get_by_test_id('initiative-result'), interact=False)).to_contain_text('9' if poison else '19')
     ready(initiative).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('tides-initiative-%s-%s.png' % ('poison' if poison else 'adv','en' if en else 'zh'))))

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { CharacterExportDocument, CharacterRecord } from '../shared/character-document.js';
 import { readCombatState } from '../shared/combat.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 
@@ -17,10 +18,21 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function call(method: 'GET' | 'POST', path: string, body?: unknown, status = 200) {
+type Plan = { source: string; spellId: string; nameEn: string; seconds: number; issue: string | null; materials: Record<string, unknown> };
+type RitualView = {
+  ritualPlans: Plan[];
+  spells: Array<{ spellId: string; rituals: Plan[] }>;
+  spellCasting: { inventory: Array<{ itemKey: string; nameEn: string }> };
+  rituals: Array<{
+    canFinish: boolean; elapsed: number; seconds: number; status: string; consumedBy: string | null;
+    materials?: { items: unknown[] }; materialRequirement: { requirementEn?: string };
+  }>;
+};
+
+async function call<T = CharacterRecord>(method: 'GET' | 'POST', path: string, body?: unknown, status = 200) {
   const result = await dispatchDesktopCall(app, {method, path: '/api' + path, body});
   assert.equal(result.status, status, JSON.stringify(result.body));
-  return result.body as Record<string, any>;
+  return result.body as T;
 }
 
 try {
@@ -42,10 +54,11 @@ try {
     type: 'spendSpellSlot', pool: 'regular', level: 1, expectedRevision: character.revision,
   });
   const initialCharacter = character;
-  const view = () => call('GET', '/desktop/combat/' + id);
+  const view = () => call<RitualView>('GET', '/desktop/combat/' + id);
   const slots = character.spell_slots_used_json;
-  const [tools, jade, pearl, incense, charcoal] = character.inventory.map((item: {instance_id:string}) => item.instance_id);
-  const quantity = (key: string) => character.inventory.find((item: {instance_id:string}) => item.instance_id === key)?.quantity ?? 0;
+  const [tools, jade, pearl, incense, charcoal] = character.inventory.map(item => item.instance_id);
+  assert.ok(tools && jade && pearl && incense && charcoal);
+  const quantity = (key: string) => character.inventory.find(item => item.instance_id === key)?.quantity ?? 0;
 
   async function act(selection: Record<string, unknown>, status = 200) {
     const requestId = crypto.randomUUID();
@@ -61,17 +74,16 @@ try {
   });
   const wizardMaterials = {requirementConfirmed: true, items: [{itemKey: incense, quantity: 1}, {itemKey: charcoal, quantity: 1}]};
   const initial = await view();
-  type Plan = {source:string; spellId:string; nameEn:string; seconds:number; issue:string|null; materials:Record<string,unknown>};
-  const plan = (spell: string) => (initial.ritualPlans as Plan[]).find(row => row.spellId === spell)!;
+  const plan = (spell: string) => initial.ritualPlans.find(row => row.spellId === spell)!;
   assert.equal(plan('find-familiar').source, 'wizard');
   assert.equal(plan('find-familiar').nameEn, 'Find Familiar');
   assert.equal(plan('find-familiar').seconds, 4200);
   assert.ok(plan('find-familiar').materials.requirementEn);
-  assert.deepEqual(initial.spells.find((row: Plan) => row.spellId === 'find-familiar').rituals, [plan('find-familiar')]);
+  assert.deepEqual(initial.spells.find(row => row.spellId === 'find-familiar')?.rituals, [plan('find-familiar')]);
   assert.equal(plan('magic-mouth').source, 'artificer');
   assert.equal(plan('magic-mouth').materials.consumed, true);
   assert.equal(plan('identify').materials.consumed, false);
-  assert.equal(initial.spellCasting.inventory.find((item: {itemKey:string}) => item.itemKey === jade).nameEn, 'Jade dust and honeycomb');
+  assert.equal(initial.spellCasting.inventory.find(item => item.itemKey === jade)?.nameEn, 'Jade dust and honeycomb');
 
   const artId = await act(artStart('magic-mouth', jade));
   const artActive = await view();
@@ -108,15 +120,16 @@ try {
   const wizardId = await act({ability: 'start-wizard-ritual', spellId: 'find-familiar', bookAndComponents: true, materials: wizardMaterials});
   const wizardActive = await view();
   assert.equal(wizardActive.rituals[0].canFinish, true);
-  assert.equal(wizardActive.rituals[0].materials.items.length, 2);
+  assert.equal(wizardActive.rituals[0].materials?.items.length, 2);
 
   // Older V4 exports may have a running timer without a material binding.
-  const legacyDocument = await call('GET', '/characters/' + id + '/export');
+  const legacyDocument = await call<CharacterExportDocument>('GET', '/characters/' + id + '/export');
+  assert.ok(legacyDocument.character.combat_state_json);
   const legacyState = JSON.parse(legacyDocument.character.combat_state_json);
   delete legacyState.classState.wizardRituals[0].materials;
   legacyDocument.character.combat_state_json = JSON.stringify(legacyState);
   const legacy = await call('POST', '/characters/import', legacyDocument, 201);
-  const legacyView = await call('GET', '/desktop/combat/' + legacy.id);
+  const legacyView = await call<RitualView>('GET', '/desktop/combat/' + legacy.id);
   assert.equal(legacyView.rituals[0].materials, undefined);
   assert.ok(legacyView.rituals[0].materialRequirement.requirementEn);
   assert.equal(legacyView.rituals[0].canFinish, true);

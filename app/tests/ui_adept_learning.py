@@ -67,7 +67,8 @@ try:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name='All' if en else '全部',exact=True)).click()
    bolt=row(page,'scorching-ray');choose(bolt,'transmuted','regular:2');ready(bolt.get_by_label('Replacement damage type' if en else '转换后的伤害类型',exact=True)).select_option('cold');expect(ready(bolt.get_by_test_id('metamagic-adept-pool'), interact=False)).to_be_visible();expect(ready(bolt.get_by_test_id('quick-cast'), interact=False)).to_be_enabled();ready(bolt).scroll_into_view_if_needed();no_overflow(page);page.screenshot(path=str(artifacts/('adept-learning-en.png' if en else 'adept-learning-zh.png')))
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(bolt.get_by_test_id('quick-cast')).click()
-   expect(ready(bolt.get_by_test_id('spell-transmutation-result'), interact=False)).to_contain_text('Cold' if en else '寒冷');assert 'rule:sorcerer:font-of-magic' not in json.loads(record(id)['feature_resources_json']);assert json.loads(record(id)['feature_resources_json'])['rule:feat:metamagic-adept']['used']==1;assert not errors,errors;page.close()
+   cast=page.get_by_test_id('spell-cast-dialog')
+   expect(cast.get_by_test_id('spell-transmutation-result')).to_contain_text('Cold' if en else '寒冷');assert 'rule:sorcerer:font-of-magic' not in json.loads(record(id)['feature_resources_json']);assert json.loads(record(id)['feature_resources_json'])['rule:feat:metamagic-adept']['used']==1;assert not errors,errors;page.close()
   browser.close()
  print('PASS Adept learning UI: wizard without sorcerer, feat-only option available, restricted-pool spending, zh/en mobile/desktop')
 finally:

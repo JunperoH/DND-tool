@@ -161,11 +161,21 @@ class _SavingThrowRibbonState extends State<NativeSavingThrowRibbon> {
     final options = savingThrowOptions(widget.plan);
     final latest = jsonMap(widget.plan['latest']);
     if (options.isEmpty) return const SizedBox.shrink();
+    final width = MediaQuery.sizeOf(context).width;
+    final advancedLabel = l('高级豁免', 'Advanced save');
+    final openAdvanced = disabled
+        ? null
+        : widget.openAdvanced ??
+              () => openAdvancedSavingThrow(
+                context,
+                plan: widget.plan,
+                command: widget.command,
+              );
     return V4Panel(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       child: Wrap(
-        spacing: 7,
-        runSpacing: 7,
+        spacing: 6,
+        runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Tooltip(
@@ -176,30 +186,57 @@ class _SavingThrowRibbonState extends State<NativeSavingThrowRibbon> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const V4Icon(Icons.shield_outlined, color: brass, size: 16),
+                const V4Icon(Icons.shield_outlined, color: brass, size: 13),
                 const SizedBox(width: 5),
                 V4Text(
-                  l('豁免', 'Saving throws'),
+                  l('豁免', 'Saves'),
                   color: brass,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
           ),
-          for (final (index, entry) in abilities.entries.indexed)
-            if (options.containsKey(entry.key))
-              _chip(index + 1, entry, jsonMap(options[entry.key])),
-          actionButton(
-            l('高级豁免', 'Advanced save'),
-            disabled
-                ? null
-                : widget.openAdvanced ??
-                      () => openAdvancedSavingThrow(
-                        context,
-                        plan: widget.plan,
-                        command: widget.command,
-                      ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (index, entry) in abilities.entries.indexed)
+                if (options.containsKey(entry.key))
+                  _chip(
+                    index + 1,
+                    entry,
+                    jsonMap(options[entry.key]),
+                    showShortcut: width >= 768,
+                  ),
+            ],
           ),
+          if (width < 640)
+            IconButton(
+              tooltip: advancedLabel,
+              style: IconButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(30, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: openAdvanced,
+              icon: const Icon(Icons.more_horiz, size: 16),
+            )
+          else
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 12),
+              ),
+              onPressed: openAdvanced,
+              icon: const Icon(Icons.more_horiz, size: 16),
+              label: Text(advancedLabel),
+            ),
           if (latest.isNotEmpty)
             Semantics(
               liveRegion: true,
@@ -213,7 +250,12 @@ class _SavingThrowRibbonState extends State<NativeSavingThrowRibbon> {
     );
   }
 
-  Widget _chip(int index, MapEntry<String, String> entry, Json option) {
+  Widget _chip(
+    int index,
+    MapEntry<String, String> entry,
+    Json option, {
+    required bool showShortcut,
+  }) {
     final l = context.l;
     final label = abilityName(entry.key, context.language);
     final enabled = !disabled && canRollSavingThrow(widget.plan, entry.key);
@@ -236,13 +278,13 @@ class _SavingThrowRibbonState extends State<NativeSavingThrowRibbon> {
       ],
       builder: (context, controller, _) => DecoratedBox(
         decoration: BoxDecoration(
-          color: context.v4Color(recess),
+          color: context.v4Color(panel),
           border: Border.all(
             color: context.v4Color(
               option['proficiency'] == null ? hairline : frame,
             ),
           ),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(7),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -251,36 +293,52 @@ class _SavingThrowRibbonState extends State<NativeSavingThrowRibbon> {
               key: ValueKey('quick-save-${entry.key}'),
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 42),
+                minimumSize: const Size(0, 32),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: enabled ? () => _quickRoll(entry.key, 0) : null,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (showShortcut) ...[
+                    V4Text('$index', color: muted, style: v4NumericStyle(10)),
+                    const SizedBox(width: 5),
+                  ],
                   V4Text(
-                    '$index',
-                    color: muted,
-                    style: const TextStyle(fontSize: 11),
+                    l(label, entry.key.toUpperCase()),
+                    color: enabled ? ink : muted,
+                    style: const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(width: 5),
                   V4Text(
-                    '$label $total',
-                    color: enabled
-                        ? (option['proficiency'] == null ? ink : gold)
-                        : muted,
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    total,
+                    color: enabled ? brass : muted,
+                    style: v4NumericStyle(13, weight: FontWeight.w700),
                   ),
+                  if (option['proficiency'] != null)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      margin: const EdgeInsets.only(left: 5),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: context.v4Color(brass),
+                      ),
+                    ),
                 ],
               ),
             ),
-            Container(width: 1, height: 30, color: context.v4Color(hairline)),
+            Container(width: 1, height: 32, color: context.v4Color(hairline)),
             IconButton(
               key: ValueKey('save-details-${entry.key}'),
               tooltip: l('${label}豁免明细', '$label save details'),
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 42),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.more_horiz, size: 17),
+              style: IconButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(24, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
+              ),
+              icon: const Icon(Icons.more_horiz, size: 13),
               onPressed: () =>
                   controller.isOpen ? controller.close() : controller.open(),
             ),

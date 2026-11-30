@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import {CLOCKWORK_MAGIC,defaultClockworkSpells} from '../shared/clockwork-spells.js';
 import assert from 'node:assert/strict';
 import {readCombatState} from '../shared/combat.js';
@@ -6,12 +7,12 @@ const ids:number[]=[];
 const req=(p:string,method='GET',body?:unknown)=>fetch(base+p,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
 const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 const combat=(r:{combat_state_json:string})=>readCombatState(r.combat_state_json);
-async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Telepathic Speech acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'clockwork-soul',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level}],_features:['font-of-magic',CLOCKWORK_MAGIC].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).id;ids.push(id);return id;}
+async function create(level=18,extra={}){const r=await req('/characters','POST',{name:'Telepathic Speech acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'clockwork-soul',level,max_hp:100,current_hp:100,ability_scores_json:'{"str":14,"dex":14,"con":14,"int":10,"wis":10,"cha":18}',_classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level}],_features:['font-of-magic',CLOCKWORK_MAGIC].map(feature_id=>({feature_id,name:feature_id})),_spells:['thunderwave','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer'})),...extra});await assertHttpStatus(r, 201);const id=(await r.json()).id;ids.push(id);return id;}
 
 
 
-async function act(id:number,selection:unknown,status=200){const before=await read(id),r=await req(`/characters/${id}/actions`,'POST',{type:'resolveClassAction',expectedRevision:before.revision,requestId:crypto.randomUUID(),selection});assert.equal(r.status,status,await r.clone().text());if(status!==200)assert.equal((await read(id)).combat_state_json,before.combat_state_json);return read(id);}
-async function level(id:number,n:number){const r=await req(`/characters/${id}`,'PUT',{level:n,_classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level:n}]});assert.equal(r.status,200,await r.clone().text());}
+async function act(id:number,selection:unknown,status=200){const before=await read(id),r=await req(`/characters/${id}/actions`,'POST',{type:'resolveClassAction',expectedRevision:before.revision,requestId:crypto.randomUUID(),selection});await assertHttpStatus(r, status);if(status!==200)assert.equal((await read(id)).combat_state_json,before.combat_state_json);return read(id);}
+async function level(id:number,n:number){const r=await req(`/characters/${id}`,'PUT',{level:n,_classes:[{class_id:'sorcerer',subclass_id:'clockwork-soul',level:n}]});await assertHttpStatus(r, 200);}
 const replacement={ability:'clockwork-replace',at:2,slot:'alarm',spell:'shield'};
 try{
  for(const n of [1,3,5,7,9]){const id=await create(n),r=await read(id),gifts=r.spells.filter((s:{grant_owner_id:string})=>s.grant_owner_id===CLOCKWORK_MAGIC);assert.deepEqual(gifts.map((s:{spell_id:string})=>s.spell_id).sort(),defaultClockworkSpells(n).map(s=>s.spell).sort());assert.ok(gifts.every((s:{name_en:string})=>!!s.name_en));assert.equal(combat(r).classState.sorcerer.learning?.slots.filter(s=>s.spell).length,1);assert.deepEqual(combat(r).classState.sorcerer.learning?.review,[]);assert.equal(combat(r).classState.sorcerer.psionic,undefined);}

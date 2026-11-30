@@ -29,6 +29,11 @@
 | `feature:bladesinging--extra-attack--lvl6`<br>额外攻击 | 6 | bladesinging | 部分完成 | 已完成 | 已完成 | 不适用 | 部分完成 | 已完成 | 已接入逐击行动、命中／伤害记录及等级门槛；专项测试证明次数边界，尚未逐项完成本能力的全部职业验收维度。 | [implementation](../../app/shared/attack-actions.ts)、[level_test](../../app/tests/attack-actions.test.ts) |
 | `feature:bladesinging--song-of-defense--lvl10`<br>守御之歌 | 10 | bladesinging | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:bladesinging--song-of-victory--lvl14`<br>胜利之歌 | 14 | bladesinging | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:chronurgy--chronal-shift--lvl2`<br>时序偏移 | 2 | chronurgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:chronurgy--temporal-awareness--lvl2`<br>时间感知 | 2 | chronurgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:chronurgy--momentary-stasis--lvl6`<br>瞬间停滞 | 6 | chronurgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:chronurgy--arcane-abeyance--lvl10`<br>奥术悬置 | 10 | chronurgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:chronurgy--convergent-future--lvl14`<br>收束未来 | 14 | chronurgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:conjuration--conjuration-savant--lvl2`<br>咒 法学者 | 2 | conjuration | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:conjuration--minor-conjuration--lvl2`<br>次级咒术 | 2 | conjuration | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:conjuration--benign-transposition--lvl6`<br>王车易位 | 6 | conjuration | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
@@ -49,6 +54,10 @@
 | `feature:potent-cantrip`<br>强力戏法 | 6 | evocation | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:empowered-evocation`<br>强化塑能 | 10 | evocation | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:overchannel`<br>过载 | 14 | evocation | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:graviturgy--adjust-density--lvl2`<br>调整密度 | 2 | graviturgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:graviturgy--gravity-well--lvl6`<br>重力井 | 6 | graviturgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:graviturgy--violent-attraction--lvl10`<br>暴烈吸引 | 10 | graviturgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:graviturgy--event-horizon--lvl14`<br>事件视界 | 14 | graviturgy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:illusion--illusion-savant--lvl2`<br>幻术学者 | 2 | illusion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:illusion--improved-minor-illusion--lvl2`<br>精通次级幻象 | 2 | illusion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:illusion--malleable-illusions--lvl6`<br>易变幻象 | 6 | illusion | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |

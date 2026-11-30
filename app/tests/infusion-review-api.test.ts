@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
@@ -10,10 +11,10 @@ const list = await (await req('/characters')).json() as Array<{id: number; name:
 const idFor = (name: string) => {const item = list.find(row => row.name === name); assert.ok(item); return item.id;};
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function review(id: number) {const result = await req(`/characters/${id}/infusion-review`); assert.equal(result.status, 200); return result.json();}
-async function preview(id: number, keep: string[]) {const r = await req(`/characters/${id}/infusion-review/preview`, 'POST', {expectedRevision: (await read(id)).revision, keep}); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function preview(id: number, keep: string[]) {const r = await req(`/characters/${id}/infusion-review/preview`, 'POST', {expectedRevision: (await read(id)).revision, keep}); await assertHttpStatus(r, 200); return r.json();}
 async function confirm(id: number, body: unknown, status = 200) {
   const before = strip(await read(id)), r = await req(`/characters/${id}/infusion-review/confirm`, 'POST', body);
-  assert.equal(r.status, status, await r.clone().text());
+  await assertHttpStatus(r, status);
   if (status !== 200) assert.deepEqual(strip(await read(id)), before, 'failed repair must preserve all persisted state and derived values');
   return r.json();
 }
@@ -51,7 +52,7 @@ assert.deepEqual(strip(await read(c)), strip(structuredClone(saved)), 'underfill
 assert.deepEqual(strip(await confirm(c, body)), strip(structuredClone(saved)), 'same request replays without another repair');
 await confirm(c, {...body, requestId: randomUUID(), expectedRevision: saved.revision}, 400);
 const portable = await (await req(`/characters/${c}/export`)).json(), imported = await req('/characters/import', 'POST', portable);
-assert.equal(imported.status, 201, await imported.clone().text()); const copy = await imported.json();
+await assertHttpStatus(imported, 201); const copy = await imported.json();
 assert.deepEqual(readCombatState(copy.combat_state_json).classState.artificer.infusions.learning, combat.classState.artificer.infusions.learning);
 assert.equal((await review(copy.id)).required, false);
 await req(`/characters/${copy.id}`, 'DELETE');

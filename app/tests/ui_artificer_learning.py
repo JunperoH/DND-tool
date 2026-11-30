@@ -42,7 +42,7 @@ try:
                 id = saved['id']; ids.append(id)
                 page.goto(f'{UI}/characters/{id}/edit', wait_until='networkidle')
                 if lang == 'zh':
-                    ready(page.locator('nav').get_by_role('button', name='7 特性', exact=True)).click()
+                    ready(page.locator('nav').get_by_role('button', name='特性', exact=True)).click()
                 else:
                     ready(page.locator('#wizard-step-select')).select_option('6')
                 title = '奇械师注法（18 级）' if lang == 'zh' else 'Artificer Infusion (Level 18)'
@@ -64,7 +64,7 @@ try:
                 # pretend to have passed validation merely to inspect ASIs.
                 if lang == 'zh':
                     ready(page.locator('nav').get_by_role('button', name='规则设定', exact=True)).click()
-                    ready(page.locator('nav').get_by_role('button', name='8 专长', exact=True)).click()
+                    ready(page.locator('nav').get_by_role('button', name='专长', exact=True)).click()
                 else:
                     ready(page.locator('#wizard-step-select')).select_option('0')
                     ready(page.locator('#wizard-step-select')).select_option('7')

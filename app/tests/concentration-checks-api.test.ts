@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -11,17 +12,17 @@ const checks = (r: {combat_state_json: string}) => combat(r).classState.concentr
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = {type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: before.revision, selection};
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) assert.deepEqual(persisted(await read(id)), persisted(before), 'failed command leaves the record unchanged');
   return {record: await response.json(), command};
 }
 async function put(id: number, body: unknown) {
   const before = await read(id), response = await req(`/characters/${id}`, 'PUT', body, before.revision);
-  assert.equal(response.status, 200, await response.clone().text()); return read(id);
+  await assertHttpStatus(response, 200); return read(id);
 }
 async function runtime(id: number, body: unknown, status = 200) {
   const before = await read(id), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) assert.deepEqual(persisted(await read(id)), persisted(before));
   return response.json();
 }
@@ -30,7 +31,7 @@ async function create() {
     max_hp: 120, current_hp: 120, temp_hp: 10, ability_scores_json: '{"str":10,"dex":14,"con":14,"int":18,"wis":13,"cha":13}',
     saving_throw_prof_json: '[]', _classes: [{class_id: 'artificer', level: 7}, {class_id: 'warlock', level: 2}],
     _features: [{feature_id: 'artificer--flash-of-genius--lvl7', name: 'Flash of Genius'}], _spells: [{spell_id: 'hex', spellcasting_source: 'warlock'}]});
-  assert.equal(response.status, 201, await response.clone().text()); const id = (await response.json()).id as number; ids.push(id);
+  await assertHttpStatus(response, 201); const id = (await response.json()).id as number; ids.push(id);
   const tracked = combat(await read(id)); tracked.turnMode = 'tracked';
   await put(id, {combat_state_json: JSON.stringify(tracked)});
   await action(id, {ability: 'cast-spell', spellId: 'hex', castingClass: 'warlock', pool: 'pact', slotLevel: 1, targetMark: {target: 'Guard', eligibleCreature: true, hexAbility: 'wis'}});

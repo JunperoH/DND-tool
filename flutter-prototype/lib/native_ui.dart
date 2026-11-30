@@ -98,10 +98,7 @@ Widget heading(String title, {String? subtitle, Widget? trailing}) => Row(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
-          ),
+          Text(title, style: v4HeadingStyle(25)),
           if (subtitle != null) V4Text(subtitle, color: muted),
         ],
       ),
@@ -153,7 +150,13 @@ class NativeList extends StatefulWidget {
     this.selectedOnly,
     this.filter,
     this.onPick,
+    this.itemMeta,
+    this.itemGroup,
+    this.toggleChoice,
+    this.detailAction,
     this.searchable = true,
+    this.showSelectionFilter = true,
+    this.scrollableDetail = false,
   });
   final String title;
   final List<Json> items;
@@ -162,7 +165,10 @@ class NativeList extends StatefulWidget {
   final bool Function(Json)? selectedOnly;
   final bool Function(Json)? filter;
   final ValueChanged<Json>? onPick;
-  final bool searchable;
+  final String? Function(Json)? itemMeta, itemGroup;
+  final VoidCallback? Function(Json)? toggleChoice;
+  final Widget Function(Json)? detailAction;
+  final bool searchable, showSelectionFilter, scrollableDetail;
   @override
   State<NativeList> createState() => _NativeListState();
 }
@@ -184,10 +190,65 @@ class _NativeListState extends State<NativeList> {
                   .contains(search),
         )
         .toList();
+    final headings = <int, String>{};
+    final counts = <String, int>{};
+    String? previous;
+    for (final (index, item) in items.indexed) {
+      final group = widget.itemGroup?.call(item);
+      if (group != null) {
+        counts.update(group, (count) => count + 1, ifAbsent: () => 1);
+        if (group != previous) headings[index] = group;
+      }
+      previous = group;
+    }
     final selected =
         items.where((item) => item['id'] == active).firstOrNull ??
+        (widget.toggleChoice == null
+            ? null
+            : items
+                  .where((item) => widget.selectedOnly?.call(item) == true)
+                  .firstOrNull) ??
         items.firstOrNull;
     return TwoColumns(
+      wideDetailHeight: widget.scrollableDetail
+          ? (MediaQuery.sizeOf(context).height * .62).clamp(304.0, 608.0)
+          : null,
+      detailHeader: selected == null || widget.detailAction == null
+          ? null
+          : LayoutBuilder(
+              key: const ValueKey('wizard-choice-detail-header'),
+              builder: (context, constraints) {
+                final title = widget.itemBuilder(selected);
+                final subtitle =
+                    [
+                          if (!context.language.isEnglish &&
+                              selected['name_en'] != title)
+                            selected['name_en'],
+                          widget.itemMeta?.call(selected),
+                        ]
+                        .whereType<String>()
+                        .where((part) => part.isNotEmpty)
+                        .join(' · ');
+                final label = heading(
+                  title,
+                  subtitle: subtitle.isEmpty ? null : subtitle,
+                );
+                final action = widget.detailAction!(selected);
+                return constraints.maxWidth < 355
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 7,
+                        children: [label, action],
+                      )
+                    : Row(
+                        spacing: 10,
+                        children: [
+                          Expanded(child: label),
+                          action,
+                        ],
+                      );
+              },
+            ),
       left: V4Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,7 +264,7 @@ class _NativeListState extends State<NativeList> {
                 onChanged: (value) =>
                     setState(() => search = value.trim().toLowerCase()),
               ),
-            if (widget.selectedOnly != null)
+            if (widget.showSelectionFilter && widget.selectedOnly != null)
               FilterChip(
                 label: Text(context.l('仅已选', 'Selected only')),
                 selected: onlySelected,
@@ -211,7 +272,10 @@ class _NativeListState extends State<NativeList> {
               ),
             const SizedBox(height: 8),
             SizedBox(
-              height: (items.length * 47.0).clamp(52, 400),
+              height: (items.length * 47.0 + headings.length * 25).clamp(
+                52,
+                400,
+              ),
               child: items.isEmpty
                   ? Center(
                       child: V4Text(
@@ -225,7 +289,7 @@ class _NativeListState extends State<NativeList> {
                       itemBuilder: (_, index) {
                         final item = items[index];
                         final selectedNow = item['id'] == selected?['id'];
-                        return Padding(
+                        final tile = Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: ListTile(
                             dense: true,
@@ -250,18 +314,38 @@ class _NativeListState extends State<NativeList> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            trailing: Icon(
-                              widget.selectedOnly?.call(item) == true
-                                  ? Icons.check
-                                  : Icons.chevron_right,
-                              size: 17,
-                            ),
+                            trailing: _itemTrailing(context, item),
                             onTap: () {
                               setState(() => active = item['id'] as String);
                               widget.onPick?.call(item);
                             },
                           ),
                         );
+                        final group = headings[index];
+                        return group == null
+                            ? tile
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      9,
+                                      3,
+                                      9,
+                                      5,
+                                    ),
+                                    child: V4Text(
+                                      '$group (${counts[group]})',
+                                      color: muted,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  tile,
+                                ],
+                              );
                       },
                     ),
             ),
@@ -270,50 +354,120 @@ class _NativeListState extends State<NativeList> {
       ),
       right: selected == null
           ? V4Panel(child: Text(context.l('请选择条目。', 'Select an entry.')))
+          : widget.scrollableDetail
+          ? KeyedSubtree(
+              key: ValueKey(('rule-detail', selected['id'])),
+              child: widget.detail(selected),
+            )
           : widget.detail(selected),
+    );
+  }
+
+  Widget _itemTrailing(BuildContext context, Json item) {
+    final picked = widget.selectedOnly?.call(item) == true;
+    final meta = widget.itemMeta?.call(item);
+    final toggle = widget.toggleChoice?.call(item);
+    final title = widget.itemBuilder(item);
+    final label = toggle == null
+        ? picked
+              ? context.l('已获得', 'Granted')
+              : context.l('不可选择', 'Unavailable')
+        : picked
+        ? context.l('取消选择', 'Deselect')
+        : context.l('选择', 'Select');
+    final icon = Icon(picked ? Icons.check : Icons.chevron_right, size: 17);
+    if (meta == null && widget.toggleChoice == null) return icon;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        if (meta != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 136),
+            child: Tooltip(
+              message: meta,
+              child: Text(
+                meta,
+                style: TextStyle(fontSize: 11, color: context.v4Color(muted)),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        if (widget.toggleChoice == null)
+          icon
+        else
+          Semantics(
+            selected: picked,
+            child: IconButton(
+              tooltip: '$label · $title',
+              onPressed: toggle == null
+                  ? null
+                  : () {
+                      setState(() => active = item['id'] as String);
+                      toggle();
+                    },
+              color: context.v4Color(picked ? gold : brass),
+              icon: Icon(picked ? Icons.check : Icons.add, size: 18),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(36, 36),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
 
-Widget ruleDetail(Json entry, {Widget? footer, List<Widget> tags = const []}) =>
-    Builder(
-      builder: (context) {
-        final language = context.language;
-        final name = ruleName(entry, language: language);
-        final desc = description(entry, language: language);
-        final more = _firstText([
-          if (language.isEnglish) entry['higher_level_en'],
-          entry['higher_level_zh'],
-          entry['higher_level_en'],
-        ]);
-        return V4Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              heading(
-                name,
-                subtitle: !language.isEnglish && entry['name_en'] != name
-                    ? entry['name_en'] as String?
-                    : null,
-              ),
-              if (tags.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 9),
-                  child: Wrap(spacing: 7, runSpacing: 6, children: tags),
-                ),
-              const Divider(),
-              if (desc.isNotEmpty) note(desc, color: ink),
-              if (more != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: note(more),
-                ),
-              if (footer != null) ...[const SizedBox(height: 12), footer],
-            ],
+Widget ruleDetail(
+  Json entry, {
+  Widget? footer,
+  List<Widget> tags = const [],
+  Widget? descriptionContent,
+  bool embedded = false,
+  bool showEmptyDescription = false,
+}) => Builder(
+  builder: (context) {
+    final language = context.language;
+    final name = ruleName(entry, language: language);
+    final desc = description(entry, language: language);
+    final more = _firstText([
+      if (language.isEnglish) entry['higher_level_en'],
+      entry['higher_level_zh'],
+      entry['higher_level_en'],
+    ]);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!embedded)
+          heading(
+            name,
+            subtitle: !language.isEnglish && entry['name_en'] != name
+                ? entry['name_en'] as String?
+                : null,
           ),
-        );
-      },
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: Wrap(spacing: 7, runSpacing: 6, children: tags),
+          ),
+        if (!embedded) const Divider(),
+        if (descriptionContent != null)
+          descriptionContent
+        else if (desc.isNotEmpty)
+          note(desc, color: ink)
+        else if (showEmptyDescription)
+          note(context.l('暂无描述', 'No description available.')),
+        if (more != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: note(more)),
+        if (footer != null) ...[const SizedBox(height: 12), footer],
+      ],
     );
+    return embedded ? content : V4Panel(child: content);
+  },
+);
 
 Future<bool> confirm(
   BuildContext context,

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { readCombatState } from '../shared/combat.js';
@@ -13,17 +14,17 @@ async function create(extra = {}) {
     ability_scores_json: '{"str":10,"dex":14,"con":14,"int":18,"wis":13,"cha":13}',
     saving_throw_prof_json: '["con","int"]', skill_prof_json: '["arcana"]',
     _classes: [{ class_id: 'artificer', level: 7 }], _features: [{ feature_id: FLASH_OF_GENIUS, name: 'Flash of Genius' }], ...extra });
-  assert.equal(response.status, 201, await response.clone().text()); const id = (await response.json()).id; ids.push(id); return id as number;
+  await assertHttpStatus(response, 201); const id = (await response.json()).id; ids.push(id); return id as number;
 }
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', requestId: crypto.randomUUID(), expectedRevision: before.revision, selection };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) { const after = await read(id); for (const key of ['revision', 'combat_state_json', 'current_hp', 'feature_resources_json']) assert.equal(after[key], before[key], `rollback ${key}`); }
   return { record: await response.json(), command };
 }
-async function runtime(id: number, action: unknown) { const response = await req(`/characters/${id}/actions`, 'POST', action); assert.equal(response.status, 200, await response.clone().text()); return response.json(); }
-async function put(id: number, body: unknown) { const r = await read(id), response = await req(`/characters/${id}`, 'PUT', body, r.revision); assert.equal(response.status, 200, await response.clone().text()); return read(id); }
+async function runtime(id: number, action: unknown) { const response = await req(`/characters/${id}/actions`, 'POST', action); await assertHttpStatus(response, 200); return response.json(); }
+async function put(id: number, body: unknown) { const r = await read(id), response = await req(`/characters/${id}`, 'PUT', body, r.revision); await assertHttpStatus(response, 200); return read(id); }
 const self: ClassCombatSelection = { ability: 'flash-of-genius', whenRolling: true, roll: { ability: 'roll-ability-check', attribute: 'int', skill: 'arcana', rolls: [10], dc: 20 } };
 const save: ClassCombatSelection = { ability: 'flash-of-genius', whenRolling: true, roll: { ability: 'roll-saving-throw', save: 'dex', rolls: [10], dc: 15 } };
 const other: ClassCombatSelection = { ability: 'flash-of-genius', whenRolling: true, roll: { ability: 'external-check-or-save', kind: 'save', target: 'Ally', distance: 30, visible: true, modifier: 2, rolls: [8, 15], mode: 'advantage', dc: 20, context: 'Ally wisdom save', canRoll: true } };
@@ -48,7 +49,7 @@ try {
   const protectedRecord = await put(id, { combat_state_json: JSON.stringify(edited) }); assert.equal(combat(protectedRecord).classState.artificer.geniusUsed, 4); assert.equal(combat(protectedRecord).history.find(r => r.id === adjusted.id)!.total, combat(prior).history.find(r => r.id === adjusted.id)!.total);
   for (const mode of ['copy', 'import']) {
     const response = mode === 'copy' ? await req(`/characters/${id}/copy`, 'POST') : await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json());
-    assert.equal(response.status, 201, await response.clone().text()); const copy = (await response.json()).id; ids.push(copy);
+    await assertHttpStatus(response, 201); const copy = (await response.json()).id; ids.push(copy);
     assert.equal(combat(await read(copy)).classState.artificer.geniusUsed, 4); await action(copy, self, 400);
   }
   await runtime(id, { type: 'longRest' }); assert.equal(combat(await read(id)).classState.artificer.geniusUsed, 0); await action(id, self);

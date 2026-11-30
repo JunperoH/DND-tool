@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
@@ -10,7 +11,7 @@ const latest = (c: {combat_state_json: string}) => state(c).classState.abilityCh
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -18,7 +19,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 const expertise = 'artificer--tool-expertise--lvl6';
 const features = [expertise, 'artificer--flash-of-genius--lvl7', 'font-of-magic', 'tcoe2020--sorcerer-magical-guidance'].map(feature_id => ({feature_id, name: feature_id}));
 try {
@@ -26,7 +27,7 @@ try {
     ability_scores_json: '{"str":13,"dex":14,"con":14,"int":18,"wis":13,"cha":14}', tool_prof_json: '["smiths-tools"]',
     _classes: [{class_id: 'artificer', level: 7}, {class_id: 'sorcerer', level: 5}], _features: features,
     _inventory: [{equipment_id: 'thieves-tools', quantity: 1}, {equipment_id: 'smiths-tools', quantity: 1}, {equipment_id: 'lute', quantity: 1}, {equipment_id: 'dagger', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); const id = c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c = await response.json(); const id = c.id; ids.push(id);
   const tool = {itemKey: c.inventory[0].instance_id, usable: true};
   const check = (extra = {}) => ({ability: 'roll-ability-check', attribute: 'int', tool, context: 'Disarm the chest trap', dc: 30, rolls: [2], ...extra});
   await action(id, check({skill: 'investigation'}), 400);
@@ -61,7 +62,7 @@ try {
   c = await patch(id, {_features: features, _classes: [{class_id: 'sorcerer', level: 12}], class_id: 'sorcerer', tool_prof_json: '[]'});
   c = (await action(id, check())).record; assert.equal(latest(c).bonus, 4); assert.equal(latest(c).tool!.proficient, false);
   const exported = await req(`/characters/${id}/export`); assert.equal(exported.status, 200);
-  const imported = await req('/characters/import', 'POST', await exported.json()); assert.equal(imported.status, 201, await imported.clone().text()); const copy = await imported.json(); ids.push(copy.id);
+  const imported = await req('/characters/import', 'POST', await exported.json()); await assertHttpStatus(imported, 201); const copy = await imported.json(); ids.push(copy.id);
   assert.deepEqual(state(copy).classState.abilityChecks, state(c).classState.abilityChecks);
   console.log('PASS tool checks API: actual INT/PB expertise, multiclass downgrade, fixed reroll snapshot, Genius resource/effect, adjudication, missing tools, forged-state rejection, replay/rollback, rest and import');
 } finally {for (const id of ids) await req(`/characters/${id}`, 'DELETE');}

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import { FOE_SLAYER as FS,type FoeSlayerChoice } from '../shared/foe-slayer-state.js';
 import { FAVORED_ENEMY_FEATURES as FEATURES } from '../shared/ranger-feature-choice.js';
@@ -16,7 +17,7 @@ const combat = (record: { combat_state_json: string }) => readCombatState(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'feature_resources_json', 'spell_slots_used_json', 'pact_slots_used']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -27,7 +28,7 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
 const choice:FoeSlayerChoice={source:'enemy',enemy:{target:'Dragon',type:'dragon',confirmed:true},beforeEffects:true};
 const weapon=(kind:'attack'|'damage',extra={}):ClassCombatSelection=>({ability:'weapon-roll',weaponId:'rapier',kind,options:{},hit:true,context:{attackTarget:{target:'Dragon',creature:true}},...extra});
 async function next(id:number){await action(id,{ability:'next-turn'});await action(id,{ability:'start-own-turn'});}
-async function put(id:number,patch:unknown){const before=await read(id),res=await req(`/characters/${id}`,'PUT',patch,before.revision);assert.equal(res.status,200,await res.clone().text());return read(id);}
+async function put(id:number,patch:unknown){const before=await read(id),res=await req(`/characters/${id}`,'PUT',patch,before.revision);await assertHttpStatus(res, 200);return read(id);}
 try{
  const created=await req('/characters','POST',{name:'Foe Slayer spell API acceptance',race_id:'human',class_id:'ranger',level:20,max_hp:100,current_hp:100,ability_scores_json:'{"str":18,"dex":14,"con":14,"int":12,"wis":18,"cha":12}',_classes:[{class_id:'ranger',level:20}],_features:[...FEATURES,FS,'tcoe2020--fighting-style-druidic-warrior'].map(feature_id=>({feature_id,name:feature_id})),_spells:[{spell_id:'thorn-whip',is_prepared:1,casting_origin:'feature',spellcasting_source:'ranger'}],_inventory:[{equipment_id:'rapier',quantity:1}]});assert.equal(created.status,201);const id=(await created.json()).id;ids.push(id);
  await action(id,{ability:'configure-favored-enemy',level:1,choice:{kind:'type',type:'dragon'},speaks:false});

@@ -112,6 +112,10 @@
 | `feature:kensei--one-with-the-blade--lvl6`<br>人剑合一 | 6 | kensei | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:kensei--sharpen-the-blade--lvl11`<br>锋锐剑影 | 11 | kensei | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:kensei--unerring-accuracy--lvl17`<br>精妙剑法 | 17 | kensei | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:long-death--touch-of-death--lvl3`<br>死亡之触 | 3 | long-death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:long-death--hour-of-reaping--lvl6`<br>收割时刻 | 6 | long-death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:long-death--mastery-of-death--lvl11`<br>驾驭死亡 | 11 | long-death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
+| `feature:long-death--touch-of-the-long-death--lvl17`<br>长死之触 | 17 | long-death | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:mercy--hand-of-harm--lvl3`<br>夺命之手 | 3 | mercy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:mercy--hand-of-healing--lvl3`<br>予命之手 | 3 | mercy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |
 | `feature:mercy--implements-of-mercy--lvl3`<br>命流之器 | 3 | mercy | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 待核对 | 尚未逐条审核，不推定实现状态 | — |

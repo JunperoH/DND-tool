@@ -10,7 +10,19 @@ API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids = []
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
+
+def click_roll(button, dice, *, double=False, valid=True):
+    button = ready(button)
+    page = button.page
+    with action_dice(page, dice), page.expect_response(lambda r: '/actions' in r.url and r.request.method == 'POST') as response:
+        if double:
+            button.dblclick()
+        else:
+            button.click()
+    assert response.value.ok == valid, response.value.text()
+    return response.value.text() if not valid else None
+
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -43,24 +55,35 @@ try:
             page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_role('button', name=l('全部','All'), exact=True)).click()
             row = page.get_by_test_id(f'combat-action-preset:{pid}'); controls = row.get_by_test_id('custom-attack-controls')
             expect(ready(controls, interact=False)).to_be_visible(); expect(row.get_by_test_id('quick-attack')).to_have_count(0)
-            ready(controls.get_by_test_id('custom-attack-target')).fill('Ogre'); ready(controls.get_by_test_id('custom-attack-raw')).fill('20 8')
-            expect(ready(controls.get_by_test_id('custom-attack-roll'), interact=False)).to_be_disabled(); ready(controls.get_by_test_id('custom-attack-raw')).fill('20')
-            before = read(id)['revision']; button = controls.get_by_test_id('custom-attack-roll'); assert button.bounding_box()['height'] >= 44; ready(button).dblclick()
+            ready(controls.get_by_test_id('custom-attack-target')).fill('Ogre')
+            before = read(id)['revision']
+            button = ready(controls.get_by_test_id('custom-attack-roll'))
+            assert button.bounding_box()['height'] >= 44
+            rejection = click_roll(button, [20, 8], valid=False)
+            assert json.loads(rejection)['error'] == 'Supply the required raw attack dice'
+            errors.remove('API: '+rejection)
+            assert read(id)['revision'] == before
+            click_roll(button, [20], double=True)
             expect(ready(controls.get_by_test_id('custom-attack-pending'), interact=False)).to_contain_text('27'); assert read(id)['revision'] == before + 1
             page.reload(wait_until='networkidle'); expect(ready(controls.get_by_test_id('custom-attack-pending'), interact=False)).to_contain_text('Ogre')
             # The details dialog continues the same persisted attack instead of rolling again.
             ready(row.get_by_test_id('action-details')).click(); dialog = page.get_by_role('dialog'); pending = dialog.get_by_test_id('custom-attack-pending')
             expect(ready(pending, interact=False)).to_contain_text('27'); expect(dialog.get_by_test_id('roll-action')).to_have_count(0)
             expect(ready(pending.get_by_test_id('custom-attack-outcome'), interact=False)).to_be_disabled(); expect(ready(pending.get_by_test_id('custom-attack-outcome'), interact=False)).to_have_value('critical')
-            ready(pending.get_by_test_id('custom-damage-physical')).check(); ready(pending.get_by_test_id('custom-damage-raw-base')).fill('3')
-            ready(pending.get_by_test_id('custom-damage-raw-healing')).fill('4'); expect(ready(pending.get_by_test_id('custom-resolve-result'), interact=False)).to_be_disabled()
-            ready(pending.get_by_test_id('custom-damage-raw-base')).fill('3 4'); before = read(id)['revision']; ready(pending.get_by_test_id('custom-resolve-result')).dblclick()
+            before = read(id)['revision']
+            resolve = pending.get_by_test_id('custom-resolve-result')
+            rejection = click_roll(resolve, [[3], [4]], valid=False)
+            assert json.loads(rejection)['error'] == 'The raw dice do not match this damage group'
+            errors.remove('API: '+rejection)
+            assert read(id)['revision'] == before
+            click_roll(resolve, [[3, 4], [4]], double=True)
             receipt = dialog.get_by_test_id('custom-attack-receipt'); expect(ready(receipt, interact=False)).to_contain_text(l('伤害 9','Damage 9')); expect(ready(receipt, interact=False)).to_contain_text(l('治疗（单独处理） 4','Healing (resolve separately) 4'))
             assert read(id)['revision'] == before + 1; ready(dialog.get_by_role('button', name=l('关闭行动','Close action'), exact=True)).click()
             ready(controls.get_by_test_id('custom-apply-result')).click(); expect(ready(controls.get_by_test_id('custom-result-applied'), interact=False)).to_be_visible()
             expect(ready(controls.get_by_test_id('custom-attack-roll'), interact=False)).to_be_disabled()
             action(id, {'ability':'next-turn'}); action(id, {'ability':'start-own-turn'}); page.reload(wait_until='networkidle')
-            ready(controls.get_by_test_id('custom-attack-target')).fill('Other'); ready(controls.get_by_test_id('custom-attack-raw')).fill('1'); ready(controls.get_by_test_id('custom-attack-roll')).click()
+            ready(controls.get_by_test_id('custom-attack-target')).fill('Other')
+            click_roll(controls.get_by_test_id('custom-attack-roll'), [1])
             expect(ready(controls.get_by_test_id('custom-attack-outcome'), interact=False)).to_have_value('miss')
             # Removing the preset must not make a committed result unreachable.
             s = state(id); s['presets'] = []; api(f'/characters/{id}', 'PUT', {'combat_state_json':json.dumps(s)}); page.reload(wait_until='networkidle')
@@ -92,13 +115,11 @@ try:
             page.goto(f'{UI}/characters/{id}', wait_until='networkidle'); ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
             controls = page.get_by_test_id(f'combat-action-preset:{pid}').get_by_test_id('custom-attack-controls')
             ready(controls.get_by_test_id('custom-attack-target')).fill('Ogre'); expect(ready(controls.get_by_test_id('custom-attack-formula'), interact=False)).to_contain_text('2d20')
-            ready(controls.get_by_test_id('custom-attack-raw')).fill('20 8'); ready(controls.get_by_test_id('custom-attack-roll')).click()
+            click_roll(controls.get_by_test_id('custom-attack-roll'), [20, 8])
             pending = controls.get_by_test_id('custom-attack-pending'); expect(ready(pending, interact=False)).to_be_visible()
             ready(pending.get_by_test_id('domain-damage-options').get_by_role('checkbox')).check()
-            ready(pending.get_by_test_id('custom-damage-physical')).check()
-            ready(pending.get_by_test_id('custom-damage-raw-base')).fill('2 3'); ready(pending.get_by_test_id('custom-damage-raw-mark:hex')).fill('3 4')
-            expect(pending.get_by_test_id('custom-damage-raw-effect:infiltrator-glimmer')).to_have_count(0)
-            ready(pending.get_by_test_id('custom-resolve-result')).click(); expect(ready(controls.get_by_test_id('custom-attack-receipt'), interact=False)).to_contain_text(l('伤害 24','Damage 24'))
+            click_roll(pending.get_by_test_id('custom-resolve-result'), [[2, 3], [3, 4], []])
+            expect(ready(controls.get_by_test_id('custom-attack-receipt'), interact=False)).to_contain_text(l('伤害 24','Damage 24'))
             assert json.loads(read(id)['feature_resources_json'])['rule:channel-divinity']['used'] == 1
             ready(controls.get_by_test_id('custom-apply-result')).click(); expect(ready(controls.get_by_test_id('custom-result-applied'), interact=False)).to_be_visible()
             assert state(id)['classState']['artificer']['arcaneArmor']['glimmer'][0]['claim']['applied']

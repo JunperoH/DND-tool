@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -94,8 +94,9 @@ try:
 
      if spell=='confusion':
       expect(ready(target.get_by_test_id('confusion-roll'), interact=False)).to_be_disabled();turn(id);open_all(page,id,en)
-      behavior=target.get_by_test_id('confusion-turns');ready(behavior.get_by_test_id('confusion-d10')).fill('1');ready(behavior.get_by_test_id('confusion-direction')).fill('4');ready(behavior.get_by_test_id('confusion-confirm')).check()
-      with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(behavior.get_by_test_id('confusion-roll')).click()
+      behavior=target.get_by_test_id('confusion-turns');ready(behavior.get_by_test_id('confusion-confirm')).check()
+      with action_fields(page,{('roll',):1,('direction',):4}), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+       ready(behavior.get_by_test_id('confusion-roll')).click()
       expect(ready(behavior.get_by_test_id('confusion-receipt'), interact=False)).to_contain_text('d10=1');expect(ready(behavior.get_by_test_id('confusion-receipt'), interact=False)).to_contain_text('Southeast' if en else '东南');expect(ready(behavior.get_by_test_id('confusion-roll'), interact=False)).to_be_disabled()
       expect(ready(behavior.get_by_test_id('confusion-apply'), interact=False)).to_be_disabled();movement=behavior.get_by_test_id('confusion-movement')
       for field,value in [('feet','15'),('cost','30'),('route','Southeast through mud'),('basis','Walking speed 30; difficult terrain')]:ready(movement.get_by_test_id('confusion-move-'+field)).fill(value)
@@ -111,19 +112,21 @@ try:
 
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(behavior.get_by_test_id('confusion-apply')).click()
       expect(ready(behavior.get_by_test_id('confusion-roll'), interact=False)).to_be_disabled();turn(id);open_all(page,id,en)
-      ready(behavior.get_by_test_id('confusion-d10')).fill('7');ready(behavior.get_by_test_id('confusion-candidates')).fill('Near A\nNear B');ready(behavior.get_by_test_id('confusion-confirm')).check()
-      with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(behavior.get_by_test_id('confusion-roll')).click()
+      ready(behavior.get_by_test_id('confusion-candidates')).fill('Near A\nNear B');ready(behavior.get_by_test_id('confusion-confirm')).check()
+      with action_dice(page,7,field='roll'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+       ready(behavior.get_by_test_id('confusion-roll')).click()
       expect(ready(behavior.get_by_test_id('confusion-receipt').first, interact=False)).to_contain_text('Near');expect(behavior.get_by_test_id('confusion-receipt')).to_have_count(2)
       expect(ready(behavior.get_by_test_id('confusion-apply'), interact=False)).to_be_disabled()
-      attack=behavior.get_by_test_id('confusion-attack');ready(attack.get_by_test_id('confusion-attack-dice')).fill('20');ready(attack.get_by_test_id('confusion-attack-reach')).check()
-      with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(attack.get_by_test_id('confusion-attack-roll')).click()
+      attack=behavior.get_by_test_id('confusion-attack');ready(attack.get_by_test_id('confusion-attack-reach')).check()
+      with action_dice(page,[20]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+       ready(attack.get_by_test_id('confusion-attack-roll')).click()
       expect(ready(attack.get_by_test_id('confusion-attack-total'), interact=False)).to_be_visible();expect(attack.get_by_test_id('confusion-attack-roll')).to_have_count(0)
       ready(attack.get_by_test_id('confusion-attack-hit')).check()
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(attack.get_by_test_id('confusion-attack-damage')).click()
       expect(ready(attack.get_by_test_id('confusion-damage-total'), interact=False)).to_be_visible()
 
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(behavior.get_by_test_id('confusion-apply')).click()
-      expect(again).to_have_count(0);expect(ready(target.get_by_test_id('spell-save-turn-wait'), interact=False)).to_be_visible();action(id,{'ability':'next-turn'});open_all(page,id,en);expect(again).to_have_count(1)
+      expect(again).to_have_count(0);expect(ready(target.get_by_test_id('spell-save-turn-wait'), interact=False)).to_be_visible();action(id,{'ability':'next-turn'});open_all(page,id,en);expect(ready(target, interact=False)).to_be_visible();expect(again).to_have_count(1)
       ready(again).click();ready(target.get_by_role('combobox',name='Save result method' if en else '豁免处理',exact=True)).select_option('passed')
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(target.get_by_test_id('spell-save-submit')).click()
       with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(target.get_by_test_id('spell-save-mark-applied')).click()

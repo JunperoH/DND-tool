@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import {DRAGON_ANCESTORS,DRAGON_ANCESTOR_CHOICE,selectedDragonAncestor} from '../shared/dragon-ancestor.js';
 import assert from 'node:assert/strict';
 import type { ClassCombatSelection } from '../shared/class-combat.js';
@@ -15,7 +16,7 @@ const combat = (record: { combat_state_json: string }) => readCombatState(record
 async function action(id: number, selection: ClassCombatSelection, status = 200) {
   const before = await read(id), command = { type: 'resolveClassAction', selection, expectedRevision: before.revision, requestId: crypto.randomUUID() };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'current_hp', 'temp_hp', 'feature_resources_json', 'spell_slots_used_json']) assert.equal(after[field], before[field], `rollback ${field}`);
@@ -28,12 +29,12 @@ async function create(level = 20, extra = {}) {
     _classes: [{ class_id: 'sorcerer', level }], _features: features.map((feature_id) => ({ feature_id, name: feature_id })),
     _inventory: [{ equipment_id: 'rapier', quantity: 1, is_equipped: 1 }], ...extra,
   });
-  assert.equal(response.status, 201, await response.clone().text()); const record = await response.json(); ids.push(record.id); return record.id as number;
+  await assertHttpStatus(response, 201); const record = await response.json(); ids.push(record.id); return record.id as number;
 }
 async function portable(id: number) {
   const copied = await (await req(`/characters/${id}/copy`, 'POST')).json(); assert.ok(copied.id); ids.push(copied.id);
   const document = await (await req(`/characters/${id}/export`)).json();
-  const response = await req('/characters/import', 'POST', document); assert.equal(response.status, 201, await response.clone().text());
+  const response = await req('/characters/import', 'POST', document); await assertHttpStatus(response, 201);
   const imported = await response.json(); ids.push(imported.id); return [copied.id, imported.id] as number[];
 }
 

@@ -22,7 +22,8 @@ import {
   type ClassData,
   type LevelChoice,
 } from '@/engine/types'
-import { fetchDefaultRacialBonuses } from '@/lib/racial'
+import { fetchDefaultRacialBonuses, racialAbilitySelectionKey } from '@/lib/racial'
+import { backgroundCollege, STRIXHAVEN_INITIATE, STRIXHAVEN_MASCOT } from '@/engine/strixhaven'
 import { activeRaceChoices } from '@/lib/race-choice-groups'
 import { abilityImprovementOpportunities } from '@/lib/feature-choice-groups'
 import {
@@ -310,11 +311,7 @@ export default function FeatStep() {
     return () => { cancelled = true }
   }, [chosenFeatKey, childLoadAttempt]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const racialChoiceKey = selectedOptionIdsByType(
-    store.featureChoices,
-    'ability_score',
-    ['race', 'subrace', 'race_trait'],
-  ).sort().join(',')
+  const racialChoiceKey = racialAbilitySelectionKey(store.featureChoices)
   const racialBonusKey = store.racialBonusMode === 'default' && store.raceId
     ? `${store.raceId}:${store.subraceId}:${racialChoiceKey}`
     : null
@@ -393,10 +390,13 @@ export default function FeatStep() {
         canCastSpell,
         hasSpellcastingFeature: hasClassSpellcastingCapability(store.classes, classDataMap),
         raceIds: [store.raceId, store.subraceId],
+        characterLevel: store.classes.reduce((sum, entry) => sum + entry.level, 0),
+        featIds: backgroundCollege(store.backgroundId) ? [...chosenFeatIds, STRIXHAVEN_INITIATE] : chosenFeatIds,
       }),
     ]),
   )
   const racialPrerequisiteMap = new Map(prerequisiteMap)
+  racialPrerequisiteMap.set(STRIXHAVEN_MASCOT, { met: false, reasons: ['需要角色达到 4 级'] })
   const firstClass = store.classes[0]
   if (!firstClass || !hasClassSpellcastingCapability([{ ...firstClass, level: 1 }], classDataMap)) {
     racialPrerequisiteMap.set('metamagic-adept', {

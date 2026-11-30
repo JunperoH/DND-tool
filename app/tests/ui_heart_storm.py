@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -48,11 +48,11 @@ try:
  with sync_playwright() as p:
   browser=p.chromium.launch(channel='msedge',headless=True)
   for en in [False,True]:
-   id=create(7,subclass_id='storm-sorcery',_classes=[{'class_id':'sorcerer','subclass_id':'storm-sorcery','level':7}],_features=[{'feature_id':f,'name':f} for f in ['storm-sorcery--heart-of-the-storm--lvl6','spellcasting-sorcerer']],_inventory=[])
+   id=create(7,subclass_id='storm-sorcery',_classes=[{'class_id':'sorcerer','subclass_id':'storm-sorcery','level':7}],_features=[{'feature_id':f,'name':f} for f in ['storm-sorcery--heart-of-the-storm--lvl6','spellcasting-sorcerer']],_spells=[{'spell_id':'thunderwave','spellcasting_source':'sorcerer'}],_inventory=[])
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    row=page.get_by_test_id('combat-action-spell:thunderwave');panel=row.get_by_test_id('heart-storm-controls');ready(panel.get_by_test_id('heart-storm-enable')).check();ready(row.get_by_test_id('quick-slot')).select_option(index=1);expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
-   ready(panel.get_by_label('Target 1' if en else '目标1',exact=True)).fill('Guard');ready(panel.get_by_label('Resistance' if en else '抗性',exact=True)).check();ready(panel.get_by_test_id('heart-storm-confirm')).check();ready(row.get_by_test_id('quick-cast')).click();expect(ready(panel.get_by_test_id('heart-storm-receipt'), interact=False)).to_contain_text('Guard: 1')
+   ready(panel.get_by_label('Target 1' if en else '目标1',exact=True)).fill('Guard');ready(panel.get_by_label('Resistance' if en else '抗性',exact=True)).check();ready(panel.get_by_test_id('heart-storm-confirm')).check();ready(row.get_by_test_id('quick-cast')).click();close_cast_record(page);expect(ready(panel.get_by_test_id('heart-storm-receipt'), interact=False)).to_contain_text('Guard: 1')
    ready(panel.get_by_test_id('heart-storm-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('heart-storm-en.png' if en else 'heart-storm-zh.png')))
    open_all(page,id,en);expect(ready(panel.get_by_test_id('heart-storm-receipt'), interact=False)).to_contain_text('Guard: 1');assert not errors,errors;page.close()
   browser.close()

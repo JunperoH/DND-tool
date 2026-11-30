@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -85,7 +86,7 @@ class NativeToolCheck extends StatelessWidget {
             refresh();
           }),
           if (evidence.isNotEmpty) ...[
-            Tag(_toolContribution(evidence), color: arcane),
+            Tag(_toolContribution(evidence, context.language), color: arcane),
             note(
               '基础检定加值 ${_modifier(preview['bonus'])}'
               '${floor > 1 ? ' · d20 最低视为 $floor' : ''}',
@@ -191,16 +192,17 @@ String _modifier(Object? value) {
   return amount >= 0 ? '+$amount' : '$amount';
 }
 
-String _toolContribution(Json tool) {
+String _toolContribution(Json tool, DesktopLanguage language) {
+  final l = language.text;
   final doubled = jsonList(tool['expertiseSources']).isNotEmpty;
   final kind = doubled
-      ? '工具专精（翻倍一次）'
+      ? l('工具专精（翻倍一次）', 'Tool Expertise (doubled once)')
       : tool['proficient'] == true
-      ? '工具熟练'
+      ? l('工具熟练', 'Tool proficiency')
       : integer(tool['contribution']) > 0
-      ? '半熟练'
-      : '未记录工具熟练';
-  return '$kind · 熟练贡献 ${_modifier(tool['contribution'])}';
+      ? l('半熟练', 'Half proficiency')
+      : l('未记录工具熟练', 'No tool proficiency recorded');
+  return '$kind · ${l('熟练贡献', 'Proficiency contribution')} ${_modifier(tool['contribution'])}';
 }
 
 class NativeToolCheckReceipt extends StatelessWidget {
@@ -211,6 +213,9 @@ class NativeToolCheckReceipt extends StatelessWidget {
   Widget build(BuildContext context) {
     final tool = jsonMap(check['tool']);
     if (tool.isEmpty) return const SizedBox.shrink();
-    return note('${tool['name']} · ${_toolContribution(tool)}');
+    final language = context.language;
+    return note(
+      '${ruleName(tool, language: language)} · ${_toolContribution(tool, language)}',
+    );
   }
 }

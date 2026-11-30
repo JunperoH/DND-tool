@@ -1,8 +1,6 @@
 import { SpellTempHpCastFields } from './SpellTempHp';
 import { useSpellTempHpCast } from './useSpellTempHpCast';
-import { useGlyphInscription } from './SpellGlyphControls';
-import { useFaithfulHoundSetup } from './SpellFaithfulHoundControls';
-import { useSymbolInscription } from './SpellSymbolControls';
+import { useFaithfulHoundSetup, useGlyphInscription, useSymbolInscription } from './spell-cast-setup';
 import {requiresFogSpellTargets} from '../../../shared/spell-visible-targets';
 import {useDimensionDoor} from './useDimensionDoor';
 import {DimensionDoorChoice} from './DimensionDoorChoice';

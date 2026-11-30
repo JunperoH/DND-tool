@@ -12,14 +12,7 @@ router.get('/', (_req, res) => {
   const db = getDnd5eDb();
   const backgrounds = attachRuleRelationsToAll(
     db,
-    queryAll(db, `
-      SELECT id, index_key, source, name_en, name_zh,
-             skill_prof_json, tool_prof_desc_en, tool_prof_desc_zh,
-             language_count, equipment_json,
-             feature_name_en, feature_name_zh,
-             feature_desc_en, feature_desc_zh
-      FROM backgrounds ORDER BY name_en
-    `),
+    queryAll(db, 'SELECT * FROM backgrounds ORDER BY name_en'),
     'background',
   );
   res.json(backgrounds);

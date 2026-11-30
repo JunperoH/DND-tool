@@ -4,6 +4,7 @@ import type {
   RuleChoiceSummary,
 } from '@/lib/api'
 import type { AbilityKey } from '@/engine/types'
+import { subraceOverrides } from '../engine/ancestry.js'
 
 export const RACE_CHOICE_OWNER_TYPES = ['race', 'subrace', 'race_trait']
 
@@ -37,6 +38,7 @@ export interface RaceChoiceGroup {
   name_zh: string
   maxPicks: number
   options: RuleChoiceOptionSummary[]
+  conditionJson?: string | null
 }
 
 const SKILL_ABILITIES: Record<string, AbilityKey> = {
@@ -92,8 +94,10 @@ export function activeRaceChoices(
   subraceId: string,
 ): RuleChoiceSummary[] {
   const subrace = race.subraces.find((item) => item.id === subraceId)
+  const replaced = subraceOverrides(subrace).replaceTraits ?? []
   const traits = new Map(
-    [...race.traits, ...(subrace?.traits ?? [])].map((trait) => [
+    [...race.traits.filter(trait => !replaced.includes(trait.id)),
+      ...(subrace?.traits ?? []).filter(trait => !replaced.includes(trait.id))].map((trait) => [
       trait.id,
       trait,
     ]),
@@ -126,6 +130,7 @@ export function buildRaceChoiceGroups(
         ?? TYPE_LABELS[choice.choice_type]
         ?? choice.name_en,
       maxPicks: choice.choose_count,
+      conditionJson: choice.condition_json ?? undefined,
       options: (choice.options?.length ?? 0) > 0
         ? choice.options ?? []
         : resolvedOptions.get(choice.id) ?? [],

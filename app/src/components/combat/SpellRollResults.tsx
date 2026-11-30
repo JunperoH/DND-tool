@@ -35,6 +35,8 @@ import { useState } from 'react';
 import type { CharacterRecord } from '../../../shared/character-document';
 import type { CharacterAction } from '../../../shared/character-action';
 import { readCombatState } from '../../../shared/combat';
+import { isSpellAreaActive } from '../../../shared/spell-cast-state';
+import { keepRealityBreakOpen } from '../../../shared/spell-reality-break';
 import { glyphCreature } from '../../../shared/spell-glyph-state';
 import { spellCriticalMultiplier, spellWeaponAttackStatus, spellWeaponControls } from '../../../shared/spell-weapon-state';
 import { SpellWeaponControls } from './SpellWeaponControls';
@@ -240,10 +242,12 @@ function Session({ session, previous = false, ...props }: Props & { session: Spe
   const missiles = hasMissileAllocation(session);
   const stages = session.profile.kind === 'manual' ? damageStagesForSession(character, session, saves) : [];
   const displayStages = stages.filter(stage => !stage.requiresRayRoll);
-  const nextTargets = nextSpellDamageTargets(session, stages, saves);
+  const nextTargets = nextSpellDamageTargets(session, stages, state, saves);
+  const canOpenTargets = !saves && spellRollTargetProfile(session, stages) &&
+    (!['ravenous-void', 'reality-break'].includes(session.cast.spellId) || isSpellAreaActive(session, state));
   const symbolPending = !!saves?.symbolArea && (saves.symbolArea.phase !== 'ended' || saves.targets.some(target => target.saves.some(save => !save.applied)));
   const rollControls = session.instances.map((instance, index) => weapon && !instance.attack && !spellWeaponAttackStatus(session,state,index) ? null : session.profile.kind === 'manual'
-    ? (stages.length || session.cast.symbol) && (!instance.damage || instance.damage.stage)
+    ? (stages.length || session.cast.symbol || session.cast.spellId === 'reality-break') && (!instance.damage || instance.damage.stage)
       ? <StagedSpellDamage {...props} session={session} index={index} stages={displayStages} key={index} />
       : <ManualSpellDamage {...props} session={session} index={index} key={index} />
     : <SpellInstance {...props} session={session} index={index} key={index} />);
@@ -263,12 +267,12 @@ function Session({ session, previous = false, ...props }: Props & { session: Spe
     {weapon && <SpellWeaponControls {...props} castId={session.cast.id} weapon={weapon} />}
     {missiles ? <SurgeMissiles {...props} session={session} /> : rollControls}
     {nextTargets.map(({ name, twinTarget }) => <button key={twinTarget ?? name} data-testid="spell-manual-next" className={combatButton} disabled={busy} onClick={() => void resolution.run({ ability: 'spell-manual-next', castId: session.cast.id, expectedCount: session.instances.length, twinTarget })}>{l('结算下一次触发', 'Resolve the next trigger')}{name && ` · ${name}`}</button>)}
-    {spellRollTargetProfile(session, stages) && !saves &&
+    {canOpenTargets &&
       (compact ? <details><summary className="v3-disclosure">{l('记录目标豁免', 'Record target saves')}</summary><SpellRollTargets {...props} session={session} /></details>
         : <SpellRollTargets {...props} session={session} />)}
     {!compact && <>
       {!inCastWorkspace && <details><summary className="min-h-11 cursor-pointer py-3">{l('本次法术规则', 'Rules for this cast')}</summary><p className="whitespace-pre-wrap">{zh ? session.profile.rules : session.profile.rulesEn}</p></details>}
-      <button className={combatButton} disabled={busy || symbolPending || weapon?.canClose === false} onClick={() => void resolution.run({ ability: 'close-spell-rolls', castId: session.cast.id, resolvedOrCancelled: true })}>{l('关闭本次掷骰记录', 'Close spell roll record')}</button>
+      <button className={combatButton} disabled={busy || symbolPending || keepRealityBreakOpen(saves, state) || weapon?.canClose === false} onClick={() => void resolution.run({ ability: 'close-spell-rolls', castId: session.cast.id, resolvedOrCancelled: true })}>{l('关闭本次掷骰记录', 'Close spell roll record')}</button>
     </>}
   </div>;
 }
@@ -279,7 +283,7 @@ export function SpellRollResults({ castId, spellId, orphanOnly, ...props }: Prop
   const ordered = [...sessions].sort((a, b) => Date.parse(b.cast.at) - Date.parse(a.cast.at));
   const resolution = useCombatResolution(props.character, props.busy, props.onAction);
   const spell = props.character.spells.find(entry => entry.spell_id === spellId);
-  const recoverable = !props.compact && spell && hasSpellDamage(spell) ? combat.classState.spellCasts.find(cast =>
+  const recoverable = (!props.compact || props.inCastWorkspace) && spell && hasSpellDamage(spell) ? combat.classState.spellCasts.find(cast =>
     (castId ? cast.id === castId : cast.spellId === spellId) && (!cast.symbol || cast.symbol.effect === 'death') && !cast.rollsOpened && !sessions.some(session => session.cast.id === cast.id)) : null;
   return <div className="space-y-3">
     <SpellHealingControls {...props} castId={castId} spellId={spellId} orphanOnly={orphanOnly} />

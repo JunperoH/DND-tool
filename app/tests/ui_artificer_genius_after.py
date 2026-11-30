@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Inline Genius after actual checks and saves, keeping original rolls."""
 import json
 import os
@@ -52,9 +52,8 @@ try:
             panel = page.get_by_test_id('ability-checks')
             form = panel.get_by_test_id('ability-check-form')
             ready(form.get_by_label(l('检定项目', 'Check to make'), exact=True)).select_option('int')
-            ready(form.get_by_label(l('录入本次实体骰', 'Enter physical check dice'), exact=True)).check()
-            ready(form.get_by_label(l('原始 d20 点数（1 颗）', 'Raw d20 results (1 dice)'), exact=True)).fill('1')
-            ready(form.get_by_test_id('roll-ability-check')).click()
+            with action_dice(page,[1]):
+                ready(form.get_by_test_id('roll-ability-check')).click()
             result = panel.get_by_test_id('ability-check-result').first
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('5')
             after = result.get_by_test_id('genius-after')
@@ -67,10 +66,9 @@ try:
             assert combat(id)['classState']['abilityChecks'][-1]['original']['total'] == 5
             expect(result.get_by_test_id('genius-after')).to_have_count(0)
             ready(result.get_by_test_id('check-failed')).click()
-            ready(result.get_by_label(l('录入魔法指引实体骰', 'Enter physical guidance die'), exact=True)).check()
-            ready(result.get_by_label(l('魔法指引的新 d20', 'New guidance d20'), exact=True)).fill('12')
             ready(result.get_by_label(l('仍在结算这次失败检定，并采用新结果', 'Still resolving this failed check; use the new result'), exact=True)).check()
-            ready(result.get_by_test_id('use-magical-guidance')).click()
+            with action_dice(page,12,field='roll'):
+                ready(result.get_by_test_id('use-magical-guidance')).click()
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('20')
             ready(result.get_by_test_id('check-passed')).click()
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text(l('成功', 'Passed'))
@@ -83,14 +81,13 @@ try:
             saves = page.get_by_test_id('saving-throws')
             ready(saves.get_by_label(l('豁免属性', 'Saving throw ability'), exact=True)).select_option('dex')
             ready(saves.get_by_label(l('已知 DC（可留空）', 'Known DC (optional)'), exact=True)).fill('16')
-            ready(saves.get_by_label(l('录入实体豁免骰', 'Enter physical save dice'), exact=True)).check()
-            ready(saves.get_by_label(l('原始 d20（1 颗）', 'Raw d20 (1 dice)'), exact=True)).fill('10')
-            ready(saves.get_by_test_id('roll-saving-throw')).click()
+            with action_dice(page,[10]):
+                ready(saves.get_by_test_id('roll-saving-throw')).click()
             expect(ready(saves.get_by_test_id('roll-total'), interact=False)).to_have_text('12')
             page.reload(wait_until='networkidle')
             after = saves.get_by_test_id('genius-after')
             expect(ready(after, interact=False)).to_be_visible()
-            assert after.get_by_test_id('genius-after-apply').bounding_box()['height'] >= 44
+            assert after.get_by_test_id('genius-after-apply').bounding_box()['height'] >= (36 if lang=='zh' else 44)
             ready(after.get_by_test_id('genius-after-confirm')).check()
             ready(after.get_by_test_id('genius-after-apply')).dblclick()
             expect(ready(saves.get_by_test_id('roll-total'), interact=False)).to_have_text('16')

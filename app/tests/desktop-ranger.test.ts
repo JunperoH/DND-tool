@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { desktopWeaponRanger } from '../server/desktop-spell-ranger.js';
+import type { CharacterRecord } from '../shared/character-document.js';
 import { readCombatState } from '../shared/combat.js';
 import { recordedMarkAttack, recordedMarkAttacks } from '../shared/mark-attack.js';
 import { FAVORED_ENEMY_FEATURES, FAVORED_FOE, FAVORED_FOE_CHOICE, FAVORED_FOE_RESOURCE } from '../shared/ranger-feature-choice.js';
@@ -20,16 +22,24 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function call(method: 'GET' | 'POST', path: string, body?: unknown, status = 200) {
+type RangerView = {
+  classActions: {
+    ranger: ReturnType<typeof desktopWeaponRanger>;
+    attackActions: { state: ReturnType<typeof readCombatState>['classState']['attacks'] };
+    druidControls: { inventory: Array<{ itemKey: string }> };
+  };
+};
+
+async function call<T = CharacterRecord>(method: 'GET' | 'POST', path: string, body?: unknown, status = 200) {
   const response = await dispatchDesktopCall(app, {method, path: '/api' + path, body: trackedCreationBody(path, method, body)});
   assert.equal(response.status, status, JSON.stringify(response.body));
-  return response.body as Record<string, any>;
+  return response.body as T;
 }
 
 const paired = (target: string, creature = true) => ({attackTarget: {target, creature}});
 const before = {source: 'enemy', beforeEffects: true, enemy: {type: 'dragon', target: 'Dragon', confirmed: true}};
 const mark = {mode: 'mark', addDamage: true, firstHitThisTurn: true};
-const rangerView = (view: Record<string, any>) => view.classActions.ranger;
+const rangerView = (view: RangerView) => view.classActions.ranger;
 const characterData = {
   race_id: 'human', class_id: 'ranger', max_hp: 80, current_hp: 80,
   ability_scores_json: '{"str":14,"dex":16,"con":14,"int":10,"wis":18,"cha":12}',
@@ -51,7 +61,7 @@ try {
     }
     return {
       act,
-      view: () => call('GET', '/desktop/combat/' + character.id),
+      view: () => call<RangerView>('GET', '/desktop/combat/' + character.id),
       record: () => character,
       combat: () => readCombatState(character.combat_state_json),
       turn: async () => {
@@ -66,7 +76,7 @@ try {
   await slayer.act({ability: 'configure-favored-enemy', level: 1, choice: {kind: 'type', type: 'dragon'}, speaks: false});
   await slayer.act({ability: 'configure-favored-enemy', level: 6, choice: {kind: 'humanoids', races: ['Elf', 'Goblin']}, speaks: false});
   const slayerReady = await slayer.view();
-  assert.equal(rangerView(slayerReady).attack.wisdom, 4);
+  assert.equal(rangerView(slayerReady).attack?.wisdom, 4);
   const weapon = (kind: 'attack' | 'damage', extra = {}) => ({
     ability: 'weapon-roll', kind, weaponId: 'rapier', options: {}, context: paired('Dragon'), ...extra,
   });
@@ -78,11 +88,12 @@ try {
   const attackId = await slayer.act(weapon('attack', {rolls: [11]}));
   const slayerPending = await slayer.view();
   assert.ok(rangerView(slayerPending).damage[attackId].slayer);
-  assert.equal(rangerView(slayerPending).slayer.find((row: {rollId:string}) => row.rollId === attackId).options.wisdom, 4);
+  assert.equal(rangerView(slayerPending).slayer.find(row => row.rollId === attackId)?.options?.wisdom, 4);
   const original = slayer.combat().history[0].total;
   await slayer.act({ability: 'foe-slayer-after', rollId: attackId, choice: before});
   const slayerAdjusted = await slayer.view();
-  const after = rangerView(slayerAdjusted).slayer.find((row: {rollId:string}) => row.rollId === attackId);
+  const after = rangerView(slayerAdjusted).slayer.find(row => row.rollId === attackId);
+  assert.ok(after?.adjustment);
   assert.equal(after.adjustment.total, original + 4);
   assert.equal(after.closed, true);
   await slayer.act(weapon('damage', {attackId, hit: true, foeSlayer: before}), 400);
@@ -98,8 +109,8 @@ try {
   await slayer.act({...slayerStrike, kind: 'attack', rolls: [12]});
   const firstDamage = await slayer.act({...slayerStrike, kind: 'damage', hit: true});
   const slayerSequenceDone = await slayer.view();
-  assert.equal(slayerSequenceDone.classActions.attackActions.state.action.strikes.length, 2);
-  assert.ok(rangerView(slayerSequenceDone).slayer.find((row: {rollId:string}) => row.rollId === firstDamage).options);
+  assert.equal(slayerSequenceDone.classActions.attackActions.state.action?.strikes.length, 2);
+  assert.ok(rangerView(slayerSequenceDone).slayer.find(row => row.rollId === firstDamage)?.options);
   const baseDamage = slayer.combat().history[0].total;
   await slayer.act({ability: 'foe-slayer-after', rollId: firstDamage, choice: before});
   assert.equal(slayer.combat().history[0].total, baseDamage + 4);
@@ -116,19 +127,21 @@ try {
     weaponId: 'rapier', options: {}, context: paired('Scout')};
   const seqAttack = await favored.act({...sequence, kind: 'attack', rolls: [12]});
   const favoredPending = await favored.view();
-  assert.equal(rangerView(favoredPending).damage[seqAttack].favored.markDamage, true);
+  assert.equal(rangerView(favoredPending).damage[seqAttack].favored?.markDamage, true);
   const onlyBound = favored.combat();
   onlyBound.history = [];
   assert.equal(recordedMarkAttack(onlyBound, seqAttack)?.target, 'Scout');
   assert.deepEqual(recordedMarkAttacks(onlyBound).get(seqAttack), recordedMarkAttack(onlyBound, seqAttack));
   await favored.act({...sequence, kind: 'damage', hit: true, favoredFoe: mark});
   const favoredReceipt = await favored.view();
-  assert.equal(rangerView(favoredReceipt).uses.remaining, rangerView(favoredPending).uses.remaining - 1);
+  const expectedUses = rangerView(favoredPending).uses;
+  assert.ok(expectedUses);
+  assert.equal(rangerView(favoredReceipt).uses?.remaining, expectedUses.remaining - 1);
   assert.equal(favored.combat().history[0].favoredFoe?.die, 6);
   assert.ok(favored.combat().history[0].rows.some(row => row.nameEn === 'Favored Foe'));
   const markId = favored.combat().classState.favoredFoe!.id;
   await favored.turn();
-  const gear = (await favored.view()).classActions.druidControls.inventory as {itemKey: string}[];
+  const gear = (await favored.view()).classActions.druidControls.inventory;
   await favored.act({ability: 'wild-shape', formId: 'wolf', timing: 'bonus', seen: true,
     equipmentChoices: gear.map(item => ({itemKey: item.itemKey, mode: 'merged'}))});
   const shape = favored.combat().classState.druid.shape!;
@@ -138,13 +151,16 @@ try {
   const naturalPending = await favored.view();
   const strike = favored.combat().classState.druid.singleAttacks.find(row => row.attackId === naturalAttack)!;
   const plan = rangerView(naturalPending).damage[naturalAttack].favored;
+  assert.ok(plan);
   assert.equal(plan.add, true);
   assert.equal(plan.markId, markId);
   await favored.act({...natural, kind: 'damage', singleId: strike.id, hit: true,
     classOptions: {favoredFoe: {mode: 'damage', markId, addDamage: true, firstHitThisTurn: true}}});
   assert.equal(favored.combat().history[0].favoredFoe?.marked, false);
   assert.equal(favored.combat().history[0].favoredFoe?.damage, true);
-  assert.equal(JSON.parse(favored.record().feature_resources_json)[FAVORED_FOE_RESOURCE].used, 1);
+  const resources = favored.record().feature_resources_json;
+  assert.ok(resources);
+  assert.equal(JSON.parse(resources)[FAVORED_FOE_RESOURCE].used, 1);
   const path = process.env.DND_FLUTTER_RANGER_FIXTURE;
   if (path) writeFileSync(path, JSON.stringify({slayerReady, slayerPending, slayerAdjusted, slayerSequenceDone, favoredPending, favoredReceipt, naturalPending,
     strike, ids: {attackId, firstDamage, seqId, seqAttack, markId, naturalAttack}}));

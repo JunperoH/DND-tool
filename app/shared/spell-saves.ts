@@ -10,9 +10,10 @@ import { z } from 'zod';
 import type { CharacterRuntimeState } from './character-runtime.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 import type { CombatState, RollRecord } from './combat.js';
+import { setConcentration } from './concentration.js';
 import type { CharacterRecord } from './character-document.js';
 import type { SpellData } from '../src/engine/types.js';
-import type { SpellCastRecord } from './spell-cast-state.js';
+import { isSpellAreaActive, type SpellCastRecord } from './spell-cast-state.js';
 import { spellDamageMatchesSave } from './spell-roll-state.js';
 import { rollPrismaticRays } from './prismatic-spray.js';
 import { symbolEffects, symbolEventSchema } from './spell-symbol.js';
@@ -21,16 +22,24 @@ import type { SpellWard } from './spell-ward-state.js';
 import { repeatedSpellSaveIssue, SAVE_ABILITIES, recordedSpellSaveDamageRule, spellSaveDamageGroupSchema, spellSaveSessionSchema, type SpellSaveSession, type SpellTargetSave, type SpellTargetsChoice } from './spell-save-state.js';
 import { availableSaveTriggers, recordSaveTrigger, spellSaveAbilities, spellSaveTriggers } from './spell-save-triggers.js';
 import { saveMetamagicErrors, spellCastingSaveDC, spellSavingThrow, spellTargetsError } from './spell-save-rules.js';
+import { keepRealityBreakOpen, realityBreakAffects, realityBreakDestinationSelection, realityBreakSkipSaveSelection, realityBreakTurnSelection, resolveRealityBreak } from './spell-reality-break.js';
+import { nathairControls, nathairMischiefId, nathairPulseSelection, nathairTargetSelection, resolveNathair } from './spell-nathair-mischief.js';
 
 const reference = { castId: z.string().uuid(), index: z.number().int().min(0).max(39) };
 const currentSave = { ...reference, saveId: z.string().min(1).max(160) };
 export const spellSaveSelectionSchemas = [
   greasePositionSelection,greaseIdentifySelection,confusionTurnSelection,confusionAppliedSelection,confusionMoveSelection,
+  realityBreakTurnSelection, realityBreakDestinationSelection, realityBreakSkipSaveSelection,
+  nathairPulseSelection, nathairTargetSelection,
   z.object({ ability: z.literal('spell-symbol-activate'), castId: z.string().uuid(), triggerOccurred: z.literal(true) }),
   z.object({ ability: z.literal('spell-symbol-end'), castId: z.string().uuid(), reason: z.enum(['elapsed', 'dispelled', 'moved']), confirmed: z.literal(true) }),
+  z.object({ ability: z.literal('spell-void-escape'), ...reference, attempt: z.number().int().positive(),
+    helper: z.string().trim().max(100).default(''), actionConfirmed: z.literal(true),
+    mode: z.enum(['normal', 'advantage', 'disadvantage']).default('normal'), bonus: z.number().int().min(-100).max(100).default(0) }),
   z.object({ ability: z.literal('spell-target-save'), ...reference, number: z.number().int().min(1),
     saveAbility: z.enum(SAVE_ABILITIES), result: z.enum(['roll', 'passed', 'failed', 'immune']),
     symbolEvent: symbolEventSchema.optional(),
+    areaPulse: z.number().int().positive().optional(),
     trigger: z.string().trim().min(1).max(40).optional(), triggerConfirmed: z.boolean().default(false),
     advantage: z.boolean().default(false), disadvantage: z.boolean().default(false), bonus: z.number().int().min(-100).max(100).default(0),
     rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2).optional(), resolvedWithRequiredMode: z.boolean().default(false), note: z.string().trim().max(500).default('') }),
@@ -55,7 +64,7 @@ function emptySave(session: SpellSaveSession, index: number, id: string, turn: n
 export function openSpellSaves(character: CharacterRecord, combat: CombatState, spell: SpellData, cast: SpellCastRecord, choice?: SpellTargetsChoice, allowEmptyArea = false, ward?: SpellWard) {
   const error = cast.glyphRelease || cast.glyphRuneType || allowEmptyArea && choice?.targets.length === 0 ? null : spellTargetsError(character, spell, cast.metamagic ?? undefined, choice);
   if (error) fail(saveMetamagicErrors[error][1]);
-  if (!choice && !cast.symbol) return;
+  if (!choice && !cast.symbol && cast.spellId !== nathairMischiefId) return;
   if (!choice) choice = {targets: [], eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: false};
   if(choice.targets.some(target=>target.surgeSight&&!surgeSightTargetAvailable(character,combat,target.surgeSight,target.name)))fail('The referenced surge sight must still be active and you must be able to see');
   const profile = spellSavingThrow(spell), dc = glyphCaster(cast) ?? spellCastingSaveDC(character, cast.castingClass);
@@ -78,7 +87,8 @@ export function openSpellSaves(character: CharacterRecord, combat: CombatState, 
 export function spellTargetSaveMode(session: SpellSaveSession, index: number, turn: number, advantage: boolean, disadvantage: boolean, externalDisadvantage = false) {
   const target = session.targets[index];
   const metamagic = target.metamagic === 'heightened' && target.savesMade === 0 ? 'heightened'
-    : target.metamagic === 'careful' && turn === session.cast.turn ? 'careful' : null;
+    : target.metamagic === 'careful' && turn === session.cast.turn &&
+      (session.cast.spellId !== nathairMischiefId || session.nathairPulse?.number === 1) ? 'careful' : null;
   const dis = !!session.cast.surgeSaveId || disadvantage || externalDisadvantage || metamagic === 'heightened';
   return { metamagic, mode: advantage === dis ? 'normal' : advantage ? 'advantage' : 'disadvantage' } as const;
 }
@@ -89,6 +99,10 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
   if(selection.ability==='spell-grease-position'||selection.ability==='spell-grease-identify-self')return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...resolveGreasePosition(combat,session,selection,requestId)};
   if(selection.ability==='spell-confusion-move')return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...resolveConfusionMovement(character,combat,session,selection,requestId)};
   if(selection.ability==='spell-confusion-turn'||selection.ability==='spell-confusion-applied')return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...resolveConfusionTurn(combat,session,selection,requestId,die)};
+  if (selection.ability === 'spell-reality-break-turn' || selection.ability === 'spell-reality-break-destination' || selection.ability === 'spell-reality-break-skip-save')
+    return {runtime: current, name: session.cast.name, nameEn: session.cast.nameEn, ...resolveRealityBreak(combat, session, selection, requestId, die)};
+  if (selection.ability === 'spell-nathair-pulse' || selection.ability === 'spell-nathair-target')
+    return {runtime: current, name: session.cast.name, nameEn: session.cast.nameEn, ...resolveNathair(combat, session, selection, requestId, die)};
   let summary: string, summaryEn: string;
   if (selection.ability === 'spell-symbol-activate') {
     if (!session.cast.symbol || session.symbolArea?.phase !== 'inscribed') fail('Choose an inscribed Symbol that has not yet activated');
@@ -102,6 +116,8 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
     session.symbolArea = {phase: 'ended', reason: selection.reason};
     summary = '徽记区域已结束'; summaryEn = 'The Symbol area has ended';
   } else if (selection.ability === 'close-spell-saves') {
+    if (nathairControls(session, combat)?.canClose === false) fail('End Nathair’s Mischief and settle its pending area saves before closing');
+    if (keepRealityBreakOpen(session, combat)) fail('Keep this target record until the Reality Break effect and pending results are settled');
     if (session.symbolArea && session.symbolArea.phase !== 'ended') fail('End this Symbol before closing its target record');
     if (session.symbolArea && session.targets.some(target => target.saves.some(save => !save.applied))) fail('Settle the remaining Symbol saves before closing the target record');
     if(combat.classState.sorcerer.surge?.areas?.some(a=>a.cast.id===session.cast.id&&a.cast.spellId==='grease'&&typeof a.selfTargetIndex==='number'&&a.seconds>0&&!a.ending))fail('Keep your Grease target record until the area ends so later entries and turn ends can be resolved');
@@ -111,7 +127,10 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
     summary = '已关闭目标记录，未返还法术位或术法点；目标效果按桌上规则处理';
     summaryEn = 'Closed the target record without refunding slots or sorcery points; resolve target effects using the table’s rules';
   } else if (selection.ability === 'spell-save-add-target') {
+    if (session.cast.spellId === nathairMischiefId) fail('Register this creature for the current Mischievous Surge');
     if (session.glyphEffectEnded) fail('The stored glyph effect has ended');
+    if (session.cast.spellId === 'ravenous-void' && !isSpellAreaActive(session, combat)) fail('Ravenous Void has ended');
+    if (session.cast.spellId === 'reality-break') fail('Use the original Reality Break target');
     if (glyphSaveTarget(session.cast) || session.cast.glyphRuneType) fail('Keep the creatures affected when the glyph triggered');
     if (session.symbolArea && session.symbolArea.phase !== 'active') fail('Only an active Symbol can affect targets');
     const area=combat.classState.sorcerer.surge?.areas?.find(a=>a.cast.id===session.cast.id&&a.cast.spellId==='grease');
@@ -127,8 +146,29 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
   } else {
     const target = session.targets[selection.index];
     if (!target) fail('This spell target is unavailable');
-    if (selection.ability === 'spell-target-save') {
-      if (session.glyphEffectEnded && session.cast.glyphRelease?.placement) fail('The stored glyph effect has ended');
+    if (selection.ability === 'spell-void-escape') {
+      if (session.cast.spellId !== 'ravenous-void' || !isSpellAreaActive(session, combat)) fail('Escape requires an active Ravenous Void');
+      if (selection.attempt !== (target.voidEscape?.attempt ?? 0) + 1) fail('This escape attempt was already resolved; refresh its result');
+      const helper = selection.helper || target.name;
+      const count = selection.mode === 'normal' ? 1 : 2;
+      const dice = Array.from({length: count}, () => die(20));
+      if (dice.some(value => !Number.isInteger(value) || value < 1 || value > 20)) fail('Invalid d20 result');
+      const total = (selection.mode === 'disadvantage' ? Math.min(...dice) : Math.max(...dice)) + selection.bonus;
+      const passed = total >= session.profile.dc;
+      target.voidEscape = { attempt: selection.attempt, helper, total, passed };
+      const record: RollRecord = { id: requestId, sourceActionId: 'spell:ravenous-void', spellLevel: session.cast.castLevel,
+        name: '饕餮虚空 · 挣脱束缚', nameEn: 'Ravenous Void · Escape restraint', target: target.name,
+        at: new Date().toISOString(), kind: 'damage', purpose: 'check', mode: selection.mode, critical: false, manual: false,
+        formula: `${count}d20 ${selection.bonus >= 0 ? '+' : '−'} ${Math.abs(selection.bonus)}`, total,
+        rows: [{ name: '力量检定', nameEn: 'Strength check', damageType: '', dice, bonus: selection.bonus, total }] };
+      combat.history = [record, ...combat.history].slice(0, 20);
+      summary = `${helper}：力量检定 ${total} 对 DC ${session.profile.dc}；${target.name}${passed ? '解除束缚' : '仍受束缚'}`;
+      summaryEn = `${helper}: Strength check ${total} vs DC ${session.profile.dc}; ${target.name} ${passed ? 'is freed from restraint' : 'remains restrained'}`;
+    } else if (selection.ability === 'spell-target-save') {
+      if (session.cast.spellId === nathairMischiefId && (!session.nathairPulse || selection.areaPulse !== session.nathairPulse.number))
+        fail('Choose the current Mischievous Surge before resolving a save');
+      if (session.cast.spellId === 'ravenous-void' && !isSpellAreaActive(session, combat)) fail('Ravenous Void has ended');
+      if (session.glyphEffectEnded && session.cast.glyphRelease?.placement && !['reality-break', nathairMischiefId].includes(session.cast.spellId)) fail('The stored glyph effect has ended');
       if (session.symbolArea) {
         if (session.symbolArea.phase !== 'active') fail('Only an active Symbol can affect targets');
         if (!selection.symbolEvent || !selection.triggerConfirmed) fail('Confirm when the target was in the Symbol sphere');
@@ -146,13 +186,14 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         if(issue==='target-ended')fail(`${session.cast.nameEn} already ended or never affected this target`);
         if(issue==='grease-trigger-needed'||issue==='grease-position-needed')fail('Record your Grease position and an actual entry or own turn ending before another save');
         if(issue==='self-turn-save')fail('Repeat your Confusion save once after ending your own turn');
-        if(issue==='area-ended')fail('This surge spell has ended; no new follow-up save is due');
+        if(issue==='area-ended')fail(session.cast.spellId === 'reality-break' ? 'Reality Break has ended' : 'This surge spell has ended; no new follow-up save is due');
       }
       const phaseOptions = availableSaveTriggers(session, selection.index);
       const matching = phaseOptions.filter(phase => phase.ability === selection.saveAbility);
       const phase = selection.trigger ? matching.find(phase => phase.id === selection.trigger)
         : matching.length === 1 ? matching[0] : undefined;
       if (spellSaveTriggers(session.cast.spellId).length && !phase) fail('Choose an available spell trigger with its required saving throw');
+      if (session.cast.spellId === 'reality-break' && phase?.id !== 'break-rift' && !isSpellAreaActive(session, combat)) fail('Reality Break has ended');
       if (selection.trigger && (!phase || !selection.triggerConfirmed)) fail('Confirm the selected spell trigger occurred');
       const save = emptySave(session, selection.index, requestId, combat.classState.turn);
       if (selection.symbolEvent) save.symbolEvent = selection.symbolEvent;
@@ -187,6 +228,12 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
       }
       if (phase) {
         save.trigger = phase.id;
+        if (session.cast.spellId === nathairMischiefId) {
+          save.nathairPulseNumber = session.nathairPulse!.number;
+          if (phase.id === 'giggling' && save.result === 'failed') save.nathairDirection = z.number().int().min(1).max(8).parse(die(8));
+        }
+        if (target.realityBreak && phase.id === 'break-rift') target.realityBreak.riftSaveId = save.id;
+        if (target.realityBreak && phase.id === 'break-repeat') target.realityBreak.endSaveId = save.id;
         if (session.cast.spellId === 'prismatic-spray' && phase.id === 'rays' && save.result !== 'immune') save.prismatic = rollPrismaticRays(die);
         recordSaveTrigger(session, selection.index, save, phase);
       }
@@ -203,6 +250,8 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         const sourceSession = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
         const sourceInstance = selection.sourceRoll ? sourceSession?.instances.find(entry => entry.damage?.id === selection.sourceRoll!.id) : null;
         const sourceDamage = sourceInstance?.damage;
+        if (save.trigger === 'break-rift' && (!sourceDamage || sourceDamage.id !== target.realityBreak?.damageId || sourceDamage.stage?.save?.id !== save.id))
+          fail('Choose the rolled damage belonging to this Reality Break rift save');
         if (session.cast.glyphRuneType && sourceDamage?.stage?.group !== 'runes') fail('Choose the rolled damage from the triggered runes');
         if (save.prismatic && (!sourceDamage?.stage?.prismatic || sourceDamage.stage.save?.id !== save.id)) fail('Choose the rolled rays belonging to this Prismatic Spray target');
         if (save.symbolEvent && sourceDamage?.stage?.symbolEvent !== save.symbolEvent) fail('Choose the rolled damage belonging to this Symbol event');
@@ -245,12 +294,19 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         if (session.cast.glyphRuneType && save.result !== 'immune' && !save.damage) fail('Record the rune damage before applying the saving throw');
         if (save.prismatic && !save.damage && recordedSpellSaveDamageRule(session, save)) fail('Record this target’s ray damage before applying the save result');
         if (save.symbolEvent && save.result !== 'immune' && !save.damage && recordedSpellSaveDamageRule(session, save)) fail('Record this target’s Symbol damage before applying the save result');
-        if ((save.prismatic || save.symbolEvent && save.symbolEvent !== 'activation') && save.damage?.sourceRoll) {
+        if (save.trigger === 'break-rift' && target.realityBreak?.riftSaveId === save.id) {
+          if (save.result !== 'immune' && !save.damage) fail('Record this target’s rift damage before applying the save result');
+          target.realityBreak.damageApplied = true;
+        }
+        if ((save.prismatic || save.symbolEvent && save.symbolEvent !== 'activation' || save.trigger === 'break-rift') && save.damage?.sourceRoll) {
           const rolls = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
           const damage = rolls?.instances.find(entry => entry.damage?.id === save.damage?.sourceRoll?.id)?.damage;
           if (damage) damage.applied = true;
         }
         save.applied = true;
+        if (session.cast.spellId === 'reality-break' && combat.concentrationCastId === session.cast.id &&
+          session.targets.every(row => row.saves.length && row.saves.every(entry => entry.applied) && !realityBreakAffects(row)))
+          setConcentration(combat, '');
         if (selection.note) save.note = selection.note;
         summary = `${target.name}：第 ${save.number} 次豁免结果已在目标卡处理`;
         summaryEn = `${target.name}: save ${save.number} result applied on the target sheet`;

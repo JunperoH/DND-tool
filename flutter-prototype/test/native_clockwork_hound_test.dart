@@ -316,16 +316,16 @@ void main() {
           busy: false,
         ),
       );
-      await press(tester, '结算目标豁免');
+      await press(tester, '再次结算目标豁免');
       expect(find.text('本次掷 2d20，取低值。'), findsOneWidget);
       await _pick(tester, '结算方式', '桌上已判定失败');
-      final send = find.widgetWithText(FilledButton, '结算豁免');
+      final send = find.widgetWithText(FilledButton, '结算目标豁免');
       expect(tester.widget<FilledButton>(send).onPressed, isNull);
-      await _pick(tester, '目标投掷方式', '优势');
+      await press(tester, '目标另有优势');
       expect(find.text('本次掷 1d20。'), findsOneWidget);
       expect(tester.widget<FilledButton>(send).onPressed, isNull);
       await press(tester, '目标已满足本法术再次豁免的触发条件');
-      await press(tester, '结算豁免');
+      await press(tester, '结算目标豁免');
       commands.check('spell-target-save', {
         'castId': 'paid',
         'index': 0,

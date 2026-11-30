@@ -12,6 +12,7 @@ import { glyphCasterSchema, glyphDamageTypes, glyphReleaseSchema } from './spell
 import { artificerFocusReceiptSchema } from './artificer-focus-state.js';
 import { SPELL_SLOT_POOLS } from './spell-slots.js';
 import { spellDamageConversionSchema } from './spell-transmutation-state.js';
+import type { CombatState } from './combat.js';
 
 export const CAST_METAMAGIC = ['distant', 'extended', 'quickened', 'subtle', 'careful', 'heightened', 'transmuted', 'twinned'] as const;
 export type CastMetamagic = typeof CAST_METAMAGIC[number];
@@ -57,3 +58,7 @@ export const spellCastRecordSchema = z.object({
 });
 export const spellCastsSchema = z.array(spellCastRecordSchema).max(20).default([]);
 export type SpellCastRecord = z.infer<typeof spellCastRecordSchema>;
+
+export function isSpellAreaActive({ cast, glyphEffectEnded }: { cast: SpellCastRecord; glyphEffectEnded?: true }, combat: CombatState) {
+  return cast.glyphRelease ? !glyphEffectEnded : combat.concentrationCastId === cast.id && combat.concentration === cast.spellId;
+}

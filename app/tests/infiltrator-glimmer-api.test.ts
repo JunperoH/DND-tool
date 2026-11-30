@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,7 @@ const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -18,7 +19,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 try {
   const response=await req('/characters','POST',{name:'Infiltrator API',race_id:'human',class_id:'artificer',level:19,max_hp:80,current_hp:80,
     ability_scores_json:'{"str":13,"dex":14,"con":14,"int":18,"wis":14,"cha":13}',
@@ -26,7 +27,7 @@ try {
     _features:['armorer--arcane-armor--lvl3','armorer--tools-of-the-trade--lvl3','armorer--armor-model--lvl3','armorer--perfected-armor--lvl15','wild-shape-cr-1-4-or-below-no-flying-or-swim-speed','moon--combat-wild-shape--lvl2','moon--circle-forms--lvl2'].map(feature_id=>({feature_id,name:feature_id})),
     _spells:[{spell_id:'fire-bolt',spellcasting_source:'wizard',is_prepared:1}],
     _inventory:[{equipment_id:'plate-armor',quantity:1,is_equipped:1},{equipment_id:'smiths-tools',quantity:1},{equipment_id:'longsword',quantity:1}]});
-  assert.equal(response.status,201,await response.clone().text());let c=await response.json();const id=c.id;ids.push(id);
+  await assertHttpStatus(response, 201);let c=await response.json();const id=c.id;ids.push(id);
   c=(await action(id,{ability:'arcane-armor',itemKey:c.inventory[0].instance_id,toolKey:c.inventory[1].instance_id,toolsHeld:true,wearingArmor:true})).record;
   const armorId=state(c).classState.artificer.arcaneArmor.current!.id;
   c=(await action(id,{ability:'armor-model',armorId,model:'infiltrator',toolKey:c.inventory[1].instance_id,toolsHeld:true})).record;
@@ -59,7 +60,7 @@ try {
   c=(await action(id,{ability:'next-turn'})).record;assert.ok(records()[0].active);
   c=(await action(id,{ability:'start-own-turn'})).record;assert.equal(records()[0].active,false);
   const naturalEffect=await shot();
-  const naturalCopyResponse=await req(`/characters/${id}/copy`,'POST');assert.equal(naturalCopyResponse.status,201,await naturalCopyResponse.clone().text());const naturalId=(await naturalCopyResponse.json()).id;ids.push(naturalId);
+  const naturalCopyResponse=await req(`/characters/${id}/copy`,'POST');await assertHttpStatus(naturalCopyResponse, 201);const naturalId=(await naturalCopyResponse.json()).id;ids.push(naturalId);
   let nc=(await action(naturalId,{ability:'wild-shape',formId:'wolf',timing:'bonus',seen:true,mergeEquipment:true})).record;
   const shape=state(nc).classState.druid.shape!, bite=shape.form.actions.find(a=>a.nameEn==='Bite')!;
   const na=await action(naturalId,{ability:'wild-shape-roll',shapeId:shape.id,actionId:bite.id,kind:'attack',target:'Ogre',creature:true,source:'normal',rolls:[20,8]});nc=na.record;
@@ -84,7 +85,7 @@ try {
   assert.equal(records()[0].claim!.bonus,0);assert.ok(records()[0].active);
   c=(await action(id,{ability:'glimmer-incoming',effectId:externalEffect,modifier:3,rolls:[3,16],attackingArmorOwner:true})).record;assert.equal(state(c).history[0].total,6);
   c=(await action(id,{ability:'glimmer-incoming',effectId:externalEffect,modifier:3,otherMode:'advantage',rolls:[10],attackingArmorOwner:true})).record;assert.equal(state(c).history[0].mode,'normal');
-  const exported=await req('/characters/import','POST',await(await req(`/characters/${id}/export`)).json());assert.equal(exported.status,201,await exported.clone().text());const copy=(await exported.json()).id;ids.push(copy);assert.deepEqual(state(await read(copy)).classState.artificer.arcaneArmor.glimmer,records());
+  const exported=await req('/characters/import','POST',await(await req(`/characters/${id}/export`)).json());await assertHttpStatus(exported, 201);const copy=(await exported.json()).id;ids.push(copy);assert.deepEqual(state(await read(copy)).classState.artificer.arcaneArmor.glimmer,records());
   c=await command(id,{type:'longRest'});assert.ok(records().every(r=>!r.active));
   await action(id,external,400);
   const pendingAttack=await action(id,launcher);const pendingDamage=await action(id,{...launcher,kind:'damage',hit:true,attackId:pendingAttack.body.requestId,manual:[8]});c=pendingDamage.record;

@@ -33,6 +33,7 @@ import type {
 } from '@/engine/types';
 import { buildCharacter } from '@/engine';
 import { validatePointBuy } from '@/engine/ability-scores';
+import { backgroundCollege, STRIXHAVEN_INITIATE } from '@/engine/strixhaven';
 import { getCantripCount, getSingleClassSlots } from '@/engine/spell-slots';
 import { ApiRuleDataProvider } from '@/lib/rule-data-provider';
 import { Button } from '@/components/ui/button';
@@ -41,13 +42,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { fetchDefaultRacialBonuses } from '@/lib/racial';
+import { fetchDefaultRacialBonuses, racialAbilitySelectionKey } from '@/lib/racial';
 import type { AbilityBonus } from '@/engine/types';
 import {
   selectedChoicesByType,
   selectedOptionIdsByType,
 } from '@/lib/rule-choice-selections';
-import { RACE_CHOICE_OWNER_TYPES } from '@/lib/race-choice-groups';
 import { fixedRacialSkillIds } from '@/lib/skill-choice-groups';
 import { isToolProficiencyChoice } from '@/lib/proficiency-selection';
 import {
@@ -105,11 +105,7 @@ export default function ConfirmStep() {
   const [referencesLoaded, setReferencesLoaded] = useState(false);
 
   // ---- Default racial bonuses (fetched lazily for "default" mode) ----
-  const racialAbilityChoiceKey = selectedOptionIdsByType(
-    store.featureChoices,
-    'ability_score',
-    RACE_CHOICE_OWNER_TYPES,
-  ).sort().join(',');
+  const racialAbilityChoiceKey = racialAbilitySelectionKey(store.featureChoices);
   const racialBonusKey = store.racialBonusMode === 'default' && store.raceId
     ? `${store.raceId}:${store.subraceId ?? ''}:${racialAbilityChoiceKey}`
     : null;
@@ -339,6 +335,8 @@ export default function ConfirmStep() {
         canCastSpell,
         hasSpellcastingFeature: hasClassSpellcastingCapability(store.classes, prerequisiteClassMap),
         raceIds: [store.raceId, store.subraceId],
+        characterLevel: totalLevel,
+        featIds: backgroundCollege(store.backgroundId) ? [...chosenFeatIds, STRIXHAVEN_INITIATE] : chosenFeatIds,
       }),
     }))
     .filter((item) => !item.check.met);
@@ -533,7 +531,7 @@ export default function ConfirmStep() {
               wizardClass.subclassId,
             );
             if (maxSpellLevel === 0 && cantripCount === 0) return [];
-            const spells = await api.getSpells({ class: wizardClass.classId, subclass: wizardClass.subclassId });
+            const spells = await api.getSpells({ class: wizardClass.classId, subclass: wizardClass.subclassId, background: store.backgroundId });
             return spells
               .filter((spell) => spell.level === 0
                 ? cantripCount > 0
@@ -594,7 +592,7 @@ export default function ConfirmStep() {
         }, new ApiRuleDataProvider());
       }
       const spellcastingSources = new Map<string, string>();
-      if (store.classes.length > 1 && store.classes.some(entry => entry.classId === 'sorcerer')) {
+      if (store.backgroundId.startsWith('scc2021-') || store.classes.length > 1 && store.classes.some(entry => entry.classId === 'sorcerer')) {
         const retainedSources = savedWizardSpellSources(existingCharacter?.spells);
         for (const id of validatedChosenSpells) {
           const source = wizardSpellSource(spellSources.get(id) ?? [], retainedSources[id]);

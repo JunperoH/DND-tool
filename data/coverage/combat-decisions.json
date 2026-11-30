@@ -10877,7 +10877,7 @@
         },
         "dispatch": {
           "path": "app/shared/ability-checks.ts",
-          "anchor": "selection.tool ? resolveToolCheck(character, combat, attribute, selection.tool)",
+          "anchor": "const toolCheck = selection.tool ? resolveToolCheck(",
           "kind": "implementation"
         },
         "rules": {
@@ -12715,10 +12715,10 @@
       "verification": "81161新API和中文1440／英文390 UI退出0；前后端类型通过；c8f062受影响lint、注册和基础职业规则回归退出0；242a26数据库校验退出0。 46655基础职业和防护场API退出0；51257全量ESLint、前端类型及生产构建退出0；10ace3矩阵生成、校验和8项单元测试通过。"
     },
     "feature:dark-ones-own-luck": {
-      "source_hash": "8a927e9a6525ec9258a2df71763c980daaf8fea7b09a59ebfd69bf49742ee3cd",
+      "source_hash": "7dd3ec548abf3a8503b3bcf3fc2fe381bfc5cf30e9105daf418eaeb00cde5e58",
       "reviewed_at": "2026-09-10",
       "status": "missing",
-      "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。基础中文把d10误写为魅力修正，随能力实施修正。通用骰子不代表能力完成。",
+      "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。中文规则已修正为追加 1d10。通用骰子不代表能力完成。",
       "stages": {
         "action": "missing",
         "resolution": "missing",
@@ -12748,10 +12748,10 @@
       "verification": "对照本地两条PHB2014英文规则、class-combat.ts动作注册及character-resources.ts显式次数池核对；无对应能力测试，不记为验收通过。"
     },
     "feature:fiend--dark-one-own-luck--lvl6": {
-      "source_hash": "a4222917c034652ef6a673cc43c5ddffe58ee0a1c8cfe23a3f648d379120c7ab",
+      "source_hash": "5ee238a0a6f3e62905b6c222c367f28933f486d5e1560b0223784f9c8a9db7c7",
       "reviewed_at": "2026-09-10",
       "status": "missing",
-      "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。基础中文把d10误写为魅力修正，随能力实施修正。通用骰子不代表能力完成。",
+      "reason": "第八十二批核对：六级黑暗强运要求在检定／豁免结果生效前追加1d10，每短休或长休一次；尚无正式命令、结果绑定及次数池。中文规则已修正为追加 1d10。通用骰子不代表能力完成。",
       "stages": {
         "action": "missing",
         "resolution": "missing",

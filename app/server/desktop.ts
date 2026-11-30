@@ -28,7 +28,8 @@ async function main() {
   app.use('/api/desktop', desktopRouter);
   app.use('/api', apiRouter());
   app.use((_req, res) => { res.status(404).json({ error: 'Route not found' }); });
-  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((err: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) { next(err); return; }
     res.status(500).json({ error: err.message });
   });
 

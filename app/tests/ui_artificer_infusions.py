@@ -63,7 +63,7 @@ try:
             page.reload(wait_until='networkidle'); expect(ready(panel.get_by_test_id('infusion-enhanced-weapon'), interact=False)).to_be_visible()
             infused = next(i for i in state(id)['items'] if i['kind'] == 'enhanced-weapon')
             weapon = page.get_by_test_id('combat-action-weapon:longsword')
-            chooser = weapon.get_by_label(l('使用哪一件武器', 'Physical weapon'), exact=True)
+            chooser = weapon.get_by_label(l('使用哪一件武器', 'Specific weapon'), exact=True)
             expect(ready(chooser, interact=False)).to_be_visible()
             ready(chooser).select_option(keys['longsword']); ordinary = weapon.get_by_test_id('weapon-attack-longsword').inner_text()
             ready(chooser).select_option(infused['itemKey']); enhanced = weapon.get_by_test_id('weapon-attack-longsword').inner_text()

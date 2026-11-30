@@ -41,7 +41,11 @@ V4 复用 `app/` 的 Express API、规则引擎和原有角色库 `app/data/char
 pnpm --dir v4-app build
 ```
 
-### Windows 便携版
+### Windows 便携应用
+
+正式 Windows 便携应用使用 Flutter，可在 [v0.4 Release](https://github.com/JunperoH/DND-tool/releases/tag/v0.4) 下载。它与网页版共用规则逻辑，角色数据保存在 EXE 旁的 `Data-Flutter`。从网页版导出 `.dnd5e.json`，即可在便携应用导入。安装和构建方式见 [Flutter 便携应用说明](../flutter-prototype/README.md)。
+
+### 网页封装脚本
 
 双击 `release/DND-RoleSheet-V4-Portable-win-x64.exe`。程序使用已安装的 Edge 或 Chrome 打开独立窗口。关闭窗口时停止本地服务。没有这两种浏览器时，程序使用系统默认浏览器，并提供退出确认框。
 

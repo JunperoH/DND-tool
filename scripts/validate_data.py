@@ -41,7 +41,7 @@ class Validator:
             'magic_schools': 8,
             'weapon_properties': (5, 20),
             'races': (5, 70),
-            'subraces': (0, 50),
+            'subraces': (0, 80),
             'race_traits': (10, 300),
             'classes': (10, 20),
             'subclasses': (5, 120),

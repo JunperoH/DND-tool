@@ -1,8 +1,10 @@
-import type { SpellCastRecord } from './spell-cast-state.js';
+import { isSpellAreaActive, type SpellCastRecord } from './spell-cast-state.js';
+import type { CombatState } from './combat.js';
 import type { SPELL_DAMAGE_TYPES, SpellRollSession } from './spell-roll-state.js';
 import type { SAVE_ABILITIES, SpellSaveSession } from './spell-save-state.js';
 import { spellSaveTriggers } from './spell-save-triggers.js';
 import { prismaticRays, prismaticRayStageId } from './prismatic-spray.js';
+import { realityBreakOutcome } from './spell-reality-break.js';
 
 type DamageType = typeof SPELL_DAMAGE_TYPES[number];
 type SaveAbility = typeof SAVE_ABILITIES[number];
@@ -24,8 +26,10 @@ export type SpellDamageStage = {
   self?: true;
   result?: 'temporary-hp';
   onlyPreset?: true;
+  concentration?: true;
   prismatic?: {target: string; saveId: string};
   symbol?: {event: 'activation'} | {event: 'entry' | 'turn-end'; target: string; saveId: string};
+  realityBreak?: { index: number; target: string; saveId?: string };
   requiresRayRoll?: true;
   note?: Names;
 };
@@ -56,6 +60,17 @@ const sameType = (typeGroup: string): Options => ({ typeGroup });
 // 2014 spell descriptions from the installed catalog. Decisions made at the table
 // are explicit phase choices; only the rule determines the amount or dice.
 const stagedDamage: Record<string, Definition> = {
+  'kinetic-jaunt': () => [one('在其他生物空间内结束回合', 'End your turn sharing another creature’s space', dice('force', 1, 8), {
+    self: true, note: ['返回本次移动经过的最后一个空位。', 'Return to the last unoccupied space you passed through.'],
+  })],
+  'gravity-fissure': ({ upcast }) => [
+    stage('fissure-line', '位于裂隙直线内 · 成功半伤', 'In the fissure line · half on success',
+      [dice('force', 8 + upcast, 8)], { ...save('con', 'half', 'fissure-line'), ...once('fissure', true) }),
+    stage('fissure-nearby', '位于直线外 10 尺内 · 失败时拉入', 'Within 10 ft outside the line · pulled in on failure',
+      [dice('force', 8 + upcast, 8)], { ...save('con', 'none', 'fissure-nearby'), ...once('fissure', true) }),
+  ],
+  'dark-star': () => [one('本回合首次进入暗星，或在其中开始回合', 'First entry this turn, or start a turn in the Dark Star',
+    dice('force', 8, 10), save('con', 'half', 'dark-star-contact'))],
   'booming-blade': ({ tier }) => [
     ...(tier > 1 ? [stage('hit', '近战武器命中附伤', 'Melee weapon hit bonus', [dice('thunder', tier - 1, 8)], { ...hit, ...once('hit') })] : []),
     stage('move', '目标自愿移动至少 5 尺', 'Target willingly moves at least 5 ft', [dice('thunder', tier, 8)], once('move')),
@@ -279,6 +294,13 @@ const stagedDamage: Record<string, Definition> = {
     stage('moving', '海啸推进时卷入目标', 'Creature caught in the moving wall', [{ ...dice('bludgeoning', 5, 10), countPerUnit: -1 }], { ...save('str', 'none'), ...amount('推进后已额外衰减的骰数', 'Further dice lost after the first advance', 0, 4) }),
   ],
   'blade-of-disaster': () => [one('灾厄之刃命中（18–20 暴击）', 'Blade of Disaster hits (critical on 18–20)', dice('force', 4, 12), { critical: 3 })],
+  'ravenous-void': () => [stage('void-contact', '在虚空球体内开始回合，或本回合首次进入', 'Start a turn in the sphere or enter it for the first time this turn', [dice('force', 5, 10)], {
+    concentration: true,
+    note: [
+      '仅在目标接触 20 尺半径的球体时结算；范围内抵抗拉拽的力量豁免单独记录。目标在离开球体前受束缚，空中的目标悬停。生物可花费动作，对自身或触及的目标进行力量检定（使用本次施法 DC）以解除束缚。伤害令目标降到 0 生命时，目标及其非魔法装备解体。',
+      'Resolve this when the creature contacts the 20-ft-radius sphere. Resolve the Strength save against the pull separately. The creature is restrained until it leaves; an airborne creature hovers. As an action a creature can make a Strength check against the spell DC to free itself or a creature within reach. A creature reduced to 0 HP and its nonmagical gear disintegrate.',
+    ],
+  })],
   'prismatic-wall': () => prismaticTypes.map((type, index) => stage(type, `穿过${prismaticColors[index][0]}层`, `Pass through ${prismaticColors[index][1]} layer`, [dice(type, 10, 6)], save('dex', 'half', type))),
   'storm-of-vengeance': () => [
     stage('round-1', '第 1 轮 · 雷鸣', 'Round 1 · thunder', [dice('thunder', 2, 6)], { ...save('con', 'none', 'round-1'), ...once('first') }),
@@ -296,6 +318,21 @@ export function spellDamageStages(cast: SpellCastRecord, characterLevel: number,
   if (cast.glyphRuneType) return [one('爆炸符文 · 掷共用伤害', 'Explosive runes · roll shared damage', dice(cast.glyphRuneType, 5 + cast.castLevel - cast.baseLevel, 8), {...save('dex'), ...once('runes')})];
   const tier = characterLevel >= 17 ? 4 : characterLevel >= 11 ? 3 : characterLevel >= 5 ? 2 : 1;
   const phases = cast.symbol ? [] : stagedDamage[cast.spellId]?.({ tier, modifier, slot: cast.castLevel, upcast: Math.max(0, cast.castLevel - cast.baseLevel) }) ?? [];
+  if (cast.spellId === 'reality-break' && saves) {
+    for (const [index, target] of saves.targets.entries()) {
+      const turn = target.realityBreak;
+      if (!turn || turn.damageId || turn.damageApplied) continue;
+      const outcome = realityBreakOutcome(turn.face);
+      const rift = outcome.id === 'rift';
+      if (rift && !target.saves.some(row => row.id === turn.riftSaveId && row.result !== 'immune' && !row.applied)) continue;
+      if (outcome.id === 'wormhole' && !turn.destination) continue;
+      const id = `break-${index + 1}-${turn.number}`;
+      phases.push(stage(id, `${outcome.label[0]} · ${target.name}`, `${outcome.label[1]} · ${target.name}`, [dice(outcome.type, outcome.count, 12)], {
+        ...once(id, true), ...(rift ? save('dex', 'half', 'break-rift') : {}),
+        realityBreak: {index, target: target.name, saveId: turn.riftSaveId}, note: outcome.effect,
+      }));
+    }
+  }
   if (cast.symbol?.effect === 'death' && saves) {
     for (const [index, target] of saves.targets.entries()) {
       const latest = target.saves.at(-1);
@@ -334,13 +371,17 @@ export function spellDamageStages(cast: SpellCastRecord, characterLevel: number,
   return phases;
 }
 
+export function boundSpellDamageStageTarget(stage: SpellDamageStage) {
+  return stage.prismatic?.target ?? stage.realityBreak?.target ?? (stage.symbol?.event === 'activation' ? '' : stage.symbol?.target);
+}
+
 export function availableSpellDamageStages(session: SpellRollSession, stages: SpellDamageStage[], index: number, target: string) {
   const entries = session.instances.filter((_, i) => i !== index);
   const normalized = target.trim().toLowerCase();
   if (session.cast.glyphRuneType && normalized) return [];
   return stages.filter(stage => {
-    if (stage.prismatic && stage.prismatic.target.toLowerCase() !== normalized) return false;
-    if (stage.symbol && (stage.symbol.event === 'activation' ? !!normalized : stage.symbol.target.toLowerCase() !== normalized)) return false;
+    const bound = boundSpellDamageStageTarget(stage);
+    if (bound !== undefined && bound.toLowerCase() !== normalized) return false;
     const sameTarget = (entry: typeof entries[number]) => !normalized || !entry.damage?.stage?.target || entry.damage.stage.target.toLowerCase() === normalized;
     if (stage.exclusive && entries.some(entry => entry.damage?.stage?.id === stage.exclusive && sameTarget(entry))) return false;
     if (stage.after && !entries.some(entry => (entry.damage?.stage?.id === stage.after || entry.damage?.manual) && sameTarget(entry))) return false;
@@ -356,6 +397,10 @@ export function availableSpellDamageStages(session: SpellRollSession, stages: Sp
   });
 }
 
+export function canTriggerSpellDamage(session: SpellRollSession, combat: CombatState, stage: SpellDamageStage) {
+  return !stage.concentration || isSpellAreaActive(session, combat);
+}
+
 function stageSaveTarget(session: SpellSaveSession, target: string) {
   const named = target.trim().toLowerCase();
   return session.targets.find(entry => entry.name.toLowerCase() === named) ?? (!named && session.targets.length === 1 ? session.targets[0] : undefined);
@@ -364,6 +409,7 @@ function stageSaveTarget(session: SpellSaveSession, target: string) {
 export function spellStageSaveBinding(stage: SpellDamageStage, session: SpellSaveSession | undefined, target: string) {
   if (stage.prismatic) return stage.prismatic.saveId;
   if (stage.symbol) return stage.symbol.event === 'activation' ? undefined : stage.symbol.saveId;
+  if (stage.realityBreak) return stage.realityBreak.saveId;
   if (!session || !stage.save?.trigger || !target) return undefined;
   const last = stageSaveTarget(session, target)?.saves.at(-1);
   return last?.trigger === stage.save.trigger && !last.applied ? last.id : undefined;

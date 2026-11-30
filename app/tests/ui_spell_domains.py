@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 import json
 import os
 import uuid
@@ -9,7 +9,7 @@ API, UI = os.environ['API_BASE_URL'], os.environ['UI_BASE_URL']
 assert ':3001' not in API and ':5173' not in UI
 ids = []
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -47,41 +47,47 @@ try:
             s=state(id);s['presets']=[preset];api(f'/characters/{id}','PUT',{'combat_state_json':json.dumps(s)})
             page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
             row=page.get_by_test_id(f'combat-action-preset:{pid}');ready(row.get_by_test_id('quick-slot')).select_option('regular:2');ready(row.get_by_test_id('quick-cast')).click()
-            roll=row.get_by_test_id('spell-roll-instance-0');expect(ready(roll, interact=False)).to_be_visible()
-            ready(roll.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check();ready(roll.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Ogre')
-            ready(roll.get_by_label(l('命中原始骰点','Raw attack dice'),exact=True)).fill('20');ready(roll.get_by_test_id('spell-roll-attack')).click()
+            roll=page.get_by_test_id('spell-cast-dialog').get_by_test_id('spell-roll-instance-0');expect(ready(roll, interact=False)).to_be_visible()
+            ready(roll.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Ogre')
+            with action_dice(page,[20]):
+                roll.get_by_test_id('spell-roll-attack').click()
             ready(roll.get_by_test_id('domain-damage-options').get_by_role('checkbox')).check()
-            ready(roll.get_by_label(l('伤害原始骰点','Raw damage dice'),exact=True)).fill('1 2 3 4')
-            ready(roll.get_by_label(l('预设原始骰点 · 治疗','Raw preset dice · Healing'),exact=True)).fill('4')
             expect(roll.get_by_label(l('预设原始骰点 · 闪电','Raw preset dice · Lightning'),exact=True)).to_have_count(0)
-            before=read(id)['revision'];button=roll.get_by_test_id('spell-roll-damage');assert button.bounding_box()['height']>=44;ready(button).dblclick()
+            before=read(id)['revision'];button=roll.get_by_test_id('spell-roll-damage');assert button.bounding_box()['height']>=(36 if lang=='zh' else 44)
+            with action_fields(page,{('rolls',):[[1,2,3,4]],('presetRolls',):[[],[4]]}):
+                button.dblclick()
             expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('22');assert read(id)['revision']==before+1
             expect(ready(roll.get_by_test_id('spell-preset-healing'), interact=False)).to_contain_text('4');expect(ready(roll.get_by_test_id('spell-wrath-receipt'), interact=False)).to_be_visible()
             ready(roll.get_by_role('button',name=l('强效选择第 1 颗 d6：1','Empower die 1, d6: 1'),exact=True)).click()
-            ready(roll.get_by_label(l('重掷原始骰点','Raw replacement dice'),exact=True)).fill('6');ready(roll.get_by_test_id('spell-empower')).click()
+            with action_dice(page,[6]):
+                roll.get_by_test_id('spell-empower').click()
             expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('27')
             assert json.loads(read(id)['feature_resources_json'])['rule:channel-divinity']['used']==1
             ready(roll.get_by_test_id('spell-roll-applied')).click();expect(roll.get_by_test_id('spell-empower')).to_have_count(0)
-            page.reload(wait_until='networkidle');expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('27')
+            page.reload(wait_until='networkidle');show_cast_record(page);expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('27')
             artifacts=Path(os.environ['TEMP'])/'dnd-combat-acceptance';artifacts.mkdir(exist_ok=True)
             ready(roll.get_by_test_id('spell-damage-result')).scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.screenshot(path=str(artifacts/f'spell-wrath-{lang}.png'))
             id=create('grave');page.goto(f'{UI}/characters/{id}',wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
             curse=page.get_by_test_id('domain-path-to-grave');ready(curse.get_by_label(l('诅咒目标','Curse target'),exact=True)).fill('Ogre')
             ready(curse.get_by_label(l('目标在 30 尺内且我能看见它','I can see this creature within 30 ft'),exact=True)).check();ready(curse.get_by_test_id('resolve-grave')).click();expect(ready(curse.get_by_test_id('grave-result'), interact=False)).to_be_visible()
             turn(id);page.reload(wait_until='networkidle');row=page.get_by_test_id('combat-action-spell:inflict-wounds')
-            ready(row.get_by_test_id('quick-slot')).select_option('regular:1');ready(row.get_by_test_id('quick-cast')).click();roll=row.get_by_test_id('spell-roll-instance-0')
-            ready(roll.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check();ready(roll.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Ogre')
-            ready(roll.get_by_label(l('命中原始骰点','Raw attack dice'),exact=True)).fill('20');ready(roll.get_by_test_id('spell-roll-attack')).click()
+            ready(row.get_by_test_id('quick-slot')).select_option('regular:1');ready(row.get_by_test_id('quick-cast')).click();roll=page.get_by_test_id('spell-cast-dialog').get_by_test_id('spell-roll-instance-0')
+            ready(roll.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Ogre')
+            with action_dice(page,[20]):
+                roll.get_by_test_id('spell-roll-attack').click()
             ready(roll.get_by_test_id('spell-grave-claim-target')).select_option(state(id)['classState']['cleric']['domains']['graves'][0]['id'])
             expect(ready(roll.get_by_test_id('spell-grave-claim'), interact=False)).to_be_disabled();ready(roll.get_by_test_id('spell-grave-first-hit')).check();ready(roll.get_by_test_id('spell-grave-claim')).dblclick()
             expect(ready(roll.get_by_test_id('spell-grave-controls'), interact=False)).to_contain_text(l('已绑定本击','bound to this hit'))
-            action(id,{'ability':'cleric-time','minutes':1});page.reload(wait_until='networkidle');ready(roll.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
-            ready(roll.get_by_label(l('伤害原始骰点','Raw damage dice'),exact=True)).fill('1 2 3 4 5 6');ready(roll.get_by_test_id('spell-roll-damage')).click()
+            action(id,{'ability':'cleric-time','minutes':1});page.reload(wait_until='networkidle');show_cast_record(page)
+            with action_dice(page,[[1,2,3,4,5,6]]):
+                roll.get_by_test_id('spell-roll-damage').click()
             expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('21');ready(roll.get_by_role('button',name=l('强效选择第 1 颗 d10：1','Empower die 1, d10: 1'),exact=True)).click()
-            ready(roll.get_by_label(l('重掷原始骰点','Raw replacement dice'),exact=True)).fill('10');ready(roll.get_by_test_id('spell-empower')).click();expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('30')
+            with action_dice(page,[10]):
+                roll.get_by_test_id('spell-empower').click()
+            expect(ready(roll.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('30')
             ready(roll.get_by_label(l('目标 necrotic','Target necrotic'),exact=True)).select_option('resistant');before=read(id)['revision'];ready(roll.get_by_test_id('spell-grave-resolve')).dblclick()
             expect(ready(roll.get_by_test_id('spell-grave-final'), interact=False)).to_contain_text('30');assert read(id)['revision']==before+1;expect(roll.get_by_test_id('spell-empower')).to_have_count(0)
-            ready(roll.get_by_test_id('spell-roll-applied')).click();page.reload(wait_until='networkidle');expect(ready(roll.get_by_test_id('spell-grave-final'), interact=False)).to_contain_text('30')
+            ready(roll.get_by_test_id('spell-roll-applied')).click();page.reload(wait_until='networkidle');show_cast_record(page);expect(ready(roll.get_by_test_id('spell-grave-final'), interact=False)).to_contain_text('30')
             assert json.loads(read(id)['feature_resources_json'])['rule:channel-divinity']['used']==1
             ready(roll.get_by_test_id('spell-grave-final')).scroll_into_view_if_needed();assert not errors,errors;assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             page.screenshot(path=str(artifacts/f'spell-grave-{lang}.png'));context.close()

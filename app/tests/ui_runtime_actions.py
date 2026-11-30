@@ -10,6 +10,8 @@ import base64
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from combat_navigation import show_turns
+from tracked_fixture import action_dice, tracked_creation_body
 
 
 UI_BASE = os.environ.get("UI_BASE_URL", "http://localhost:5173").rstrip("/")
@@ -74,7 +76,7 @@ snapshot = {
     "warnings": [],
 }
 
-character = api("/characters", "POST", {
+character = api("/characters", "POST", tracked_creation_body("/characters", "POST", {
     "name": "Runtime Browser Test",
     "race_id": "human",
     "class_id": "fighter",
@@ -93,7 +95,7 @@ character = api("/characters", "POST", {
         {"equipment_id": "shield", "quantity": 1, "is_equipped": 1},
         {"equipment_id": "longsword", "quantity": 1, "is_equipped": 1},
     ],
-})
+}))
 character_id = character["id"]
 
 try:
@@ -107,19 +109,26 @@ try:
 
         expect(page.get_by_test_id("stat-armorClass")).to_have_text("18")
         page.get_by_test_id('open-action-weapon:longsword').click()
-        flow = page.get_by_test_id('physical-weapon-flow')
-        flow.get_by_role('textbox', name='命中原骰 · 1d20').fill('12')
-        flow.get_by_test_id('physical-weapon-attack').click()
-        expect(flow.get_by_text('18', exact=True)).to_be_visible()
-        flow.get_by_role('button', name='命中', exact=True).click()
-        flow.locator('input').last.fill('6')
-        flow.get_by_test_id('physical-weapon-damage').click()
-        expect(page.get_by_test_id('quick-result')).to_contain_text('9')
-        history = json.loads(api(f'/characters/{character_id}')['combat_state_json'])['history']
-        assert history[0]['weaponDamageOf'] == history[1]['id'] and history[1]['rows'][0]['dice'] == [12]
-        page.get_by_test_id('combat-dice-preference').click()
         expect(page.get_by_test_id("weapon-attack-longsword")).to_have_text("+6")
         expect(page.get_by_test_id("weapon-damage-longsword")).to_have_text("1d8 +3")
+        show_turns(page)
+        attacks = page.get_by_test_id('attack-actions')
+        attacks.get_by_label('确认本次动作可用', exact=True).check()
+        attacks.get_by_test_id('start-attack-action').click()
+        flow = attacks.get_by_test_id('attack-sequence-action')
+        flow.get_by_label('本击武器或预设', exact=True).select_option('weapon:longsword')
+        with action_dice(page, [12]), page.expect_response(lambda response: '/actions' in response.url and response.ok):
+            flow.get_by_test_id('quick-attack').click()
+        expect(flow.get_by_test_id('quick-result')).to_contain_text('18')
+        flow.get_by_label('本击命中情况', exact=True).select_option('hit')
+        with page.expect_response(lambda response: '/actions' in response.url and response.request.method == 'POST') as saved_damage:
+            flow.get_by_test_id('quick-damage').click()
+        history = json.loads(api(f'/characters/{character_id}')['combat_state_json'])['history']
+        assert saved_damage.value.ok, saved_damage.value.text()
+        damage_die = history[0]['rows'][0]['dice'][0]
+        assert 1 <= damage_die <= 8
+        assert history[0]['total'] == damage_die + 3 and history[1]['total'] == 18
+        assert history[0]['weaponDamageOf'] == history[1]['id'] and history[1]['rows'][0]['dice'] == [12]
         page.get_by_test_id("character-tab-equipment").click()
         page.get_by_test_id("toggle-equipment-shield").click()
         expect(page.get_by_test_id("stat-armorClass")).to_have_text("16")
@@ -298,8 +307,13 @@ try:
             wizard_dice = page.get_by_test_id('hit-dice-wizard').get_by_role('button')
             if not wizard_dice.is_visible():
                 page.get_by_test_id('rest-controls').locator('summary').first.click()
-            wizard_dice.click()
-            expect(page.get_by_test_id('hp-current')).to_have_text('10')
+            with page.expect_response(lambda reply: '/actions' in reply.url and reply.request.method == 'POST') as spent_die:
+                wizard_dice.click()
+            assert spent_die.value.ok, spent_die.value.text()
+            spend = spent_die.value.request.post_data_json
+            assert spend['classId'] == 'wizard' and 1 <= spend['roll'] <= 6
+            after_hit_die = 10 + spend['roll'] - 1
+            expect(page.get_by_test_id('hp-current')).to_have_text(str(after_hit_die))
             expect(page.get_by_test_id('hit-dice-wizard')).to_contain_text('0/2')
             resource = page.get_by_test_id('resource-rule:fighter:second-wind')
             page.get_by_test_id('toggle-combat-resources').click()
@@ -313,7 +327,7 @@ try:
             expect(page.get_by_test_id('hp-current')).to_have_text('30')
             expect(resource).to_contain_text('1 / 1')
             receipt = page.get_by_test_id('rest-success')
-            expect(receipt).to_contain_text('10/30 → 30/30')
+            expect(receipt).to_contain_text(f'{after_hit_die}/30 → 30/30')
             expect(receipt).to_contain_text('0/1 → 1/1')
             page.reload(wait_until='networkidle')
             page.get_by_test_id('rest-controls').locator('summary').first.click()

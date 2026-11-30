@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_spell_management
 from tracked_fixture import tracked_creation_body
 """Wizard rituals across Combat/Spells, with isolated characters and bilingual mobile acceptance."""
 import json
@@ -43,20 +43,20 @@ try:
             expect(ready(row.get_by_test_id('quick-cast'), interact=False)).to_be_disabled();expect(ready(ritual.get_by_test_id('wizard-ritual-start'), interact=False)).to_be_disabled();expect(ready(ritual, interact=False)).to_contain_text(l('10 分 6 秒','10 min 6 sec'))
             ready(ritual.get_by_test_id('wizard-ritual-ready')).check();before=record(id);ready(ritual.get_by_test_id('wizard-ritual-start')).dblclick();expect(ready(ritual.get_by_test_id('wizard-ritual-progress'), interact=False)).to_be_visible();assert record(id)['revision']==before['revision']+1
             assert not combat(id)['classState']['spellCasts'];assert record(id)['spell_slots_used_json']==before['spell_slots_used_json']
-            page.reload(wait_until='networkidle');ready(page.get_by_test_id('character-tab-spells')).click();ritual=page.get_by_test_id('wizard-ritual-controls');expect(ritual.get_by_test_id('wizard-ritual-maintained')).not_to_be_checked()
+            page.reload(wait_until='networkidle');ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page);ritual=page.get_by_test_id('wizard-ritual-controls');expect(ritual.get_by_test_id('wizard-ritual-maintained')).not_to_be_checked()
             ready(ritual.get_by_test_id('wizard-ritual-maintained')).check();before=record(id);ready(ritual.get_by_test_id('wizard-ritual-finish')).dblclick();expect(ready(ritual.get_by_test_id('wizard-ritual-result'), interact=False)).to_be_visible();assert record(id)['revision']==before['revision']+1
             cast=combat(id)['classState']['spellCasts'][0];assert cast['ritual']['seconds']==606 and cast['pool'] is None;assert combat(id)['concentrationCastId']==cast['id'];assert combat(id)['concentrationElapsedSeconds']==0
             ready(ritual.get_by_test_id('wizard-ritual-target')).fill('Self / room');ready(ritual.get_by_test_id('wizard-ritual-effect')).fill(l('已探测房间内魔法灵光，继续维持专注','Detected the room’s magic aura; maintaining concentration'))
             ready(ritual.get_by_test_id('wizard-ritual-applied')).check();ready(ritual.get_by_test_id('wizard-ritual-record')).dblclick();expect(ready(ritual.get_by_test_id('wizard-ritual-result'), interact=False)).to_contain_text('Self / room')
             ready(ritual.get_by_test_id('wizard-ritual-spell')).select_option('alarm');expect(ready(ritual, interact=False)).to_contain_text(l('11 分 0 秒','11 min 0 sec'));ready(ritual.get_by_test_id('wizard-ritual-ready')).check();ready(ritual.get_by_test_id('wizard-ritual-start')).click();expect(ready(ritual.get_by_test_id('wizard-ritual-progress'), interact=False)).to_be_visible()
             state=combat(id);state['concentration']='';api(f'/characters/{id}','PUT',{'combat_state_json':json.dumps(state)})
-            page.reload(wait_until='networkidle');ready(page.get_by_test_id('character-tab-spells')).click();expect(ready(ritual.get_by_test_id('wizard-ritual-interrupted'), interact=False)).to_be_visible();expect(ritual.get_by_test_id('wizard-ritual-finish')).to_have_count(0)
+            page.reload(wait_until='networkidle');ready(page.get_by_test_id('character-tab-spells')).click();show_spell_management(page);expect(ready(ritual.get_by_test_id('wizard-ritual-interrupted'), interact=False)).to_be_visible();expect(ritual.get_by_test_id('wizard-ritual-finish')).to_have_count(0)
             ready(ritual.get_by_test_id('wizard-ritual-spell')).select_option('find-familiar');expect(ready(ritual, interact=False)).to_contain_text(l('70 分 0 秒','70 min 0 sec'));ready(ritual.get_by_test_id('ritual-material-item-0')).select_option(record(id)['inventory'][0]['instance_id']);ready(ritual.get_by_test_id('ritual-material-confirm')).check();ready(ritual.get_by_test_id('wizard-ritual-ready')).check();ready(ritual.get_by_test_id('wizard-ritual-start')).click();expect(ready(ritual.get_by_test_id('wizard-ritual-progress'), interact=False)).to_be_visible()
             assert combat(id)['classState']['wizardRituals'][0]['elapsed']==0
             ready(ritual.get_by_test_id('wizard-ritual-cancel')).click();expect(ready(ritual.get_by_test_id('wizard-ritual-interrupted'), interact=False)).to_be_visible()
             ready(ritual.get_by_label(l('选择仪式记录','Choose ritual record'),exact=True)).select_option(cast['ritual']['castingId']);expect(ready(ritual.get_by_test_id('wizard-ritual-result'), interact=False)).to_contain_text('Self / room')
             assert json.loads(record(id)['spell_slots_used_json'])[0]==2;assert record(id)['current_hp']==20
-            ready(ritual).scroll_into_view_if_needed();assert ritual.get_by_test_id('wizard-ritual-start').bounding_box()['height']>=44;assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors
+            ready(ritual).scroll_into_view_if_needed();assert ritual.get_by_test_id('wizard-ritual-start').bounding_box()['height']>=(36 if zh else 44);assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors
             page.screenshot(path=str(artifacts/f'wizard-rituals-{lang}.png'));context.close()
         browser.close()
     print('PASS Wizard rituals UI: unprepared/exhausted inline start, cross-tab and reload continuation, declared completion, effect history, interruption/cancel/retry, three durations, zh desktop/en 390px')

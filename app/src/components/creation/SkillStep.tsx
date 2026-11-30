@@ -40,11 +40,11 @@ import {
   proficiencyReplacementChoiceIds,
   replacementFeatureChoice,
   wizardProficiencySources,
+  wizardSkillProficiencyState,
 } from '@/lib/proficiency-selection'
 import { VEHICLE_PROFICIENCIES } from '@/lib/fixed-proficiencies'
 import {
   SKILL_PROFICIENCY_LABELS,
-  type SkillProficiencyState,
 } from '@/engine/skill-proficiency'
 
 const ABILITY_LABELS: Record<AbilityKey, string> = {
@@ -313,28 +313,6 @@ export default function SkillStep() {
     )),
     [featureChoices],
   )
-  const hasJackOfAllTrades = wizardClasses.some(
-    (wizardClass) => wizardClass.classId === 'bard' && wizardClass.level >= 2,
-  )
-  const hasRemarkableAthlete = wizardClasses.some(
-    (wizardClass) => wizardClass.classId === 'fighter'
-      && wizardClass.subclassId === 'champion'
-      && wizardClass.level >= 7,
-  )
-  const remarkableAthleteSkills = useMemo(
-    () => new Set(['acrobatics', 'athletics', 'sleight-of-hand', 'stealth']),
-    [],
-  )
-
-  function skillProficiencyState(skillId: string): SkillProficiencyState {
-    if (expertiseSkillSet.has(skillId)) return 'expertise'
-    if (activeSkillSet.has(skillId)) return 'proficient'
-    if (hasRemarkableAthlete && remarkableAthleteSkills.has(skillId)) {
-      return 'half-up'
-    }
-    if (hasJackOfAllTrades) return 'half-down'
-    return 'none'
-  }
   const expertiseGroups = useMemo(
     () => buildClassExpertiseGroups(wizardClasses, id => ruleName(classDataMap[id]) || id),
     [classDataMap, wizardClasses, ruleName],
@@ -662,7 +640,7 @@ export default function SkillStep() {
           <Label className="text-xs font-medium text-muted-foreground">{tx("全部技能一览")}</Label>
           <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
             {allSkills.map((skill) => {
-              const state = skillProficiencyState(skill.id)
+              const state = wizardSkillProficiencyState(skill.id, wizardClasses, activeSkillSet.has(skill.id), expertiseSkillSet.has(skill.id))
               const isActive = state === 'proficient' || state === 'expertise'
               const isAutomatic = autoGrantedSet.has(skill.id)
               return (

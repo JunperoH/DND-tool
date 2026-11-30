@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS monsters (
     size TEXT NOT NULL,
     cr REAL NOT NULL CHECK (cr >= 0),
     swarm INTEGER NOT NULL CHECK (swarm IN (0, 1)),
-    stat_block_json TEXT NOT NULL CHECK (json_valid(stat_block_json))
+    stat_block_json TEXT NOT NULL CHECK (json_valid(stat_block_json)),
+    stat_block_zh_json TEXT CHECK (stat_block_zh_json IS NULL OR json_valid(stat_block_zh_json))
 );
 CREATE INDEX IF NOT EXISTS monsters_companion_idx ON monsters(creature_type, size, cr);
 

@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -55,17 +55,19 @@ try:
             ready(fc.get_by_label(l('目标生物类型','Target creature type'),exact=True)).select_option('dragon')
             expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
             ready(form.get_by_label(l('检定项目','Check to make'),exact=True)).select_option('survival');expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('2d20kh1')
-            ready(form.get_by_label(l('录入本次实体骰','Enter physical check dice'),exact=True)).check();ready(form.get_by_label(l('原始 d20 点数（2 颗）','Raw d20 results (2 dice)'),exact=True)).fill('3 17')
-            before=record(id);ready(form.get_by_test_id('roll-ability-check')).dblclick();result=panel.get_by_test_id('ability-check-result').first
+            before=record(id)
+            with action_dice(page, [3, 17]):
+                ready(form.get_by_test_id('roll-ability-check')).dblclick()
+            result=panel.get_by_test_id('ability-check-result').first
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('21');assert record(id)['revision']==before['revision']+1
             expect(ready(result.get_by_test_id('check-favored-enemy-evidence'), interact=False)).to_contain_text('Red dragon')
             ready(fc.get_by_label(l('宿敌检定用途','Favored enemy check purpose'),exact=True)).select_option('recall');ready(form.get_by_label(l('检定项目','Check to make'),exact=True)).select_option('history')
             ready(fc.get_by_label(l('目标生物类型','Target creature type'),exact=True)).select_option('humanoid');ready(fc.get_by_label(l('目标人形种族','Target humanoid race'),exact=True)).fill('Goblin')
             expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled();ready(fc.get_by_label(l('目标人形种族','Target humanoid race'),exact=True)).fill('Orc')
             ready(fc.get_by_label(l('本次宿敌目标','Favored enemy target'),exact=True)).fill('Scout')
-            dice=form.get_by_label(l('原始 d20 点数（2 颗）','Raw d20 results (2 dice)'),exact=True)
-            expect(ready(dice, interact=False)).to_have_value('');expect(ready(form.get_by_test_id('roll-ability-check'), interact=False)).to_be_disabled()
-            ready(dice).fill('3 17');ready(form.get_by_test_id('roll-ability-check')).click()
+            expect(ready(form.get_by_test_id('ability-check-preview'), interact=False)).to_contain_text('2d20kh1')
+            with action_dice(page, [3, 17]):
+                ready(form.get_by_test_id('roll-ability-check')).click()
             expect(ready(result.get_by_test_id('ability-check-total'), interact=False)).to_contain_text('19');expect(ready(result.get_by_test_id('check-favored-enemy-evidence'), interact=False)).to_contain_text('Scout')
             page.reload(wait_until='networkidle');expect(ready(result.get_by_test_id('check-favored-enemy-evidence'), interact=False)).to_contain_text('Scout')
             ready(result).scroll_into_view_if_needed();page.screenshot(path=str(artifacts/f'ranger-enemy-{lang}.png'));assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

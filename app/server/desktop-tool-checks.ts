@@ -38,8 +38,8 @@ export function desktopAbilityChecks(character: CharacterRecord, combat: CombatS
     visualSurge: (combat.classState.sorcerer.surge?.eye?.seconds ?? 0) > 0,
     hunter: mark?.cast.spellId === 'hunters-mark' && canCheckMarkedTarget(character, combat, mark)
       ? {castId: mark.cast.id, target: mark.target} : undefined,
-    enemies: activeEnemies(character, combat).flatMap<{id: string; type: keyof typeof enemyTypeLabels; label: string; race?: string}>(({id, choice}) => choice.kind === 'type'
-      ? [{id, type: choice.type, label: enemyTypeLabels[choice.type][0], race: undefined}]
+    enemies: activeEnemies(character, combat).flatMap<{id: string; type: keyof typeof enemyTypeLabels; label: string; labelEn?: string; race?: string}>(({id, choice}) => choice.kind === 'type'
+      ? [{id, type: choice.type, label: enemyTypeLabels[choice.type][0], labelEn: enemyTypeLabels[choice.type][1], race: undefined}]
       : choice.races.map((race, index) => ({id: `${id}:${index}`, type: 'humanoid' as const, label: race, race}))),
   };
 }

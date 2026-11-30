@@ -42,7 +42,7 @@ try:
             api(f'/characters/{id}', 'PUT', {'level': 3, 'subclass_id': 'alchemist', '_classes': [{'class_id': 'artificer', 'subclass_id': 'alchemist', 'level': 3}]})
             for attempt, (remove, learn) in enumerate([('enhanced-defense', 'repeating-shot'), ('enhanced-weapon', 'enhanced-arcane-focus')]):
                 page.goto(f'{UI}/characters/{id}/edit', wait_until='networkidle')
-                if lang == 'zh': ready(page.locator('nav').get_by_role('button', name='7 特性', exact=True)).click()
+                if lang == 'zh': ready(page.locator('nav').get_by_role('button', name='特性', exact=True)).click()
                 else: ready(page.locator('#wizard-step-select')).select_option('6')
                 group = page.get_by_test_id('feature-choice-' + CHOICE)
                 old = group.get_by_test_id('feature-option-' + PREFIX + remove)

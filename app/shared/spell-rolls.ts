@@ -27,10 +27,11 @@ import type { CharacterRuntimeState } from './character-runtime.js';
 import { advanceWildShapeLife, CharacterRuntimeError } from './character-runtime.js';
 import type { CombatState, RollRecord } from './combat.js';
 import type { SpellData } from '../src/engine/types.js';
-import type { SpellCastRecord } from './spell-cast-state.js';
+import { isSpellAreaActive, type SpellCastRecord } from './spell-cast-state.js';
+import { keepRealityBreakOpen } from './spell-reality-break.js';
 import { SPELL_DAMAGE_TYPES, spellRollSessionSchema, type SpellDamageRoll, type SpellRollSession } from './spell-roll-state.js';
 import { damageStagesForSession, spellAttackDelivery, spellRollProfile } from './spell-roll-rules.js';
-import { availableSpellDamageStages, chaosBoltTypes, lockedStageType, spellDamagePartTotal, spellStageMatchesRecordedSave, spellStageSaveBinding, spellStageParts, type SpellDamageStage } from './spell-damage-stages.js';
+import { availableSpellDamageStages, boundSpellDamageStageTarget, canTriggerSpellDamage, chaosBoltTypes, lockedStageType, spellDamagePartTotal, spellStageMatchesRecordedSave, spellStageSaveBinding, spellStageParts, type SpellDamageStage } from './spell-damage-stages.js';
 import { knowsEmpoweredSpell, knowsSeekingSpell } from './spell-metamagic.js';
 import {spendMetamagicPoints} from './metamagic-points.js';
 import { combatAbilityModifier } from './combat-character.js';
@@ -151,24 +152,32 @@ function previousSymbolDamageIndex(session: SpellRollSession) {
   return session.cast.symbol ? session.instances.findIndex(row => row.damage?.stage?.symbolEvent !== 'activation' && row.damage?.applied) : -1;
 }
 
-function pendingSpellDamageIssue(session: SpellRollSession, stages: SpellDamageStage[], target: string, saves?: SpellSaveSession) {
+function pendingSpellDamageIssue(session: SpellRollSession, stages: SpellDamageStage[], target: string, combat: CombatState, saves?: SpellSaveSession) {
   if (session.instances.some(instance => instance.damage?.stage?.chaos && !instance.damage.stage.typeChosen)) return 'Choose the current Chaos Bolt damage type first';
-  if (session.instances.length >= (session.cast.spellId === 'prismatic-spray' || session.cast.symbol ? 40 : 20) && previousSymbolDamageIndex(session) < 0) return 'This casting has reached its damage record limit';
-  const targets = target ? [target] : ['', ...stages.flatMap(stage => stage.prismatic ? [stage.prismatic.target]
-    : stage.symbol && stage.symbol.event !== 'activation' ? [stage.symbol.target] : [])];
-  if (hasMissileAllocation(session) || ((stages.length || session.cast.symbol) && session.instances.some(instance => instance.damage?.stage) &&
-    !targets.some(name => availableSpellDamageStages(session, stages, session.instances.length, name).some(stage =>
-      !session.cast.prismaticSpray || spellStageMatchesRecordedSave(stage, saves, name))))) return 'This casting has no remaining damage phase';
+  const realityBreak = session.cast.spellId === 'reality-break';
+  if (session.instances.length >= (session.cast.spellId === 'prismatic-spray' || session.cast.symbol || realityBreak ? 40 : 20) && previousSymbolDamageIndex(session) < 0) return 'This casting has reached its damage record limit';
+  const targets = target ? [target] : ['', ...stages.map(boundSpellDamageStageTarget).filter((name): name is string => !!name)];
+  const available = (name: string) => availableSpellDamageStages(session, stages, session.instances.length, name)
+    .some(stage => canTriggerSpellDamage(session, combat, stage) &&
+      (!session.cast.prismaticSpray || spellStageMatchesRecordedSave(stage, saves, name)));
+  if (hasMissileAllocation(session) || ((stages.length || session.cast.symbol || realityBreak) && session.instances.some(instance => instance.damage?.stage) &&
+    !targets.some(available))) return 'This casting has no remaining damage phase';
   return null;
 }
 
 export function spellRollTargetProfile(session: SpellRollSession, stages: SpellDamageStage[]) {
-  return session.profile.kind === 'save' || stages.some(stage => stage.save) ? session.profile.savingThrow : undefined;
+  return session.profile.kind === 'save' || ['ravenous-void', 'reality-break'].includes(session.cast.spellId) || stages.some(stage => stage.save) ? session.profile.savingThrow : undefined;
 }
 
-export function nextSpellDamageTargets(session: SpellRollSession, stages: SpellDamageStage[], saves?: SpellSaveSession) {
-  if (session.glyphEffectEnded || session.profile.kind !== 'manual' || session.instances.some(instance => !instance.damage)) return [];
-  return (session.cast.twinTargets ?? ['']).flatMap((name, index) => pendingSpellDamageIssue(session, stages, name, saves) ? [] : [{ name, twinTarget: session.cast.twinTargets ? index : undefined }]);
+function hasPendingDamageInstance(session: SpellRollSession, target: string) {
+  const independent = session.cast.spellId === 'reality-break' && session.cast.twinTargets;
+  return session.instances.some(instance => !instance.damage && (!independent || instance.target === target));
+}
+
+export function nextSpellDamageTargets(session: SpellRollSession, stages: SpellDamageStage[], combat: CombatState, saves?: SpellSaveSession) {
+  if (session.profile.kind !== 'manual' || session.glyphEffectEnded && session.cast.spellId !== 'reality-break') return [];
+  return (session.cast.twinTargets ?? ['']).flatMap((name, index) => hasPendingDamageInstance(session, name) ||
+    pendingSpellDamageIssue(session, stages, name, combat, saves) ? [] : [{ name, twinTarget: session.cast.twinTargets ? index : undefined }]);
 }
 
 export function resolveSpellRolls(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: SpellRollSelection, requestId: string, die: (sides: number) => number, rules?: { spell: (id: string) => SpellData | null }) {
@@ -239,6 +248,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
   if(isSurgeMissile(session)&&selection.ability!=='close-spell-rolls')return fail('Use the seven-missile allocation and damage record for this surge');
   let runtime = current, summary: string, summaryEn: string;
   if (selection.ability === 'close-spell-rolls') {
+    if (keepRealityBreakOpen(saveSession, combat)) return fail('Keep this damage record until the Reality Break effect and pending results are settled');
     if (session.weapon && !spellWeaponControls(session, combat)?.canClose)
       return fail('End the floating weapon and settle any pending attacks before closing its record');
     if (saveSession?.symbolArea && (saveSession.symbolArea.phase !== 'ended' || saveSession.targets.some(row => row.saves.some(save => save.symbolEvent && save.result !== 'immune' && !save.applied))))
@@ -248,11 +258,12 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
     combat.classState.spellRolls = combat.classState.spellRolls.filter((entry) => entry !== session);
     summary = '已关闭本次掷骰记录；施法费用不返还'; summaryEn = 'Spell roll record closed; casting costs are not refunded';
   } else if (selection.ability === 'spell-manual-next') {
-    if (session.profile.kind !== 'manual' || session.instances.length !== selection.expectedCount || session.instances.some(instance => !instance.damage)) return fail('Finish the current damage record before adding another');
+    if (session.profile.kind !== 'manual' || session.instances.length !== selection.expectedCount) return fail('Finish the current damage record before adding another');
     if (session.cast.twinTargets && selection.twinTarget === undefined) return fail('Choose which twin target triggered this damage');
     const target = selection.twinTarget !== undefined ? session.cast.twinTargets?.[selection.twinTarget] ?? '' : '';
+    if (hasPendingDamageInstance(session, target)) return fail('Finish the current damage record before adding another');
     const stages = damageStagesForSession(character, session, saveSession);
-    const issue = pendingSpellDamageIssue(session, stages, target, saveSession);
+    const issue = pendingSpellDamageIssue(session, stages, target, combat, saveSession);
     if (issue) return fail(issue);
     if (session.cast.symbol && session.instances.length >= 40) session.instances.splice(previousSymbolDamageIndex(session), 1);
     session.instances.push({ target, outcome: 'pending', attack: null, damage: null });
@@ -263,6 +274,8 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
     if (session.cast.twinTargets && (selection.targets.length !== 2 || selection.targets.some((name, i) => name !== session.cast.twinTargets![i]))) return fail('Use the two original twin targets');
     const profile = spellRollTargetProfile(session, damageStagesForSession(character, session));
     if (!profile) return fail('This spell has no available damage saving throw');
+    if (['ravenous-void', 'reality-break'].includes(session.cast.spellId) && !isSpellAreaActive(session, combat)) return fail(`${session.cast.nameEn} has ended`);
+    if (session.cast.spellId === 'reality-break' && !session.cast.twinTargets && selection.targets.length !== 1) return fail('Reality Break affects one creature');
     if (combat.classState.spellSaves.some(entry => entry.cast.id === selection.castId)) return fail('This cast already has target records');
     if (combat.classState.spellSaves.length >= 40) return fail('Close older spell target records first');
     if (new Set(selection.targets.map(name => name.toLowerCase())).size !== selection.targets.length) return fail('List each target once');
@@ -319,12 +332,13 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
       const target = session.cast.glyphRuneType ? '' : session.cast.twinTargets ? instance.target : selection.temporaryHpSelf ? character.name : boundGlyphTarget ?? selection.target;
       const stage = availableSpellDamageStages(session, stages, selection.index, target).find(candidate => candidate.id === selection.stageId);
       if (!stage || ((stage.chaos || stage.limit?.perTarget) && !stage.self && !target)) return fail('Choose an available damage trigger and its target');
+      if (!canTriggerSpellDamage(session, combat, stage)) return fail('This spell is no longer concentrating');
       if (selection.temporaryHpSelf && (stage.result !== 'temporary-hp' || (session.cast.twinTargets && instance.target !== character.name))) return fail('Select a temporary hit point phase targeting the caster');
       if (stage.onlyPreset && !selectedSpellPresetParts(session.cast, selection.presetParts).length) return fail('Select the dice for the duplicated spell');
       if (selection.presetRolls) return fail('Use electronic dice for a staged spell roll');
       if (!spellStageMatchesRecordedSave(stage, saveSession, target)) return fail('This phase does not match the recorded target save outcome');
       const saveId = spellStageSaveBinding(stage, saveSession, target);
-      if (session.glyphEffectEnded && !saveId && !saveSession?.targets.some(row =>
+      if (session.glyphEffectEnded && !stage.realityBreak && !saveId && !saveSession?.targets.some(row =>
         (!target || row.name === target) && row.saves.some(save => !save.applied && save.ability === stage.save?.ability &&
           (save.result === 'failed' || save.result === 'passed' && stage.save.success !== 'none'))))
         return fail('The stored glyph effect has ended');
@@ -360,6 +374,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
         siegeSource: formHasTrait(combat.classState.druid.shape?.form, 'Siege Monster'),
         total: rolled.reduce((sum, part) => sum + part.total, 0), applied: false, locked: false, manual: false, empowered: false };
       instance.damage = damage;
+      if (stage.realityBreak) saveSession!.targets[stage.realityBreak.index].realityBreak!.damageId = damage.id;
       if (stage.result === 'temporary-hp') {
         runtime = recordSpellTempHp(combat, runtime, session.cast, { self: selection.temporaryHpSelf, amount: damage.total,
           dice: rolled.flatMap(part => part.dice.map(entry => entry.value)), formula: '(5d12) ÷ 2' });
@@ -370,6 +385,8 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
       summary = `${stage.label[0]}：${damage.total}${stage.result === 'temporary-hp' ? ' 点临时生命值' : ' 点减免前伤害'}`;
       summaryEn = `${stage.label[1]}: ${damage.total}${stage.result === 'temporary-hp' ? ' temporary hit points' : ' damage before reductions'}`;
     } else if (selection.ability === 'spell-manual-damage') {
+      if (session.cast.spellId === 'ravenous-void') return fail('Roll the sphere damage for a confirmed Ravenous Void event');
+      if (session.cast.spellId === 'reality-break') return fail('Use the damage phase selected by the current Reality Break d10');
       if (session.cast.prismaticSpray) return fail('Roll the recorded rays for this Prismatic Spray target');
       if (session.cast.symbol) return fail('Roll the death glyph damage for the confirmed Symbol event');
       if (session.cast.glyphRuneType) return fail('Roll the inscribed rune’s damage using electronic dice');
@@ -568,7 +585,9 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
         summary = `强效后伤害 ${damage.total}；本次施法剩余 ${limit - session.empowered.used} 颗重掷骰，已支付 1 术法点`;
         summaryEn = `Empowered damage ${damage.total}; ${limit - session.empowered.used} rerolls remain for this cast, 1 sorcery point paid`;
       } else {
-        if (damage.stage?.prismatic || damage.stage?.symbolEvent) return fail('Apply the damage in the matching target saving throw result');
+        if (damage.stage?.prismatic || damage.stage?.symbolEvent || damage.stage?.save?.trigger === 'break-rift') return fail('Apply the damage in the matching target saving throw result');
+        const breakTurn = saveSession?.targets.find(row => row.realityBreak?.damageId === damage.id)?.realityBreak;
+        if (breakTurn) breakTurn.damageApplied = true;
         damage.applied = true; summary = '此伤害已在目标卡处理，不再重掷'; summaryEn = 'Damage applied on the target sheet; rerolls are now closed';
       }
     }

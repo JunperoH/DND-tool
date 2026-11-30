@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -55,8 +55,9 @@ try:
     page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     if percentile==37:
-     form=page.get_by_test_id('surge-flumphs');ready(form.get_by_test_id('flumph-count')).fill('2')
-     with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(form.get_by_test_id('flumph-roll')).click()
+     form=page.get_by_test_id('surge-flumphs')
+     with action_dice(page,2,field='roll'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+      ready(form.get_by_test_id('flumph-roll')).click()
      assert response.value.status==200,response.value.text();open_all(page,id,en);expect(ready(form.get_by_test_id('flumph-count-result'), interact=False)).to_contain_text('2')
      expect(form.get_by_test_id('flumph-placement')).to_have_count(2)
      for i in range(2):ready(form.get_by_test_id('flumph-location').nth(i)).fill(f'East of caster {i}')
@@ -72,7 +73,7 @@ try:
      with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(button).click()
      assert response.value.status==200,response.value.text()
     panel=page.get_by_test_id('surge-creatures');expect(ready(panel, interact=False)).to_contain_text('East of caster');expect(ready(panel.get_by_test_id('surge-creature-timer').first, interact=False)).to_contain_text('60')
-    open_all(page,id,en);expect(panel.get_by_test_id('surge-creature-record')).to_have_count(2 if percentile==37 else 1)
+    open_all(page,id,en);expect(ready(panel, interact=False)).to_be_visible();expect(panel.get_by_test_id('surge-creature-record')).to_have_count(2 if percentile==37 else 1)
     ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/f'surge-creature-{percentile}-{en}.png'),full_page=True)
     # Existing creatures remain reachable after the origin feature is removed.
     api(f'/characters/{id}','PUT',{'_features':[],'expectedRevision':record(id)['revision']});open_all(page,id,en);expect(ready(panel, interact=False)).to_be_visible()

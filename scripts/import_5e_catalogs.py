@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 
 from import_wild_shape_forms import COMMIT, HASH as MONSTER_HASH, catalog as wild_shapes, import_forms
+from localize_srd51_monsters import metadata_labels, translated_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -21,6 +22,7 @@ SEEDS = DATA / "seeds"
 SNAPSHOT = DATA / "external" / "5e-database-2014"
 FORM_NAMES = SEEDS / "wild_shape_form_names.json"
 SRD_SOURCE = "official-srd51-catalogs"
+SRD_ZH_SOURCE = "srd51-catalog-localization-zh"
 PHB_SOURCE = "official-basic-rules-2014"
 BASIC_RULES_URL = "https://www.dndbeyond.com/sources/dnd/basic-rules-2014"
 SRD_URL = "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf"
@@ -106,7 +108,7 @@ def install_reference(conn: sqlite3.Connection) -> None:
         provenance(conn, "basic_rule", rule["id"], source, rule["locator"])
 
 
-def install_equipment(conn: sqlite3.Connection) -> None:
+def install_equipment(conn: sqlite3.Connection, summarized_equipment: set[str]) -> None:
     locator = f"{BASIC_RULES_URL}/equipment"
     conn.execute(
         """INSERT INTO equipment
@@ -135,7 +137,7 @@ def install_equipment(conn: sqlite3.Connection) -> None:
     for identifier, tool_category in conn.execute(
         "SELECT id, tool_category FROM equipment WHERE source='phb2014' AND trim(coalesce(description_en,''))<>''"
     ).fetchall():
-        if identifier == "potion-of-healing":
+        if identifier == "potion-of-healing" or identifier in summarized_equipment:
             continue
         group = groups.get(identifier, "barding" if identifier.startswith("barding-") else tools.get(tool_category))
         translation = translations.get(identifier) or translations.get(f"group:{group}")
@@ -175,7 +177,7 @@ def install_backgrounds(conn: sqlite3.Connection) -> None:
             row.update(feature_name_en=feature_en, feature_name_zh=feature_zh,
                        feature_desc_en=desc_en, feature_desc_zh=desc_zh)
         if identifier == "guild-merchant":
-            row.update(tool_prof_desc_en="navigators-tools", tool_prof_desc_zh="领航工具")
+            row.update(tool_prof_desc_en=None, tool_prof_desc_zh=None)
             row["description_en"] += " Navigator's tools or an extra language can replace artisan's tools proficiency. Starting equipment can use the merchant's alternate transport."
             row["description_zh"] += " 领航工具熟练或额外一门语言可替代工匠工具熟练。起始工匠工具可按变体规则换成商旅载具。"
         if identifier == "gladiator":
@@ -198,38 +200,80 @@ def install_backgrounds(conn: sqlite3.Connection) -> None:
                 (values["id"], choice["id"]),
             )
         for tool in {"pirate": ("navigators-tools", "vehicles-water"), "spy": ("thieves-tools",),
-                     "gladiator": ("disguise-kit",), "guild-merchant": ("navigators-tools",)}.get(identifier, ()):
+                     "gladiator": ("disguise-kit",)}.get(identifier, ()):
             if conn.execute("SELECT 1 FROM equipment WHERE id=?", (tool,)).fetchone():
                 add_grant(conn, "background", identifier, "proficiency",
                           f"ID_PROFICIENCY_TOOL_PROFICIENCY_{tool.replace('-', '_').upper()}", PHB_SOURCE, locator)
 
 
 def install_monsters(conn: sqlite3.Connection) -> None:
+    if "stat_block_zh_json" not in {row[1] for row in conn.execute("PRAGMA table_info(monsters)")}:
+        conn.execute("ALTER TABLE monsters ADD COLUMN stat_block_zh_json TEXT CHECK (stat_block_zh_json IS NULL OR json_valid(stat_block_zh_json))")
     names = read_json(FORM_NAMES)
     names.update(read_json(SEEDS / "srd51_monster_names.json"))
+    translated = read_json(SEEDS / "srd51_monster_rules_zh.json")
     monsters = verified_snapshot("5e-SRD-Monsters.json", MONSTER_HASH, 334)
+    expected = {monster["index"] for monster in monsters}
+    if set(translated) != expected:
+        raise RuntimeError(f"Monster localization IDs differ: {sorted(set(translated) ^ expected)}")
+    labels = metadata_labels(conn)
     for monster in monsters:
         identifier = monster["index"]
+        if identifier == "kraken":
+            for action in monster["actions"]:
+                if action["name"] in {"Bite", "Tentacle"}:
+                    action["desc"] = action["desc"].replace("+7 to hit", "+17 to hit")
+                    action["attack_bonus"] = 17
+        localized = localized_monster(monster, names.get(identifier), translated[identifier], labels)
         upsert(conn, "monsters", dict(id=identifier, source="srd2014", name_en=monster["name"], name_zh=names.get(identifier),
                                      creature_type=monster["type"], size=monster["size"], cr=monster["challenge_rating"],
-                                     swarm=int(identifier.startswith("swarm-of-")), stat_block_json=dump(monster)))
+                                     swarm=int(identifier.startswith("swarm-of-")), stat_block_json=dump(monster),
+                                     stat_block_zh_json=dump(localized)))
         provenance(conn, "monster", identifier, SRD_SOURCE, f"{SRD_URL}#search={identifier}", COMMIT)
+        provenance(conn, "monster", identifier, SRD_ZH_SOURCE,
+                   translated[identifier].get("locator", f"{SRD_URL}#search={identifier}"))
+
+
+def localized_monster(monster: dict, name: str | None, translation: dict, labels: dict) -> dict:
+    result = translated_metadata(monster, labels)
+    result["name"] = name or monster["name"]
+    for field in ("special_abilities", "actions", "reactions", "legendary_actions"):
+        descriptions = translation.get(field, [])
+        canonical = monster.get(field, [])
+        if len(descriptions) != len(canonical):
+            raise RuntimeError(f"Wrong translation count for {monster['index']} {field}")
+        if canonical:
+            result[field] = [dict(entry, name=label, desc=description)
+                             for entry, (label, description) in zip(canonical, descriptions)]
+    if "desc" in translation:
+        result["desc"] = translation["desc"]
+    return result
 
 
 def install_magic_items(conn: sqlite3.Connection) -> None:
     items = verified_snapshot("5e-SRD-Magic-Items.json", MAGIC_HASH, 362)
     names = read_json(SEEDS / "srd51_magic_item_names.json")
     details = read_json(SEEDS / "srd51_magic_item_summaries.json")
+    translated = read_json(SEEDS / "srd51_magic_item_rules_zh.json")
     by_id = {item["index"]: item for item in items}
     parents = {variant["index"]: item["index"] for item in items for variant in item["variants"]}
     projected = {prefix + suffix for prefix in ("armor", "weapon") for suffix in ("", "-1", "-2", "-3")}
     common_potion = "potion-of-healing-common"
+    target = set(by_id) - projected - {common_potion}
+    if set(translated) != target:
+        raise RuntimeError(f"Magic item localization IDs differ: {sorted(set(translated) ^ target)}")
     for item in sorted(items, key=lambda value: (value["variant"], value["index"])):
         identifier = item["index"]
         if identifier in projected or identifier == common_potion:
             continue
         summary = details.get(identifier, {})
+        translation = translated.get(identifier, {})
         rows = by_id[common_potion]["desc"] if identifier == "potion-of-healing" else item["desc"]
+        if identifier.startswith("spell-scroll"):
+            rows = [line.replace("If the casting is uninterrupted", "If the casting is interrupted") for line in rows]
+        if identifier == "spell-scroll-6th":
+            rows = [line.replace("saving throw is 18 and the attack bonus is +10", "saving throw is 17 and the attack bonus is +9")
+                    for line in rows]
         item_type = item["equipment_category"]["index"]
         parent = parents.get(identifier)
         preamble = rows[0]
@@ -241,7 +285,8 @@ def install_magic_items(conn: sqlite3.Connection) -> None:
                                           name_en=item["name"], name_zh=names.get(identifier), category="magic-item",
                                           subcategory=item_type, cost_cp=None, weight=summary.get("weight"),
                                           description_en="\n\n".join(rows),
-                                          description_zh=summary.get("description"), url=f"{SRD_URL}#search={identifier}"))
+                                          description_zh=translation.get("description", summary.get("description")),
+                                          url=f"{SRD_URL}#search={identifier}"))
         conn.execute(
             """INSERT INTO magic_item_rules VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(equipment_id) DO UPDATE SET item_type=excluded.item_type, rarity=excluded.rarity,
@@ -252,6 +297,9 @@ def install_magic_items(conn: sqlite3.Connection) -> None:
              int(charges.group(1)) if charges else None, recharge, parent if parent not in projected else None),
         )
         provenance(conn, "equipment", identifier, SRD_SOURCE, f"{SRD_URL}#search={identifier}", COMMIT)
+        if translation:
+            provenance(conn, "equipment", identifier, SRD_ZH_SOURCE,
+                       translation.get("locator", f"{SRD_URL}#search={identifier}"))
 
 
 def fix_rule_text(conn: sqlite3.Connection) -> None:
@@ -352,24 +400,32 @@ def install_book_subclasses(conn):
                 record_spell_list(conn, spell_id(conn, name), "subclass", owner, access, document, url, level)
 
 
-def static_choice(conn, owner_type, owner, key, en, zh, option_type, options, count, document, locator, level=0):
+def static_choice(conn, owner_type, owner, key, en, zh, option_type, options, count, document, locator,
+                  level=0, condition=None, option_metadata=None):
     choice = f"choice--legacy--{owner}--{key}"
+    choice_type = {"spell": "Spell", "language": "Language", "size": "Size", "ability": "Ability", "college": "College",
+                   "ability_score": "Ability", "ability_bonus_profile": "Ability"}.get(option_type, "Proficiency")
     upsert(conn, "feature_choices", dict(id=choice, owner_type=owner_type, owner_id=owner, name_en=en, name_zh=zh,
-                                        choice_type="Spell" if option_type == "spell" else "Language" if option_type == "language"
-                                        else "Proficiency", level=level, choose_count=count, replace_count=0,
+                                        choice_type=choice_type, level=level, choose_count=count, replace_count=0,
+                                        condition_json=dump(condition) if condition else None,
                                         source_document_id=document, source_locator=locator))
     conn.execute("DELETE FROM feature_choice_options WHERE choice_id=?", (choice,))
     conn.executemany(
-        """INSERT INTO feature_choice_options(choice_id,option_type,option_id,name_en,name_zh,sort_order,is_default)
-           VALUES (?, ?, ?, ?, ?, ?, 0)""",
-        [(choice, option_type, item["id"], item["name_en"], item["name_zh"], i) for i, item in enumerate(options)],
+        """INSERT INTO feature_choice_options(choice_id,option_type,option_id,name_en,name_zh,sort_order,is_default,metadata_json)
+           VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
+        [(choice, dict(item).get("option_type", option_type), item["id"], item["name_en"], item["name_zh"], i,
+          dump(option_metadata) if option_metadata else None) for i, item in enumerate(options)],
     )
 
 
-def add_grant(conn, owner_type, owner, category, granted, document, locator, level=0):
+def add_grant(conn, owner_type, owner, category, granted, document, locator, level=0, condition=None):
     conn.execute(
-        """INSERT OR IGNORE INTO feature_grants(owner_type,owner_id,granted_type,granted_id,level,optional,source_document_id,source_locator)
-           VALUES (?, ?, ?, ?, ?, 0, ?, ?)""", (owner_type, owner, category, granted, level, document, locator))
+        """INSERT INTO feature_grants(owner_type,owner_id,granted_type,granted_id,level,optional,source_document_id,source_locator,condition_json)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+           ON CONFLICT(owner_type,owner_id,granted_type,granted_id,level,source_document_id)
+           DO UPDATE SET source_locator=excluded.source_locator, condition_json=excluded.condition_json""",
+        (owner_type, owner, category, granted, level, document, locator, dump(condition) if condition else None),
+    )
 
 
 def install_book_backgrounds(conn):
@@ -429,6 +485,107 @@ def install_book_backgrounds(conn):
                                       int(level.removeprefix("s")))
 
 
+def install_background_loadouts(conn):
+    if "equipment_options_json" not in {row[1] for row in conn.execute("PRAGMA table_info(backgrounds)")}:
+        conn.execute("ALTER TABLE backgrounds ADD COLUMN equipment_options_json TEXT")
+    data = read_json(SEEDS / "legacy_background_equipment.json")
+    for identifier, (name_en, name_zh) in data["items"].items():
+        source, document, url = (book_source("SCAG") if identifier.startswith(("uthgardt-", "waterdhavian-"))
+                                 else ("phb2014", PHB_SOURCE, BASIC_RULES_URL))
+        upsert(conn, "equipment", dict(id=identifier, index_key=identifier, source=source, name_en=name_en,
+                                       name_zh=name_zh, category="background-gear", url=url))
+        provenance(conn, "equipment", identifier, document, f"{url}/personality-and-background")
+    for identifier, package in data["backgrounds"].items():
+        row = conn.execute("SELECT equipment_json FROM backgrounds WHERE id=?", (identifier,)).fetchone()
+        if row is None:
+            raise RuntimeError(f"Unknown starting equipment background: {identifier}")
+        fixed = {item["equipment"]: item for item in json.loads(row[0] or "[]") if item.get("equipment")}
+        for item in package.get("fixed", []):
+            fixed[item["equipment"]] = item
+        options = [dict(group, id=f"background:{identifier}:{group['key']}", choose=1) for group in package["options"]]
+        parts = list(fixed.values()) + [part for group in options for item in group["items"] for part in item.get("group", [item])]
+        for part in parts:
+            table, value = (("equipment", part["equipment"]) if "equipment" in part
+                            else ("equipment_categories", part["category"]))
+            if conn.execute(f"SELECT 1 FROM {table} WHERE id=?", (value,)).fetchone() is None:
+                raise RuntimeError(f"Unknown equipment or category for {identifier}: {value}")
+        conn.execute("UPDATE backgrounds SET equipment_json=?, equipment_options_json=? WHERE id=?",
+                     (dump(list(fixed.values())), dump(options), identifier))
+
+    locator = "https://www.dndbeyond.com/sources/dnd/phb-2014/personality-and-background#GuildArtisan"
+    merchant_tools = conn.execute("""SELECT id,name_en,name_zh FROM equipment WHERE id='navigators-tools'
+                                    OR (category='tools' AND tool_category=?) ORDER BY name_en""", ("Artisan's Tools",)).fetchall()
+    merchant_languages = [dict(row, option_type="language") for row in conn.execute(
+        "SELECT id,name_en,name_zh FROM languages ORDER BY name_en")]
+    conn.execute("""DELETE FROM feature_grants WHERE owner_type='background' AND owner_id='guild-merchant'
+                    AND granted_id='ID_PROFICIENCY_TOOL_PROFICIENCY_NAVIGATORS_TOOLS' AND source_document_id=?""", (PHB_SOURCE,))
+    static_choice(conn, "background", "guild-merchant", "merchant-proficiency", "Tool proficiency or a language", "工具熟练或额外语言",
+                  "equipment", [*merchant_tools, *merchant_languages], 1, PHB_SOURCE, locator)
+
+
+def install_book_subraces(conn):
+    if "ancestry_overrides_json" not in {row[1] for row in conn.execute("PRAGMA table_info(subraces)")}:
+        conn.execute("ALTER TABLE subraces ADD COLUMN ancestry_overrides_json TEXT")
+    variants = read_json(SEEDS / "legacy_ancestry_variants.json")
+    for row in [*read_json(SEEDS / "legacy_subraces.json"), *variants]:
+        code, document, url = book_source(row["source"])
+        identifier = f"{code}-{slug(row['en'])}"
+        locator = f"{url}/character-options (p. {row['page']})" if row["source"] == "EGW" else f"{url}/races (p. {row['page']})"
+        traits = row.get("traits", [])
+        new_trait_ids = [f"{identifier}--{slug(trait['en'])}" for trait in traits]
+        trait_ids = [*row.get("existing_traits", []), *new_trait_ids]
+        upsert(conn, "subraces", dict(id=identifier, index_key=identifier, race_id=row["race"], source=code,
+                                      name_en=row["en"], name_zh=row["zh"], description_en=row["desc_en"],
+                                      description_zh=row["desc_zh"], ability_bonuses_json=dump(row["bonuses"]),
+                                      ancestry_overrides_json=dump(row["overrides"]) if row.get("overrides") else None,
+                                      traits_json=dump(trait_ids), url=locator))
+        provenance(conn, "subrace", identifier, document, locator)
+        for trait_id, trait in zip(new_trait_ids, traits):
+            upsert(conn, "race_traits", dict(id=trait_id, index_key=trait_id, subrace_id=identifier, source=code,
+                                              name_en=trait["en"], name_zh=trait["zh"], description_en=trait["desc_en"],
+                                              description_zh=trait["desc_zh"], url=locator))
+            provenance(conn, "race_trait", trait_id, document, locator)
+            for level, name, *cast_level in trait.get("spells", []):
+                spell = spell_id(conn, name)
+                spell_rule = {"spellcasting": trait["spellcasting"]}
+                if cast_level:
+                    spell_rule["castLevel"] = cast_level[0]
+                add_grant(conn, "race_trait", trait_id, "spell", spell, document, locator, level,
+                          spell_rule)
+                record_spell_list(conn, spell, "race_trait", trait_id, "innate", document, locator, level)
+            if "speed" in trait:
+                mode, speed = trait["speed"]
+                speed_rule = {"value": str(speed), "bonus": "base"}
+                if "flight_armor_limit" in trait:
+                    speed_rule["equipped"] = f"![armor:{trait['flight_armor_limit']}]"
+                conn.execute("""INSERT OR IGNORE INTO rule_effects(owner_type,owner_id,effect_type,target,operation,
+                                value_json,source_document_id,source_locator) VALUES ('race_trait', ?, 'stat', ?, 'add', ?, ?, ?)""",
+                             (trait_id, f"innate speed:{mode}", dump(speed_rule), document, locator))
+        for order, trait_id in enumerate(trait_ids):
+            conn.execute("""INSERT OR IGNORE INTO race_trait_links(trait_id,subrace_id,display_order,source_document_id)
+                            VALUES (?, ?, ?, ?)""", (trait_id, identifier, order, document))
+        for kind, value in row.get("grants", []):
+            add_grant(conn, "subrace", identifier, kind, value, document, locator)
+        for bonus in row["bonuses"]:
+            target = conn.execute("SELECT lower(name_en) FROM ability_scores WHERE id=?", (bonus["ability"],)).fetchone()[0]
+            conn.execute("""INSERT OR IGNORE INTO rule_effects(owner_type,owner_id,effect_type,target,operation,
+                            value_json,source_document_id,source_locator) VALUES ('subrace', ?, 'stat', ?, 'add', ?, ?, ?)""",
+                         (identifier, target, dump({"value": str(bonus["bonus"])}), document, locator))
+        parent = conn.execute("SELECT subraces_json FROM races WHERE id=?", (row["race"],)).fetchone()
+        children = json.loads(parent[0] or "[]")
+        if identifier not in children:
+            conn.execute("UPDATE races SET subraces_json=? WHERE id=?", (dump([*children, identifier]), row["race"]))
+
+    # Other published tiefling heritages replace the same PHB traits. Asmodeus uses the PHB rules.
+    conn.execute("""UPDATE subraces SET ancestry_overrides_json=?
+                    WHERE race_id='tiefling' AND source='mtof2018' AND id<>'mtof2018-tiefling-asmodeus'""",
+                 (dump({"replaceAbilityBonuses": True, "replaceTraits": ["infernal-legacy"]}),))
+
+    if conn.execute("SELECT 1 FROM subraces WHERE id='mtof2018-deep-gnome'").fetchone():
+        _, document, url = book_source("SCAG")
+        provenance(conn, "subrace", "mtof2018-deep-gnome", document, f"{url}/races (p. 115)")
+
+
 def install_book_ancestry_and_feats(conn):
     code, document, url = book_source("SCC")
     locator = f"{url}/character-options"
@@ -444,18 +601,126 @@ def install_book_ancestry_and_feats(conn):
     static_choice(conn, "race", "owlin", "language", "Additional language", "额外语言", "language",
                   conn.execute("SELECT id,name_en,name_zh FROM languages WHERE type='standard' AND id<>'common' ORDER BY id").fetchall(),
                   1, document, locator)
+    static_choice(conn, "race", "owlin", "size", "Size", "体型", "size",
+                  [{"id": "small", "name_en": "Small", "name_zh": "小型"},
+                   {"id": "medium", "name_en": "Medium", "name_zh": "中型"}], 1, document, locator)
+    profile_id = "choice--legacy--owlin--ability-profile"
+    plus_two = "choice--legacy--owlin--ability-plus-two"
+    static_choice(conn, "race", "owlin", "ability-profile", "Ability score increases", "属性值提升方式",
+                  "ability_bonus_profile", [{"id": "two-and-one", "name_en": "+2 and +1 to different scores",
+                                             "name_zh": "一项 +2，另一项 +1"},
+                                            {"id": "three-ones", "name_en": "+1 to three different scores",
+                                             "name_zh": "三项各 +1"}], 1, document, locator)
+    scores = conn.execute("SELECT id,name_en,name_zh FROM ability_scores ORDER BY rowid").fetchall()
+    for key, en, zh, profile, amount, count, depends in (
+        ("ability-plus-two", "Increase one score by 2", "一项属性 +2", "two-and-one", 2, 1, None),
+        ("ability-plus-one", "Increase another score by 1", "另一项属性 +1", "two-and-one", 1, 1, plus_two),
+        ("ability-three-ones", "Increase three scores by 1", "三项属性各 +1", "three-ones", 1, 3, None),
+    ):
+        condition = {"requiresChoice": {"choiceId": profile_id, "optionId": profile}}
+        if depends:
+            condition["distinctFromChoice"] = depends
+        static_choice(conn, "race", "owlin", key, en, zh, "ability_score", scores, count, document, locator,
+                      condition=condition, option_metadata={"ancestryBonus": amount})
     for identifier, en, zh, req_en, req_zh, desc_en, desc_zh in (
         ("strixhaven-initiate", "Strixhaven Initiate", "斯翠海文启蒙", None, None,
          "Choose a college. Learn two of its cantrips and a 1st-level spell from the college's permitted lists. Choose Intelligence, Wisdom or Charisma. You can cast the 1st-level spell once per long rest without a slot, or using slots.",
          "选一个学院，从该学院候选中学习两个戏法及一个一环法术。智力、感知、魅力三选一作施法属性。一环法术每长休一次免费施放，也可花法术位。"),
         ("strixhaven-mascot", "Strixhaven Mascot", "斯翠海文吉祥物", "Level 4 and Strixhaven Initiate", "4 级且具有斯翠海文启蒙",
-         "Learn Find Familiar as a ritual and gain your college mascot as a familiar option. You can trade an attack to let it attack and, once per long rest or with a slot, swap places within 60 feet.",
-         "学会以仪式施放寻获魔宠，可选学院吉祥物作为魔宠。可放弃自己的一次攻击让它攻击，还可与 60 尺内的它换位，每长休一次免费使用，也可花法术位。"),
+         "Cast Find Familiar as a ritual and choose your college mascot as a familiar form. During the Attack action on your turn, you can forgo one attack so the mascot can attack once using its reaction. Use an action to switch places with your mascot within 60 feet. If you cannot fit in its space, you still expend the use. You regain the use on a long rest or can spend a spell slot of 2nd level or higher to use it again.",
+         "可以仪式施放寻获魔宠，魔宠可采用你所属学院的吉祥物形态。在自己回合执行攻击动作时，可放弃其中一次攻击，让魔宠以反应发动一次攻击。你可以用动作与 60 尺内的吉祥物换位。若目的地容不下你，换位失败并消耗本次使用。每次长休恢复一次免费使用，也可消耗二环或更高环阶的法术位再次使用。"),
     ):
         upsert(conn, "feats", dict(id=identifier, index_key=identifier, source=code, name_en=en, name_zh=zh,
                                  prerequisite_en=req_en, prerequisite_zh=req_zh, description_en=desc_en,
                                  description_zh=desc_zh, url=locator))
         provenance(conn, "feat", identifier, document, locator)
+
+    college_spells = {
+        "lorehold": (("light", "sacred-flame", "thaumaturgy"), ("cleric", "wizard")),
+        "prismari": (("fire-bolt", "prestidigitation", "ray-of-frost"), ("bard", "sorcerer")),
+        "quandrix": (("druidcraft", "guidance", "mage-hand"), ("druid", "wizard")),
+        "silverquill": (("sacred-flame", "thaumaturgy", "vicious-mockery"), ("bard", "cleric")),
+        "witherbloom": (("chill-touch", "druidcraft", "spare-the-dying"), ("druid", "wizard")),
+    }
+    colleges = {
+        "lorehold": ("罗霍德", "spirit-statue-mascot"), "prismari": ("普里斯玛里", "art-elemental-mascot"),
+        "quandrix": ("匡德利克斯", "fractal-mascot"), "silverquill": ("银毫", "inkling-mascot"),
+        "witherbloom": ("凋萃", "pest-mascot"),
+    }
+    initiate = "strixhaven-initiate"
+    mascot_feat = "strixhaven-mascot"
+    static_choice(conn, "feat", initiate, "college", "Strixhaven college", "斯翠海文学院", "college",
+                  [{"id": f"strixhaven-college-{college}", "name_en": college.title(), "name_zh": names[0]}
+                   for college, names in colleges.items()], 1, document, locator)
+    abilities = [{"id": "int", "name_en": "Intelligence", "name_zh": "智力"},
+                 {"id": "wis", "name_en": "Wisdom", "name_zh": "感知"},
+                 {"id": "cha", "name_en": "Charisma", "name_zh": "魅力"}]
+    static_choice(conn, "feat", initiate, "initiate-ability", "Initiate · spellcasting ability", "启蒙 · 施法属性",
+                  "ability", abilities, 1, document, locator)
+    add_grant(conn, "feat", mascot_feat, "spell", "find-familiar", document, locator, 4,
+              {"ritualOnly": True, "requirements": "strixhaven-initiate"})
+    for college, (_, mascot) in colleges.items():
+        add_grant(conn, "feat", mascot_feat, "grants", mascot, document, locator, 4,
+                  {"requirements": f"strixhaven-college-{college}", "formOf": "find-familiar"})
+    for college, (cantrip_ids, classes) in college_spells.items():
+        background = f"{code}-{college}-student"
+        add_grant(conn, "background", background, "feat", "strixhaven-initiate", document, locator)
+        cantrips = conn.execute("SELECT id,name_en,name_zh FROM spells WHERE id IN (?,?,?) ORDER BY id", cantrip_ids).fetchall()
+        if len(cantrips) != len(cantrip_ids):
+            raise RuntimeError(f"Missing Strixhaven cantrip for {background}: {cantrip_ids}")
+        spells = conn.execute(
+            """SELECT DISTINCT s.id,s.name_en,s.name_zh FROM spells s JOIN spell_classes c ON c.spell_id=s.id
+               WHERE s.level=1 AND c.class_id IN (?,?) ORDER BY s.name_en""", classes,
+        ).fetchall()
+        static_choice(conn, "background", background, "initiate-cantrips", "Initiate · two cantrips", "启蒙 · 两个戏法",
+                      "spell", cantrips, 2, document, locator)
+        static_choice(conn, "background", background, "initiate-spell", "Initiate · one 1st-level spell", "启蒙 · 一个一环法术",
+                      "spell", spells, 1, document, locator)
+        static_choice(conn, "background", background, "initiate-ability", "Initiate · spellcasting ability", "启蒙 · 施法属性",
+                      "ability", abilities, 1, document, locator)
+        condition = {"requiresChoice": {"choiceId": f"choice--legacy--{initiate}--college",
+                                        "optionId": f"strixhaven-college-{college}"}}
+        name_zh = colleges[college][0]
+        static_choice(conn, "feat", initiate, f"{college}-cantrips", f"{college.title()} · two cantrips", f"{name_zh} · 两个戏法",
+                      "spell", cantrips, 2, document, locator, condition=condition)
+        static_choice(conn, "feat", initiate, f"{college}-spell", f"{college.title()} · one 1st-level spell", f"{name_zh} · 一个一环法术",
+                      "spell", spells, 1, document, locator, condition=condition)
+
+
+def install_strixhaven_mascots(conn: sqlite3.Connection) -> None:
+    source, document, url = book_source("SCC")
+    labels = metadata_labels(conn)
+    skills = dict(conn.execute("SELECT id,name_en FROM skills"))
+    scores = ("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma")
+    for row in read_json(SEEDS / "strixhaven_mascots.json"):
+        stat = dict(index=row["id"], name=row["name_en"], type=row["type"], size=row["size"],
+                    alignment=row.get("alignment", "typically neutral"),
+                    armor_class=[{"value": row["ac"], "type": "natural" if row.get("natural_armor") else "dex"}],
+                    hit_points=row["hp"], hit_points_roll=row["hit_dice"], speed=row.get("speed", {"walk": "30 ft."}),
+                    senses={**row.get("senses", {}), "passive_perception": row["passive_perception"]},
+                    challenge_rating=0.25, xp=50, proficiency_bonus=2,
+                    languages=row.get("languages", "understands all languages known by its creator but can't speak"
+                                      if row.get("creator_language") else ""),
+                    proficiencies=[{"value": value, "proficiency": {"index": f"skill-{skill}", "name": skills[skill]}}
+                                   for skill, value in row.get("skills", {}).items()],
+                    condition_immunities=[{"index": key, "name": key.capitalize()} for key in row.get("condition_immunities", [])])
+        stat.update(zip(scores, row["ability_scores"], strict=True))
+        for field in ("damage_vulnerabilities", "damage_resistances", "damage_immunities"):
+            stat[field] = row.get(field, [])
+        localized = translated_metadata(stat, labels)
+        localized["name"] = row["name_zh"]
+        for field in ("special_abilities", "actions", "bonus_actions"):
+            stat[field], localized[field] = [], []
+            for en, zh, en_text, zh_text, *uses in row.get(field, []):
+                action = {"name": en, "desc": en_text}
+                if uses:
+                    action["usage"] = {"type": "per day", "times": uses[0]}
+                stat[field].append(action)
+                localized[field].append(dict(action, name=zh, desc=zh_text))
+        upsert(conn, "monsters", dict(id=row["id"], source=source, name_en=row["name_en"], name_zh=row["name_zh"],
+                                     creature_type=row["type"], size=row["size"], cr=0.25, swarm=0,
+                                     stat_block_json=dump(stat), stat_block_zh_json=dump(localized)))
+        provenance(conn, "monster", row["id"], document, f"{url}/friends-and-foes ({row['name_en']})")
 
 
 def install_books(conn):
@@ -469,16 +734,68 @@ def install_books(conn):
     install_book_subclasses(conn)
     install_book_spells(conn)
     install_book_backgrounds(conn)
+    install_book_subraces(conn)
     install_book_ancestry_and_feats(conn)
+    install_strixhaven_mascots(conn)
 
 
 def has_table(conn: sqlite3.Connection, name: str) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
 
+CORE_BILINGUAL_FIELDS = {
+    "classes": "description", "races": "description", "backgrounds": "description",
+    "languages": "description", "equipment": "description", "equipment_categories": "name",
+}
+RACE_DESCRIPTION_KEYS = ("age", "alignment", "language", "size")
+
+
+def core_bilingual_rows() -> list[tuple[str, str, str, str]]:
+    with (SEEDS / "legacy_core_bilingual.tsv").open(encoding="utf-8", newline="") as source:
+        entries = [(row["table"], row["id"], row["en"], row["zh"])
+                   for row in csv.DictReader(source, delimiter="\t")]
+    if len({(table, identifier) for table, identifier, _, _ in entries}) != len(entries):
+        raise ValueError("Duplicate bilingual catalog entry")
+    for table, identifier, en, zh in entries:
+        if (table not in CORE_BILINGUAL_FIELDS or not identifier or not zh.strip()
+                or (table != "equipment_categories" and not en.strip())):
+            raise ValueError(f"Invalid bilingual catalog entry: {table}/{identifier}")
+    return entries
+
+
+def install_core_bilingual(conn: sqlite3.Connection, entries: list[tuple[str, str, str, str]]) -> None:
+    for table, identifier, en, zh in entries:
+        if table == "equipment_categories":
+            result = conn.execute("UPDATE equipment_categories SET name_zh=? WHERE id=?", (zh, identifier))
+        else:
+            result = conn.execute(f"UPDATE {table} SET description_en=?, description_zh=? WHERE id=?", (en, zh, identifier))
+        if result.rowcount != 1:
+            raise ValueError(f"Unresolved bilingual catalog entry: {table}/{identifier}")
+    columns = ", ".join(f"{key}_desc_zh=?" for key in RACE_DESCRIPTION_KEYS)
+    for seed, query, values in (
+        ("legacy_race_details_zh.tsv", f"UPDATE races SET {columns} WHERE id=?", (*RACE_DESCRIPTION_KEYS, "id")),
+        ("legacy_background_tools.tsv", "UPDATE backgrounds SET tool_prof_desc_en=?, tool_prof_desc_zh=? WHERE id=?",
+         ("en", "zh", "id")),
+    ):
+        with (SEEDS / seed).open(encoding="utf-8", newline="") as source:
+            for row in csv.DictReader(source, delimiter="\t"):
+                if conn.execute(query, tuple(row[key] for key in values)).rowcount != 1:
+                    raise ValueError(f"Unresolved bilingual catalog entry: {seed}/{row['id']}")
+
+    with (SEEDS / "legacy_choice_labels_zh.tsv").open(encoding="utf-8", newline="") as source:
+        conn.executemany("""UPDATE feature_choices SET name_zh=? WHERE name_en=?
+                             AND trim(coalesce(name_zh,''))=''""",
+                         ((zh, en) for en, zh in csv.reader(source, delimiter="\t")))
+    for option_type, table in (("ability_score", "ability_scores"), ("class_feature", "class_features"),
+                               ("damage_type", "damage_types")):
+        conn.execute(f"""UPDATE feature_choice_options SET name_zh=(
+                          SELECT name_zh FROM {table} source WHERE source.id=feature_choice_options.option_id)
+                         WHERE option_type=? AND trim(coalesce(name_zh,''))=''""", (option_type,))
+
+
 def coverage(conn: sqlite3.Connection) -> dict:
     tables = ("equipment", "backgrounds", "monsters", "magic_item_rules", "basic_rules", "spells",
-              "subclasses", "races", "feats")
+              "subclasses", "races", "subraces", "race_traits", "feats")
     counts = {}
     for table in tables:
         if has_table(conn, table):
@@ -500,19 +817,38 @@ def coverage(conn: sqlite3.Connection) -> dict:
         if has_table(conn, table):
             missing_names[table] = [row[0] for row in conn.execute(f"SELECT id FROM {table} WHERE source='srd2014' "
                                                                 "AND trim(coalesce(name_zh,''))='' ORDER BY id")]
+    if has_table(conn, "monsters") and "stat_block_zh_json" in {row[1] for row in conn.execute("PRAGMA table_info(monsters)")}:
+        checks["localized_monster_stat_blocks"] = conn.execute(
+            "SELECT count(*) FROM monsters WHERE stat_block_zh_json IS NOT NULL").fetchone()[0]
+    if has_table(conn, "magic_item_rules"):
+        checks["localized_magic_item_rules"] = conn.execute(
+            "SELECT count(*) FROM magic_item_rules JOIN equipment ON equipment.id=equipment_id "
+            "WHERE trim(coalesce(description_zh,''))<>''").fetchone()[0]
+    checks["core_english_chinese_missing"] = {
+        table: conn.execute(f"SELECT count(*) FROM {table} WHERE trim(coalesce({field}_en,''))='' "
+                            f"OR trim(coalesce({field}_zh,''))=''").fetchone()[0]
+        for table, field in CORE_BILINGUAL_FIELDS.items()
+    }
     return {"counts_by_source": counts, "checks": checks, "missing_catalog_chinese_names": missing_names}
 
 
 def install(conn: sqlite3.Connection) -> None:
     conn.executescript((ROOT / "schema" / "legacy_rule_catalogs.sql").read_text(encoding="utf-8"))
+    core_bilingual = core_bilingual_rows()
     with conn:
         install_reference(conn)
-        install_equipment(conn)
+        conn.execute("""INSERT OR IGNORE INTO source_documents(id,title,edition,repository_url,notes)
+                        VALUES (?, 'SRD 5.1 catalog localization (Chinese)', '5e 2014', ?, ?)""",
+                     (SRD_ZH_SOURCE, SRD_URL,
+                      "Chinese rules aligned to the fixed English SRD index. Local reference locators use DNDrulebase251108."))
+        install_equipment(conn, {identifier for table, identifier, _, _ in core_bilingual if table == "equipment"})
         install_backgrounds(conn)
         fix_rule_text(conn)
         install_monsters(conn)
         install_magic_items(conn)
         install_books(conn)
+        install_background_loadouts(conn)
+        install_core_bilingual(conn, core_bilingual)
         previous_row_factory = conn.row_factory
         conn.row_factory = None
         try:

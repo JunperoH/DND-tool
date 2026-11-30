@@ -4,6 +4,12 @@ export type SpellRollDefinition = { trigger?: { name: string; nameEn: string }; 
   scale?: 'cantrip' | 'beams'; upcast?: number; bonus?: number; choices?: typeof SPELL_DAMAGE_TYPES[number][]; extraParts?: Array<{ count: number; sides: number; type: typeof SPELL_DAMAGE_TYPES[number]; upcast?: number }> };
 // Explicit 2014 formulas: a ray/beam is an independent attack and damage roll.
 export const spellRollDefinitions: Record<string, SpellRollDefinition> = {
+  'sapping-sting': { kind: 'save', count: 1, sides: 4, type: 'necrotic', scale: 'cantrip' },
+  'magnify-gravity': { kind: 'save', count: 2, sides: 8, type: 'force', upcast: 1 },
+  'pulse-wave': { kind: 'save', count: 6, sides: 6, type: 'force', upcast: 1 },
+  'gravity-sinkhole': { kind: 'save', count: 5, sides: 10, type: 'force', upcast: 1 },
+  'time-ravage': { kind: 'save', count: 10, sides: 12, type: 'necrotic' },
+  'wither-and-bloom': { kind: 'save', count: 2, sides: 6, type: 'necrotic', upcast: 1 },
   'primal-savagery': { kind: 'attack', count: 1, sides: 10, type: 'acid', scale: 'cantrip' },
   'frostbite': { kind: 'save', count: 1, sides: 6, type: 'cold', scale: 'cantrip' },
   'infestation': { kind: 'save', count: 1, sides: 6, type: 'poison', scale: 'cantrip' },

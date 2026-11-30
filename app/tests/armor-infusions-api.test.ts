@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { infusionReplacementIds } from '../shared/artificer-infusions.js';
 import { type InfusionKind } from '../shared/infusion-state.js';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ const armor = (c: {combat_state_json: string}) => state(c).classState.artificer.
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -21,7 +22,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 try {
   const features = ['armorer--arcane-armor--lvl3', 'armorer--tools-of-the-trade--lvl3', 'armorer--armor-model--lvl3', 'armorer--armor-modifications--lvl9', 'artificer--infuse-item--lvl2', ...['enhanced-defense', 'enhanced-weapon', 'returning-weapon', 'mind-sharpener'].map(k => 'tcoe2020--artificer-infusion-' + k)];
   const response = await req('/characters', 'POST', {name: 'Armor Infusions API', race_id: 'human', class_id: 'artificer', level: 10, max_hp: 50, current_hp: 50,
@@ -29,7 +30,7 @@ try {
     _classes: [{class_id: 'artificer', subclass_id: 'armorer', level: 9}, {class_id: 'wizard', level: 1}],
     _features: features.map(feature_id => ({feature_id, name: feature_id})),
     _inventory: ['plate-armor', 'smiths-tools', 'shield', 'longsword', 'handaxe', 'robes'].map((equipment_id, i) => ({equipment_id, quantity: 1, is_equipped: Number(i === 0)}))});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); const id = c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c = await response.json(); const id = c.id; ids.push(id);
   const plate = c.inventory[0].instance_id, smith = c.inventory[1].instance_id;
   const infusions = () => state(c).classState.artificer.infusions;
   c = (await action(id, {ability: 'arcane-armor', itemKey: plate, toolKey: smith, toolsHeld: true, wearingArmor: true})).record;
@@ -79,7 +80,7 @@ try {
   const forged = state(c); forged.classState.artificer.infusions.items[0].component = 'weapon';
   const beforeForge = infusions().items; c = await patch(id, {combat_state_json: JSON.stringify(forged)}); assert.deepEqual(infusions().items, beforeForge);
   c = await command(id, {type: 'longRest'}); c = (await action(id, choice('enhanced-weapon', 0, 'weapon'))).record;
-  const portable = await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json()); assert.equal(portable.status, 201, await portable.clone().text()); const copy = (await portable.json()).id; ids.push(copy);
+  const portable = await req('/characters/import', 'POST', await (await req(`/characters/${id}/export`)).json()); await assertHttpStatus(portable, 201); const copy = (await portable.json()).id; ids.push(copy);
   assert.deepEqual(state(await read(copy)).classState.artificer.infusions.items, infusions().items);
   c = await patch(id, {_classes: [{class_id: 'artificer', subclass_id: 'armorer', level: 8}, {class_id: 'wizard', level: 2}]});
   const preserved = infusions().items; c = await command(id, {type: 'longRest'}); await action(id, choice('mind-sharpener', 0, 'chest'), 400);

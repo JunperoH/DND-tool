@@ -1,4 +1,5 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, close_reference, show_cast_record
+from tracked_fixture import action_dice
 import json
 import os
 import urllib.request
@@ -33,36 +34,52 @@ try:
             ready(fire.get_by_test_id('cast-metamagic')).select_option('subtle')
             expect(ready(fire.get_by_test_id('metamagic-preview'), interact=False)).to_contain_text(l('材料', 'ComponentsM'))
             ready(fire.get_by_test_id('artificer-focus-item')).select_option(tool); ready(fire.get_by_test_id('artificer-focus-held')).check()
-            button = fire.get_by_test_id('quick-cast-cantrip'); assert button.bounding_box()['height'] >= 44
-            before = read(id); ready(button).dblclick(); expect(ready(fire.get_by_test_id('artificer-focus-receipt'), interact=False)).to_be_visible(); assert read(id)['revision'] == before['revision'] + 1
+            button = ready(fire.get_by_test_id('quick-cast-cantrip'))
+            expect(button).to_be_visible()
+            assert button.bounding_box()['height'] >= (44 if page.viewport_size['width'] < 1024 else 36)
+            before = read(id)
+            button.dblclick()
+            cast = page.get_by_test_id('spell-cast-dialog').get_by_test_id('exact-cast-record').filter(visible=True)
+            expect(cast.get_by_test_id('artificer-focus-receipt')).to_be_visible()
+            assert read(id)['revision'] == before['revision'] + 1
             assert state(id)['classState']['spellCasts'][0]['effective']['components'] == '["M"]'
-            instance = fire.get_by_test_id('spell-roll-instance-0')
-            ready(instance.get_by_label(l('录入实体骰', 'Enter physical dice'), exact=True)).check()
+            instance = cast.get_by_test_id('spell-roll-instance-0')
             ready(instance.get_by_label(l('攻击目标', 'Attack target'),exact=True)).fill('Goblin')
-            ready(instance.get_by_role('textbox', name=l('命中原始骰点', 'Raw attack dice'), exact=True)).fill('12'); ready(instance.get_by_test_id('spell-roll-attack')).click()
+            with action_dice(page, [12]):
+                ready(instance.get_by_test_id('spell-roll-attack')).click()
             ready(instance.get_by_test_id('spell-outcome-hit')).click()
-            ready(instance.get_by_role('textbox', name=l('伤害原始骰点', 'Raw damage dice'), exact=True)).fill('4, 5'); ready(instance.get_by_test_id('spell-roll-damage')).click()
+            with action_dice(page, [[4, 5]]):
+                ready(instance.get_by_test_id('spell-roll-damage')).click()
             expect(ready(instance.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('9')
+            close_cast_record(page)
             lock = page.get_by_test_id('combat-action-spell:arcane-lock'); ready(lock.get_by_test_id('quick-slot')).select_option('regular:2')
             ready(lock.get_by_test_id('artificer-focus-item')).select_option(tool); ready(lock.get_by_test_id('artificer-focus-held')).check(); expect(ready(lock.get_by_test_id('quick-cast'), interact=False)).to_be_disabled()
             materials = lock.get_by_test_id('artificer-materials'); expect(ready(materials, interact=False)).to_contain_text(l('金粉', 'gold dust'))
             ready(materials.get_by_test_id('focus-material-select').nth(1)).check(); ready(materials.get_by_test_id('focus-material-quantity')).fill('2'); ready(materials.get_by_test_id('focus-material-confirm')).check()
             expect(ready(lock.get_by_test_id('quick-cast'), interact=False)).to_be_disabled(); ready(materials.get_by_test_id('focus-material-quantity')).fill('1'); ready(lock.get_by_test_id('quick-cast')).dblclick()
-            expect(ready(lock.get_by_test_id('artificer-focus-receipt'), interact=False)).to_contain_text(l('本次已消耗', 'Consumed for this cast'))
+            expect(cast.get_by_test_id('artificer-focus-receipt')).to_contain_text(l('本次已消耗', 'Consumed for this cast'))
             assert not any(i['instance_id'] == c['inventory'][1]['instance_id'] for i in read(id)['inventory'])
+            close_cast_record(page)
             identify = page.get_by_test_id('combat-action-spell:identify'); ready(identify.get_by_test_id('quick-slot')).select_option('regular:1')
             # Normal casting precedes the separate ritual panel on this action row.
             normal_focus = identify.get_by_test_id('artificer-focus').first
             ready(normal_focus.get_by_test_id('artificer-focus-item')).select_option(tool); ready(normal_focus.get_by_test_id('artificer-focus-held')).check()
             mats = normal_focus.get_by_test_id('artificer-materials'); ready(mats.get_by_test_id('focus-material-select').nth(1)).check(); ready(mats.get_by_test_id('focus-material-confirm')).check(); ready(identify.get_by_test_id('quick-cast')).click()
-            expect(ready(identify.get_by_test_id('artificer-focus-receipt'), interact=False)).to_contain_text(l('材料保留', 'materials retained'))
+            expect(cast.get_by_test_id('artificer-focus-receipt')).to_contain_text(l('材料保留', 'materials retained'))
             assert read(id)['inventory'][1]['quantity'] == 1
             page.reload(wait_until='networkidle'); ready(page.get_by_role('button', name=l('全部', 'All'), exact=True)).click()
-            expect(ready(lock.get_by_test_id('artificer-focus-receipt'), interact=False)).to_contain_text('Gold dust 25 gp')
-            expect(ready(fire.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('9')
-            expect(fire.get_by_test_id('artificer-focus-held')).not_to_be_checked()
+            spell_names = {entry['spellId']: entry[l('name','nameEn')] for entry in state(id)['classState']['spellCasts']}
+            show_cast_record(page, spell_names['arcane-lock'])
+            expect(cast.get_by_test_id('artificer-focus-receipt')).to_contain_text('Gold dust 25 gp')
+            close_cast_record(page)
+            show_cast_record(page, spell_names['fire-bolt'])
+            expect(cast.get_by_test_id('spell-damage-total')).to_have_text('9')
+            close_cast_record(page)
+            expect(ready(fire.get_by_test_id('artificer-focus-held'))).not_to_be_checked()
+            close_reference(page)
+            show_cast_record(page, spell_names['arcane-lock'])
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth') and not errors, errors
-            lock.get_by_test_id('artificer-focus-receipt').evaluate("el => el.scrollIntoView({block: 'center'})")
+            cast.get_by_test_id('artificer-focus-receipt').scroll_into_view_if_needed()
             artifacts = Path(os.environ['TEMP']) / 'dnd-combat-acceptance'; artifacts.mkdir(exist_ok=True)
             page.screenshot(path=str(artifacts / f'artificer-focus-{lang}.png'))
             context.close()

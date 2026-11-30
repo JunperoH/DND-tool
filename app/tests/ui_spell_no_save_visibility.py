@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """No-save visual targets in fog, without a 03 sight source."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -67,9 +67,11 @@ try:
     spell='haste' if mode=='twin' else 'magic-missile';slot='regular:3' if mode=='twin' else 'regular:1'
     hold=page.get_by_test_id('combat-action-spell:'+spell);panel=hold
     if mode=='advanced':
-     ready(hold.get_by_test_id('action-details')).click();panel=page.get_by_role('dialog');ready(panel.get_by_label('Choose spell slot' if en else '选择法术位',exact=True)).select_option(slot)
-    else:ready(hold.get_by_test_id('quick-slot')).select_option(slot)
-    button=panel.get_by_test_id('cast-action' if mode=='advanced' else 'quick-cast')
+     page.get_by_test_id('inspect-action-'+('spell:'+spell)).click()
+     panel=page.get_by_test_id('combat-inspector')
+     panel.get_by_test_id('inspector-use').click()
+    ready(panel.get_by_test_id('quick-slot')).select_option(slot)
+    button=panel.get_by_test_id('quick-cast')
     if mode=='twin':
      ready(panel.get_by_test_id('cast-metamagic')).select_option('twinned');controls=panel.get_by_test_id('twin-target-controls')
      for i,name in enumerate(['First','Second']):ready(controls.get_by_label(('Twin target ' if en else '孪生目标 ')+str(i+1),exact=True)).fill(name)
@@ -87,7 +89,10 @@ try:
     assert len(proofs)==(2 if mode=='twin' else 1)
     for proof in proofs:assert proof['targetInvisible']==False;assert proof['fog'][0]['relation']=='clear'
     assert not any(s['cast']['id']==saved['id'] for s in state(id)['classState']['spellSaves']);assert used(id)==(3 if mode=='twin' else 0)
-    open_all(page,id,en);receipt=page.get_by_test_id('twin-visual-evidence' if mode=='twin' else 'spell-visual-targets-receipt');ready(receipt.first, interact=False);expect(receipt).to_have_count(2 if mode=='twin' else 1);overflow(page);assert not errors,errors;page.close();print('PASS no-save case',mode,en,width,flush=True)
+    open_all(page,id,en)
+    cast=show_cast_record(page)
+    receipt=cast.get_by_test_id('twin-visual-evidence' if mode=='twin' else 'spell-visual-targets-receipt')
+    expect(receipt).to_have_count(2 if mode=='twin' else 1);overflow(page);assert not errors,errors;page.close();print('PASS no-save case',mode,en,width,flush=True)
   browser.close()
  print('PASS no-save fog target UI without 03: inline/advanced/twin x zh/en x 1440/390, required controls, unknown/blocked/other obstruction, atomic casting and saved evidence')
 finally:

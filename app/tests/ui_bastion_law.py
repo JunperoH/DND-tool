@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_reference
 """Psionic Spells level-up replacement in an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -53,13 +53,17 @@ try:
    ready(panel.get_by_test_id('bastion-points')).select_option('3')
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('bastion-create')).click()
    assert used(id)==3;expect(ready(panel.get_by_test_id('bastion-status'), interact=False)).to_contain_text('3d8')
-   modifiers=page.get_by_test_id('damage-modifiers');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_test_id('bastion-damage-count')).select_option('2');modifiers.get_by_test_id('bastion-damage-rolls').press_sequentially('3 4');ready(page.get_by_test_id('hp-amount')).fill('20')
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(page.get_by_test_id('take-damage')).click()
+   modifiers=page.get_by_test_id('damage-modifiers');ready(modifiers.locator('summary')).click();ready(modifiers.get_by_test_id('bastion-damage-count')).select_option('2')
+   close_reference(page)
+   ready(page.get_by_test_id('hp-amount')).fill('20')
+   with action_dice(page,[3,4],selection_key='bastion'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+    page.get_by_test_id('take-damage').click()
    assert record(id)['current_hp']==87;expect(ready(modifiers.get_by_test_id('bastion-damage-count'), interact=False)).to_have_value('0');expect(ready(panel.get_by_test_id('bastion-status'), interact=False)).to_contain_text('1d8')
    turn(id);open_all(page,id,en);ready(panel.get_by_test_id('bastion-target')).select_option('other');ready(panel.get_by_test_id('bastion-name')).fill('Guard');ready(panel.get_by_test_id('bastion-points')).select_option('2');ready(panel.get_by_test_id('bastion-visible')).check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('bastion-create')).click()
-   ready(panel.get_by_test_id('bastion-count')).fill('2');ready(panel.get_by_test_id('bastion-rolls')).fill('7 8');ready(panel.get_by_test_id('bastion-taken')).check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_test_id('bastion-spend')).click()
+   ready(panel.get_by_test_id('bastion-count')).fill('2');ready(panel.get_by_test_id('bastion-taken')).check()
+   with action_dice(page,[7,8]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+    ready(panel.get_by_test_id('bastion-spend')).click()
    expect(ready(panel.get_by_test_id('bastion-result'), interact=False)).to_contain_text('15');open_all(page,id,en);expect(ready(panel.get_by_test_id('bastion-status'), interact=False)).to_contain_text('0d8');expect(ready(panel.get_by_test_id('bastion-result'), interact=False)).to_contain_text('15');ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('bastion-en.png' if en else 'bastion-zh.png')));assert not errors,errors;page.close()
   browser.close()
  print('PASS Bastion UI: zh/en desktop/mobile create, own damage, fresh consent, external dice and refresh')

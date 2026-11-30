@@ -4,15 +4,12 @@ import type { CharacterRecord } from '../../../shared/character-document';
 import type { desktopSpellSummon } from '../../../shared/spell-summons';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput, combatPrimary } from './styles';
-import { DevilPositionFields, SpellDevilControls, devilPlacement, emptyDevilPosition } from './SpellDevilControls';
+import { DevilPositionFields, SpellDevilControls } from './SpellDevilControls';
+import { devilPlacement, emptyDevilPosition, emptyDemonWard, wardChoice, wardReady, type WardDraft } from './summon-placement';
 
 const signed = (value: number) => value >= 0 ? `+${value}` : String(value);
 const challenge = (value: number) => value > 0 && value < 1 ? `1/${1 / value}` : String(value);
 const integerWithin = (text: string, min: number, max: number) => text.trim() !== '' && Number.isInteger(Number(text)) && Number(text) >= min && Number(text) <= max;
-type WardDraft = {enabled: boolean; location: string; confirmed: boolean};
-export const emptyDemonWard: WardDraft = {enabled: false, location: '', confirmed: false};
-export const wardReady = (ward: WardDraft) => !ward.enabled || !!ward.location.trim() && ward.confirmed;
-export const wardChoice = (ward: WardDraft) => ward.enabled ? {location: ward.location.trim(), freshHumanoidBlood: true as const} : undefined;
 
 export function DemonWardFields({zh, value, onChange}: {zh: boolean; value: WardDraft; onChange: (value: WardDraft) => void}) {
   const l = (cn: string, en: string) => zh ? cn : en;

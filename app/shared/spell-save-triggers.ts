@@ -1,6 +1,8 @@
 import type { SAVE_ABILITIES, SpellSaveSession, SpellTargetSave } from './spell-save-state.js';
 import { prismaticRayReceipt } from './prismatic-spray.js';
 import { symbolEffects, symbolEvents } from './spell-symbol.js';
+import { realityBreakSavePhase } from './spell-reality-break.js';
+import { nathairDirectionReceipt, nathairMischiefId, nathairSaveTrigger } from './spell-nathair-mischief.js';
 
 type Ability = typeof SAVE_ABILITIES[number];
 type Names = readonly [zh: string, en: string];
@@ -11,6 +13,7 @@ type Options = {
   untilSuccess?: true;
   threeResults?: true;
   after?: string;
+  exclusive?: string;
   failed?: Names;
   passed?: Names;
 };
@@ -34,6 +37,31 @@ const followViolet = (after: string) =>
   });
 
 const triggerDefinitions: Record<string, readonly Trigger[]> = {
+  'dark-star': [
+    trigger('dark-star-contact', 'con', '本回合首次进入暗星，或在其中开始回合', 'First entry this turn, or start a turn in the Dark Star', { damage: 'half' }),
+  ],
+  'gravity-fissure': [
+    trigger('fissure-line', 'con', '位于裂隙直线内', 'In the fissure line', { once: true, exclusive: 'fissure-nearby', damage: 'half' }),
+    trigger('fissure-nearby', 'con', '位于直线外 10 尺内', 'Within 10 ft outside the line', {
+      once: true, exclusive: 'fissure-line', damage: 'none',
+      failed: ['目标被拉入裂隙。', 'The target is pulled into the fissure.'],
+    }),
+  ],
+  'reality-break': [
+    trigger('break-initial', 'wis', '施法时 · 初次感知豁免', 'Initial Wisdom save at casting', {
+      once: true, failed: ['目标不能执行反应，并在其回合开始时结算随机效果。', 'The target cannot take reactions. Resolve a random effect at the start of its turn.'],
+    }),
+    trigger('break-rift', 'dex', '宇宙裂隙 · 敏捷豁免', 'Rending Rift · Dexterity save', { after: 'break-initial', damage: 'half' }),
+    trigger('break-repeat', 'wis', '受影响目标回合结束', 'Affected target ends its turn', {
+      after: 'break-initial', untilSuccess: true, passed: ['该目标的法术效果结束。', 'The spell ends for this target.'],
+    }),
+  ],
+  'ravenous-void': [
+    trigger('void-pull', 'str', '目标在虚空 100 尺内开始回合 · 抵抗拉拽', 'Target starts its turn within 100 ft of the void · resist the pull', {
+      failed: ['目标被拉向虚空中心。若因此首次进入球体，另行掷球体伤害。', 'Pull the target toward the center. If that makes it enter the sphere for the first time this turn, roll its damage separately.'],
+      passed: ['目标抵抗拉拽。若已经在球体内开始回合，仍需掷球体伤害。', 'The creature resists the pull. If it started its turn inside the sphere, still roll the sphere’s damage.'],
+    }),
+  ],
   contagion: [
     trigger('disease', 'con', '接触攻击命中且目标中毒 · 目标回合结束', 'After the touch attack poisons the target · end of its turn', {
       threeResults: true,
@@ -130,6 +158,7 @@ export function spellSaveAbilities(spellId: string, fallback: Ability[]) {
 type TriggerProgress = NonNullable<SpellSaveSession['targets'][number]['triggerProgress']>;
 function canUsePhase(phase: Trigger, state: TriggerProgress, variant?: string) {
   if (phase.variant && variant && phase.variant !== variant) return false;
+  if (phase.exclusive && state[phase.exclusive]) return false;
   const source = phase.after ? state[phase.after] : undefined;
   if (phase.after && source?.result !== 'failed') return false;
   const recorded = state[phase.id];
@@ -167,6 +196,11 @@ export function availableSaveTriggers(session: SpellSaveSession, index: number) 
   const phases = spellSaveTriggers(session.cast.spellId);
   if (!phases.length) return [];
   const target = session.targets[index];
+  if (session.cast.spellId === nathairMischiefId) return phases.filter(phase => phase.id === nathairSaveTrigger(session, index));
+  if (session.cast.spellId === 'reality-break') {
+    const due = realityBreakSavePhase(target);
+    return phases.filter(phase => phase.id === due);
+  }
   const state = priorPhaseProgress(target, phases);
   const rays = session.cast.spellId === 'prismatic-spray' ? target.saves.find(save => save.prismatic)?.prismatic : undefined;
   return phases.filter(phase =>
@@ -193,6 +227,7 @@ export function spellSaveTriggerReceipt(session: SpellSaveSession, save: SpellTa
     ? ['三次失败，中毒结束。为剩余持续时间选择并记录一种疾病。', 'Three failures end the poison. Choose and record a disease for the remaining duration.']
     : ['三次失败，目标被永久石化。', 'Three failures permanently petrify the target.'];
   return { label: phase.label, effect, count: save.triggerCount, event: save.symbolEvent && symbolEvents[save.symbolEvent],
+    direction: nathairDirectionReceipt(save),
     rays: save.prismatic && prismaticRayReceipt(save.prismatic, save.result === 'failed'),
   };
 }

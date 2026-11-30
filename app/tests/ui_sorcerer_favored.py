@@ -1,4 +1,5 @@
 from combat_navigation import ready
+from tracked_fixture import action_dice
 import os,json
 from urllib.request import Request,urlopen
 def create(body):
@@ -17,14 +18,12 @@ try:
   page.goto(f'{m.UI_BASE_URL}/characters/{id}',wait_until='networkidle')
   save=page.get_by_test_id('saving-throws')
   ready(save.get_by_label('已知 DC（可留空）',exact=True)).fill('5')
-  ready(save.get_by_label('录入实体豁免骰',exact=True)).check()
-  ready(save.get_by_label('原始 d20（1 颗）',exact=True)).fill('1')
-  ready(save.get_by_test_id('roll-saving-throw')).click()
+  with action_dice(page, [1]):
+   ready(save.get_by_test_id('roll-saving-throw')).click()
   favored=save.get_by_test_id('favored-save');expect(ready(favored, interact=False)).to_be_visible()
   ready(favored.get_by_test_id('favored-save-confirm')).check()
-  ready(favored.get_by_label('录入实体 2d4',exact=True)).check()
-  ready(favored.get_by_test_id('favored-save-dice')).fill('4 4')
-  ready(favored.get_by_test_id('favored-save-apply')).click()
+  with action_dice(page, [4, 4]):
+   ready(favored.get_by_test_id('favored-save-apply')).click()
   expect(favored).to_have_count(0)
   expect(ready(save, interact=False)).to_contain_text('成功')
   actual=m.request_json(f'/characters/{id}');history=json.loads(actual['combat_state_json'])['history']

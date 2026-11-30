@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Bard speech and disguise actions resolve inline, on isolated characters."""
 import json
 import os
@@ -45,9 +45,8 @@ try:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(f'{UI}/characters/{eloquence}', wait_until='networkidle')
         check = page.get_by_test_id('class-controls-silver-tongue')
-        ready(check.get_by_label('录入实体 d20', exact=True)).check()
-        ready(check.get_by_label('第一颗 d20', exact=True)).fill('2')
-        ready(check.get_by_role('button', name='结算检定', exact=True)).click()
+        with action_dice(page,[2]):
+            ready(check.get_by_role('button', name='结算检定', exact=True)).click()
         expect(ready(check.get_by_role('status'), interact=False)).to_contain_text('2 → 10')
         speech = page.get_by_test_id('class-controls-universal-speech')
         ready(speech.get_by_label('目标名单（逗号分隔）', exact=True)).fill('巨人，妖精')
@@ -96,10 +95,9 @@ try:
         expect(ready(disguise, interact=False)).to_contain_text('当前伪装')
         assert not social(whispers)['shadows']
         page.reload(wait_until='networkidle')
-        ready(disguise.get_by_label('录入实体 d20', exact=True)).check()
-        ready(disguise.get_by_label('第一颗 d20', exact=True)).fill('4')
         ready(disguise.get_by_label('观察者洞察合计（可稍后比较）', exact=True)).fill('1')
-        ready(disguise.get_by_role('button', name='结算检定', exact=True)).click()
+        with action_dice(page,[4]):
+            ready(disguise.get_by_role('button', name='结算检定', exact=True)).click()
         expect(ready(disguise.get_by_role('status'), interact=False)).to_contain_text('含伪装 +5')
         expect(ready(disguise.get_by_role('status'), interact=False)).to_contain_text('未看穿')
         ready(page.get_by_role('button', name='Switch to English', exact=True)).click()

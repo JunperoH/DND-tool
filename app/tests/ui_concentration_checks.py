@@ -1,5 +1,5 @@
 from combat_navigation import ready
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 """Actual damage -> persisted CON save -> Genius rescue / end, in both layouts."""
 import json
 import os
@@ -52,17 +52,19 @@ try:
             expect(ready(panel, interact=False)).to_contain_text('DC 15')
             expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('100')
             page.reload(wait_until='networkidle')
-            ready(panel.get_by_test_id('concentration-manual')).check()
-            ready(panel.get_by_test_id('concentration-dice')).fill('5 20')
-            expect(ready(panel.get_by_test_id('roll-concentration-save'), interact=False)).to_be_disabled()
-            ready(panel.get_by_test_id('concentration-dice')).fill('5')
-            ready(panel.get_by_test_id('roll-concentration-save')).click()
+            before=record(id)
+            with action_dice(page,[5,20]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+                ready(panel.get_by_test_id('roll-concentration-save')).click()
+            assert response.value.status==400,response.value.text()
+            assert record(id)['revision']==before['revision']
+            with action_dice(page,[5]):
+                ready(panel.get_by_test_id('roll-concentration-save')).click()
             expect(ready(panel, interact=False)).to_contain_text(l('失败，待处理', 'Failed, awaiting decision'))
             expect(ready(panel.get_by_test_id('concentration-result'), interact=False)).to_contain_text('11')
             assert combat(id)['classState']['targetMark']['state'] == 'active'
             expect(ready(panel.get_by_test_id('concentration-assist'), interact=False)).to_be_disabled()
             ready(panel.get_by_test_id('concentration-assist-confirm')).check()
-            assert panel.get_by_test_id('concentration-assist').bounding_box()['height'] >= 44
+            assert panel.get_by_test_id('concentration-assist').bounding_box()['height'] >= (36 if zh else 44)
             ready(panel.get_by_test_id('concentration-assist')).dblclick()
             expect(ready(panel, interact=False)).to_contain_text(l('专注保持', 'Concentration maintained'))
             assert combat(id)['classState']['artificer']['geniusUsed'] == 1

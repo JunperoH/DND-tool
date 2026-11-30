@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ const armor = (c: {combat_state_json: string}) => state(c).classState.artificer.
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -19,7 +20,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 const features = ['armorer--arcane-armor--lvl3', 'armorer--tools-of-the-trade--lvl3', 'artificer--spellcasting--lvl1'].map(feature_id => ({feature_id, name: feature_id}));
 try {
   const response = await req('/characters', 'POST', {name: 'Arcane Armor API', race_id: 'human', class_id: 'artificer', level: 3, max_hp: 30, current_hp: 30,
@@ -27,7 +28,7 @@ try {
     _classes: [{class_id: 'artificer', subclass_id: 'armorer', level: 3}], _features: features,
     _spells: ['fire-bolt', 'detect-magic', 'identify'].map(spell_id => ({spell_id, spellcasting_source: 'artificer', is_prepared: 1})),
     _inventory: [{equipment_id: 'plate-armor', quantity: 1, is_equipped: 1}, {equipment_id: 'smiths-tools', quantity: 1}, {equipment_id: 'leather-armor', quantity: 1}, {equipment_id: 'shield', quantity: 1}, {custom_name: '100 gp pearl and owl feather', quantity: 1}]});
-  assert.equal(response.status, 201, await response.clone().text()); let c = await response.json(); const id = c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c = await response.json(); const id = c.id; ids.push(id);
   const plate = c.inventory[0].instance_id, smith = c.inventory[1].instance_id, leather = c.inventory[2].instance_id;
   const convert = (itemKey = plate) => ({ability: 'arcane-armor', itemKey, toolKey: smith, toolsHeld: true, wearingArmor: true});
   const cast = (itemKey = plate, extra = {}) => ({ability: 'cast-spell', spellId: 'fire-bolt', castingClass: 'artificer', artificerFocus: {itemKey, held: false, worn: true}, ...extra});
@@ -73,6 +74,6 @@ try {
   c = await patch(id, {life_status: 'alive', current_hp: 30}); await action(id, cast(leather), 400);
   assert.equal(state(c).classState.spellCasts.find(s => s.id === receipt.id)!.artificerFocus!.armorId, identity);
   const exported = await req(`/characters/${id}/export`); assert.equal(exported.status, 200);
-  const imported = await req('/characters/import', 'POST', await exported.json()); assert.equal(imported.status, 201, await imported.clone().text()); const copy = await imported.json(); ids.push(copy.id); assert.deepEqual(armor(copy), armor(c));
+  const imported = await req('/characters/import', 'POST', await exported.json()); await assertHttpStatus(imported, 201); const copy = await imported.json(); ids.push(copy.id); assert.deepEqual(armor(copy), armor(c));
   console.log('PASS Arcane Armor API: worn suit/smith tools, light/heavy armor, AC/speed, worn spell/ritual focus, helmet bonus action, don/doff continuity, another suit/death expiry, level gates, rollback/replay, rest and import');
 } finally {for (const id of ids) await req(`/characters/${id}`, 'DELETE');}

@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """Ordinary visible save targets in fog, without a 03 sight source."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -66,9 +66,11 @@ try:
     id=fog_fixture();page=browser.new_page(viewport={'width':width,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     hold=page.get_by_test_id('combat-action-spell:hold-person');panel=hold
     if mode=='advanced':
-     ready(hold.get_by_test_id('action-details')).click();panel=page.get_by_role('dialog');ready(panel.get_by_label('Choose spell slot' if en else '选择法术位',exact=True)).select_option('regular:2')
-    else:ready(hold.get_by_test_id('quick-slot')).select_option('regular:2')
-    button=panel.get_by_test_id('cast-action' if mode=='advanced' else 'quick-cast')
+     page.get_by_test_id('inspect-action-'+('spell:hold-person')).click()
+     panel=page.get_by_test_id('combat-inspector')
+     panel.get_by_test_id('inspector-use').click()
+    ready(panel.get_by_test_id('quick-slot')).select_option('regular:2')
+    button=panel.get_by_test_id('quick-cast')
     if mode=='twin':
      ready(panel.get_by_test_id('cast-metamagic')).select_option('twinned');controls=panel.get_by_test_id('twin-target-controls')
      for i,name in enumerate(['First','Second']):ready(controls.get_by_label(('Twin target ' if en else '孪生目标 ')+str(i+1),exact=True)).fill(name)
@@ -85,7 +87,9 @@ try:
     assert len(session['targets'])==(2 if mode=='twin' else 1)
     for target in session['targets']:assert target['surgeVisual']['targetInvisible']==False;assert target['surgeVisual']['target']==target['name'];assert target['surgeVisual']['fog'][0]['relation']=='clear'
     assert used(id)==(2 if mode=='twin' else 0)
-    open_all(page,id,en);ready(page.get_by_test_id('spell-target-visual-evidence').first, interact=False);expect(page.get_by_test_id('spell-target-visual-evidence')).to_have_count(2 if mode=='twin' else 1);overflow(page);assert not errors,errors;page.close();print('PASS case',mode,en,width,flush=True)
+    open_all(page,id,en)
+    cast=show_cast_record(page)
+    expect(cast.get_by_test_id('spell-target-visual-evidence')).to_have_count(2 if mode=='twin' else 1);overflow(page);assert not errors,errors;page.close();print('PASS case',mode,en,width,flush=True)
   browser.close()
  print('PASS ordinary fog target UI without 03: inline/advanced/twin x zh/en x 1440/390, required controls, unknown/blocked/other obstruction, atomic casting and saved evidence')
 finally:

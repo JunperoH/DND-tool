@@ -11,7 +11,7 @@ assert ':3001/' not in API and ':5173' not in UI
 artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -52,12 +52,8 @@ try:
         ready(row.get_by_label('学院附伤目标', exact=True)).fill('兽人')
         ready(row.get_by_label('这是自己回合攻击动作中的一击', exact=True)).check()
         ready(row.get_by_label('命中情况', exact=True)).select_option('critical')
-        ready(row.get_by_label('实体骰录入', exact=True)).check()
-        ready(row.get_by_label('实体骰类型', exact=True)).select_option('damage')
-        inputs = row.get_by_role('spinbutton')
-        expect(inputs).to_have_count(3)
-        for index, value in enumerate(['12','3','6']): ready(inputs.nth(index)).fill(value)
-        ready(row.get_by_role('button', name='记录并结算', exact=True)).dblclick()
+        with action_dice(page,[12,3,6],field='manual'):
+            ready(row.get_by_test_id('quick-damage')).dblclick()
         expect(ready(row.get_by_test_id('quick-result'), interact=False)).to_contain_text('21')
         expect(ready(ac, interact=False)).to_contain_text(str(initial_ac + 3))
         expect(ready(row.get_by_test_id('quick-damage'), interact=False)).to_be_disabled()
@@ -115,9 +111,9 @@ try:
         page.goto(f'{UI}/characters/{eloquence}', wait_until='networkidle')
         unsettle = page.get_by_test_id('class-controls-unsettling-words')
         ready(unsettle.get_by_label('Target name', exact=True)).fill('Orc')
-        ready(unsettle.get_by_label('Physical inspiration die (blank to roll)', exact=True)).fill('7')
         ready(unsettle.get_by_role('checkbox')).check()
-        ready(unsettle.get_by_role('button', name='Roll & apply Unsettling Words', exact=True)).dblclick()
+        with action_dice(page,7,field='roll'):
+            ready(unsettle.get_by_role('button', name='Roll & apply Unsettling Words', exact=True)).dblclick()
         effect = page.get_by_test_id('unsettled-target')
         expect(ready(effect, interact=False)).to_contain_text('−7')
         page.reload(wait_until='networkidle')

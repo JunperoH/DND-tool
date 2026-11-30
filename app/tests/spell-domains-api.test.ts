@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -23,7 +24,7 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type:'resolveClassAction',requestId:randomUUID(),expectedRevision:(await read(id)).revision,selection};
   return {record:await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 async function next(id: number) {await action(id,{ability:'next-turn'}); await action(id,{ability:'start-own-turn'});}
 async function create(domain: 'tempest' | 'grave', level = 6) {
   const r = await req('/characters','POST',{name:'Spell domain API',race_id:'human',class_id:'cleric',level:level+3,max_hp:60,current_hp:60,
@@ -32,7 +33,7 @@ async function create(domain: 'tempest' | 'grave', level = 6) {
     _features:['channel-divinity-1-rest',domain==='tempest'?'tempest--channel-divinity-destructive-wrath--lvl2':'grave--channel-divinity-path-to-the-grave--lvl2','font-of-magic','metamagic-1','metamagic-empowered-spell','tcoe2020--sorcerer-metamagic-transmuted-spell'].map(feature_id=>({feature_id,name:feature_id})),
     _rule_choices:['metamagic-empowered-spell','tcoe2020--sorcerer-metamagic-transmuted-spell'].map(option_id=>({choice_id:'choice--core--metamagic--3',owner_type:'class_feature',owner_id:'metamagic-1',class_id:'sorcerer',option_type:'class_feature',option_id,level:3})),
     _spells:[{spell_id:'inflict-wounds',spellcasting_source:'cleric',is_prepared:1},...['thunderwave','chromatic-orb','scorching-ray','ice-knife','fire-bolt'].map(spell_id=>({spell_id,spellcasting_source:'sorcerer',is_prepared:1}))]});
-  assert.equal(r.status,201,await r.clone().text()); const c=await r.json();ids.push(c.id);return c;
+  await assertHttpStatus(r, 201); const c=await r.json();ids.push(c.id);return c;
 }
 async function cast(id: number, spellId: string, extra = {}) {
   return (await action(id,{ability:'cast-spell',spellId,castingClass:spellId==='inflict-wounds'?'cleric':'sorcerer',...(spellId==='fire-bolt'?{}:{pool:'regular',slotLevel:1}),...extra})).record;
@@ -106,7 +107,7 @@ try {
   c=await patch(graveCharacter,{combat_state_json:JSON.stringify(corrupted)});assert.equal(damage(c).grave!.total,30);assert.equal(state(c).classState.cleric.domains.graves[0].status,'resolved');
   for(const path of ['copy','import']) {
     const response=path==='copy'?await req(`/characters/${graveCharacter}/copy`,'POST'):await req('/characters/import','POST',await(await req(`/characters/${graveCharacter}/export`)).json());
-    assert.equal(response.status,201,await response.clone().text());const copy=await response.json();ids.push(copy.id);assert.deepEqual(session(await read(copy.id)),session(c));
+    await assertHttpStatus(response, 201);const copy=await response.json();ids.push(copy.id);assert.deepEqual(session(await read(copy.id)),session(c));
   }
   c=(await action(graveCharacter,{ability:'spell-roll-applied',castId,index:0,damageId,expectedDamageRevision:2})).record;assert.ok(damage(c).applied);
   c=await command(graveCharacter,{type:'longRest'});assert.equal(used(c),0);assert.equal(damage(c).grave!.total,30);

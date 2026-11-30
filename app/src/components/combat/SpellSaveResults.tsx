@@ -8,6 +8,9 @@ import { useState, type ReactNode } from 'react';
 import type { CharacterRecord } from '../../../shared/character-document';
 import type { CharacterAction } from '../../../shared/character-action';
 import { readCombatState } from '../../../shared/combat';
+import { isSpellAreaActive } from '../../../shared/spell-cast-state';
+import { keepRealityBreakOpen } from '../../../shared/spell-reality-break';
+import { nathairControls, nathairDirectionReceipt, nathairMischiefId } from '../../../shared/spell-nathair-mischief';
 import { glyphSaveTarget } from '../../../shared/spell-glyph-state';
 import { spellTargetSaveMode } from '../../../shared/spell-saves';
 import { recordedSpellSaveDamageRule, repeatedSpellSaveIssue, spellSaveDamageGroupSchema, type SpellSaveSession, type SpellTargetSave } from '../../../shared/spell-save-state';
@@ -17,6 +20,9 @@ import { damageStagesForSession } from '../../../shared/spell-roll-rules';
 import { damageLabels } from '../../../shared/combat-rolls';
 import { useCombatResolution } from './useCombatResolution';
 import { SpellSymbolArea } from './SpellSymbolControls';
+import { VoidEscape } from './VoidEscape';
+import { RealityBreakTurn } from './RealityBreakTurn';
+import { NathairMischiefArea } from './NathairMischiefArea';
 import { symbolEventSchema, symbolEvents } from '../../../shared/spell-symbol';
 import { combatButton, combatInput, combatPrimary } from './styles';
 
@@ -36,7 +42,7 @@ function DamageInput({ session, index, save, ...props }: Props & { session: Spel
   const special = !damageRule || damageRule.requiresFinal || (save.result === 'passed' && damageRule.success === 'other');
   const rollSession = readCombatState(props.character.combat_state_json).classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
   const target = session.targets[index];
-  const staged = !!session.cast.glyphRuneType || !!save.prismatic || !!save.symbolEvent || !!rollSession && damageStagesForSession(props.character, rollSession, session).some(stage =>
+  const staged = !!session.cast.glyphRuneType || !!save.prismatic || !!save.symbolEvent || save.trigger === 'break-rift' || !!rollSession && damageStagesForSession(props.character, rollSession, session).some(stage =>
     stage.save?.ability === save.ability && (!save.trigger || !stage.save.trigger || stage.save.trigger === save.trigger));
   const availableRolls = rollSession?.instances.flatMap((entry, i) => entry.damage && (entry.damage.stage || !special) &&
     (!save.prismatic || entry.damage.stage?.prismatic) &&
@@ -115,7 +121,9 @@ function TargetResult({ session, index, ...props }: Props & { session: SpellSave
   const attackPending = twinAttack && !['hit', 'critical'].includes(twinAttack.instances[index]?.outcome);
   const ready = !attackPending && (!session.cast.symbol || !!symbolEvent) && (!triggers.length || !!trigger && triggerConfirmed) &&
     (auto ? result !== 'failed' : result === 'immune' || (result === 'roll' ? validBonus : required.mode === 'normal' || confirmed));
-  const showForm = !(session.glyphEffectEnded && session.cast.glyphRelease?.placement) && (!session.symbolArea || session.symbolArea.phase === 'active') && ((!last && repeatIssue!=='grease-trigger-needed' && repeatIssue!=='grease-position-needed') || (!!last && last.applied && next && !repeatIssue));
+  const areaEnded = ['ravenous-void', 'reality-break'].includes(session.cast.spellId) && repeatIssue === 'area-ended';
+  const glyphEnded = session.glyphEffectEnded && session.cast.glyphRelease?.placement && session.cast.spellId !== nathairMischiefId && !triggers.some(phase => phase.id === 'break-rift');
+  const showForm = !areaEnded && !glyphEnded && (!session.symbolArea || session.symbolArea.phase === 'active') && ((!last && repeatIssue!=='grease-trigger-needed' && repeatIssue!=='grease-position-needed' && repeatIssue !== 'nathair-pulse-needed') || (!!last && last.applied && next && !repeatIssue));
   const quickMode = spellTargetSaveMode(session, index, turn, false, false, houndDisadvantage || majestyDisadvantage);
   const quickVerdict = props.compact && !last && !attackPending && !triggers.length && saveAbilities.length === 1 &&
     quickMode.mode === 'normal' && !quickMode.metamagic;
@@ -132,11 +140,13 @@ function TargetResult({ session, index, ...props }: Props & { session: SpellSave
     {target.surgeVisual&&<p data-testid="spell-target-visual-evidence">{l('施法时已确认云雾区域数：','Fog areas confirmed when cast: ')}{target.surgeVisual.fog.length}</p>}
     {target.surgeSightSourceId&&<p data-testid="spell-target-sight-source">{l('施法时通过浪涌视力看见此隐形目标。','This invisible target was seen using surge sight when the spell was cast.')}</p>}
     <p className="font-semibold">{target.name}{target.metamagic === 'careful' ? ` · ${l('谨慎', 'Careful')}` : target.metamagic === 'heightened' ? ` · ${l('升阶', 'Heightened')}` : ''}</p>
+    {session.cast.spellId === 'reality-break' && <RealityBreakTurn key={target.realityBreak?.id ?? 'initial'} session={session} index={index} {...props} />}
     {last && <div className="space-y-2" data-testid="spell-target-last-save"><p>{l(`第 ${last.number} 次`, `Save ${last.number}`)} · {resultName(last.result)}{last.total !== null ? ` · ${last.total} / DC ${session.profile.dc}` : ''}{last.metamagic === 'careful' ? ` · ${l('自动成功', 'Automatic success')}` : ''}</p>
       {triggerReceipt && <p>{triggerReceipt.label[displayLanguage]} · {zh ? abilityNames[last.ability] : last.ability.toUpperCase()}</p>}
       {triggerReceipt?.count && <p>{l(`成功 ${triggerReceipt.count.passed}/3 · 失败 ${triggerReceipt.count.failed}/3`, `Passed ${triggerReceipt.count.passed}/3 · Failed ${triggerReceipt.count.failed}/3`)}</p>}
       {triggerReceipt?.effect && <p>{triggerReceipt.effect[displayLanguage]}</p>}
       {triggerReceipt?.event && <p>{triggerReceipt.event[displayLanguage]}</p>}
+      {triggerReceipt?.direction && <p>{l('随机移动', 'Random movement')} · d8 = {triggerReceipt.direction.face} · {triggerReceipt.direction.label[displayLanguage]}</p>}
       {triggerReceipt?.rays && <div data-testid="prismatic-rays" className="space-y-1">
         <p>d8 · {triggerReceipt.rays.dice.join(' → ')} · {triggerReceipt.rays.colors.map(color => color[displayLanguage]).join(' + ')}</p>
         {triggerReceipt.rays.effects.map(effect => <p key={effect[1]}>{effect[displayLanguage]}</p>)}
@@ -153,7 +163,7 @@ function TargetResult({ session, index, ...props }: Props & { session: SpellSave
         <label className="block space-y-1"><span>{l('目标效果备注', 'Target effect note')}</span><input className={combatInput} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         {last.prismatic && canRecordDamage && <p>{l('先掷出该目标的光束伤害并登记结果。', 'Roll and record this target’s ray damage first.')}</p>}
         {last.symbolEvent && canRecordDamage && <p>{l('先掷出本次徽记伤害并登记结果。', 'Roll and record the damage for this Symbol event first.')}</p>}
-        <button className={combatButton} data-testid="spell-save-mark-applied" disabled={busy || !!((last.prismatic || last.symbolEvent || session.cast.glyphRuneType) && canRecordDamage)} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'spell-save-applied', castId: session.cast.id, index, saveId: last.id, note }); }}>{l('标记目标卡已处理', 'Mark applied on target sheet')}</button>
+        <button className={combatButton} data-testid="spell-save-mark-applied" disabled={busy || !!((last.prismatic || last.symbolEvent || session.cast.glyphRuneType || last.trigger === 'break-rift') && canRecordDamage)} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'spell-save-applied', castId: session.cast.id, index, saveId: last.id, note }); }}>{l('标记目标卡已处理', 'Mark applied on target sheet')}</button>
       </ResultDetails>}
       {last.applied && <p>{l('已在目标卡处理', 'Applied on target sheet')}</p>}
     </div>}
@@ -163,7 +173,7 @@ function TargetResult({ session, index, ...props }: Props & { session: SpellSave
     {last?.applied && !next && !repeatIssue && <button className={combatButton} disabled={busy} onClick={() => { setNext(true); setDamageOpen(false); setNote(''); }}>{l('目标需要再次豁免', 'Target needs another save')}</button>}
     {last&&repeatIssue==='self-turn-save'&&<p data-testid="spell-save-turn-wait">{l('本人每次回合结束后可再豁免一次；先结束自己的回合。','You may repeat this save once after each of your turns ends. End your own turn first.')}</p>}
     {last&&repeatIssue==='target-ended'&&<p data-testid="spell-save-effect-ended">{l(`${session.cast.name}对该目标的效果已结束。`,`${session.cast.nameEn} has ended for this target.`)}</p>}
-    {(last || session.cast.glyphRelease?.placement)&&repeatIssue==='area-ended'&&<p data-testid="spell-save-effect-ended">{l('法术效果已结束，已有豁免结果仍可结算。','The spell effect has ended. Existing saves can still be settled.')}</p>}
+    {(last || session.cast.glyphRelease?.placement || areaEnded)&&repeatIssue==='area-ended'&&<p data-testid="spell-save-effect-ended">{l('法术效果已结束，已有豁免结果仍可结算。','The spell effect has ended. Existing saves can still be settled.')}</p>}
     {attackPending && <p>{l('先在本次施法掷骰中确认该目标被命中。', 'Confirm this target was hit in the cast rolls first.')}</p>}
     {showForm && quickVerdict && <div className="flex flex-wrap gap-2">
       {(['passed', 'failed'] as const).map(verdict => <button type="button" className={combatButton} key={verdict}
@@ -203,11 +213,16 @@ function TargetResult({ session, index, ...props }: Props & { session: SpellSave
         </> : required.mode !== 'normal' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{l('目标已按上方优势／劣势要求完成豁免', 'The target used the required advantage or disadvantage')}</label>}
       </>}
       <button className={combatPrimary} data-testid="spell-save-submit" disabled={!ready} onClick={(e) => { if (e.detail < 2 && ready) void resolution.run({ ability: 'spell-target-save', castId: session.cast.id, index, number: (last?.number ?? 0) + 1, saveAbility: trigger?.ability ?? saveAbility,
-        ...(trigger ? {trigger: trigger.id, triggerConfirmed} : {}), symbolEvent, result: auto ? 'passed' : result, advantage, disadvantage, bonus: result === 'roll' && !auto ? Number(bonus) : 0, resolvedWithRequiredMode: confirmed }).then((saved) => { if (saved) { setNext(false); setDamageOpen(false); setNote(''); setTriggerId(''); setTriggerConfirmed(false); setSymbolEvent(undefined); } }); }}>{l('结算目标豁免', 'Resolve target save')}</button>
+        ...(trigger ? {trigger: trigger.id, triggerConfirmed} : {}), areaPulse: session.nathairPulse?.number, symbolEvent, result: auto ? 'passed' : result, advantage, disadvantage, bonus: result === 'roll' && !auto ? Number(bonus) : 0, resolvedWithRequiredMode: confirmed }).then((saved) => { if (saved) { setNext(false); setDamageOpen(false); setNote(''); setTriggerId(''); setTriggerConfirmed(false); setSymbolEvent(undefined); } }); }}>{l('结算目标豁免', 'Resolve target save')}</button>
       </fieldset>
     </SaveOptions>}
     {session.cast.spellId==='confusion'&&<ConfusionTurns session={session} index={index} {...props}/>}
-    {target.saves.length > 1 && <details><summary className="min-h-11 cursor-pointer py-3">{l('先前豁免记录', 'Earlier saves')}</summary>{target.saves.slice(0, -1).map((save) => <p key={save.id}>#{save.number} · {resultName(save.result)}{save.damage ? ` · ${save.damage.total}` : ''}{save.note ? ` · ${save.note}` : ''}</p>)}</details>}
+    {session.cast.spellId === 'ravenous-void' && <VoidEscape key={target.voidEscape?.attempt ?? 0} session={session} index={index} {...props} />}
+    {target.saves.length > 1 && <details><summary className="min-h-11 cursor-pointer py-3">{l('先前豁免记录', 'Earlier saves')}</summary>{target.saves.slice(0, -1).map((save) => {
+      const direction = nathairDirectionReceipt(save);
+      return <p key={save.id}>#{save.number} · {resultName(save.result)}{save.damage ? ` · ${save.damage.total}` : ''}
+        {direction && ` · d8 = ${direction.face} · ${direction.label[displayLanguage]}`}{save.note ? ` · ${save.note}` : ''}</p>;
+    })}</details>}
     {resolution.error && <p role="alert">{l('未结算，请检查输入或刷新后重试。', 'Not resolved. Check the input or refresh and retry.')}</p>}
   </div>;
 }
@@ -215,8 +230,16 @@ function SessionResult({ session, damageRolls, ...props }: Props & { session: Sp
   const { character, zh, busy } = props, l = (cn: string, en: string) => zh ? cn : en, resolution = useCombatResolution(character, busy, props.onAction);
   const [name, setName] = useState(''), [eligible, setEligible] = useState(false);
   const symbolPending = !!session.symbolArea && (session.symbolArea.phase !== 'ended' || session.targets.some(target => target.saves.some(save => !save.applied)));
-  const selfArea=readCombatState(character.combat_state_json).classState.sorcerer.surge?.areas?.find(a=>a.cast.id===session.cast.id&&a.cast.spellId==='grease');
-  const targetResults: ReactNode[] = session.targets.map((_, index) => <TargetResult key={index} {...props} session={session} index={index} />);
+  const state = readCombatState(character.combat_state_json);
+  const nathair = nathairControls(session, state);
+  const saveAbility = nathair ? nathair.effect?.ability : session.profile.ability;
+  const selfArea=state.classState.sorcerer.surge?.areas?.find(a=>a.cast.id===session.cast.id&&a.cast.spellId==='grease');
+  const canAddTarget = !nathair && session.cast.spellId !== 'reality-break' && !session.cast.twinTargets && !session.cast.glyphRuneType && !glyphSaveTarget(session.cast) &&
+    !session.glyphEffectEnded && (!session.symbolArea || session.symbolArea.phase === 'active') &&
+    (session.cast.spellId !== 'ravenous-void' || isSpellAreaActive(session, state));
+  const targetResults: ReactNode[] = session.targets.map((target, index) =>
+    (!nathair || target.saves.length || nathair.pulse && target.nathairPulseNumber === nathair.pulse.number) &&
+      <TargetResult key={index} {...props} session={session} index={index} />);
   if (damageRolls) {
     let damageTarget = -1, latestSave = '';
     session.targets.forEach((target, index) => {
@@ -232,7 +255,7 @@ function SessionResult({ session, damageRolls, ...props }: Props & { session: Sp
   return <section className={props.compact ? 'space-y-2 text-sm [overflow-wrap:anywhere]' : 'space-y-3 rounded-md border border-success-edge bg-success-surface p-3 text-sm [overflow-wrap:anywhere]'} data-testid="spell-save-session" data-cast-id={session.cast.id}>
     <SpellSymbolArea session={session} {...props} />
     {session.cast.surgeCasting&&<p data-testid="surge-spell-source">{l(`狂野浪涌：${session.cast.castLevel}环${session.cast.name}，${session.cast.effective.range}；免法术位，禁止超魔。请在自身及其他目标卡落实结果。`,`Wild Magic Surge: level-${session.cast.castLevel} ${session.cast.nameEn}, ${session.cast.effective.range}; no slot or Metamagic. Apply results to yourself and other target sheets.`)}</p>}
-    {props.compact || props.inCastWorkspace ? <h4 className="font-semibold">{l('目标豁免', 'Target saves')} · {zh ? abilityNames[session.profile.ability] : session.profile.ability.toUpperCase()} DC {session.profile.dc}</h4> : <>
+    {props.compact || props.inCastWorkspace ? saveAbility && <h4 className="font-semibold">{l('目标豁免', 'Target saves')} · {zh ? abilityNames[saveAbility] : saveAbility.toUpperCase()} DC {session.profile.dc}</h4> : <>
       <h4 className="font-semibold">{zh ? session.cast.name : session.cast.nameEn} · {l('目标豁免', 'Target saves')}</h4>
       <p className="text-xs text-muted-foreground">{l(`施放于回合 ${session.cast.turn}`, `Cast on turn ${session.cast.turn}`)} · <time dateTime={session.cast.at}>{new Date(session.cast.at).toLocaleTimeString(zh ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time></p>
       <p>{l(`施放环级 ${session.cast.castLevel} · DC ${session.profile.dc}`, `Cast level ${session.cast.castLevel} · DC ${session.profile.dc}`)}{session.cast.pool && ` · ${spellPoolName(session.cast.pool, zh)}`}{session.cast.sorceryPoints > 0 && l(` · 已消耗 ${session.cast.sorceryPoints} 术法点`, ` · ${session.cast.sorceryPoints} sorcery points spent`)}</p>
@@ -240,11 +263,12 @@ function SessionResult({ session, damageRolls, ...props }: Props & { session: Sp
     </>}
     {selfArea&&<GreaseSelfControls character={character} session={session} zh={zh} busy={busy} onAction={props.onAction}/>}
     {selfArea&&selfArea.seconds>0&&!selfArea.ending&&typeof selfArea.selfTargetIndex!=='number'&&<button data-testid="grease-add-self" className={combatButton} disabled={busy||session.targets.length>=40} onClick={()=>void resolution.run({ability:'spell-save-add-target',castId:session.cast.id,name:character.name,selfTarget:true,eligibleTarget:true})}>{l('本人进入区域：添加本人豁免','I entered the area: add my save')}</button>}
+    {nathair && <NathairMischiefArea key={nathair.pulse?.number ?? 0} {...props} castId={session.cast.id} flow={nathair} />}
     {targetResults}
-    <div className="flex flex-wrap gap-x-4">{!session.cast.twinTargets && !session.cast.glyphRuneType && !glyphSaveTarget(session.cast) && !session.glyphEffectEnded && (!session.symbolArea || session.symbolArea.phase === 'active') && <details className="open:basis-full"><summary className="min-h-11 cursor-pointer py-3">{l('添加其他受影响目标', 'Add another affected target')}</summary><div className="space-y-2"><input className={combatInput} aria-label={l('新目标姓名', 'New target name')} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4" checked={eligible} onChange={(e) => setEligible(e.target.checked)} />{l('目标符合本次法术条件，不追加超魔', 'Target is eligible; no additional Metamagic')}</label><button className={combatButton} disabled={busy || !name.trim() || !eligible || session.targets.length >= 40} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'spell-save-add-target', castId: session.cast.id, name: name.trim(), eligibleTarget: true }).then((saved) => { if (saved) { setName(''); setEligible(false); } }); }}>{l('添加目标记录', 'Add target record')}</button></div></details>}
+    <div className="flex flex-wrap gap-x-4">{canAddTarget && <details className="open:basis-full"><summary className="min-h-11 cursor-pointer py-3">{l('添加其他受影响目标', 'Add another affected target')}</summary><div className="space-y-2"><input className={combatInput} aria-label={l('新目标姓名', 'New target name')} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4" checked={eligible} onChange={(e) => setEligible(e.target.checked)} />{l('目标符合本次法术条件，不追加超魔', 'Target is eligible; no additional Metamagic')}</label><button className={combatButton} disabled={busy || !name.trim() || !eligible || session.targets.length >= 40} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'spell-save-add-target', castId: session.cast.id, name: name.trim(), eligibleTarget: true }).then((saved) => { if (saved) { setName(''); setEligible(false); } }); }}>{l('添加目标记录', 'Add target record')}</button></div></details>}
     {!props.compact && !props.inCastWorkspace && <details className="open:basis-full"><summary className="min-h-11 cursor-pointer py-3">{l('本次施法规则', 'Rules for this cast')}</summary><p className="whitespace-pre-wrap">{zh ? session.profile.rules : session.profile.rulesEn}</p></details>}</div>
     {selfArea&&typeof selfArea.selfTargetIndex==='number'&&selfArea.seconds>0&&!selfArea.ending&&<p>{l('区域持续期间保留本人目标记录，用于进入区域或回合结束时的豁免。','Keep your target record while the area lasts for saves on entry or ending your turn there.')}</p>}
-    {!props.compact && <button className={combatButton} disabled={busy || symbolPending || selfConfusionActive(readCombatState(character.combat_state_json),session.cast.id)||!!(selfArea&&typeof selfArea.selfTargetIndex==='number'&&selfArea.seconds>0&&!selfArea.ending)} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'close-spell-saves', castId: session.cast.id, resolvedOrCancelled: true }); }}>{l('关闭本次目标记录', 'Close target record')}</button>}
+    {!props.compact && <button className={combatButton} disabled={busy || symbolPending || nathair?.canClose === false || keepRealityBreakOpen(session, state) || selfConfusionActive(state,session.cast.id)||!!(selfArea&&typeof selfArea.selfTargetIndex==='number'&&selfArea.seconds>0&&!selfArea.ending)} onClick={(e) => { if (e.detail < 2) void resolution.run({ ability: 'close-spell-saves', castId: session.cast.id, resolvedOrCancelled: true }); }}>{l('关闭本次目标记录', 'Close target record')}</button>}
     {resolution.error && <p role="alert">{l('未保存，请刷新后重试。', 'Not saved; refresh and retry.')}</p>}
   </section>;
 }

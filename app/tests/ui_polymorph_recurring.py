@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -55,7 +55,10 @@ try:
     id=cycling();page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
     ready(page.get_by_test_id('hp-amount')).fill('2');click(page,page.get_by_test_id('take-damage'));expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('1')
     click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));click(page,page.get_by_role('button',name='Start my turn' if en else '我的回合开始',exact=True));expect(ready(page.get_by_test_id('hp-current'), interact=False)).to_have_text('3');assert record(id)['current_hp']==21
-    source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];panel=page.get_by_test_id('surge-controls');ready(panel.get_by_test_id('surge-record')).select_option(source);ready(panel.get_by_test_id('surge-percent')).fill('41' if ending=='damage' else '42');click(page,panel.get_by_test_id('surge-roll'));click(page,panel.get_by_test_id('surge-effect'))
+    source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];panel=page.get_by_test_id('surge-controls');ready(panel.get_by_test_id('surge-record')).select_option(source)
+    with action_dice(page,[41 if ending=='damage' else 42]):
+     click(page,panel.get_by_test_id('surge-roll'))
+    click(page,panel.get_by_test_id('surge-effect'))
     assert state(id)['classState']['sorcerer']['surge']['plant']['active']
     if ending=='damage':
      modifiers=page.get_by_test_id('damage-modifiers');ready(modifiers.locator(':scope > summary')).click();ready(modifiers.get_by_label('Damage type' if en else '伤害类型',exact=True)).select_option('fire');ready(page.get_by_test_id('hp-amount')).fill('1')

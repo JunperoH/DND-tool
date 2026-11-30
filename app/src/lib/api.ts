@@ -122,6 +122,7 @@ export interface SubraceSummary {
   name_en: string;
   name_zh: string | null;
   ability_bonuses_json: string | null;
+  ancestry_overrides_json?: string | null;
   traits_json: string | null;
   choices?: RuleChoiceSummary[];
   traits?: RaceTraitSummary[];
@@ -290,6 +291,7 @@ export interface BackgroundSummary {
   tool_prof_desc_zh: string | null;
   language_count: number;
   equipment_json: string | null;
+  equipment_options_json?: string | null;
   feature_name_en: string | null;
   feature_name_zh: string | null;
   feature_desc_en: string | null;
@@ -594,11 +596,12 @@ export const api = {
   },
 
   // Spells
-  getSpells: async (params?: { level?: number; class?: string; subclass?: string }) => {
+  getSpells: async (params?: { level?: number; class?: string; subclass?: string; background?: string }) => {
     const qs = new URLSearchParams();
     if (params?.level !== undefined) qs.set('level', String(params.level));
     if (params?.class) qs.set('class', params.class);
     if (params?.subclass) qs.set('subclass', params.subclass);
+    if (params?.background) qs.set('background', params.background);
     const q = qs.toString();
     return filterRuleEntities(
       await get<SpellSummary[]>(`/spells${q ? '?' + q : ''}`),

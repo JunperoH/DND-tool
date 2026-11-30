@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, close_cast_record, show_cast_record
 """Inline target marking and transfer, using isolated actors in both languages."""
 import json
 import os
@@ -14,7 +14,7 @@ artifacts = Path(os.environ.get('TEMP', '.')) / 'dnd-combat-acceptance'
 artifacts.mkdir(parents=True, exist_ok=True)
 
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -78,11 +78,13 @@ try:
             expect(row.get_by_test_id('quick-damage')).to_have_count(0)
             before = record(id)
             ready(row.get_by_test_id('quick-cast-cantrip')).dblclick()
-            first = row.get_by_test_id('spell-roll-instance-0')
+            workspace=page.get_by_test_id('spell-cast-dialog')
+            first = workspace.get_by_test_id('spell-roll-instance-0')
             expect(ready(first, interact=False)).to_be_visible()
             assert record(id)['revision'] == before['revision'] + 1
             assert record(id)['pact_slots_used'] == before['pact_slots_used']
             cast_id = combat(id)['classState']['spellRolls'][-1]['cast']['id']
+            close_cast_record(page)
             # The actual editor changes only future casts.
             ready(row.get_by_role('button',name=l('编辑预设','Edit preset'),exact=True)).click()
             healing_critical = page.get_by_role('dialog').locator('fieldset').nth(2).get_by_label(l('暴击时增加骰子','Double dice on a critical'),exact=True)
@@ -90,22 +92,18 @@ try:
             ready(page.get_by_test_id('preset-name')).fill('Edited future combo')
             ready(page.get_by_test_id('save-dice-preset')).click()
             expect(page.get_by_role('dialog')).to_have_count(0)
-            expect(ready(row.get_by_test_id('spell-cast-preset'), interact=False)).to_contain_text('Frozen combo')
-            ready(first.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+            show_cast_record(page)
+            expect(workspace.get_by_test_id('spell-cast-preset')).to_contain_text('Frozen combo')
             ready(first.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Guard')
-            ready(first.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True)).fill('20')
-            ready(first.get_by_test_id('spell-roll-attack')).click()
+            with action_dice(page,[20]):
+                first.get_by_test_id('spell-roll-attack').click()
             expect(ready(first.get_by_test_id('spell-mark-damage'), interact=False)).to_contain_text('2d6')
-            page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
-            ready(first.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
-            ready(first.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True)).fill('2,3')
-            ready(first.get_by_role('textbox',name=l('诅咒原始骰点','Raw Hex dice'),exact=True)).fill('4,5')
-            ready(first.get_by_role('textbox',name=l('预设原始骰点','Raw preset dice')+' · Cold rider',exact=True)).fill('2,3')
-            ready(first.get_by_role('textbox',name=l('预设原始骰点','Raw preset dice')+' · Healing',exact=True)).fill('4')
+            page.reload(wait_until='networkidle');show_cast_record(page)
             expect(ready(first.get_by_test_id('spell-roll-damage'), interact=False)).to_be_disabled()
             ready(first.get_by_label(l('本次所选条件成立，独立资源已按规则处理','Selected conditions apply and separate resources have been handled'),exact=True)).check()
             before = record(id)
-            ready(first.get_by_test_id('spell-roll-damage')).dblclick()
+            with action_fields(page,{('rolls',):[[2,3],[4,5]],('presetRolls',):[[2,3],[],[4]]}):
+                first.get_by_test_id('spell-roll-damage').dblclick()
             expect(ready(first.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('27')
             expect(ready(first.get_by_test_id('spell-preset-healing'), interact=False)).to_contain_text('5')
             assert record(id)['revision'] == before['revision'] + 1
@@ -113,19 +111,18 @@ try:
             ready(first.get_by_label(l('治疗目标','Healing target'),exact=True)).fill('Ally')
             ready(first.get_by_role('button',name=l('治疗已在目标卡处理','Healing applied on target sheet'),exact=True)).click()
             expect(ready(first.get_by_test_id('spell-preset-healing'), interact=False)).to_contain_text('Ally')
-            second = row.get_by_test_id('spell-roll-instance-1')
-            ready(second.get_by_label(l('录入实体骰','Enter physical dice'),exact=True)).check()
+            second = workspace.get_by_test_id('spell-roll-instance-1')
             ready(second.get_by_label(l('攻击目标','Attack target'),exact=True)).fill('Other')
-            ready(second.get_by_role('textbox',name=l('命中原始骰点','Raw attack dice'),exact=True)).fill('12')
-            ready(second.get_by_test_id('spell-roll-attack')).click()
+            with action_dice(page,[12]):
+                second.get_by_test_id('spell-roll-attack').click()
             ready(second.get_by_test_id('spell-outcome-hit')).click()
             ready(second.get_by_role('checkbox',name='Cold rider',exact=False)).uncheck()
             ready(second.get_by_role('checkbox',name='Healing',exact=False)).uncheck()
-            ready(second.get_by_role('textbox',name=l('伤害原始骰点','Raw damage dice'),exact=True)).fill('4')
-            ready(second.get_by_test_id('spell-roll-damage')).click()
+            with action_dice(page,[[4]]):
+                second.get_by_test_id('spell-roll-damage').click()
             expect(ready(second.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('7')
             assert second.get_by_test_id('spell-mark-damage').count() == 0
-            page.reload(wait_until='networkidle');ready(page.get_by_role('button',name=l('全部','All'),exact=True)).click()
+            page.reload(wait_until='networkidle');show_cast_record(page)
             expect(ready(first.get_by_test_id('spell-preset-healing'), interact=False)).to_contain_text('Ally')
             assert combat(id)['classState']['spellRolls'][-1]['cast']['id'] == cast_id
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

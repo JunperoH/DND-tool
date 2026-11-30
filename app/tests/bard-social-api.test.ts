@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { SILVER_TONGUE, UNIVERSAL_SPEECH, WORDS_OF_TERROR, MANTLE_OF_WHISPERS, SHADOW_LORE } from '../shared/bard-social.js';
 import { readCombatState } from '../shared/combat.js';
@@ -14,7 +15,7 @@ async function action(id: number, selection: ClassCombatSelection, status = 200)
   const before = await read(id);
   const command = { type: 'resolveClassAction', selection, requestId: crypto.randomUUID(), expectedRevision: before.revision };
   const response = await req(`/characters/${id}/actions`, 'POST', command);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) {
     const after = await read(id);
     for (const field of ['revision', 'combat_state_json', 'feature_resources_json', 'current_hp']) assert.equal(after[field], before[field]);
@@ -27,7 +28,7 @@ async function create(classId: string, level: number, features: string[]) {
     spell_slots_total_json: '[4,3,3]', spell_slots_used_json: '[0,0,0]',
     _classes: [{ class_id: classId, level }], _features: features.map((feature_id) => ({ feature_id, name: feature_id })),
     _inventory: [{ equipment_id: 'quarterstaff', quantity: 1 }] });
-  assert.equal(response.status, 201, await response.clone().text());
+  await assertHttpStatus(response, 201);
   const character = await response.json(); ids.push(character.id); return character.id as number;
 }
 
@@ -37,7 +38,7 @@ const social = (record: { combat_state_json: string }) => bardState(record).soci
 async function runtime(id: number, body: unknown, status = 200) {
   const before = await read(id);
   const response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, status, await response.clone().text());
+  await assertHttpStatus(response, status);
   if (status !== 200) { const after = await read(id); for (const field of ['revision', 'combat_state_json', 'feature_resources_json', 'current_hp']) assert.equal(after[field], before[field]); }
   return response.json();
 }

@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import { trackedCreationBody } from './tracked-api-fixture.js';
 import { HELM_AWARENESS } from '../shared/infusion-attunement.js';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state
 const strip = (c: Awaited<ReturnType<typeof read>>) => {delete c.derived?.snapshot?.generatedAt; return c;};
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), response = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(response.status, expected, await response.clone().text());
+  await assertHttpStatus(response, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before);
   return response.json();
 }
@@ -19,14 +20,14 @@ async function action(id: number, selection: unknown, expected = 200) {
   const body = {type: 'resolveClassAction', requestId: randomUUID(), expectedRevision: (await read(id)).revision, selection};
   return {record: await command(id, body, expected), body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); assert.equal(r.status, 200, await r.clone().text()); return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body); await assertHttpStatus(r, 200); return r.json();}
 try {
   const response = await req('/characters', 'POST', {name:'Initiative API', race_id:'human', class_id:'artificer', level:12, max_hp:80, current_hp:80,
     ability_scores_json:'{"str":13,"dex":14,"con":14,"int":18,"wis":13,"cha":13}',
     _classes:[{class_id:'artificer', level:10}, {class_id:'warlock', level:2}],
     _features:['artificer--infuse-item--lvl2','artificer--magic-item-adept--lvl10','artificer--flash-of-genius--lvl7','tcoe2020--artificer-infusion-helm-of-awareness'].map(feature_id=>({feature_id,name:feature_id})),
     _spells:[{spell_id:'hex',spellcasting_source:'warlock'}], _inventory:[{custom_name:'Helmet',quantity:2,is_equipped:1}]});
-  assert.equal(response.status,201,await response.clone().text()); let c=await response.json(); const id=c.id; ids.push(id);
+  await assertHttpStatus(response, 201); let c=await response.json(); const id=c.id; ids.push(id);
   c=await command(id,{type:'longRest'});
   const infuse={ability:'infuse-item',kind:HELM_AWARENESS,itemKey:c.inventory[0].instance_id,restId:state(c).classState.artificer.infusions.restId,helmetConfirmed:true,nonmagical:true,touched:true,attuneNow:true,otherAttunedItems:['Ring','Wand','Amulet']};
   await action(id,{...infuse,helmetConfirmed:false},400); await action(id,{...infuse,otherAttunedItems:['Ring','Wand','Amulet','Staff']},400);
@@ -62,7 +63,7 @@ try {
   const check=state(c).classState.concentrationChecks[0];
   await action(id,{ability:'roll-concentration-save',checkId:check.id,rolls:[1],genius:true},400);
   c=(await action(id,{ability:'roll-concentration-save',checkId:check.id,rolls:[20]})).record; assert.equal(state(c).concentrationCastId,cast);
-  const exported=await req('/characters/import','POST',await(await req(`/characters/${id}/export`)).json()); assert.equal(exported.status,201,await exported.clone().text()); const copy=(await exported.json()).id; ids.push(copy);
+  const exported=await req('/characters/import','POST',await(await req(`/characters/${id}/export`)).json()); await assertHttpStatus(exported, 201); const copy=(await exported.json()).id; ids.push(copy);
   assert.deepEqual(state(await read(copy)).initiative,state(c).initiative);
   c=(await action(id,{ability:'next-turn'})).record; assert.equal(state(c).initiative!.encounters[0].surprise,'active');
   c=(await action(id,{ability:'start-own-turn'})).record; assert.ok(state(c).classState.reactionUsed); await action(id,{ability:'start-attack-action'},400);
@@ -75,7 +76,7 @@ try {
   const invalid=await req(`/characters/${id}`,'PUT',{_classes:[{class_id:'artificer',level:9},{class_id:'warlock',level:3}]}); assert.equal(invalid.status,400);
   // Feral Instinct can escape surprise only by entering Rage first on its own first turn.
   const barbarianResponse=await req('/characters','POST',{name:'Feral initiative',race_id:'human',class_id:'barbarian',level:7,max_hp:60,current_hp:60,_classes:[{class_id:'barbarian',level:7}],_features:['rage','feral-instinct'].map(feature_id=>({feature_id,name:feature_id}))});
-  assert.equal(barbarianResponse.status,201,await barbarianResponse.clone().text()); const barbarian=(await barbarianResponse.json()).id; ids.push(barbarian);
+  await assertHttpStatus(barbarianResponse, 201); const barbarian=(await barbarianResponse.json()).id; ids.push(barbarian);
   await action(barbarian,input); await action(barbarian,{ability:'rage'},400); await action(barbarian,{ability:'start-own-turn'}); await action(barbarian,{ability:'start-attack-action'},400);
   const raging=(await action(barbarian,{ability:'rage'})).record; assert.equal(state(raging).initiative!.encounters[0].surprise,'ended'); assert.ok(state(raging).classState.effects.rage);
   console.log('PASS Initiative API: helmet physical stack/capacity, dice validation and replay/stale rollback, frozen surprise across equipment/forgery/reload/import, concentration and reaction gates, first turn release/rest/death close, multiclass prerequisites, Feral Instinct first-turn Rage');

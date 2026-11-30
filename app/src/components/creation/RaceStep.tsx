@@ -21,6 +21,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { ruleSourceLabel } from '@/lib/source-labels';
 import { raceRequiresSubrace } from '@/lib/racial';
+import { selectedAncestrySize, subraceOverrides } from '@/engine/ancestry';
+import { choiceOptionsForSelections } from '@/engine/choice-conditions';
 import {
   Select,
   SelectContent,
@@ -201,6 +203,7 @@ function formatTraits(
   /** Optional API-fetched trait ID → name_zh cache (for selected race detail) */
   nameCache: Record<string, string>,
   isZh: boolean,
+  excluded: readonly string[] = [],
 ): string[] {
   if (!raw) return [];
   try {
@@ -208,11 +211,12 @@ function formatTraits(
     if (!Array.isArray(traits)) return [];
     return traits.map((t: unknown) => {
       if (typeof t === 'string') {
-        return nameCache?.[t] ?? readableTraitName(t, null, null, isZh);
+        return excluded.includes(t) ? null : nameCache?.[t] ?? readableTraitName(t, null, null, isZh);
       }
       if (typeof t === 'object' && t !== null) {
         const obj = t as Record<string, unknown>;
         const id = obj.id as string | undefined;
+        if (id && excluded.includes(id)) return null;
         return (id ? nameCache?.[id] : null)
           ?? (id
             ? readableTraitName(
@@ -229,7 +233,7 @@ function formatTraits(
           ?? (isZh ? '未知特性' : 'Unknown trait');
       }
       return String(t);
-    });
+    }).filter((trait): trait is string => trait !== null);
   } catch {
     return [];
   }
@@ -400,6 +404,20 @@ export default function RaceStep() {
   const currentChoiceResult = choiceLoadResult?.key === raceChoiceKey
     ? choiceLoadResult
     : null;
+  const choiceGroups = useMemo(() => (currentChoiceResult?.groups ?? []).flatMap(group => {
+    const options = choiceOptionsForSelections(group.options, group.conditionJson, featureChoices);
+    return options === null ? [] : [{ ...group, options }];
+  }), [currentChoiceResult, featureChoices]);
+  useEffect(() => {
+    for (const group of currentChoiceResult?.groups ?? []) {
+      if (!group.conditionJson) continue;
+      const active = choiceGroups.find(choice => choice.choiceId === group.choiceId);
+      const selected = featureChoices[group.choiceId] ?? [];
+      if (selected.some(pick => !active?.options.some(option => option.option_id === pick.id))) {
+        clearFeatureGroup(group.choiceId);
+      }
+    }
+  }, [choiceGroups, clearFeatureGroup, currentChoiceResult, featureChoices]);
   const raceChoiceLoading = Boolean(raceDetail) && currentChoiceResult === null;
   const selectedRace = races.find((race) => race.id === raceId);
   const hasSelectedRace = Boolean(selectedRace);
@@ -431,8 +449,11 @@ export default function RaceStep() {
   const choicesComplete = Boolean(
     currentChoiceResult
     && currentChoiceResult.error === null
-    && currentChoiceResult.groups.every((group) =>
-      (featureChoices[group.choiceId] ?? []).length === group.maxPicks),
+    && choiceGroups.every((group) => {
+      const picks = featureChoices[group.choiceId] ?? [];
+      return picks.length === group.maxPicks
+        && picks.every(pick => group.options.some(option => option.option_id === pick.id && option.option_type === pick.optionType));
+    }),
   );
 
   const stepValidation = useMemo(() => {
@@ -493,9 +514,11 @@ export default function RaceStep() {
     );
   }
 
+  const replacement = subraceOverrides(selectedSubrace);
+  const selectedSize = raceDetail ? selectedAncestrySize(raceDetail, featureChoices) : selectedRace?.size ?? '';
   const selectedBonuses = selectedRace
     ? [
-        ...formatAbilityBonuses(selectedRace.ability_bonuses_json, isZh),
+        ...formatAbilityBonuses(replacement.replaceAbilityBonuses ? null : selectedRace.ability_bonuses_json, isZh),
         ...formatAbilityBonuses(selectedSubrace?.ability_bonuses_json ?? null, isZh),
       ]
     : [];
@@ -504,7 +527,7 @@ export default function RaceStep() {
     : [];
   const selectedTraits = selectedRace
     ? [...new Set([
-        ...formatTraits(selectedRace.traits_json, traitNameCache, isZh),
+        ...formatTraits(selectedRace.traits_json, traitNameCache, isZh, replacement.replaceTraits),
         ...formatTraits(selectedSubrace?.traits_json ?? null, traitNameCache, isZh),
       ])]
     : [];
@@ -635,7 +658,7 @@ export default function RaceStep() {
               <div className="rounded-lg border border-border/70 bg-background/40 p-3">
                 <p className="text-xs text-muted-foreground">{tx("体型")}</p>
                 <p className="mt-1 font-semibold">
-                  {tx(SIZE_ZH[selectedRace.size] ?? selectedRace.size)}
+                  {tx(SIZE_ZH[selectedSize] ?? selectedSize)}
                 </p>
               </div>
               <div className="col-span-2 rounded-lg border border-border/70 bg-background/40 p-3">
@@ -718,13 +741,13 @@ export default function RaceStep() {
         </div>
       )}
 
-      {(currentChoiceResult?.groups.length ?? 0) > 0 && (
+      {choiceGroups.length > 0 && (
         <div className="space-y-4">
           <div>
             <h3 className="text-lg font-medium">{tx("种族规则选择")}</h3>
             <p className="text-sm text-muted-foreground">{tx("以下候选项直接来自 PHB 2014 规则数据库")}</p>
           </div>
-          {currentChoiceResult!.groups.map((group) => {
+          {choiceGroups.map((group) => {
             const selected = featureChoices[group.choiceId] ?? [];
             return (
               <Card key={group.choiceId}>

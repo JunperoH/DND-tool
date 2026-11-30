@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DRUID_FEATURES } from '../shared/wild-shape-forms.js';
@@ -6,16 +7,16 @@ const ids: number[] = [];
 const req = (path: string, method = 'GET', body?: unknown, revision?: number) => fetch(base + path, {method, headers: {'Content-Type': 'application/json', ...(revision ? {'If-Match': String(revision)} : {})}, body: body === undefined ? undefined : JSON.stringify(body)});
 const read = async (id: number) => (await req(`/characters/${id}`)).json();
 const pools = (r: {hit_dice_pools_json: string}) => JSON.parse(r.hit_dice_pools_json);
-async function put(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body, (await read(id)).revision); assert.equal(r.status, 200, await r.clone().text()); return read(id);}
+async function put(id: number, body: unknown) {const r = await req(`/characters/${id}`, 'PUT', body, (await read(id)).revision); await assertHttpStatus(r, 200); return read(id);}
 async function action(id: number, body: unknown, status = 200) {
-  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); assert.equal(r.status, status, await r.clone().text());
+  const before = await read(id), r = await req(`/characters/${id}/actions`, 'POST', body); await assertHttpStatus(r, status);
   if (status !== 200) {const after = await read(id); for (const key of ['revision', 'current_hp', 'hit_dice_used', 'hit_dice_pools_json', 'combat_state_json']) assert.equal(after[key], before[key], key);}
   return r.json();
 }
 async function create(extra: Record<string, unknown> = {}) {
   const r = await req('/characters', 'POST', {name: 'Hit Dice continuity acceptance', class_id: 'fighter', race_id: 'human', level: 17, max_hp: 100, current_hp: 1,
     ability_scores_json: '{"str":13,"dex":14,"con":14,"int":14,"wis":14,"cha":14}', _classes: [{class_id: 'fighter', level: 17}], ...extra});
-  assert.equal(r.status, 201, await r.clone().text()); const id = (await r.json()).id as number; ids.push(id); return id;
+  await assertHttpStatus(r, 201); const id = (await r.json()).id as number; ids.push(id); return id;
 }
 const classes = (...rows: [string, number][]) => ({class_id: rows[0][0], level: rows.reduce((s, [, n]) => s + n, 0), _classes: rows.map(([class_id, level]) => ({class_id, level}))});
 try {
@@ -26,7 +27,7 @@ try {
   await action(id, {type: 'spendHitDie', classId: 'fighter', roll: 1}, 400);
   await put(id, {hit_dice_pools_json: lowered.hit_dice_pools_json});
   const copyResponse = await req(`/characters/${id}/copy`, 'POST'); assert.equal(copyResponse.status, 201); const copy = (await copyResponse.json()).id; ids.push(copy);
-  const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported); assert.equal(imported.status, 201, await imported.clone().text()); const portable = (await imported.json()).id; ids.push(portable);
+  const exported = await (await req(`/characters/${id}/export`)).json(), imported = await req('/characters/import', 'POST', exported); await assertHttpStatus(imported, 201); const portable = (await imported.json()).id; ids.push(portable);
   for (const other of [copy, portable]) {const restored = await put(other, classes(['fighter', 17])); assert.equal(pools(restored).fighter.used, 15); assert.equal(restored.hit_dice_used, 15);}
   const mixed = await put(id, classes(['fighter', 1], ['wizard', 1])); assert.equal(pools(mixed).fighter.used, 15); assert.equal(pools(mixed).wizard.used, 0);
   const spend = {type: 'spendHitDie', classId: 'wizard', roll: 4, requestId: randomUUID(), expectedRevision: mixed.revision};
@@ -65,7 +66,7 @@ try {
   // Concurrent replay must be recognized before rejecting an older derived snapshot.
   const repeated = {type: 'longRest', recoverHitDice: {fighter: 1}, requestId: randomUUID(), expectedRevision: afterForm.revision};
   const responses = await Promise.all(Array.from({length: 4}, () => req(`/characters/${druid}/actions`, 'POST', repeated)));
-  for (const response of responses) assert.equal(response.status, 200, await response.clone().text());
+  for (const response of responses) await assertHttpStatus(response, 200);
   const once = await read(druid); assert.equal(once.revision, afterForm.revision + 1); assert.equal(once.hit_dice_used, 13);
   console.log('PASS Hit Dice API: actual spending, level/multiclass changes, removal and restoration, empty legacy pools, partial allocation, copy/import, history, exact recovery, replay and stale/invalid rollback');
 } finally {for (const id of ids) await req(`/characters/${id}`, 'DELETE');}

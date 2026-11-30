@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -53,12 +53,14 @@ try:
    action(id,{'ability':'wild-magic-surge','castId':cast_id,'reason':'check','dmRequires':True,'roll':1});source=state(id)['classState']['sorcerer']['surge']['records'][0]['id'];action(id,{'ability':'wild-surge-roll','id':source,'rolls':[87 if en else 88]})
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   form=page.get_by_test_id('flight-choice');expect(ready(form.get_by_test_id('flight-create'), interact=False)).to_be_disabled();ready(form.get_by_test_id('flight-add')).click();candidate=form.get_by_test_id('flight-candidate').nth(1);ready(candidate.get_by_role('textbox')).fill('Companion');ready(candidate.get_by_role('spinbutton')).fill('60');ready(form.get_by_test_id('flight-roll')).fill('1');ready(form.get_by_test_id('flight-confirm')).check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(form.get_by_test_id('flight-create')).click()
+   form=page.get_by_test_id('flight-choice');expect(ready(form.get_by_test_id('flight-create'), interact=False)).to_be_disabled();ready(form.get_by_test_id('flight-add')).click();candidate=form.get_by_test_id('flight-candidate').nth(1);ready(candidate.get_by_role('textbox')).fill('Companion');ready(candidate.get_by_role('spinbutton')).fill('60');ready(form.get_by_test_id('flight-confirm')).check()
+   with action_dice(page,1,field='targetRoll',selection_key='flight'), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    ready(form.get_by_test_id('flight-create')).click()
    assert response.value.status==200,response.value.text();panel=page.get_by_test_id('flight-record');expect(ready(panel, interact=False)).to_contain_text('600');open_all(page,id,en);overflow(page)
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('flight-time')).click()
-   assert response.value.status==200,response.value.text();ready(panel.get_by_test_id('flight-outcome')).select_option('fall');ready(panel.get_by_test_id('flight-distance')).fill('20');ready(panel.get_by_test_id('flight-dice')).fill('3,4');ready(panel.get_by_test_id('flight-note')).fill('Bridge ground');ready(panel.get_by_test_id('flight-land-confirm')).check()
-   with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(panel.get_by_test_id('flight-land')).click()
+   assert response.value.status==200,response.value.text();ready(panel.get_by_test_id('flight-outcome')).select_option('fall');ready(panel.get_by_test_id('flight-distance')).fill('20');ready(panel.get_by_test_id('flight-note')).fill('Bridge ground');ready(panel.get_by_test_id('flight-land-confirm')).check()
+   with action_dice(page,[3,4]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:
+    ready(panel.get_by_test_id('flight-land')).click()
    assert response.value.status==200,response.value.text();open_all(page,id,en);expect(ready(panel.get_by_test_id('flight-landed'), interact=False)).to_contain_text('7');assert record(id)['current_hp']==93;assert not errors,errors;overflow(page);panel.screenshot(path=str(artifacts/f'flight-{en}.png'));page.close()
   browser.close()
  print('PASS Fly UI: candidates, random target, expiry, falling damage, reload and bilingual layout')

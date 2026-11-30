@@ -53,7 +53,7 @@ try:
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
    form=page.get_by_test_id('veil-choice');expect(ready(form.get_by_test_id('veil-create'), interact=False)).to_be_disabled();ready(form.get_by_test_id('veil-others')).fill('Ally|30\nEnemy|5');ready(form.get_by_test_id('veil-self')).check();ready(form.get_by_test_id('veil-confirm')).check()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(form.get_by_test_id('veil-create')).click()
-   assert response.value.status==200,response.value.text();panel=page.get_by_test_id('veil-record');expect(panel.get_by_test_id('veil-target')).to_have_count(3);open_all(page,id,en);ally=panel.get_by_test_id('veil-target').nth(1)
+   assert response.value.status==200,response.value.text();panel=page.get_by_test_id('veil-record');expect(ready(panel, interact=False)).to_be_visible();expect(panel.get_by_test_id('veil-target')).to_have_count(3);open_all(page,id,en);ally=panel.get_by_test_id('veil-target').nth(1)
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(ally.get_by_test_id('veil-sync')).click()
    assert response.value.status==200,response.value.text()
    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST') as response:ready(ally.get_by_test_id('veil-end-attack')).click()

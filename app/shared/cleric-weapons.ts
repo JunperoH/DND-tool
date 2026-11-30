@@ -7,6 +7,7 @@ export const DIVINE_STRIKE = 'divine-strike';
 type StrikeType = NonNullable<NonNullable<DicePreset['weaponOptions']>['divineStrike']>['damageType'];
 export const divineStrikeDomains: ReadonlyArray<{ featureId: string; name: string; nameEn: string; types: readonly StrikeType[] }> = [
   { featureId: DIVINE_STRIKE, name: '生命', nameEn: 'Life', types: ['radiant'] },
+  { featureId: 'death--divine-strike--lvl8', name: '死亡', nameEn: 'Death', types: ['necrotic'] },
   { featureId: 'nature--divine-strike--lvl8', name: '自然', nameEn: 'Nature', types: ['cold', 'fire', 'lightning'] },
   { featureId: 'tempest--divine-strike--lvl8', name: '风暴', nameEn: 'Tempest', types: ['thunder'] },
   { featureId: 'trickery--divine-strike--lvl8', name: '诡术', nameEn: 'Trickery', types: ['poison'] },

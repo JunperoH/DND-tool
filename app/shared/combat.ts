@@ -44,7 +44,7 @@ export { ABILITIES, DAMAGE_TYPES, dicePartSchema } from './dice-state.js';
 const id = z.string().min(1).max(160);
 const bonus = z.number().int().min(-1000).max(1000);
 export const weaponOptionsSchema = z.object({
-  divineStrike: z.object({ featureId: id, damageType: z.enum(['weapon', 'radiant', 'cold', 'fire', 'lightning', 'thunder', 'poison', 'psychic']) }).optional(),
+  divineStrike: z.object({ featureId: id, damageType: z.enum(['weapon', 'radiant', 'cold', 'fire', 'lightning', 'thunder', 'poison', 'psychic', 'necrotic']) }).optional(),
   grip: z.enum(['one', 'two']).optional(),
   offhand: z.object({ otherWeaponId: z.string().min(1).max(160) }).optional(),
   delivery: z.enum(['melee', 'ranged']).optional(), ability: z.enum(['str', 'dex', 'int']).optional(),

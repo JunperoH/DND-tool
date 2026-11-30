@@ -1,3 +1,4 @@
+import { assertHttpStatus } from './http-test-response.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readCombatState } from '../shared/combat.js';
@@ -11,7 +12,7 @@ const state = (c: {combat_state_json: string}) => readCombatState(c.combat_state
 const strip = (c: Awaited<ReturnType<typeof read>>) => { delete c.derived?.snapshot?.generatedAt; return c; };
 async function command(id: number, body: unknown, expected = 200) {
   const before = strip(await read(id)), r = await req(`/characters/${id}/actions`, 'POST', body);
-  assert.equal(r.status, expected, await r.clone().text());
+  await assertHttpStatus(r, expected);
   if (expected !== 200) assert.deepEqual(strip(await read(id)), before, 'failed transaction preserves all fields');
   return r.json();
 }
@@ -20,12 +21,12 @@ async function action(id: number, extra = {}, expected = 200) {
     selection:{ability:'dark-ones-blessing',target:'Orc A',reducedHostileCreatureToZero:true,temporaryHp:'replace',...extra}};
   return {record: await command(id,body,expected),body};
 }
-async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`,'PUT',body);assert.equal(r.status,200,await r.clone().text());return r.json();}
+async function patch(id: number, body: unknown) {const r = await req(`/characters/${id}`,'PUT',body);await assertHttpStatus(r, 200);return r.json();}
 async function create(fid: string, level = 5) {
   const r = await req('/characters','POST',{name:'Warlock blessing API',race_id:'human',class_id:'warlock',level,max_hp:40,current_hp:12,
     ability_scores_json:'{"str":14,"dex":14,"con":14,"int":14,"wis":14,"cha":16}',custom_ability_scores_json:'{"cha":16}',
     _classes:[{class_id:'warlock',subclass_id:'fiend',level}],_features:[{feature_id:fid,name:fid}]});
-  assert.equal(r.status,201,await r.clone().text());const c=await r.json();ids.push(c.id);return c;
+  await assertHttpStatus(r, 201);const c=await r.json();ids.push(c.id);return c;
 }
 try {
   for (const fid of BLESSING_FEATURES) {
@@ -69,7 +70,7 @@ try {
     c=(await action(id)).record;assert.equal(c.temp_hp,25);
     for (const method of ['copy','import']) {
       const r=method==='copy'?await req(`/characters/${id}/copy`,'POST'):await req('/characters/import','POST',await (await req(`/characters/${id}/export`)).json());
-      assert.equal(r.status,201,await r.clone().text());const copied=await r.json();ids.push(copied.id);
+      await assertHttpStatus(r, 201);const copied=await r.json();ids.push(copied.id);
       const reread=await read(copied.id);assert.equal(reread.temp_hp,25);assert.deepEqual(state(reread).classState.events,state(c).classState.events);
     }
     await patch(id,{_features:[]});await action(id,{},400);

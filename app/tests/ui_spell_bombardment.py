@@ -1,4 +1,4 @@
-from combat_navigation import ready
+from combat_navigation import ready, show_cast_record
 """Flexible Casting and created-slot consumers, with an isolated character store."""
 import json, os, uuid, urllib.request
 from pathlib import Path
@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -52,8 +52,12 @@ try:
    action(id,{'ability':'cast-spell','spellId':'fireball','pool':'regular','slotLevel':3});cast=state(id)['classState']['spellRolls'][-1]['cast']['id'];action(id,{'ability':'spell-roll-damage','castId':cast,'index':0,'triggerConfirmed':True,'rolls':[[6,1,1,1,1,1,1,1]]})
    page=browser.new_page(viewport={'width':390 if en else 1440,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en)
-   panel=page.get_by_test_id('bombardment-controls');ready(panel.get_by_test_id('bombardment-die'), interact=False);expect(panel.get_by_test_id('bombardment-die').locator('option')).to_have_count(1);ready(panel.get_by_test_id('bombardment-raw')).fill('4');ready(panel.get_by_test_id('bombardment-use')).click();expect(ready(page.get_by_test_id('bombardment-receipt'), interact=False)).to_contain_text('1d6 = 4');expect(ready(page.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('17');assert used(id)==0
-   open_all(page,id,en);expect(ready(page.get_by_test_id('bombardment-receipt'), interact=False)).to_contain_text('1d6 = 4');expect(page.get_by_test_id('bombardment-use')).to_have_count(0);ready(page.get_by_test_id('bombardment-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('bombardment-en.png' if en else 'bombardment-zh.png')));assert not errors,errors;page.close()
+   workspace=show_cast_record(page)
+   panel=workspace.get_by_test_id('bombardment-controls');expect(panel.get_by_test_id('bombardment-die').locator('option')).to_have_count(1)
+   with action_dice(page,4,field='roll'):
+    panel.get_by_test_id('bombardment-use').click()
+   expect(ready(page.get_by_test_id('bombardment-receipt'), interact=False)).to_contain_text('1d6 = 4');expect(ready(page.get_by_test_id('spell-damage-total'), interact=False)).to_have_text('17');assert used(id)==0
+   open_all(page,id,en);show_cast_record(page);expect(ready(page.get_by_test_id('bombardment-receipt'), interact=False)).to_contain_text('1d6 = 4');expect(page.get_by_test_id('bombardment-use')).to_have_count(0);ready(page.get_by_test_id('bombardment-receipt')).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('bombardment-en.png' if en else 'bombardment-zh.png')));assert not errors,errors;page.close()
   browser.close()
  print('PASS Spell Bombardment UI: zh/en desktop/mobile choose max face, physical additional die, total, zero SP, receipt and refresh')
 finally:

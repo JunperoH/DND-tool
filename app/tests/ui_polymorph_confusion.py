@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_fields, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -57,12 +57,16 @@ try:
   for roll in [7,1,8,9,10]:
    for en,width in [(False,1440),(True,1440),(False,390),(True,390)]:
     id=cycling(13);page=browser.new_page(viewport={'width':width,'height':1050});page.add_init_script("localStorage.setItem('dnd-language','%s')" % ('en' if en else 'zh'));open_all(page,id,en);before=record(id)
-    cast_id=state(id)['classState']['sorcerer']['surge']['areas'][0]['cast']['id'];panel=page.locator('[data-cast-id="%s"]'%cast_id);behavior=panel.get_by_test_id('confusion-turns');ready(behavior.get_by_test_id('confusion-d10')).fill(str(roll))
-    if roll==1:ready(behavior.get_by_test_id('confusion-direction')).fill('1')
+    cast_id=state(id)['classState']['sorcerer']['surge']['areas'][0]['cast']['id'];panel=page.locator('[data-cast-id="%s"]'%cast_id);behavior=panel.get_by_test_id('confusion-turns')
     if roll==7:ready(behavior.get_by_test_id('confusion-candidates')).fill('Ally')
-    ready(behavior.get_by_test_id('confusion-confirm')).check();click(page,behavior.get_by_test_id('confusion-roll'));expect(ready(behavior.get_by_test_id('confusion-receipt'), interact=False)).to_contain_text('d10='+str(roll))
+    ready(behavior.get_by_test_id('confusion-confirm')).check()
+    dice={('roll',):roll}
+    if roll==1: dice[('direction',)]=1
+    with action_fields(page,dice):
+     click(page,behavior.get_by_test_id('confusion-roll'))
+    expect(ready(behavior.get_by_test_id('confusion-receipt'), interact=False)).to_contain_text('d10='+str(roll))
     if roll==7:
-     attack=behavior.get_by_test_id('confusion-attack');ready(attack.get_by_test_id('confusion-attack-dice')).fill('10');ready(attack.get_by_test_id('confusion-attack-reach')).check();expect(ready(attack.get_by_test_id('confusion-attack-roll'), interact=False)).to_be_disabled();expect(ready(attack.get_by_test_id('confusion-form-blocked'), interact=False)).to_be_visible();expect(ready(behavior.get_by_test_id('confusion-apply'), interact=False)).to_be_disabled();click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));click(page,behavior.get_by_test_id('confusion-apply'));assert not state(id)['classState']['spellSaves'][0]['targets'][0]['confusionTurns'][0].get('strike')
+     attack=behavior.get_by_test_id('confusion-attack');ready(attack.get_by_test_id('confusion-attack-reach')).check();expect(ready(attack.get_by_test_id('confusion-attack-roll'), interact=False)).to_be_disabled();expect(ready(attack.get_by_test_id('confusion-form-blocked'), interact=False)).to_be_visible();expect(ready(behavior.get_by_test_id('confusion-apply'), interact=False)).to_be_disabled();click(page,page.get_by_role('button',name='Next turn' if en else '下一回合',exact=True));click(page,behavior.get_by_test_id('confusion-apply'));assert not state(id)['classState']['spellSaves'][0]['targets'][0]['confusionTurns'][0].get('strike')
     elif roll==1:
      movement=behavior.get_by_test_id('confusion-movement');expect(ready(movement.get_by_test_id('confusion-move-budget'), interact=False)).to_have_value('30');expect(ready(behavior.get_by_test_id('confusion-apply'), interact=False)).to_be_disabled()
      for field,value in [('feet','30'),('cost','30'),('route','North across courtyard'),('basis','Current sheep walking speed')]:ready(movement.get_by_test_id('confusion-move-'+field)).fill(value)

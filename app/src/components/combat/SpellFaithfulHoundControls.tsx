@@ -1,23 +1,9 @@
 import { useState } from 'react';
 import type { CharacterAction } from '../../../shared/character-action';
 import type { CharacterRecord } from '../../../shared/character-document';
-import { faithfulHoundSetupSchema, faithfulHoundSpellId } from '../../../shared/spell-faithful-hound-options';
 import type { faithfulHoundControls } from '../../../shared/spell-faithful-hound';
 import { useCombatResolution } from './useCombatResolution';
 import { combatButton, combatInput, combatPrimary } from './styles';
-
-export function useFaithfulHoundSetup(spellId: string | undefined, zh: boolean, busy: boolean) {
-  const [location,setLocation] = useState(''), [password,setPassword] = useState(''), [eligible,setEligible] = useState(false);
-  if (spellId !== faithfulHoundSpellId) return {blocked:false};
-  const l = (cn: string, en: string) => zh ? cn : en;
-  const choice = faithfulHoundSetupSchema.safeParse({location,password,eligible});
-  return {blocked:!choice.success,choice:choice.data,control:<fieldset className="space-y-2" disabled={busy} data-testid="faithful-hound-setup">
-    <legend className="font-semibold">{l('召唤摩登肯忠犬','Conjure Faithful Hound')}</legend>
-    <label className="block">{l('忠犬出现位置','Hound position')}<input className={combatInput} maxLength={120} value={location} onChange={event => {setLocation(event.target.value); setEligible(false);}} /></label>
-    <label className="block">{l('警戒口令','Watchword')}<input className={combatInput} maxLength={100} value={password} onChange={event => setPassword(event.target.value)} /></label>
-    <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={eligible} onChange={event => setEligible(event.target.checked)} />{l('位置在射程内、可见且未被占据','Position is visible, unoccupied and within range')}</label>
-  </fieldset>};
-}
 
 type View = NonNullable<ReturnType<typeof faithfulHoundControls>>;
 type Size = NonNullable<View['latestEntry']>['size'];

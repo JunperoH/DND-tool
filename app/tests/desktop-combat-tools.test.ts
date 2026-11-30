@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type { CharacterRecord } from '../shared/character-document.js';
 import { readCombatState } from '../shared/combat.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'dnd5e-desktop-tools-'));
@@ -16,10 +17,26 @@ app.use(express.json());
 app.use('/api/desktop', desktopRouter);
 app.use('/api', apiRouter());
 
-async function request(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, status = 200, revision?: number) {
+type WorkspaceView = {
+  armorNotice: {
+    spellIssue: string | null;
+    spellIssueEn: string | null;
+    stealth: Array<{name: string; nameEn: string}>;
+  };
+  concentration: string;
+  concentrationTracker: { canChange: boolean; options: Array<{ id: string }> };
+  selfEffects: { records: Array<{ id: string }> };
+  savingThrows: { latest: { id: string; total: number } };
+  history: Array<{ geniusSaveWindow: { dc: number | null } }>;
+  damageOptions: { latest: { id: string } };
+  concentrationCheck: { castId?: string; pending: boolean };
+  rest: { revision: number };
+};
+
+async function request<T = CharacterRecord>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, status = 200, revision?: number) {
   const response = await dispatchDesktopCall(app, { method, path: '/api' + path, body, revision });
   assert.equal(response.status, status, path + ' ' + JSON.stringify(response.body).slice(0, 600));
-  return response.body as Record<string, any>;
+  return response.body as T;
 }
 
 try {
@@ -33,7 +50,7 @@ try {
   }, 201);
   const charPath = '/characters/' + character.id;
   async function grab() {
-    return {character, view: await request('GET', '/desktop/combat/' + character.id)};
+    return {character, view: await request<WorkspaceView>('GET', '/desktop/combat/' + character.id)};
   }
   async function send(action: object) {
     const id = crypto.randomUUID();
@@ -83,7 +100,27 @@ try {
   assert.equal(rested.character.current_hp, focused.character.current_hp);
   const path = process.env.DND_FLUTTER_TOOLS_FIXTURE;
   if (path) writeFileSync(path, JSON.stringify({initial, ended, saved, damaged, focused, rested, ids: {cast, effect, save, damage}}));
-  console.log('Desktop workspace applies effects, offline saves, typed damage, concentration replacement and short rest with live save revisions.');
+  const noArmorNotice = {spellIssue: null, spellIssueEn: null, stealth: []};
+  assert.deepEqual(rested.view.armorNotice, noArmorNotice);
+  await send({type: 'addInventory', equipmentId: 'padded-armor', quantity: 1});
+  const armor = character.inventory.find(item => item.equipment_id === 'padded-armor');
+  assert.ok(armor);
+  await send({type: 'updateInventory', itemId: armor.id, isEquipped: true});
+  const worn = (await grab()).view.armorNotice;
+  assert.match(worn.spellIssue ?? '', /未熟练穿戴/);
+  assert.match(worn.spellIssueEn ?? '', /without proficiency/);
+  assert.deepEqual(worn.stealth, [{name: armor.name_zh, nameEn: armor.name_en}]);
+  await send({type: 'updateInventory', itemId: armor.id, isEquipped: false});
+  assert.deepEqual((await grab()).view.armorNotice, noArmorNotice);
+  const fighter = await request('POST', '/characters', {
+    name: '护甲熟练验收', race_id: 'human', class_id: 'fighter', level: 1,
+    max_hp: 12, current_hp: 12,
+    _classes: [{class_id: 'fighter', level: 1}],
+    _inventory: [{equipment_id: 'padded-armor', quantity: 1, is_equipped: 1}],
+  }, 201);
+  const trained = await request<WorkspaceView>('GET', '/desktop/combat/' + fighter.id);
+  assert.deepEqual(trained.armorNotice, {...noArmorNotice, stealth: worn.stealth});
+  console.log('Desktop workspace applies effects, offline saves, typed damage, concentration replacement, short rest and equipment restrictions with live save revisions.');
 } finally {
   closeDatabases();
   rmSync(directory, {recursive: true, force: true});

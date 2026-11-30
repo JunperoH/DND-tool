@@ -11,7 +11,7 @@ artifacts.mkdir(parents=True, exist_ok=True)
 ids = []
 FEATURES = ['font-of-magic', 'flexible-casting-creating-spell-slots', 'flexible-casting-converting-spell-slot', 'sorcerous-restoration', 'tcoe2020--sorcerer-magical-guidance']
 
-from tracked_fixture import tracked_creation_body
+from tracked_fixture import action_dice, tracked_creation_body
 
 def api(path, method='GET', body=None):
     body = tracked_creation_body(path, method, body)
@@ -55,9 +55,9 @@ try:
     if clock:
      action(id,{'ability':'mantle-of-whispers','persona':'Guard','humanoidDiedWithin30':True});shadow=state(id)['classState']['bard']['social']['shadows'][0];action(id,{'ability':'use-whisper-shadow','shadowId':shadow['id']});action(id,{'ability':'trance-of-order'})
     else: action(id,{'ability':'tides-of-chaos','kind':'check'})
-    open_all(page,id,en);panel=page.get_by_test_id('whisper-disguise-check' if clock else 'class-controls-silver-tongue');expect(ready(panel.get_by_test_id('social-trance-preview' if clock else 'social-tides-preview'), interact=False)).to_be_visible();ready(panel.get_by_label('Enter physical d20' if en else '录入实体 d20',exact=True)).check();ready(panel.get_by_label('First d20' if en else '第一颗 d20',exact=True)).fill('2')
-    if not clock: ready(panel.get_by_label('Second d20' if en else '第二颗 d20',exact=True)).fill('7')
-    with page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):ready(panel.get_by_role('button',name='Resolve check' if en else '结算检定',exact=True)).click()
+    open_all(page,id,en);panel=page.get_by_test_id('whisper-disguise-check' if clock else 'class-controls-silver-tongue');expect(ready(panel.get_by_test_id('social-trance-preview' if clock else 'social-tides-preview'), interact=False)).to_be_visible()
+    with action_dice(page,[2] if clock else [2,7]), page.expect_response(lambda r:'/actions' in r.url and r.request.method=='POST' and r.status==200):
+     ready(panel.get_by_role('button',name='Resolve check' if en else '结算检定',exact=True)).click()
     expect(ready(panel.get_by_role('status'), interact=False)).to_contain_text('→ 10');assert state(id)['classState']['abilityChecks'][-1]['floor']==10
     if not clock: assert state(id)['classState']['sorcerer']['tides']['used'];expect(ready(panel.get_by_role('status'), interact=False)).to_contain_text('Tides of Chaos spent' if en else '已消耗混乱之潮')
     ready(panel).scroll_into_view_if_needed();overflow(page);page.screenshot(path=str(artifacts/('sorcerer-social-%s-%s.png' % ('clock' if clock else 'wild','en' if en else 'zh'))))
