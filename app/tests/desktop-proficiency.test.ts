@@ -162,7 +162,7 @@ try {
   ]};
   const freeReview = await call('POST','/desktop/wizard/options?review=1', preparedForReview);
   assert.equal(freeReview.status, 200, JSON.stringify(freeReview.body));
-  const freePayload = await call('POST','/desktop/wizard/payload',{draft:preparedForReview});
+  const freePayload = await call('POST','/desktop/wizard/payload',{draft:preparedForReview,id:null});
   assert.equal(freePayload.status, 200, JSON.stringify(freePayload.body));
   sameCombatValues(freeReview.body.review, freePayload.body);
   assert.equal(freeReview.body.review.computed.armorClass, 14);
@@ -184,6 +184,9 @@ try {
   assert.ok(apprentice.body.groups.every((row: {classId?: string;level: number}) => row.classId !== 'artificer' || row.level <= 2));
   const payload = await call('POST', '/desktop/wizard/payload', {draft});
   assert.equal(payload.status, 200, JSON.stringify(payload.body));
+  const missingEdit = await call('POST', '/desktop/wizard/payload', {draft, id:999999, language:'zh'});
+  assert.equal(missingEdit.status, 400);
+  assert.equal(missingEdit.body.error, '找不到角色');
   const englishPayload = await call('POST', '/desktop/wizard/payload', {draft, language:'en'});
   assert.equal(englishPayload.status, 200, JSON.stringify(englishPayload.body));
   assert.equal(englishPayload.body.skill_prof_json, payload.body.skill_prof_json);

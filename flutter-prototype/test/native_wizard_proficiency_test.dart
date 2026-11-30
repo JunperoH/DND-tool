@@ -24,6 +24,7 @@ class _WizardWorker implements RulesClient {
   final String dataDirectory;
   final Json fixture;
   Json? submitted;
+  bool? submittedWithId;
   Json? optionsDraft;
   int reviewRequests = 0;
   Object? submittedLanguage;
@@ -237,6 +238,7 @@ class _WizardWorker implements RulesClient {
     }
     if (path == '/desktop/wizard/payload') {
       submitted = jsonMap(request['draft']);
+      submittedWithId = request.containsKey('id');
       submittedLanguage = request['language'];
       return submitted;
     }
@@ -869,6 +871,7 @@ void main() {
       await _next(tester, 5);
       await _tap(tester, find.widgetWithText(FilledButton, '保存角色'));
       expect(saved?['id'], fixture['savedId']);
+      expect(worker.submittedWithId, isFalse);
       final submitted = jsonMap(worker.submitted?['featureChoices']);
       expect(records(submitted[fixture['skillId']]).single['id'], 'athletics');
       expect(
@@ -1071,6 +1074,7 @@ void main() {
       await _next(tester, 5);
       await _tap(tester, find.widgetWithText(FilledButton, '保存角色'));
       expect(saved?['level'], 2);
+      expect(worker.submittedWithId, isTrue);
       expect(
         worker.submittedRevision,
         jsonMap(fixture['levelOne'])['buildRevision'],

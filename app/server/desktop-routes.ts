@@ -202,7 +202,7 @@ desktopRouter.post('/wizard/options', async (req, res) => {
   }
 });
 desktopRouter.post('/wizard/payload', async (req, res) => {
-  try { res.json(await prepareDesktopBuild(req.body.draft as WizardSnapshot, req.body.id, req.body.language === 'en' ? 'en' : 'zh')); }
+  try { res.json(await prepareDesktopBuild(req.body.draft as WizardSnapshot, req.body.id ?? undefined, req.body.language === 'en' ? 'en' : 'zh')); }
   catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : String(error) }); }
 });
 

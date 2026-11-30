@@ -377,7 +377,7 @@ class NativeWizardState extends State<NativeWizard> {
         method: 'POST',
         body: {
           'draft': draft,
-          'id': id,
+          if (id case final characterId?) 'id': characterId,
           'language': context.language.locale.languageCode,
         },
       );
