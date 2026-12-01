@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -142,12 +143,16 @@ class NativeClericCombat extends StatelessWidget {
     final targets = <Json>[
       {'name': '', 'creature': options.keys.first},
     ];
+    String label(int index) => tableTargetName(
+      '${targets[index]['name']}',
+      context.language,
+      number: index + 1,
+    );
     final charmAnimals = ability == 'charm-animals';
     final destroyCR = jsonMap(
       jsonMap(view['classActions'])['clericFeatures'],
     )['destroyCR'];
     List<String> friendly = [];
-    var eligible = false, respectsCharm = false;
     final charmed = jsonMap(view['spellCasting'])['charmed'] == true;
     return settlementDialog(
       context,
@@ -169,10 +174,9 @@ class NativeClericCombat extends StatelessWidget {
           }, limit: 4000),
         for (final (index, target) in targets.indexed) ...[
           settlementInput(
-            '目标 ${index + 1}',
+            '目标 ${index + 1} 名称（选填）',
             (value) {
               target['name'] = value.trim();
-              eligible = false;
               refresh();
             },
             key: ObjectKey(target),
@@ -212,42 +216,29 @@ class NativeClericCombat extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: actionButton('添加引导神力目标', () {
               targets.add({'name': '', 'creature': options.keys.first});
-              eligible = false;
               refresh();
             }),
           ),
-        settlementCheck('这些目标均在范围内，且符合本特性的目标条件', eligible, (value) {
-          eligible = value;
-          refresh();
-        }),
-        if (charmed)
-          settlementCheck('这些目标均不是魅惑来源', respectsCharm, (value) {
-            respectsCharm = value;
-            refresh();
-          }),
       ],
       selection: () =>
-          eligible &&
-              (!charmed || respectsCharm) &&
-              _validNames(friendly) &&
+          _validNames(friendly) &&
               targets.every(
                 (target) =>
-                    target['name'] != '' &&
-                    ((target['crText'] ?? '') == '' ||
-                        _cr(target['crText']) != null),
+                    (target['crText'] ?? '') == '' ||
+                    _cr(target['crText']) != null,
               ) &&
-              _validNames(targets.map((target) => '${target['name']}').toList())
+              _validNames(List.generate(targets.length, label))
           ? {
               'targets': [
-                for (final target in targets)
+                for (final (index, target) in targets.indexed)
                   {
-                    'name': target['name'],
+                    'name': label(index),
                     'creature': target['creature'],
                     if (_cr(target['crText']) case final cr?) 'cr': cr,
                   },
               ],
               'eligibleTargets': true,
-              'targetNotCharmer': respectsCharm,
+              'targetNotCharmer': charmed,
               if (charmAnimals) 'friendlyTo': friendly,
             }
           : null,
@@ -534,7 +525,7 @@ class NativeClericCombat extends StatelessWidget {
               refresh();
             }),
           if (target['self'] != true)
-            settlementInput('目标 ${index + 1} 名称', (value) {
+            settlementInput('目标 ${index + 1} 名称（选填）', (value) {
               target['name'] = value.trim();
               eligible = false;
               refresh();
@@ -596,10 +587,16 @@ class NativeClericCombat extends StatelessWidget {
       selection: () {
         if (!eligible || preserve && spent() > level * 5) return null;
         final actual = [
-          for (final row in targets)
+          for (final (index, row) in targets.indexed)
             {
               ...row,
-              'name': row['self'] == true ? character['name'] : row['name'],
+              'name': row['self'] == true
+                  ? character['name']
+                  : tableTargetName(
+                      '${row['name'] ?? ''}',
+                      context.language,
+                      number: index + 1,
+                    ),
             },
         ];
         if (!_validNames(actual.map((row) => '${row['name'] ?? ''}').toList()))

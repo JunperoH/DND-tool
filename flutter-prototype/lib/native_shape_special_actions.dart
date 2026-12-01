@@ -227,9 +227,11 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
         widget.ownTurn &&
         widget.turn > integer(spent['spentTurn']) &&
         widget.turn != spent['rechargeTurn'];
-    final names = targets
-        .map((target) => target.name.trim().toLowerCase())
-        .toList();
+    final labels = [
+      for (final (index, target) in targets.indexed)
+        tableTargetName(target.name, context.language, number: index + 1),
+    ];
+    final names = labels.map((label) => label.toLowerCase()).toList();
     final named = names.every((name) => name.isNotEmpty && name.length <= 100);
     final distinct = names.toSet().length == names.length;
     final canSubmit =
@@ -291,9 +293,9 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
                   'kind': kind,
                   'source': areaSource,
                   'targets': [
-                    for (final target in targets)
+                    for (final (index, target) in targets.indexed)
                       {
-                        'target': target.name.trim(),
+                        'target': labels[index],
                         'size': target.size,
                         'inSpace': true,
                       },
@@ -330,7 +332,10 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
       enabled: !disabled,
       maxLength: 100,
       decoration: InputDecoration(
-        labelText: l('范围目标 $number', 'Area target $number'),
+        labelText: l(
+          '范围目标 $number 名称（选填）',
+          'Area target $number name (optional)',
+        ),
         hintText: l('不同生物使用不同编号', 'Use distinct target labels'),
         counterText: '',
       ),
@@ -386,7 +391,15 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
 
   Widget _fire(Json shape) {
     final l = context.l;
-    final target = fireTarget.trim(), key = target.toLowerCase();
+    final target = tableTargetName(
+      fireTarget,
+      context.language,
+      number: 1,
+      existing: records(druid['fireEntries'])
+          .where((row) => row['turn'] == widget.turn)
+          .map((row) => '${row['target']}'),
+    );
+    final key = target.toLowerCase();
     final entering = fireCause == 'entered-space';
     final used =
         entering &&
@@ -421,7 +434,7 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
           enabled: !disabled,
           maxLength: 100,
           decoration: InputDecoration(
-            labelText: l('火焰形态目标', 'Fire Form target'),
+            labelText: l('火焰形态目标名称（选填）', 'Fire Form target name (optional)'),
             hintText: l('生物的唯一名称或编号', 'Unique creature name or number'),
             counterText: '',
           ),
@@ -467,12 +480,7 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
         ),
         actionButton(
           l('记录火焰触发', 'Record Fire Form trigger'),
-          disabled ||
-                  !fireConfirmed ||
-                  target.isEmpty ||
-                  target.length > 100 ||
-                  used ||
-                  pending
+          disabled || !fireConfirmed || target.length > 100 || used || pending
               ? null
               : () => _send('wild-shape-fire-contact', {
                   'shapeId': shape['id'],

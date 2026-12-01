@@ -8,6 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $prototype = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $prototype -Parent
+. (Join-Path $PSScriptRoot 'app-version.ps1')
+$appVersion = Get-DndAppVersion $prototype
 $flutter = Join-Path $FlutterSdk 'bin\flutter.bat'
 if (!(Test-Path -LiteralPath $flutter)) { throw "Flutter SDK not found at $FlutterSdk" }
 if (!$AndroidSdk) { throw 'Set ANDROID_HOME or pass -AndroidSdk.' }
@@ -97,15 +99,13 @@ try {
         Pop-Location
     }
     [IO.File]::WriteAllText((Join-Path $assets 'dnd-rules.version'), (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant())
-    Invoke-Checked $flutter @('--suppress-analytics', 'build', 'apk', '--release', '--target-platform', 'android-arm64,android-x64')
+    Invoke-Checked $flutter @('--suppress-analytics', 'build', 'apk', '--release', '--target-platform', 'android-arm64,android-x64', "--dart-define=$($appVersion.Define)")
 } finally {
     Pop-Location
 }
 
 if (!$OutputFile) {
-    $manifest = Get-Content -LiteralPath (Join-Path $prototype 'pubspec.yaml') -Raw
-    $version = [regex]::Match($manifest, '(?m)^version:\s*(\d+\.\d+\.\d+)').Groups[1].Value
-    $OutputFile = Join-Path $repo "release\DND5e-v$version-Flutter-Android.apk"
+    $OutputFile = Join-Path $repo "release\DND5e-$($appVersion.Label)-Flutter-Android.apk"
 }
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFile)
 New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null

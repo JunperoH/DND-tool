@@ -159,17 +159,16 @@ Future<Json?> spellAttackChoice(
   bool? confirmedCreature,
   String? title,
   Json? castOptions,
+  Iterable<Object?> existingTargets = const [],
 }) {
   final language = context.language;
   final l = language.text;
   var target = '${row['target'] ?? ''}', mode = 'normal';
   var creature = confirmedCreature ?? true,
-      eligibleObject = confirmedCreature == false,
       packTactics = false,
       bloodFrenzy = false,
       fear = false,
       ignoreInvisibility = false,
-      notCharmer = false,
       restoreBalance = false;
   final charmed = castOptions?['charmed'] == true;
   final minimum = integer(castOptions?['minimum'], 1);
@@ -179,6 +178,13 @@ Future<Json?> spellAttackChoice(
     jsonMap(castOptions?['foeSlayer']),
     language: language,
   );
+  final targets = attackTargetOptions([
+    ...existingTargets,
+    target,
+    slayer.options['markTarget'],
+    ...jsonList(castOptions?['glimmerTargets']),
+    ...jsonList(castOptions?['markedTargets']),
+  ], language);
   bool glimmer() =>
       creature && jsonList(castOptions?['glimmerTargets']).contains(target);
   String actualMode() {
@@ -186,12 +192,11 @@ Future<Json?> spellAttackChoice(
     return '${modes['$mode/$fear/$ignoreInvisibility/$otherAdvantage'] ?? mode}';
   }
 
-  bool needsName() =>
-      castOptions == null ||
-      fixedTarget ||
-      !creature ||
-      packTactics ||
-      bloodFrenzy;
+  String attackTarget() => tableTargetName(
+    target,
+    language,
+    existing: targets.keys.where((name) => name.isNotEmpty),
+  );
   return settlementDialog(
     context,
     title: title ?? l('法术攻击', 'Spell attack'),
@@ -199,16 +204,16 @@ Future<Json?> spellAttackChoice(
     fields: (refresh) => [
       if (fixedTarget)
         note(l('攻击目标 · $target', 'Attack target · $target'))
-      else
-        settlementInput(l('攻击目标', 'Attack target'), (value) {
-          target = value.trim();
+      else if (targets.isNotEmpty)
+        selector(l('选择已有目标', 'Choose a tracked target'), target, targets, (
+          value,
+        ) {
+          target = value ?? '';
           slayer.clear();
-          eligibleObject = false;
           packTactics = false;
           bloodFrenzy = false;
-          notCharmer = false;
           refresh();
-        }, initial: target),
+        }),
       selector(
         l('攻击投掷方式', 'Attack roll mode'),
         mode,
@@ -227,28 +232,19 @@ Future<Json?> spellAttackChoice(
           color: arcane,
         ),
       if (castOptions != null) ...[
-        if (!fixedTarget)
-          settlementCheck(
-            l('攻击目标是生物', 'The attack target is a creature'),
-            creature,
+        if (!fixedTarget && castOptions['siege'] == true)
+          selector(
+            l('目标种类', 'Target type'),
+            creature ? 'creature' : 'object',
+            {
+              'creature': l('生物', 'Creature'),
+              'object': l('物件 · 攻城伤害', 'Object · siege damage'),
+            },
             (value) {
-              creature = value;
+              creature = value != 'object';
               slayer.clear();
-              eligibleObject = false;
               packTactics = false;
               bloodFrenzy = false;
-              refresh();
-            },
-          ),
-        if (!creature && confirmedCreature == null)
-          settlementCheck(
-            l(
-              '此物件符合本法术的攻击目标条件',
-              'This object meets the spell’s targeting requirements',
-            ),
-            eligibleObject,
-            (value) {
-              eligibleObject = value;
               refresh();
             },
           ),
@@ -311,15 +307,6 @@ Future<Json?> spellAttackChoice(
               refresh();
             },
           ),
-        if (charmed)
-          settlementCheck(
-            l('目标不是魅惑我的生物', 'The target is not the creature that charmed you'),
-            notCharmer,
-            (value) {
-              notCharmer = value;
-              refresh();
-            },
-          ),
         if (minimum > 1)
           note(
             l(
@@ -328,10 +315,7 @@ Future<Json?> spellAttackChoice(
             ),
           ),
         if (creature && slayer.options.isNotEmpty)
-          if (target.isEmpty)
-            note(l('填写目标后，可选择屠灭众敌。', 'Enter the target to use Foe Slayer.'))
-          else
-            ...slayer.fields(target, refresh),
+          ...slayer.fields(attackTarget(), refresh),
         if (balance > 0) ...[
           if (actualMode() != 'normal' || restoreBalance)
             settlementCheck(
@@ -369,15 +353,12 @@ Future<Json?> spellAttackChoice(
       ],
     ],
     selection: () {
-      if (needsName() && target.isEmpty ||
-          !creature && !eligibleObject ||
-          charmed && !notCharmer ||
-          restoreBalance && actualMode() == 'normal' ||
-          !slayer.ready(target, false))
+      if (restoreBalance && actualMode() == 'normal' ||
+          !slayer.ready(attackTarget(), false))
         return null;
-      final foeSlayer = slayer.choice(target, false);
+      final foeSlayer = slayer.choice(attackTarget(), false);
       return {
-        'target': target,
+        'target': attackTarget(),
         'mode': mode,
         if (!creature || packTactics || bloodFrenzy)
           'formTarget': {
@@ -385,10 +366,10 @@ Future<Json?> spellAttackChoice(
             'packTactics': packTactics,
             'bloodFrenzy': bloodFrenzy,
           },
-        if (eligibleObject) 'eligibleObject': true,
+        if (!creature) 'eligibleObject': true,
         if (fear) 'fearSourceVisible': true,
         if (ignoreInvisibility) 'ignoreInvisibility': true,
-        if (notCharmer) 'targetNotCharmer': true,
+        if (charmed) 'targetNotCharmer': true,
         if (restoreBalance) 'restoreBalance': {'visible': true},
         if (foeSlayer != null) 'foeSlayer': foeSlayer,
       };
@@ -426,7 +407,6 @@ class _SpellPresetDraft {
   final List<Json> configured;
   final DesktopLanguage language;
   final Set<String> enabled;
-  bool confirmed = false;
 
   Iterable<Json> get selected => configured.where(
     (part) => part['optional'] != true || enabled.contains(part['id']),
@@ -437,10 +417,9 @@ class _SpellPresetDraft {
       'conditionEn',
     ].any((key) => '${part[key] ?? ''}'.trim().isNotEmpty),
   );
-  bool get ready => !needsConfirmation || confirmed;
   Json get selection => {
     if (enabled.isNotEmpty) 'presetParts': enabled.toList(),
-    if (needsConfirmation && confirmed) 'presetConditionsConfirmed': true,
+    if (needsConfirmation) 'presetConditionsConfirmed': true,
   };
 
   List<Widget> fields(
@@ -464,25 +443,12 @@ class _SpellPresetDraft {
               } else {
                 enabled.remove(id);
               }
-              confirmed = false;
               onToggle?.call();
               refresh();
             },
           )
         else
           note('${_label(part, critical)} · ${l('固定', 'Always included')}'),
-      if (needsConfirmation)
-        settlementCheck(
-          l(
-            '所选预设的触发条件和独立消耗均已核对',
-            'The selected preset triggers and separate costs have been checked',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
     ];
   }
 
@@ -647,14 +613,16 @@ Future<Json?> automaticSpellDamage(
                 integer(part['count']) > 0,
           ));
   if (types.length <= 1 &&
-      trigger == null &&
       !canMaximize &&
       preset.isEmpty &&
       affinityParts().isEmpty &&
       ranger['favored'] == null &&
       ranger['slayer'] == null)
-    return {if (type != null) 'damageType': type};
-  var confirmed = false, maximize = false;
+    return {
+      if (type != null) 'damageType': type,
+      if (trigger != null) 'triggerConfirmed': true,
+    };
+  var maximize = false;
   return settlementDialog(
     context,
     title: l('法术伤害', 'Spell damage'),
@@ -681,20 +649,7 @@ Future<Json?> automaticSpellDamage(
               refresh();
             },
           ),
-      if (trigger != null) ...[
-        note(ruleName(jsonMap(trigger))),
-        settlementCheck(
-          l(
-            '本次伤害已按规则触发',
-            'This damage was triggered according to the spell’s rules',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
-      ],
+      if (trigger != null) note(ruleName(jsonMap(trigger))),
       ...presetDraft.fields(
         refresh,
         critical: critical,
@@ -725,8 +680,6 @@ Future<Json?> automaticSpellDamage(
     ],
     selection: () {
       if ((types.isNotEmpty && type == null) ||
-          (trigger != null && !confirmed) ||
-          !presetDraft.ready ||
           !favored.ready ||
           !slayer.ready(target, favored.marking)) {
         return null;
@@ -807,7 +760,7 @@ Future<Json?> spellDamageStage(
   String? type = locked ?? (types.length == 1 ? types.first : null);
   final units = jsonMap(stage['units']);
   final min = integer(units['min']), max = integer(units['max']);
-  var count = '$min', critical = false, self = false, confirmed = false;
+  var count = '$min', critical = false, self = false;
   final label =
       pairedRuleText(stage['label'], language) ?? l('伤害阶段', 'Damage phase');
   final action = stage['result'] == 'temporary-hp'
@@ -868,22 +821,14 @@ Future<Json?> spellDamageStage(
             },
             (value) {
               target = value;
-              confirmed = false;
               refresh();
             },
           )
         else
-          settlementInput(
-            requiresTarget
-                ? l('阶段目标', 'Phase target')
-                : l('阶段目标（可留空）', 'Phase target (optional)'),
-            (value) {
-              target = value.trim();
-              confirmed = false;
-              refresh();
-            },
-            initial: target ?? '',
-          ),
+          settlementInput(l('阶段目标（可留空）', 'Phase target (optional)'), (value) {
+            target = value.trim();
+            refresh();
+          }, initial: target ?? ''),
       if (fixedTarget && target?.isNotEmpty == true)
         note(l('目标 · $target', 'Target · $target')),
       if (types.isNotEmpty)
@@ -904,7 +849,6 @@ Future<Json?> spellDamageStage(
               type = value;
               affinityDraft.clear();
               if (!eligible()) maximize = false;
-              confirmed = false;
               refresh();
             },
           ),
@@ -917,7 +861,6 @@ Future<Json?> spellDamageStage(
           (value) {
             count = value;
             if (!eligible()) maximize = false;
-            confirmed = false;
             refresh();
           },
           initial: count,
@@ -973,28 +916,25 @@ Future<Json?> spellDamageStage(
           maximize = value;
           refresh();
         }, language: language),
-      settlementCheck(l('本阶段已实际触发', 'This phase has triggered'), confirmed, (
-        value,
-      ) {
-        confirmed = value;
-        refresh();
-      }),
     ],
     selection: () {
       final quantity = int.tryParse(count);
-      if (!confirmed ||
-          (requiresTarget && !fixedTarget && target?.isNotEmpty != true) ||
+      final selectedTarget = !selectable && requiresTarget
+          ? tableTargetName(target ?? '', language)
+          : target;
+      if ((requiresTarget &&
+              !fixedTarget &&
+              selectedTarget?.isNotEmpty != true) ||
           (selectable && target == null && !fixedTarget) ||
           (types.isNotEmpty && type == null) ||
           quantity == null ||
           quantity < min ||
           quantity > max ||
-          (stage['onlyPreset'] == true && presetDraft.selected.isEmpty) ||
-          !presetDraft.ready)
+          (stage['onlyPreset'] == true && presetDraft.selected.isEmpty))
         return null;
       return {
         'stageId': stage['id'],
-        'target': target ?? '',
+        'target': selectedTarget ?? '',
         'damageTriggered': true,
         'critical': critical,
         if (maximize && eligible()) 'destruction': true,
@@ -1017,7 +957,7 @@ Future<Json?> spellDamageAmounts(
 }) {
   final language = context.language;
   final l = language.text;
-  var phase = '', confirmed = false;
+  var phase = '';
   final groups = <({String? type, String amount})>[(type: null, amount: '')];
   final types =
       {for (final id in damageNames.keys) id: damageName(id, language)}
@@ -1090,25 +1030,10 @@ Future<Json?> spellDamageAmounts(
         ),
       ...presetDraft.fields(refresh, onToggle: affinityDraft.clear),
       ...affinityDraft.fields(affinityParts(), refresh),
-      settlementCheck(
-        maximized
-            ? l(
-                '已触发，并按狂野魔法取最大伤害',
-                'The effect triggered and deals maximum damage from Wild Magic',
-              )
-            : l('这次伤害已经实际触发', 'This damage was triggered'),
-        confirmed,
-        (value) {
-          confirmed = value;
-          refresh();
-        },
-      ),
     ],
     selection: () {
       final amounts = groups.map((row) => int.tryParse(row.amount)).toList();
-      if (!confirmed ||
-          phase.isEmpty ||
-          !presetDraft.ready ||
+      if (phase.isEmpty ||
           groups.any((row) => row.type == null) ||
           groups.map((row) => row.type).toSet().length != groups.length ||
           amounts.any((amount) => amount == null || amount > 100000))
@@ -1146,15 +1071,14 @@ class MissileSettlement extends StatefulWidget {
 }
 
 class _MissileSettlementState extends State<MissileSettlement> {
-  late final targets = [(id: 0, name: '', darts: widget.count)];
-  var nextId = 1, eligible = false;
+  late final targets = [(id: 0, darts: widget.count)];
+  var nextId = 1;
   String l(String zh, String en) => context.l(zh, en);
 
   @override
   Widget build(BuildContext context) {
     final receipt = jsonMap(jsonMap(widget.cast['rolls'])['surgeMissiles']);
     final assigned = targets.fold(0, (total, target) => total + target.darts);
-    final names = targets.map((target) => target.name.toLowerCase()).toSet();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1177,17 +1101,7 @@ class _MissileSettlementState extends State<MissileSettlement> {
               child: Row(
                 children: [
                   Expanded(
-                    child: settlementInput(
-                      l('目标 ${index + 1}', 'Target ${index + 1}'),
-                      (value) => setState(() {
-                        targets[index] = (
-                          id: target.id,
-                          name: value.trim(),
-                          darts: target.darts,
-                        );
-                      }),
-                      initial: target.name,
-                    ),
+                    child: Text(l('目标 ${index + 1}', 'Target ${index + 1}')),
                   ),
                   IconButton(
                     tooltip: l('少分一枚', 'Remove one dart'),
@@ -1196,7 +1110,6 @@ class _MissileSettlementState extends State<MissileSettlement> {
                         : () => setState(() {
                             targets[index] = (
                               id: target.id,
-                              name: target.name,
                               darts: target.darts - 1,
                             );
                           }),
@@ -1216,7 +1129,6 @@ class _MissileSettlementState extends State<MissileSettlement> {
                         : () => setState(() {
                             targets[index] = (
                               id: target.id,
-                              name: target.name,
                               darts: target.darts + 1,
                             );
                           }),
@@ -1247,31 +1159,28 @@ class _MissileSettlementState extends State<MissileSettlement> {
                 l('添加飞弹目标', 'Add missile target'),
                 widget.busy || assigned >= widget.count
                     ? null
-                    : () => setState(
-                        () => targets.add((id: nextId++, name: '', darts: 1)),
-                      ),
+                    : () =>
+                          setState(() => targets.add((id: nextId++, darts: 1))),
               ),
             ],
           ),
-          settlementCheck(
-            l('所有目标均可见且在范围内', 'All targets are visible and within range'),
-            eligible,
-            (value) => setState(() => eligible = value),
-          ),
           actionButton(
             l('掷飞弹伤害', 'Roll missile damage'),
-            widget.busy ||
-                    !eligible ||
-                    assigned != widget.count ||
-                    names.contains('') ||
-                    names.length != targets.length
+            widget.busy || assigned != widget.count
                 ? null
                 : () => widget.command('surge-missile-roll', {
                     'castId': widget.cast['id'],
                     'targetsVisibleInRange': true,
                     'targets': [
-                      for (final target in targets)
-                        {'name': target.name, 'darts': target.darts},
+                      for (final (index, target) in targets.indexed)
+                        {
+                          'name': tableTargetName(
+                            '',
+                            context.language,
+                            number: index + 1,
+                          ),
+                          'darts': target.darts,
+                        },
                     ],
                   }),
             primary: true,
@@ -1328,7 +1237,7 @@ class _MissileSettlementState extends State<MissileSettlement> {
   }
 
   Future<void> _apply(Json result, Json target, int index) async {
-    var amount = '${target['base']}', confirmed = false;
+    var amount = '${target['base']}';
     final choice = await settlementDialog(
       context,
       title: l(
@@ -1353,21 +1262,10 @@ class _MissileSettlementState extends State<MissileSettlement> {
           numeric: true,
           limit: 6,
         ),
-        settlementCheck(
-          l(
-            '已按目标的护盾、免疫及减免处理',
-            'The result accounts for Shield, immunity and damage reductions',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
       ],
       selection: () {
         final damage = int.tryParse(amount);
-        return confirmed && damage != null && damage <= 100000
+        return damage != null && damage >= 0 && damage <= 100000
             ? {'finalDamage': damage, 'targetRulesConfirmed': true}
             : null;
       },

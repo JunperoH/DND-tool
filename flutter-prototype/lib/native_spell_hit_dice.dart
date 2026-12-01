@@ -27,7 +27,7 @@ class NativeSpellHitDice extends StatefulWidget {
 }
 
 class _NativeSpellHitDiceState extends State<NativeSpellHitDice> {
-  bool self = false, eligible = false, submitting = false, failed = false;
+  bool self = false, submitting = false, failed = false;
   String target = '';
   final selected = <String>[];
 
@@ -46,7 +46,7 @@ class _NativeSpellHitDiceState extends State<NativeSpellHitDice> {
             }
           : {
               'kind': 'other',
-              'name': target,
+              'name': tableTargetName(target, widget.language),
               'sides': selected.map(int.parse).toList(),
             },
     });
@@ -79,8 +79,7 @@ class _NativeSpellHitDiceState extends State<NativeSpellHitDice> {
     final valid =
         selected.isNotEmpty &&
         selected.length <= widget.limit &&
-        selected.every((key) => used(key) <= (options[key]?.$2 ?? 0)) &&
-        (self || target.isNotEmpty);
+        selected.every((key) => used(key) <= (options[key]?.$2 ?? 0));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -94,16 +93,14 @@ class _NativeSpellHitDiceState extends State<NativeSpellHitDice> {
               : (value) => setState(() {
                   self = value == true;
                   selected.clear();
-                  eligible = false;
                 }),
         ),
         if (!self)
           settlementInput(
-            l('治疗目标', 'Healing target'),
+            l('治疗目标名称（选填）', 'Healing target name (optional)'),
             (value) => setState(() {
               target = value.trim();
               selected.clear();
-              eligible = false;
             }),
             initial: target,
             enabled: !busy,
@@ -151,19 +148,11 @@ class _NativeSpellHitDiceState extends State<NativeSpellHitDice> {
                 ),
             ],
           ),
-        settlementCheck(
-          l(
-            '目标在本次法术范围内，并同意消耗所选未用生命骰',
-            'The target is in the spell area and agrees to spend these unspent Hit Dice',
-          ),
-          eligible,
-          busy ? null : (value) => setState(() => eligible = value),
-        ),
         Align(
           alignment: Alignment.centerLeft,
           child: actionButton(
             l('掷生命骰治疗', 'Roll Hit Dice healing'),
-            busy || !eligible || !valid ? null : _roll,
+            busy || !valid ? null : _roll,
             primary: true,
           ),
         ),

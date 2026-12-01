@@ -70,7 +70,7 @@ const summonSchema = z.object({
   devil: devilState.optional(),
 });
 export type SpellSummon = z.infer<typeof summonSchema>;
-export const spellSummonsSchema = z.array(summonSchema).max(40).default([]);
+export const spellSummonsSchema = z.array(summonSchema).default([]);
 
 export function commitDevilContest(combat: CombatState, devil: NonNullable<SpellSummon['devil']>) {
   const pending = devil.pending;

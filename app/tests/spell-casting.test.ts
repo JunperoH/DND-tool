@@ -221,7 +221,8 @@ for(const ownership of ['original','copy','legacy']){
  const owner=c();owner.resolve(cast('mage-hand'));next(owner);const state=owner.combat,template=state.classState.spellCasts[0];
  state.classState.spellCasts=Array.from({length:20},()=>spellCastRecordSchema.parse({...template,id:crypto.randomUUID(),spellId:'dimension-door',dimensionDoor:{to:'History landing',feet:50,destinationMethod:'visualized',destinationOccupied:false,carriedWeight:0,companion:{name:'Companion',size:'Medium',feet:5,willing:true,gearWeight:0,carryingCapacity:50},failed:false,failureDice:[],forceDamage:0,companionPending:true,casterCharacterId:ownership==='legacy'?undefined:owner.character.id!+(ownership==='copy'?10000:0)}}));
  owner.character.combat_state_json=JSON.stringify(state);
- if(ownership==='copy'){owner.resolve(cast('mage-hand'));assert.equal(owner.combat.classState.spellCasts.length,20);assert.equal(owner.combat.classState.spellCasts[0].spellId,'mage-hand');}
- else assert.throws(()=>owner.resolve(cast('mage-hand')),/Resolve pending Dimension Door companions/);
+ owner.resolve(cast('mage-hand'));
+ assert.equal(owner.combat.classState.spellCasts.length, ownership==='copy' ? 20 : 21);
+ assert.equal(owner.combat.classState.spellCasts[0].spellId,'mage-hand');
 }
 console.log('Spell casting: owned choices/levels, atomic Metamagic costs, cast snapshots, source/pool isolation, quickened timing, reactions, components, range/duration, attack replacement and rollback passed');

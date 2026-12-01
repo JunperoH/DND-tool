@@ -631,68 +631,71 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
         ],
       ],
     );
+    final slot = !showSlot
+        ? null
+        : (quickSlots?.isEmpty ?? slots.isEmpty)
+        ? note(l('无可用法术位', 'No slots available'))
+        : SizedBox(
+            width: 160,
+            child: combatSlotPicker(
+              context,
+              row,
+              widget.slots[id],
+              widget.busy
+                  ? null
+                  : (value) {
+                      if (value != null) widget.setSlot(id, value);
+                    },
+              quickSlots: quickSlots,
+            ),
+          );
+    final buttons = <Widget>[
+      if (canOpenCombatAction(row))
+        KeyedSubtree(
+          key: ValueKey('use-$id'),
+          child: spell
+              ? FilledButton(
+                  onPressed: use,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: buttonLabel,
+                )
+              : OutlinedButton(
+                  onPressed: use,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: buttonLabel,
+                ),
+        ),
+      IconButton(
+        tooltip: favorite
+            ? l('取消收藏 $name', 'Unfavorite $name')
+            : l('收藏 $name', 'Favorite $name'),
+        style: IconButton.styleFrom(
+          fixedSize: Size.square(widget.mobile ? 48 : 34),
+          minimumSize: Size.square(widget.mobile ? 48 : 34),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        isSelected: favorite,
+        icon: const Icon(Icons.star_border, size: 16),
+        selectedIcon: const Icon(Icons.star, size: 16),
+        color: favorite ? context.v4Color(gold) : null,
+        onPressed: widget.busy ? null : () => widget.favorite(row),
+      ),
+    ];
+    Widget controlWrap(List<Widget> children) => Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    );
     final controls = Padding(
       padding: const EdgeInsets.fromLTRB(7, 5, 6, 5),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (showSlot && (quickSlots?.isEmpty ?? slots.isEmpty))
-            note(l('无可用法术位', 'No slots available'))
-          else if (showSlot)
-            SizedBox(
-              width: 160,
-              child: combatSlotPicker(
-                context,
-                row,
-                widget.slots[id],
-                widget.busy
-                    ? null
-                    : (value) {
-                        if (value != null) widget.setSlot(id, value);
-                      },
-                quickSlots: quickSlots,
-              ),
-            ),
-          if (canOpenCombatAction(row))
-            KeyedSubtree(
-              key: ValueKey('use-$id'),
-              child: spell
-                  ? FilledButton(
-                      onPressed: use,
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child: buttonLabel,
-                    )
-                  : OutlinedButton(
-                      onPressed: use,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child: buttonLabel,
-                    ),
-            ),
-          IconButton(
-            tooltip: favorite
-                ? l('取消收藏 $name', 'Unfavorite $name')
-                : l('收藏 $name', 'Favorite $name'),
-            style: IconButton.styleFrom(
-              fixedSize: Size.square(widget.mobile ? 48 : 34),
-              minimumSize: Size.square(widget.mobile ? 48 : 34),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            isSelected: favorite,
-            icon: const Icon(Icons.star_border, size: 16),
-            selectedIcon: const Icon(Icons.star, size: 16),
-            color: favorite ? context.v4Color(gold) : null,
-            onPressed: widget.busy ? null : () => widget.favorite(row),
-          ),
-        ],
-      ),
+      child: controlWrap([?slot, ...buttons]),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -737,7 +740,24 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     inspect,
-                    Align(alignment: Alignment.centerRight, child: controls),
+                    if (slot == null)
+                      Align(alignment: Alignment.centerRight, child: controls)
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(11, 5, 6, 5),
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: slot,
+                              ),
+                            ),
+                            controlWrap(buttons),
+                          ],
+                        ),
+                      ),
                   ],
                 );
               },

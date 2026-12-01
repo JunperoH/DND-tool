@@ -6,6 +6,8 @@ import 'dart:math';
 import 'android_platform.dart';
 import 'character.dart';
 
+typedef RolledDie = ({int sides, int value});
+
 class RulesError implements Exception {
   RulesError(this.status, this.message);
   final int status;
@@ -15,7 +17,7 @@ class RulesError implements Exception {
 }
 
 class RulesClient {
-  RulesClient._(this._worker, this.dataDirectory) {
+  RulesClient._(this._worker, this.dataDirectory, this._onDice) {
     _worker.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
@@ -28,18 +30,23 @@ class RulesClient {
     _worker.exitCode.then((code) => _failed('规则引擎已退出（$code）\n$_diagnostic'));
   }
   final Process _worker;
+  final void Function(List<RolledDie>)? _onDice;
   final String dataDirectory;
   final _ready = Completer<void>();
   final _waiting = <int, Completer<dynamic>>{};
   int _serial = 0;
   String _diagnostic = '';
   String? _closed;
+  Future<void>? _closing;
 
   static String get defaultDataDirectory =>
       Platform.environment['DND_FLUTTER_DATA_DIR'] ??
       '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}Data-Flutter';
 
-  static Future<RulesClient> start({String? dataDirectory}) async {
+  static Future<RulesClient> start({
+    String? dataDirectory,
+    void Function(List<RolledDie>)? onDice,
+  }) async {
     final launchedFrom = File(Platform.resolvedExecutable).parent.path;
     final String runtime;
     final String executable;
@@ -73,7 +80,7 @@ class RulesClient {
         'NODE_PATH': '',
       },
     );
-    final client = RulesClient._(worker, data);
+    final client = RulesClient._(worker, data, onDice);
     try {
       await client._ready.future.timeout(const Duration(seconds: 20));
       return client;
@@ -95,6 +102,18 @@ class RulesClient {
     final body = message['body'];
     if (status >= 200 && status < 300) {
       call.complete(body);
+      if (_onDice != null && message['dice'] is List) {
+        final dice = <RolledDie>[];
+        for (final entry in jsonList(message['dice'])) {
+          if (entry case {
+            'sides': final int sides,
+            'value': final int value,
+          } when sides > 1 && value >= 1 && value <= sides) {
+            dice.add((sides: sides, value: value));
+          }
+        }
+        if (dice.isNotEmpty) _onDice(dice);
+      }
     } else {
       final details = body is Json ? body['details'] : null;
       final error = body is Json ? body['error'] : body;
@@ -126,6 +145,9 @@ class RulesClient {
   }) {
     if (_closed case final message?)
       return Future.error(RulesError(500, message));
+    if (_closing != null) {
+      return Future.error(RulesError(500, '规则引擎正在退出'));
+    }
     final id = ++_serial;
     final pending = _waiting[id] = Completer<dynamic>();
     _worker.stdin.writeln(
@@ -160,8 +182,14 @@ class RulesClient {
     'selection': {'ability': ability, ...selection},
   });
 
-  Future<void> close() async {
-    await _worker.stdin.close();
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    try {
+      await _worker.stdin.close();
+    } finally {
+      await _worker.exitCode;
+    }
   }
 }
 

@@ -5,7 +5,7 @@ import 'desktop_language.dart';
 import 'native_ui.dart';
 
 class NaturalAttackDraft {
-  final target = TextEditingController();
+  String target = '';
   final reason = TextEditingController();
   final confirmations = <String>{'creature', 'within5'};
   final chargedActions = <Object?>{};
@@ -25,7 +25,8 @@ class NaturalAttackDraft {
     }
   }
 
-  void changeTarget() {
+  void changeTarget(String value) {
+    target = value;
     confirmations.removeAll({
       'packTactics',
       'bloodFrenzy',
@@ -33,14 +34,12 @@ class NaturalAttackDraft {
       'targetProne',
       'grappleImmune',
       'restrainedImmune',
-      'targetNotCharmer',
-      'opportunityConfirmed',
     });
     chargedActions.clear();
   }
 
   void reset() {
-    target.clear();
+    target = '';
     reason.clear();
     confirmations
       ..clear()
@@ -51,13 +50,32 @@ class NaturalAttackDraft {
   }
 
   void dispose() {
-    target.dispose();
     reason.dispose();
   }
 
-  String? targetIssue(Json profile, Json druid, Object? shapeId) {
+  String targetName(
+    Json druid,
+    DesktopLanguage language, {
+    Iterable<String> knownTargets = const [],
+  }) => tableTargetName(
+    target,
+    language,
+    number: 1,
+    existing: [
+      ...knownTargets,
+      for (final row in records(druid['targets'])) '${row['target']}',
+      for (final row in records(druid['singleAttacks'])) '${row['target']}',
+    ],
+  );
+
+  String? targetIssue(
+    Json profile,
+    Json druid,
+    Object? shapeId,
+    String resolvedTarget,
+  ) {
     final hit = jsonMap(profile['hit']);
-    final victim = target.text.trim().toLowerCase();
+    final victim = resolvedTarget.toLowerCase();
     if (!has('creature') &&
         (profile['creatureOnly'] == true || hit['creatureOnly'] == true)) {
       return 'creature';
@@ -91,31 +109,24 @@ class NaturalAttackDraft {
     Json controls,
     Json druid,
     Object? shapeId, {
+    required DesktopLanguage language,
+    Iterable<String> knownTargets = const [],
     String? attackSource,
     Json paid = const {},
   }) {
-    final victim = target.text.trim();
-    if (victim.isEmpty ||
-        victim.length > 100 ||
-        targetIssue(profile, druid, shapeId) != null ||
-        (controls['charmed'] == true && !has('targetNotCharmer')))
-      return null;
+    final victim = targetName(druid, language, knownTargets: knownTargets);
+    if (targetIssue(profile, druid, shapeId, victim) != null) return null;
     final creature = has('creature');
-    if (attackSource == 'reaction' &&
-        (!creature ||
-            profile['melee'] != true ||
-            !has('opportunityConfirmed'))) {
+    if (attackSource == 'reaction' && (!creature || profile['melee'] != true)) {
       return null;
     }
     final additional = attackSource == 'haste' || attackSource == 'other';
     final reasonText = paid.isEmpty
         ? reason.text.trim()
         : '${paid['reason'] ?? ''}';
-    if (additional &&
+    if (attackSource == 'other' &&
         paid.isEmpty &&
-        (!has('actionAvailable') ||
-            (attackSource == 'other' &&
-                (reasonText.isEmpty || reasonText.length > 100)))) {
+        (reasonText.isEmpty || reasonText.length > 100)) {
       return null;
     }
     final hit = jsonMap(profile['hit']);
@@ -143,8 +154,7 @@ class NaturalAttackDraft {
         'restrainedImmune': true,
       if (!creature && profile['ignites'] == true && has('flammable'))
         'flammable': true,
-      if (controls['charmed'] == true && has('targetNotCharmer'))
-        'targetNotCharmer': true,
+      if (controls['charmed'] == true) 'targetNotCharmer': true,
       if (controls['frightened'] == true && has('fearSourceVisible'))
         'fearSourceVisible': true,
       if (attackSource != null) 'source': attackSource,

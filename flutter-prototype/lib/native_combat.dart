@@ -870,14 +870,16 @@ class NativeCombatState extends State<NativeCombat> {
     if (widget.mobile && widget.sheetLayout != null) {
       return _mobileOverview(view, check);
     }
+    final saves = jsonMap(view['savingThrows']);
     return Column(
       key: const ValueKey('combat-overview'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
         _health(view, updating: updating, adjustable: combatTab),
-        if (combatTab)
+        if (combatTab && savingThrowOptions(saves).isNotEmpty)
           NativeSavingThrowRibbon(
-            plan: jsonMap(view['savingThrows']),
+            plan: saves,
             command: widget.command,
             busy: widget.busy || updating,
             openAdvanced: _openSaves,
@@ -967,9 +969,9 @@ class NativeCombatState extends State<NativeCombat> {
     final extraHitPointDigits = ('$hp$maximum'.length - 4).clamp(0, 20);
     final extraTempDigits = ('$temporary'.length - 2).clamp(0, 10);
     final hpModule = Container(
-      constraints: BoxConstraints(minHeight: compact ? 0 : 50),
+      constraints: BoxConstraints(minHeight: compact ? 0 : 52),
       width: compact && stats != null ? double.infinity : null,
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: context.v4Color(panel),
         border: Border.all(
@@ -995,7 +997,8 @@ class NativeCombatState extends State<NativeCombat> {
                       l('生命', 'HP'),
                       color: muted,
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
+                        height: 1.25,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1061,6 +1064,7 @@ class NativeCombatState extends State<NativeCombat> {
                     initialValue: hpAmount > 0 ? '$hpAmount' : '',
                     enabled: canAdjust,
                     textAlign: TextAlign.center,
+                    style: v4NumericStyle(14),
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: l('数值', 'Amount'),
@@ -1127,8 +1131,8 @@ class NativeCombatState extends State<NativeCombat> {
     );
     if (stats == null) return hpModule;
     return Wrap(
-      spacing: 7,
-      runSpacing: 7,
+      spacing: 8,
+      runSpacing: 8,
       children: [
         hpModule,
         _vitalTiles(view, stats, compact: compact),
@@ -1184,6 +1188,7 @@ class NativeCombatState extends State<NativeCombat> {
                   key: const ValueKey('temp-hp-amount'),
                   initialValue: tempAmount > 0 ? '$tempAmount' : '',
                   enabled: canAdjust,
+                  style: v4NumericStyle(14),
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: l('临命', 'Temp'),
@@ -1300,7 +1305,7 @@ class NativeCombatState extends State<NativeCombat> {
         onTap: _openOverviewEffects,
       ),
     ];
-    const gap = 6.0;
+    const gap = 8.0;
     if (!compact) return Wrap(spacing: gap, runSpacing: gap, children: tiles);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1341,10 +1346,10 @@ class NativeCombatState extends State<NativeCombat> {
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
       child: Container(
-        constraints: BoxConstraints(minHeight: compact ? 46 : 50),
+        constraints: BoxConstraints(minHeight: compact ? 48 : 52),
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 8 : 11,
-          vertical: 4,
+          vertical: 6,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1357,14 +1362,15 @@ class NativeCombatState extends State<NativeCombat> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
+                  spacing: 3,
                   children: [
                     Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
-                        height: 1.1,
+                        fontSize: 12,
+                        height: 1.25,
                         color: context.v4Color(muted),
                       ),
                     ),
@@ -1373,10 +1379,14 @@ class NativeCombatState extends State<NativeCombat> {
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                       style: numeric
-                          ? v4NumericStyle(15, weight: FontWeight.w700)
+                          ? v4NumericStyle(
+                              15,
+                              weight: FontWeight.w700,
+                            ).copyWith(height: 1.2)
                           : const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
                             ),
                     ),
                   ],
@@ -2655,6 +2665,7 @@ class NativeCombatState extends State<NativeCombat> {
                       {},
                       {},
                       title: l('预设攻击', 'Preset attack'),
+                      existingTargets: markedAttackTargets(view),
                     );
                     if (!mounted || data == null) return;
                     await widget.command('custom-preset-attack', {

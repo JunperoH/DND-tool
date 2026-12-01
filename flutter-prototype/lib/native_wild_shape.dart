@@ -52,6 +52,8 @@ class _NativeWildShapeState extends State<NativeWildShape> {
 
   Json get character => widget.character;
   Json get view => widget.view;
+  Iterable<String> get _knownAttackTargets =>
+      markedAttackTargets(view).whereType<String>();
   bool get busy => widget.busy;
   SettleSpell get command => widget.command;
 
@@ -820,6 +822,7 @@ class _NativeWildShapeState extends State<NativeWildShape> {
             canRoll,
             source,
             availableSources,
+            druid: druid,
             paid: paid,
             sharedStrikes: sharedStrikes,
             rampage: rampage,
@@ -926,6 +929,7 @@ class _NativeWildShapeState extends State<NativeWildShape> {
     bool canRoll,
     String source,
     Set<String> availableSources, {
+    required Json druid,
     required Json paid,
     required List<Json> sharedStrikes,
     required Json rampage,
@@ -935,6 +939,12 @@ class _NativeWildShapeState extends State<NativeWildShape> {
   }) {
     final l = context.l;
     final language = context.language;
+    final targets = attackTargetOptions([
+      ..._knownAttackTargets,
+      for (final row in records(druid['targets']))
+        if (row['status'] != 'ended') row['target'],
+      if (naturalAttack.target.isNotEmpty) naturalAttack.target,
+    ], language);
     final sources = {...naturalSourceLabels(language)};
     if (rampage.isEmpty) sources.remove('rampage');
     final creature = naturalAttack.has('creature');
@@ -962,25 +972,13 @@ class _NativeWildShapeState extends State<NativeWildShape> {
             source,
             sources,
             canRoll
-                ? (value) => setState(() {
-                    naturalAttack.source = value;
-                    naturalAttack.set('actionAvailable', false);
-                    naturalAttack.set('opportunityConfirmed', false);
-                  })
+                ? (value) => setState(() => naturalAttack.source = value)
                 : null,
             disabled: sources.keys
                 .where((id) => !availableSources.contains(id))
                 .toSet(),
           ),
           if (source == 'reaction') ...[
-            check(
-              'opportunityConfirmed',
-              l(
-                '已确认可见敌人离开触及，且满足机会攻击触发条件',
-                'Confirmed a visible enemy is leaving reach and an opportunity attack is triggered',
-              ),
-              enabled: !reactionUsed,
-            ),
             if (reactionUsed)
               note(
                 l(
@@ -1003,13 +1001,6 @@ class _NativeWildShapeState extends State<NativeWildShape> {
               ),
             )
           else if (source == 'haste' || source == 'other') ...[
-            check(
-              'actionAvailable',
-              l(
-                '已确认该额外动作本回合可用',
-                'Confirmed this additional action is available this turn',
-              ),
-            ),
             if (source == 'other')
               TextFormField(
                 controller: naturalAttack.reason,
@@ -1029,66 +1020,42 @@ class _NativeWildShapeState extends State<NativeWildShape> {
               'Natural weapons share Attack action strikes with other weapons. Multiattack follows its printed combination. Opportunity attacks allow one melee attack.',
             ),
           ),
-          note(
-            l(
-              '用名称或编号区分生物，同一目标沿用相同标签，例如地精 1、地精 2。',
-              'Use a distinct name or number for each creature, such as Goblin 1 and Goblin 2. Reuse the same label for the same target.',
+          if (targets.isNotEmpty)
+            selector<String>(
+              l('选择已有目标', 'Choose a tracked target'),
+              targets.containsKey(naturalAttack.target)
+                  ? naturalAttack.target
+                  : '',
+              targets,
+              canRoll
+                  ? (value) =>
+                        setState(() => naturalAttack.changeTarget(value ?? ''))
+                  : null,
             ),
+          selector<String>(
+            l('形态攻击模式', 'Form attack mode'),
+            naturalAttack.mode,
+            settlementModeLabels(language),
+            canRoll
+                ? (value) =>
+                      setState(() => naturalAttack.mode = value ?? 'normal')
+                : null,
           ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final target = TextFormField(
-                controller: naturalAttack.target,
-                enabled: canRoll,
-                maxLength: 100,
-                onChanged: (_) => setState(naturalAttack.changeTarget),
-                decoration: InputDecoration(
-                  labelText: l('形态攻击目标', 'Form attack target'),
-                  hintText: l('目标名称', 'Target name'),
-                  counterText: '',
-                ),
-              );
-              final mode = selector<String>(
-                l('形态攻击模式', 'Form attack mode'),
-                naturalAttack.mode,
-                settlementModeLabels(language),
-                canRoll
-                    ? (value) =>
-                          setState(() => naturalAttack.mode = value ?? 'normal')
-                    : null,
-              );
-              return constraints.maxWidth >= 470
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 8,
-                      children: [
-                        Expanded(child: target),
-                        SizedBox(width: 172, child: mode),
-                      ],
+          if (fireElemental || jsonMap(controls['traits'])['siege'] == true)
+            selector(
+              l('目标种类', 'Target type'),
+              creature ? 'creature' : 'object',
+              {'creature': l('生物', 'Creature'), 'object': l('物件', 'Object')},
+              canRoll
+                  ? (value) => setState(
+                      () => naturalAttack.set('creature', value != 'object'),
                     )
-                  : Column(spacing: 8, children: [target, mode]);
-            },
-          ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final creatureCheck = check(
-                'creature',
-                l('目标是生物', 'Target is a creature'),
-              );
-              final proneCheck = check(
-                'targetProne',
-                l('目标当前倒地', 'Target is currently prone'),
-                enabled: creature,
-              );
-              return constraints.maxWidth >= 400
-                  ? Row(
-                      children: [
-                        Expanded(child: creatureCheck),
-                        Expanded(child: proneCheck),
-                      ],
-                    )
-                  : Column(children: [creatureCheck, proneCheck]);
-            },
+                  : null,
+            ),
+          check(
+            'targetProne',
+            l('目标当前倒地', 'Target is currently prone'),
+            enabled: creature,
           ),
           if (naturalAttack.has('targetProne'))
             check('within5', l('目标在 5 尺内', 'Target is within 5 ft.')),
@@ -1129,11 +1096,6 @@ class _NativeWildShapeState extends State<NativeWildShape> {
                 'Blood Frenzy: this creature is below full HP; melee attacks have advantage',
               ),
               enabled: creature,
-            ),
-          if (controls['charmed'] == true)
-            check(
-              'targetNotCharmer',
-              l('目标并未魅惑我', 'This target is not charming me'),
             ),
           if (controls['frightened'] == true)
             check(
@@ -1216,6 +1178,8 @@ class _NativeWildShapeState extends State<NativeWildShape> {
             controls,
             druid,
             shapeId,
+            language: context.language,
+            knownTargets: _knownAttackTargets,
             attackSource: source,
             paid: paid,
           );
@@ -1266,7 +1230,7 @@ class _NativeWildShapeState extends State<NativeWildShape> {
             _damagePanel(
               action,
               profile,
-              roll ?? _previewContext(binding, profile, strength),
+              roll ?? _previewContext(binding, profile, strength, druid),
               draft,
               controls,
               ready: roll != null && usage.isEmpty,
@@ -1348,7 +1312,16 @@ class _NativeWildShapeState extends State<NativeWildShape> {
     final venom = jsonMap(profile['venom']);
     final grapple = jsonMap(hit['grapple']);
     final charged = naturalAttack.chargedActions.contains(action['id']);
-    final issue = naturalAttack.targetIssue(profile, druid, shapeId);
+    final issue = naturalAttack.targetIssue(
+      profile,
+      druid,
+      shapeId,
+      naturalAttack.targetName(
+        druid,
+        context.language,
+        knownTargets: _knownAttackTargets,
+      ),
+    );
     return [
       if (charge.isNotEmpty &&
           (naturalAttack.has('creature') || charge['bonusAction'] == null))
@@ -1403,7 +1376,7 @@ class _NativeWildShapeState extends State<NativeWildShape> {
             'Resolve venom on hit · CON DC ${venom['dc']} · ${venom['formula'] ?? '—'}',
           ),
         ),
-      if (naturalAttack.target.text.trim().isNotEmpty && issue != null)
+      if (issue != null)
         note(switch (issue) {
           'creature' => l(
             '这个招式需要生物目标。',
@@ -1425,13 +1398,18 @@ class _NativeWildShapeState extends State<NativeWildShape> {
     ];
   }
 
-  Json _previewContext(Json binding, Json profile, bool strength) => {
-    ...binding,
-    'target': naturalAttack.target.text.trim(),
-    'creature': naturalAttack.has('creature'),
-    'charge': naturalAttack.chargedActions.contains(profile['id']),
-    if (strength) 'strengthAttack': true,
-  };
+  Json _previewContext(Json binding, Json profile, bool strength, Json druid) =>
+      {
+        ...binding,
+        'target': naturalAttack.targetName(
+          druid,
+          context.language,
+          knownTargets: _knownAttackTargets,
+        ),
+        'creature': naturalAttack.has('creature'),
+        'charge': naturalAttack.chargedActions.contains(profile['id']),
+        if (strength) 'strengthAttack': true,
+      };
 
   Widget _naturalStrength(NaturalDamageDraft draft) => _naturalCheck(
     context.l(
@@ -1506,7 +1484,14 @@ class _NativeWildShapeState extends State<NativeWildShape> {
     });
     final strength = rawProfile['strengthChoice'] == true && draft.strength;
     final fresh = !done && ready && !captured
-        ? naturalAttack.selection(rawProfile, controls, druid, shapeId)
+        ? naturalAttack.selection(
+            rawProfile,
+            controls,
+            druid,
+            shapeId,
+            language: context.language,
+            knownTargets: _knownAttackTargets,
+          )
         : null;
     final damage = _actionDamage(action);
     final capturedOptions = jsonMap(strike['hitOptions']);
@@ -1615,7 +1600,7 @@ class _NativeWildShapeState extends State<NativeWildShape> {
                 captured
                     ? {...payload, 'target': target}
                     : fresh == null
-                    ? _previewContext(payload, rawProfile, strength)
+                    ? _previewContext(payload, rawProfile, strength, druid)
                     : {
                         ...payload,
                         ...fresh,

@@ -53,12 +53,11 @@ void main() {
       );
       await show();
       await press(tester, '掷武器攻击');
-      await enter(tester, '攻击目标', '骷髅');
       await press(tester, '集群战术 · 能行动的盟友在目标 5 尺内');
       await press(tester, '血腥狂热 · 近战目标已损失生命值');
       await press(tester, '掷攻击骰');
       expect(commands.calls.last.$2['context']['formTarget'], {
-        'target': '骷髅',
+        'target': '桌上目标',
         'creature': true,
         'packTactics': true,
         'bloodFrenzy': true,

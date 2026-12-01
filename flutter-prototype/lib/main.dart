@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 
@@ -20,6 +21,7 @@ Future<void> main(List<String> args) async {
     }
   }
   String? dataDirectory;
+  final dice = ValueNotifier<List<RolledDie>>(const []);
   late final Future<RulesClient> engine;
   try {
     dataDirectory = Platform.isAndroid
@@ -27,17 +29,38 @@ Future<void> main(List<String> args) async {
         : RulesClient.defaultDataDirectory;
     if (dataDirectory == null)
       throw StateError('Android data directory unavailable');
-    engine = RulesClient.start(dataDirectory: dataDirectory);
+    engine = RulesClient.start(
+      dataDirectory: dataDirectory,
+      onDice: (roll) => dice.value = roll,
+    );
   } catch (error, stack) {
     engine = Future.error(error, stack);
+  }
+  if (Platform.isWindows) {
+    Future<AppExitResponse>? exitRequest;
+    AppLifecycleListener(
+      onExitRequested: () => exitRequest ??= _closeWindowsRules(engine),
+    );
   }
   runApp(
     NativeV4App(
       engine: engine,
+      dice: dice,
       mobile: Platform.isAndroid,
       preferences: dataDirectory == null
           ? null
           : DesktopPreferences(dataDirectory),
     ),
   );
+}
+
+Future<AppExitResponse> _closeWindowsRules(Future<RulesClient> engine) async {
+  try {
+    await engine
+        .then((client) => client.close())
+        .timeout(const Duration(seconds: 5));
+  } catch (error) {
+    stderr.writeln('Rules engine shutdown did not finish: $error');
+  }
+  return AppExitResponse.exit;
 }

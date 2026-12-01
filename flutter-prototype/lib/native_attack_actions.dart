@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_cast.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
@@ -351,7 +352,6 @@ class _NativeAttackActionsState extends State<NativeAttackActions> {
     final profile = jsonMap(actions['profile']);
     String? choice = sources.firstOrNull?['id'] as String?;
     var reason = '', pact = '';
-    var ready = view['turnMode'] != 'tracked';
     Json source() => sources.firstWhere(
       (row) => row['id'] == choice,
       orElse: () => const {},
@@ -371,7 +371,6 @@ class _NativeAttackActionsState extends State<NativeAttackActions> {
           {for (final row in sources) '${row['id']}': ruleName(row)},
           (value) {
             choice = value;
-            ready = view['turnMode'] != 'tracked';
             refresh();
           },
         ),
@@ -401,15 +400,10 @@ class _NativeAttackActionsState extends State<NativeAttackActions> {
               ? 2
               : integer(profile['count'], 1)} 击。',
         ),
-        if (view['turnMode'] == 'tracked')
-          settlementCheck('确认所选动作在本回合可用', ready, (value) {
-            ready = value;
-            refresh();
-          }),
       ],
       selection: () {
         final selected = source();
-        if (!ready || selected.isEmpty || choice == 'other' && reason.isEmpty)
+        if (selected.isEmpty || choice == 'other' && reason.isEmpty)
           return null;
         return {
           'source': selected['source'],
@@ -434,9 +428,8 @@ class _NativeAttackActionsState extends State<NativeAttackActions> {
       for (final entry in records(actions['allowedSizes']))
         '${entry['id']}': ruleName(entry),
     };
-    var maneuver = 'grapple', outcome = 'success', target = '';
+    var maneuver = 'grapple', outcome = 'success';
     String? size;
-    var ready = false, notCharmer = false;
     final data = await settlementDialog(
       context,
       title: '第 ${offset + 1} 击 · 擒抱或推撞',
@@ -448,16 +441,9 @@ class _NativeAttackActionsState extends State<NativeAttackActions> {
           maneuver = value ?? 'grapple';
           refresh();
         }),
-        settlementInput('特殊攻击目标', (value) {
-          target = value.trim();
-          ready = false;
-          notCharmer = false;
-          refresh();
-        }),
         if (actions['size'] != null) note('按当前体型筛选可擒抱或推撞的目标。'),
         selector('目标体型', size, sizes, (value) {
           size = value;
-          ready = false;
           refresh();
         }),
         selector('桌上对抗结果', outcome, const {'success': '成功', 'failure': '失败'}, (
@@ -466,30 +452,21 @@ class _NativeAttackActionsState extends State<NativeAttackActions> {
           outcome = value ?? 'success';
           refresh();
         }),
-        settlementCheck('已核对目标体型、触及范围、空手要求与对抗结果', ready, (value) {
-          ready = value;
-          refresh();
-        }),
-        if (charmed)
-          settlementCheck('目标不是魅惑我的生物', notCharmer, (value) {
-            notCharmer = value;
-            refresh();
-          }),
       ],
-      selection: () =>
-          ready &&
-              target.isNotEmpty &&
-              (actions['size'] == null || size != null) &&
-              (!charmed || notCharmer)
+      selection: () => (actions['size'] == null || size != null)
           ? {
               'sequenceId': sequence['id'],
               'index': offset,
               'maneuver': maneuver,
-              'target': target,
+              'target': tableTargetName(
+                '',
+                context.language,
+                number: offset + 1,
+              ),
               if (size != null) 'targetSize': size,
               'outcome': outcome,
               'resolvedAtTable': true,
-              'targetNotCharmer': notCharmer,
+              'targetNotCharmer': charmed,
             }
           : null,
     );

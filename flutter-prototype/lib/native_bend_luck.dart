@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -181,7 +182,7 @@ class _NativeBendLuckState extends State<NativeBendLuck> {
               color: arcane,
             ),
         ] else ...[
-          settlementInput('其他生物名称', (value) {
+          settlementInput('其他生物名称（选填）', (value) {
             target = value.trim();
             clearScene();
             refresh();
@@ -255,9 +256,8 @@ class _NativeBendLuckState extends State<NativeBendLuck> {
       selection: () {
         final link = linked();
         final original = link == null ? total : link['total'];
-        final targetName = name();
-        if (targetName.isEmpty ||
-            original is! int ||
+        final targetName = tableTargetName(name(), context.language);
+        if (original is! int ||
             original.abs() > 1000 ||
             candidates != null && link == null ||
             !visible ||

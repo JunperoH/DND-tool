@@ -20,6 +20,8 @@ class DesktopPreferences {
       ? DesktopLanguage.english
       : DesktopLanguage.chinese;
 
+  bool loadDiceAnimation() => _read('dice-animation.txt') != 'off';
+
   int? loadRecentCharacter() =>
       int.tryParse(_read('recent-character.txt') ?? '');
 
@@ -27,6 +29,9 @@ class DesktopPreferences {
 
   Future<void> saveLanguage(DesktopLanguage language) =>
       _write('language.txt', language.locale.languageCode);
+
+  Future<void> saveDiceAnimation(bool enabled) =>
+      _write('dice-animation.txt', enabled ? 'on' : 'off');
 
   Future<void> saveRecentCharacter(int id) =>
       _write('recent-character.txt', '$id');

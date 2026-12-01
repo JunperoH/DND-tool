@@ -72,6 +72,60 @@ const hurt = (f: ReturnType<typeof c>, index = 0, rolls = [[1, 2]], extra = {}) 
 const empower = (f: ReturnType<typeof c>, index = 0, dice = [{ part: 0, die: 0 }], rolls = [6]) => f.resolve({ ability: 'spell-empower', castId: session(f).cast.id, index,
   damageId: instance(f, index).damage!.id, expectedDamageRevision: instance(f, index).damage!.revision, dice, rolls });
 
+{
+  const saved = JSON.stringify(readCombatState(null));
+  const first = readCombatState(saved);
+  first.classState.turn = 4;
+  first.classState.sorcerer.createdSlots[0].used = 1;
+  const next = readCombatState(saved);
+  assert.equal(next.classState.turn, 1);
+  assert.equal(next.classState.sorcerer.createdSlots[0].used, 0);
+}
+
+// Older applied damage should not stop a new reaction spell on a full sheet.
+{
+  const warlock = fixture([{ class_id: 'warlock', level: 5 }], [], {
+    _spells: ['eldritch-blast', 'hellish-rebuke'].map(spell_id => ({ spell_id, spellcasting_source: 'warlock' })),
+  });
+  cast(warlock, 'eldritch-blast');
+  const pendingId = session(warlock).cast.id;
+  advanceTestTurn(warlock);
+  cast(warlock, 'eldritch-blast');
+  const appliedId = session(warlock).cast.id;
+  for (const index of [0, 1]) {
+    attack(warlock, index);
+    hit(warlock, index);
+    hurt(warlock, index, [[4]]);
+    const damage = instance(warlock, index).damage!;
+    warlock.resolve({ ability: 'spell-roll-applied', castId: appliedId, index, damageId: damage.id, expectedDamageRevision: damage.revision });
+  }
+  const state = warlock.combat;
+  const pending = state.classState.spellRolls[0];
+  while (state.classState.spellRolls.length < 40) {
+    const extra = structuredClone(pending);
+    extra.cast.id = crypto.randomUUID();
+    state.classState.spellRolls.push(extra);
+  }
+  warlock.character.combat_state_json = JSON.stringify(state);
+  const rebuke = { ability: 'cast-spell', spellId: 'hellish-rebuke', pool: 'pact', slotLevel: 3 } as const;
+  warlock.resolve(rebuke);
+
+  assert.equal(session(warlock).cast.spellId, 'hellish-rebuke');
+  assert.equal(warlock.combat.classState.spellRolls.length, 40);
+  assert.equal(warlock.runtime.pactSlotsUsed, 1);
+  assert.equal(warlock.combat.classState.reactionUsed, true);
+  assert.ok(warlock.combat.classState.spellRolls.some(row => row.cast.id === pendingId));
+  assert.ok(!warlock.combat.classState.spellRolls.some(row => row.cast.id === appliedId));
+  assert.ok(warlock.combat.history.some(row => row.sourceActionId === 'spell:eldritch-blast'));
+  assert.equal(warlock.combat.classState.spellCasts.find(row => row.id === appliedId)?.rollsOpened, true);
+
+  advanceTestTurn(warlock);
+  warlock.resolve(rebuke);
+  assert.equal(warlock.runtime.pactSlotsUsed, 2);
+  assert.equal(warlock.combat.classState.reactionUsed, true);
+  assert.ok(warlock.combat.classState.spellRolls.some(row => row.cast.id === pendingId));
+}
+
 // Surge spell provenance forbids Empowered even for a qualified caster with points.
 {
  const fire=c(),state=fire.combat,source=crypto.randomUUID(),id=crypto.randomUUID();
@@ -199,10 +253,25 @@ const chromatic = c(); cast(chromatic, 'chromatic-orb', 2); attack(chromatic); h
 assert.throws(() => hurt(chromatic, 0, [[1,2,3,4]]), /Choose this spell/);
 hurt(chromatic, 0, [[1,2,3,4]], { damageType: 'thunder' }); assert.equal(instance(chromatic).damage!.parts[0].type, 'thunder');
 const full = c(); for (let i = 0; i < 40; i++) {advanceTestTurn(full);cast(full, 'fire-bolt');}
+const oldestUntouched = full.combat.classState.spellRolls[0].cast.id;
+const mostRecent = session(full).cast.id;
 advanceTestTurn(full);
-assert.throws(() => cast(full, 'scorching-ray', 2), /Close older/); assert.equal(full.runtime.spellSlotsUsed[1], 0);
-full.resolve({ ability: 'close-spell-rolls', castId: session(full).cast.id, resolvedOrCancelled: true });
 cast(full, 'scorching-ray', 2); assert.equal(full.combat.classState.spellRolls.length, 40);
+assert.equal(full.runtime.spellSlotsUsed[1], 1);
+assert.ok(!full.combat.classState.spellRolls.some(row => row.cast.id === oldestUntouched));
+assert.ok(full.combat.classState.spellRolls.some(row => row.cast.id === mostRecent));
+
+const allPending = c();
+const held = allPending.resolve({ability: 'cast-spell', spellId: 'scorching-ray', pool: 'regular', slotLevel: 2}).combat;
+attack(allPending);
+const live = session(allPending);
+held.classState.spellRolls = Array.from({length: 40}, (_, index) => ({...structuredClone(live),
+  cast: {...live.cast, id: index === 0 ? live.cast.id : crypto.randomUUID()}}));
+allPending.character.combat_state_json = JSON.stringify(held);
+advanceTestTurn(allPending);
+cast(allPending, 'fire-bolt');
+assert.equal(allPending.combat.classState.spellRolls.length, 41);
+assert.deepEqual(readCombatState(allPending.character.combat_state_json).classState.spellRolls[0], live);
 
 // Pending dice survive unrelated history trimming, source removal and bookkeeping at zero HP.
 const pending = c(); cast(pending, 'scorching-ray', 2); attack(pending); hit(pending); hurt(pending);

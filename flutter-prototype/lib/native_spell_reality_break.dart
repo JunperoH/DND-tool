@@ -77,7 +77,7 @@ class NativeRealityBreakTurn extends StatelessWidget {
 
   Future<void> _place(BuildContext context, Object? turnId) async {
     final l = language.text;
-    var space = '', confirmed = false;
+    var space = '';
     final result = await settlementDialog(
       context,
       title: l('选择虫洞落点', 'Choose wormhole destination'),
@@ -85,22 +85,10 @@ class NativeRealityBreakTurn extends StatelessWidget {
       fields: (refresh) => [
         settlementInput(l('虫洞落点', 'Wormhole destination'), (value) {
           space = value.trim();
-          confirmed = false;
           refresh();
         }, limit: 120),
-        settlementCheck(
-          l(
-            '确认落点是可见的空位，且距目标至多 30 尺',
-            'Confirm the space is visible, unoccupied and within 30 ft of the target',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
       ],
-      selection: () => space.isNotEmpty && confirmed
+      selection: () => space.isNotEmpty
           ? {'turnId': turnId, 'destination': space, 'eligibleSpace': true}
           : null,
     );

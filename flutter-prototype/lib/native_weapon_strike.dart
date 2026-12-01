@@ -262,13 +262,24 @@ class NativeWeaponStrike extends StatelessWidget {
   Future<void> _attack(BuildContext context) async {
     final language = context.language, l = language.text;
     var target = '${guardian?['target'] ?? ''}';
+    final targets = attackTargetOptions([
+      ...markedAttackTargets(view),
+      for (final glimmer in glimmerRecords(view))
+        if (glimmer['active'] == true && glimmer['claim'] == null)
+          glimmer['target'],
+    ], language);
+    String strikeTarget() => tableTargetName(
+      target,
+      language,
+      existing: targets.keys.where((name) => name.isNotEmpty),
+    );
     final slayer = FoeSlayerDraft(
       jsonMap(ranger['attack']),
       language: language,
     );
     var mode = '${_baseOptions['mode'] ?? 'normal'}';
     double? distance;
-    var creature = true, notCharmer = false, handFree = false, bonus = false;
+    var creature = true;
     var pack = false, blood = false;
     final form = _formWeapon;
     final weapon = jsonMap(row['weapon']);
@@ -298,21 +309,30 @@ class NativeWeaponStrike extends StatelessWidget {
         if (guardian != null)
           note(l('本击目标 · $target', 'Target · $target'))
         else ...[
-          settlementInput(l('攻击目标', 'Attack target'), (value) {
-            target = value.trim();
-            slayer.clear();
-            notCharmer = false;
-            pack = false;
-            blood = false;
-            refresh();
-          }),
-          settlementCheck(l('目标是生物', 'The target is a creature'), creature, (
-            value,
-          ) {
-            creature = value;
-            slayer.clear();
-            refresh();
-          }),
+          if (targets.isNotEmpty)
+            selector(l('选择已有目标', 'Choose a tracked target'), target, targets, (
+              value,
+            ) {
+              target = value ?? '';
+              slayer.clear();
+              pack = false;
+              blood = false;
+              refresh();
+            }),
+          if (_formTraits['siege'] == true)
+            selector(
+              l('目标种类', 'Target type'),
+              creature ? 'creature' : 'object',
+              {
+                'creature': l('生物', 'Creature'),
+                'object': l('物件 · 攻城伤害', 'Object · siege damage'),
+              },
+              (value) {
+                creature = value != 'object';
+                slayer.clear();
+                refresh();
+              },
+            ),
         ],
         selector(
           l('攻击投掷方式', 'Attack roll mode'),
@@ -410,60 +430,32 @@ class NativeWeaponStrike extends StatelessWidget {
             ),
           ),
         ],
-        if (gauntlets)
-          settlementCheck(
-            l('攻击所用手部没有持物', 'The hand used for this attack holds nothing'),
-            handFree,
-            (value) {
-              handFree = value;
-              refresh();
-            },
-          ),
-        if (magic)
-          settlementCheck(
-            l('本次可以使用附赠动作', 'A bonus action is available'),
-            bonus,
-            (value) {
-              bonus = value;
-              refresh();
-            },
-          ),
-        if (charmed)
-          settlementCheck(
-            l('此目标不是魅惑我的生物', 'The target did not charm me'),
-            notCharmer,
-            (value) {
-              notCharmer = value;
-              refresh();
-            },
-          ),
-        if (creature) ...slayer.fields(target, refresh),
+        if (creature) ...slayer.fields(strikeTarget(), refresh),
       ],
       selection: () =>
-          target.isNotEmpty &&
-              slayer.ready(target, false) &&
-              (!charmed || notCharmer) &&
-              (!magic || bonus) &&
-              (!gauntlets || handFree) &&
+          slayer.ready(strikeTarget(), false) &&
               (missile == null ||
                   (distance != null &&
                       distance!.isFinite &&
                       distance! >= 0 &&
                       distance! <= 60))
           ? {
-              if (slayer.choice(target, false) case final Json choice)
+              if (slayer.choice(strikeTarget(), false) case final Json choice)
                 'foeSlayer': choice,
               'context': {
                 if (form)
                   'formTarget': {
-                    'target': target,
+                    'target': strikeTarget(),
                     'creature': creature,
                     'packTactics': creature && pack,
                     'bloodFrenzy': creature && delivery == 'melee' && blood,
                   }
                 else
-                  'attackTarget': {'target': target, 'creature': creature},
-                'targetNotCharmer': notCharmer,
+                  'attackTarget': {
+                    'target': strikeTarget(),
+                    'creature': creature,
+                  },
+                'targetNotCharmer': charmed,
               },
               'options': {
                 ..._baseOptions,
@@ -506,14 +498,6 @@ class NativeWeaponStrike extends StatelessWidget {
     }
     final target =
         '${attack['target'] ?? jsonMap(attack['markAttack'])['target'] ?? ''}';
-    if (charmed &&
-        !await confirm(
-          context,
-          l('核对攻击目标', 'Check attack target'),
-          l('确认本击目标不是魅惑你的生物。', 'Confirm the target did not charm you.'),
-        ))
-      return;
-    if (!context.mounted) return;
     final snapshot = jsonMap(attack['markAttack']);
     final rangerChoices = miss
         ? const <String, dynamic>{}

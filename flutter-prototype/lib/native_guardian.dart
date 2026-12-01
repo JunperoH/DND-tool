@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'native_weapon_strike.dart';
@@ -157,7 +158,7 @@ class _NativeGuardianState extends State<NativeGuardian> {
       title: '守护者反应 · 力量豁免',
       submit: '消耗反应并掷骰',
       fields: (refresh) => [
-        settlementInput('结束回合的生物', (value) {
+        settlementInput('结束回合的生物名称（选填）', (value) {
           target = value.trim();
           confirmed = false;
           refresh();
@@ -201,7 +202,6 @@ class _NativeGuardianState extends State<NativeGuardian> {
       selection: () {
         final feet = distance, bonus = modifier;
         if (!confirmed ||
-            target.isEmpty ||
             feet == null ||
             !feet.isFinite ||
             feet < 0 ||
@@ -211,7 +211,7 @@ class _NativeGuardianState extends State<NativeGuardian> {
           return null;
         return {
           'armorId': jsonMap(armorer['armor'])['id'],
-          'target': target,
+          'target': tableTargetName(target, context.language),
           'size': size,
           'distance': feet,
           'visible': true,

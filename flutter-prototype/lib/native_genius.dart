@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -114,7 +115,7 @@ class NativeGenius extends StatelessWidget {
           refresh();
         }),
         if (other) ...[
-          settlementInput('目标生物', (value) {
+          settlementInput('目标名称（选填）', (value) {
             target = value.trim();
             visible = false;
             confirmed = false;
@@ -234,7 +235,6 @@ class NativeGenius extends StatelessWidget {
         if (kind == 'check' && !difficultyValid) return null;
         if (other &&
             (!visible ||
-                target.isEmpty ||
                 details.isEmpty ||
                 distance == null ||
                 !distance.isFinite ||
@@ -247,7 +247,7 @@ class NativeGenius extends StatelessWidget {
             ? {
                 'ability': 'external-check-or-save',
                 'kind': kind,
-                'target': target,
+                'target': tableTargetName(target, context.language),
                 'distance': distance,
                 'visible': true,
                 'modifier': adjustment,

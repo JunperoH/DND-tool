@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -28,7 +29,12 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 		} else {
 			title, _ := syscall.UTF16PtrFromString("D&D 5e 角色管理器 " + versionLabel)
-			message, _ := syscall.UTF16PtrFromString("无法启动便携版。\n" + err.Error())
+			description := "无法启动便携版。"
+			var exited *exec.ExitError
+			if errors.As(err, &exited) {
+				description = "便携版异常退出。"
+			}
+			message, _ := syscall.UTF16PtrFromString(description + "\n" + err.Error())
 			syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0,
 				uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x10)
 		}
@@ -53,7 +59,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer removeRuntimeDirectory(dir)
 	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
 		return err
@@ -79,6 +85,22 @@ func run() error {
 	)
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	return command.Run()
+}
+
+func removeRuntimeDirectory(dir string) {
+	// After an abrupt exit the rules worker can briefly keep its executable open.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := os.RemoveAll(dir)
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			fmt.Fprintln(os.Stderr, err)
+			return
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
 }
 
 func makeRuntimeDirectory(dataDir string) (string, error) {

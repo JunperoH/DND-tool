@@ -162,7 +162,7 @@ void main() {
         ),
       );
       await press(tester, '登记表演和听众');
-      await enter(tester, '第 1 名目标', '卫兵');
+      await enter(tester, '第 1 名目标的名称（选填）', '卫兵');
       await press(tester, '所有目标都是看完并听完 1 分钟表演的类人生物');
       await press(tester, '登记表演并消耗次数');
       commands.check('enthralling-performance', {
@@ -234,7 +234,7 @@ void main() {
         ),
       );
       await press(tester, '施放本回合命令术');
-      await enter(tester, '命令目标', '卫兵');
+      await enter(tester, '命令目标名称（选填）', '卫兵');
       expect(find.text('目标已被你魅惑，自动豁免失败。'), findsOneWidget);
       expect(find.text('感知豁免 DC 16'), findsNothing);
       await press(tester, '目标可见且在 60 尺内，可以提供言语成分并符合附赠动作施法时机');
@@ -494,8 +494,7 @@ void main() {
         ),
       );
       await press(tester, '给予诗人激励');
-      await enter(tester, '受激励的生物', '斥候');
-      await press(tester, '目标在范围内，能听见我且是另一名生物');
+      await enter(tester, '受激励的生物名称（选填）', '斥候');
       await press(tester, '同时命令 椅子（同一附赠动作）');
       await press(tester, '消耗激励并授予骰子');
       commands.check('bardic-inspiration', {
@@ -592,8 +591,6 @@ void main() {
       );
       await open({});
       await press(tester, '战争祭司 · 掷攻击');
-      await enter(tester, '攻击目标', '守卫');
-      await press(tester, '本次可以使用附赠动作');
       await press(tester, '消耗附赠动作并掷攻击');
       commands.check('war-priest', {
         'weaponId': 'mace',
@@ -605,7 +602,7 @@ void main() {
         'enabledParts': ['effect'],
         'context': {
           'targetNotCharmer': false,
-          'attackTarget': {'target': '守卫', 'creature': true},
+          'attackTarget': {'target': '桌上目标', 'creature': true},
         },
       });
       await open({
@@ -746,7 +743,7 @@ void main() {
       );
       await open(false);
       await press(tester, '登记敌人死亡并结算治疗');
-      await enter(tester, '死亡敌人', '食人魔');
+      await enter(tester, '死亡敌人名称（选填）', '食人魔');
       await enter(tester, '敌人的生命骰颗数', '7');
       expect(find.text('可恢复 7 点生命。'), findsOneWidget);
       await press(tester, '可见敌人刚在 60 尺内死亡');
@@ -826,13 +823,13 @@ void main() {
         ),
       );
       await press(tester, '邀请生物理解你的话');
-      await enter(tester, '听众 1', 'Scout');
+      await enter(tester, '听众 1 名称（选填）', 'Scout');
       await press(tester, '添加听众');
-      await enter(tester, '听众 2', 'scout');
+      await enter(tester, '听众 2 名称（选填）', 'scout');
       await press(tester, '所选生物都在 60 尺内');
       final submit = find.widgetWithText(FilledButton, '施加一小时的理解效果');
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await enter(tester, '听众 2', 'Guard');
+      await enter(tester, '听众 2 名称（选填）', 'Guard');
       await press(tester, '所选生物都在 60 尺内');
       await press(tester, '施加一小时的理解效果');
       commands.check('universal-speech', {
@@ -879,7 +876,6 @@ void main() {
       );
       await press(tester, '闪电落点');
       await press(tester, '毁灭狂怒 · 雷鸣／闪电骰取最大值 · 消耗 1 次引导神力（剩余 1）');
-      await press(tester, '本阶段已实际触发');
       await press(tester, '结算本阶段');
       commands.check('spell-stage-damage', {
         'castId': 'call-lightning',

@@ -83,7 +83,7 @@ export const spellRollSessionSchema = z.object({
     dieIndex: z.number().int().min(0).max(1), originalDice: z.array(z.number().int().min(1).max(20)).min(1).max(2), roll: z.number().int().min(1).max(20),
   }).nullable().default(null),
 });
-export const spellRollSessionsSchema = z.array(spellRollSessionSchema).max(40).default([]);
+export const spellRollSessionsSchema = z.array(spellRollSessionSchema).default([]);
 export type SpellRollSession = z.infer<typeof spellRollSessionSchema>;
 export type SpellDamageRoll = z.infer<typeof damageSchema>;
 

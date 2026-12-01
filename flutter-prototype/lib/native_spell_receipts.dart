@@ -185,7 +185,9 @@ class NativeSpellDamageExtras extends StatelessWidget {
       title: l('预设治疗 · 应用到目标', 'Preset healing · Apply to target'),
       submit: l('登记治疗已应用', 'Mark healing applied'),
       fields: (refresh) => [
-        settlementInput(l('受治疗的生物', 'Healed creature'), (value) {
+        settlementInput(l('受治疗的生物名称（选填）', 'Healed creature name (optional)'), (
+          value,
+        ) {
           target = value.trim();
           applied = false;
           refresh();
@@ -202,8 +204,11 @@ class NativeSpellDamageExtras extends StatelessWidget {
           },
         ),
       ],
-      selection: () => applied && target.isNotEmpty
-          ? {'target': target, 'appliedOnTarget': true}
+      selection: () => applied
+          ? {
+              'target': tableTargetName(target, context.language),
+              'appliedOnTarget': true,
+            }
           : null,
     );
     if (context.mounted && result != null)
@@ -230,7 +235,6 @@ class NativeSpellDamageExtras extends StatelessWidget {
       for (final type in bases.keys) type: {},
     };
     var target = '';
-    var eligible = false;
     final taken = objects
         .map((object) => '${object['target']}'.toLowerCase())
         .toSet();
@@ -248,7 +252,6 @@ class NativeSpellDamageExtras extends StatelessWidget {
           ),
         settlementInput(l('物件或建筑名称', 'Object or structure'), (value) {
           target = value.trim();
-          eligible = false;
           refresh();
         }),
         for (final entry in bases.entries) ...[
@@ -282,20 +285,9 @@ class NativeSpellDamageExtras extends StatelessWidget {
             ],
           ),
         ],
-        settlementCheck(
-          l(
-            '这个物件符合该法术的条件，并被本次效果波及',
-            'This object meets the spell’s requirements and was affected',
-          ),
-          eligible,
-          (value) {
-            eligible = value;
-            refresh();
-          },
-        ),
       ],
       selection: () =>
-          eligible && target.isNotEmpty && !taken.contains(target.toLowerCase())
+          target.isNotEmpty && !taken.contains(target.toLowerCase())
           ? {
               'target': target,
               'eligibleObject': true,

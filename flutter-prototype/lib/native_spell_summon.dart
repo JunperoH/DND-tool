@@ -68,7 +68,7 @@ class NativeSpellSummon extends StatelessWidget {
     final language = context.language;
     final l = language.text;
     final fixed = summon['metamagicTarget'] as String?;
-    var name = fixed ?? '', location = '', legal = false;
+    var name = fixed ?? '', location = '';
     final ward = DemonWardDraft();
     final devilDraft = DevilPositionDraft(
       integer(jsonMap(summon['formation'])['challenge']),
@@ -100,17 +100,6 @@ class NativeSpellSummon extends StatelessWidget {
           location = value.trim();
           refresh();
         }, limit: 120),
-        settlementCheck(
-          l(
-            '确认挑战等级符合上限，位置在射程内、可见且未被占据',
-            'Confirm the CR limit and unoccupied visible spaces within range',
-          ),
-          legal,
-          (value) {
-            legal = value;
-            refresh();
-          },
-        ),
         if (devil)
           ...devilDraft.fields(language, refresh)
         else
@@ -119,7 +108,6 @@ class NativeSpellSummon extends StatelessWidget {
       selection: () =>
           name.isEmpty ||
               location.isEmpty ||
-              !legal ||
               !ward.ready ||
               (devil && devilDraft.selection == null)
           ? null

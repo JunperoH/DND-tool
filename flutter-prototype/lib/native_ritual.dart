@@ -635,10 +635,13 @@ class _RitualReceiptState extends State<_RitualReceipt> {
       title: l('仪式效果', 'Ritual outcome'),
       submit: l('保存效果', 'Save outcome'),
       fields: (refresh) => [
-        settlementInput(l('目标或影响范围', 'Target or affected area'), (value) {
-          target = value.trim();
-          refresh();
-        }),
+        settlementInput(
+          l('目标或影响范围（选填）', 'Target or affected area (optional)'),
+          (value) {
+            target = value.trim();
+            refresh();
+          },
+        ),
         settlementInput(
           l('实际效果', 'Effect outcome'),
           (value) {
@@ -660,10 +663,10 @@ class _RitualReceiptState extends State<_RitualReceipt> {
           },
         ),
       ],
-      selection: () => applied && target.isNotEmpty && effect.isNotEmpty
+      selection: () => applied && effect.isNotEmpty
           ? {
               'ritualId': widget.record['id'],
-              'target': target,
+              'target': tableTargetName(target, context.language),
               'effect': effect,
               'appliedOnTarget': true,
             }

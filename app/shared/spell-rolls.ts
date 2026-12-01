@@ -94,12 +94,45 @@ export type SpellRollSelection = z.input<typeof schema>;
 export const spellRollFollowups = spellRollSelectionSchemas.map((entry) => entry.shape.ability.value);
 export const isSpellRollSelection = (selection: { ability: string }): selection is SpellRollSelection => spellRollFollowups.some((key) => key === selection.ability);
 const fail = (message: string): never => { throw new CharacterRuntimeError(message); };
+
+function closeSpellRollRecord(combat: CombatState, session: SpellRollSession) {
+  const { spellCasts, spellRolls } = combat.classState;
+  const cast = spellCasts.find(entry => entry.id === session.cast.id);
+  if (cast) cast.rollsOpened = true;
+  spellRolls.splice(spellRolls.indexOf(session), 1);
+}
+
+function retireOldSpellRoll(combat: CombatState) {
+  const { spellCasts, spellRolls, spellSaves, sorcerer } = combat.classState;
+  if (spellRolls.length < 40) return;
+  const recent = new Set(spellCasts.map(cast => cast.id));
+  const linked = new Set([...spellSaves, ...sorcerer.healing].map(({cast}) => cast.id));
+  const simple = spellRolls.filter(session => {
+    const { cast, profile } = session;
+    return profile.kind !== 'manual' && !session.weapon && !session.surgeMissiles &&
+      /^instantaneous$/i.test(cast.effective.duration.trim()) && !cast.effective.concentration &&
+      !cast.glyphRelease && !cast.glyphRuneType && !cast.twinTargets && !linked.has(cast.id);
+  });
+  const applied = simple.find(({instances}) => instances.every(({damage}) =>
+    damage?.applied && !damage.stage && (!damage.healing?.length || damage.healingApplied) &&
+    !damage.objects?.some(object => !object.applied)));
+  // Leave rolled results and active effects available. Only an untouched,
+  // instantaneous cast already outside the recent cast history can be dropped.
+  const unused = applied ? undefined : simple.find(session => {
+    const { cast, profile, instances } = session;
+    return (profile.kind === 'attack' || profile.kind === 'save') && !recent.has(cast.id) &&
+      instances.every(instance => !instance.attack && !instance.damage && instance.outcome === 'pending');
+  });
+  const retired = applied ?? unused;
+  if (retired) closeSpellRollRecord(combat, retired);
+}
+
 export function openSpellRolls(character: CharacterRecord, combat: CombatState, spell: SpellData, cast: SpellCastRecord) {
   if (cast.dimensionDoor || cast.guardianNatureForm === 'tree') { cast.rollsOpened = true; return; }
   const definition = spellRollProfile(character, spell, cast);
   if (!definition) return;
   if(cast.heartStorm&&definition.profile.damageChoices.length)definition.profile.damageChoices=[cast.heartStorm.triggerType];
-  if (combat.classState.spellRolls.length >= 40) fail('Close older spell roll records before casting another damage spell');
+  retireOldSpellRoll(combat);
   const weapon = definition.profile.kind === 'attack' ? newSpellWeaponState(cast) : undefined;
   if (weapon && cast.spellId === 'spiritual-weapon') for (const past of combat.classState.spellRolls) {
     if (past.cast.spellId === cast.spellId) endSpellWeapon(combat, past, 'recast');
@@ -253,9 +286,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
       return fail('End the floating weapon and settle any pending attacks before closing its record');
     if (saveSession?.symbolArea && (saveSession.symbolArea.phase !== 'ended' || saveSession.targets.some(row => row.saves.some(save => save.symbolEvent && save.result !== 'immune' && !save.applied))))
       return fail('End Symbol and settle its pending target saves before closing its damage record');
-    const cast = combat.classState.spellCasts.find(entry => entry.id === selection.castId);
-    if (cast) cast.rollsOpened = true;
-    combat.classState.spellRolls = combat.classState.spellRolls.filter((entry) => entry !== session);
+    closeSpellRollRecord(combat, session);
     summary = '已关闭本次掷骰记录；施法费用不返还'; summaryEn = 'Spell roll record closed; casting costs are not refunded';
   } else if (selection.ability === 'spell-manual-next') {
     if (session.profile.kind !== 'manual' || session.instances.length !== selection.expectedCount) return fail('Finish the current damage record before adding another');
@@ -277,7 +308,6 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
     if (['ravenous-void', 'reality-break'].includes(session.cast.spellId) && !isSpellAreaActive(session, combat)) return fail(`${session.cast.nameEn} has ended`);
     if (session.cast.spellId === 'reality-break' && !session.cast.twinTargets && selection.targets.length !== 1) return fail('Reality Break affects one creature');
     if (combat.classState.spellSaves.some(entry => entry.cast.id === selection.castId)) return fail('This cast already has target records');
-    if (combat.classState.spellSaves.length >= 40) return fail('Close older spell target records first');
     if (new Set(selection.targets.map(name => name.toLowerCase())).size !== selection.targets.length) return fail('List each target once');
     if (profile.selfOnly && selection.targets.some(name => name !== character.name)) return fail('This save is only made by the caster');
     if (activeConditions(character, combat).has('charmed') && !selection.targetNotCharmer) return fail('Confirm the targets are not your charmer');

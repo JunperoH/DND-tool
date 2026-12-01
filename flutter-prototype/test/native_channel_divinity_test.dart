@@ -107,10 +107,9 @@ void main() {
       );
       expect(find.text('被魅惑的目标对你、游侠、战士保持友善。'), findsOneWidget);
       await press(tester, '选择范围内的目标');
-      await enter(tester, '目标 1', '园丁藤蔓');
+      await enter(tester, '目标 1 名称（选填）', '园丁藤蔓');
       await pick<String>(tester, '目标 1 的类型', '植物');
       await enter(tester, '额外友善对象（逗号分隔，选填）', '游侠，战士');
-      await press(tester, '这些目标均在范围内，且符合本特性的目标条件');
       await press(tester, '使用引导神力');
       commands.check('charm-animals', {
         'targets': [

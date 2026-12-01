@@ -51,7 +51,6 @@ export function startSpellFaithfulHound(character: CharacterRecord, combat: Comb
   if (!location) return fail('Confirm the legal Faithful Hound location when casting');
   const caster = glyphCaster(cast) ?? spellCastingSaveDC(character,cast.castingClass);
   if (!caster) return fail('Choose a casting class for Faithful Hound');
-  if (combat.classState.spellFaithfulHounds.length >= 40) return fail('Close older Faithful Hound records first');
   cast.rollsOpened = true;
   combat.classState.spellFaithfulHounds.push({
     cast, location, password:setup?.password ?? storedPassword, attackBonus:caster.attackBonus,

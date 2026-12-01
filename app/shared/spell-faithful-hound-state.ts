@@ -42,7 +42,7 @@ export const spellFaithfulHoundsSchema = z.array(z.object({
   latestEntry: z.object({
     target: name, size: faithfulHoundSize, result: z.enum(['barked','password','tiny']),
   }).optional(),
-})).max(40).default([]);
+})).default([]);
 export type SpellFaithfulHound = z.infer<typeof spellFaithfulHoundsSchema>[number];
 
 export function faithfulHoundPending(record: SpellFaithfulHound) {

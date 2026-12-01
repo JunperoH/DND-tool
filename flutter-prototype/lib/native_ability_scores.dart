@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'character.dart';
 import 'desktop_language.dart';
 import 'native_ui.dart';
+import 'native_dice_overlay.dart';
 import 'theme.dart';
 
 const _pointCosts = {8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9};
@@ -257,18 +258,24 @@ class NativeAbilityScores extends StatelessWidget {
             sets.isEmpty ? l('掷骰', 'Roll dice') : l('重新掷骰', 'Reroll'),
             () {
               final random = Random.secure();
+              final dice = <int>[];
               onDice({
                 'sets': List.generate(
                   5,
                   (_) => List.generate(6, (_) {
-                    final rolls = List.generate(4, (_) => random.nextInt(6) + 1)
-                      ..sort();
+                    final rolls = List.generate(
+                      4,
+                      (_) => random.nextInt(6) + 1,
+                    );
+                    dice.addAll(rolls);
+                    rolls.sort();
                     return rolls.skip(1).fold(0, (sum, roll) => sum + roll);
                   }),
                 ),
                 'selected': -1,
                 'assignments': <String, int>{},
               });
+              showNativeDice(context, 6, dice);
             },
             primary: true,
           ),

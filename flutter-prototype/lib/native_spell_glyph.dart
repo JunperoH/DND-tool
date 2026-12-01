@@ -56,7 +56,6 @@ class GlyphInscriptionDraft {
   String kind = 'runes', medium = 'surface', location = '', trigger = '';
   String houndPassword = '';
   String? damageType, spellId, source, storedSlotId, targeting;
-  bool eligible = false;
 
   void updateCasting(Json spell, Json? castingSlot, DesktopLanguage locale) {
     entry = spell;
@@ -120,8 +119,7 @@ class GlyphInscriptionDraft {
     if (spell == null ||
         additionalSlot == null ||
         castingClass == null ||
-        targetMode == null ||
-        !eligible)
+        targetMode == null)
       return null;
     return {
       ...base,
@@ -218,7 +216,6 @@ class GlyphInscriptionDraft {
             spellId = value;
             source = storedSlotId = targeting = null;
             houndPassword = '';
-            eligible = false;
             refresh();
           },
         ),
@@ -279,18 +276,6 @@ class GlyphInscriptionDraft {
             },
             (value) {
               targeting = value;
-              eligible = false;
-              refresh();
-            },
-          ),
-          settlementCheck(
-            l(
-              '确认这个法术符合所选目标方式，并准备好施法材料',
-              'The spell meets the selected targeting requirements and its components are ready',
-            ),
-            eligible,
-            (value) {
-              eligible = value;
               refresh();
             },
           ),
@@ -525,9 +510,10 @@ Future<Json?> _triggerGlyph(
   bool storedArea,
   bool placement,
 ) {
-  final l = context.l;
+  final language = context.language;
+  final l = language.text;
   final area = !placement && (runes || storedArea);
-  var target = '', occurred = false, inside = true;
+  var target = '', inside = true;
   final others = <String>[];
   return settlementDialog(
     context,
@@ -538,7 +524,9 @@ Future<Json?> _triggerGlyph(
         l('触发条件 · $condition', 'Trigger condition · $condition'),
         color: brass,
       ),
-      settlementInput(l('触发生物', 'Triggering creature'), (value) {
+      settlementInput(l('触发生物名称（选填）', 'Triggering creature name (optional)'), (
+        value,
+      ) {
         target = value.trim();
         refresh();
       }),
@@ -571,7 +559,10 @@ Future<Json?> _triggerGlyph(
         ),
         for (final (index, name) in others.indexed)
           settlementInput(
-            l('其他目标 ${index + 1}', 'Other target ${index + 1}'),
+            l(
+              '其他目标 ${index + 1} 名称（选填）',
+              'Other target ${index + 1} name (optional)',
+            ),
             (value) {
               others[index] = value.trim();
               refresh();
@@ -589,29 +580,18 @@ Future<Json?> _triggerGlyph(
                 },
         ),
       ],
-      settlementCheck(
-        l(
-          '确认刻画时设定的条件已实际发生',
-          'The trigger specified at inscription has occurred',
-        ),
-        occurred,
-        (value) {
-          occurred = value;
-          refresh();
-        },
-      ),
     ],
     selection: () {
+      final trigger = tableTargetName(target, language, number: 1);
       final affected = [
-        if (!placement && (!area || inside)) target,
-        ...others,
-      ].where((name) => name.isNotEmpty).toList();
-      if (!occurred ||
-          target.isEmpty ||
-          affected.length !=
-              affected.map((name) => name.toLowerCase()).toSet().length)
+        if (!placement && (!area || inside)) trigger,
+        for (final (index, name) in others.indexed)
+          tableTargetName(name, language, number: index + 2),
+      ];
+      if (affected.length !=
+          affected.map((name) => name.toLowerCase()).toSet().length)
         return null;
-      return {'target': target, 'affected': affected, 'triggerOccurred': true};
+      return {'target': trigger, 'affected': affected, 'triggerOccurred': true};
     },
   );
 }

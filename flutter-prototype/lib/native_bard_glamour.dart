@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -202,13 +203,15 @@ class NativeBardGlamour extends StatelessWidget {
                   if (target.self)
                     note(actor)
                   else
-                    settlementInput('第 ${targets.indexOf(target) + 1} 名目标', (
-                      value,
-                    ) {
-                      target.name = value.trim();
-                      confirmed = false;
-                      refresh();
-                    }, initial: target.name),
+                    settlementInput(
+                      '第 ${targets.indexOf(target) + 1} 名目标的名称（选填）',
+                      (value) {
+                        target.name = value.trim();
+                        confirmed = false;
+                        refresh();
+                      },
+                      initial: target.name,
+                    ),
                   if (inspiration)
                     settlementCheck('接受本次的 $hp 点临时生命', target.accept, (value) {
                       target.accept = value;
@@ -250,7 +253,14 @@ class NativeBardGlamour extends StatelessWidget {
         ],
         selection: () {
           final names = [
-            for (final target in targets) target.self ? actor : target.name,
+            for (final (index, target) in targets.indexed)
+              target.self
+                  ? actor
+                  : tableTargetName(
+                      target.name,
+                      context.language,
+                      number: index + 1,
+                    ),
           ];
           if (!confirmed ||
               names.any((name) => name.isEmpty) ||
@@ -313,7 +323,7 @@ class NativeBardGlamour extends StatelessWidget {
         fields: (refresh) => [
           if (!majesty && focus is String && focus.isNotEmpty)
             note('这次施放会替换当前的专注。', color: brass),
-          settlementInput('命令目标', (value) {
+          settlementInput('命令目标名称（选填）', (value) {
             target = value.trim();
             ready = false;
             charmed = false;
@@ -371,11 +381,10 @@ class NativeBardGlamour extends StatelessWidget {
         ],
         selection: () =>
             ready &&
-                target.isNotEmpty &&
                 (word != 'custom' ||
                     custom.isNotEmpty && !RegExp(r'\s').hasMatch(custom))
             ? {
-                'target': target,
+                'target': tableTargetName(target, context.language),
                 'word': word,
                 if (word == 'custom') 'customWord': custom,
                 'visibleWithin60': true,
@@ -632,7 +641,7 @@ class NativeBardGlamour extends StatelessWidget {
         title: '绝对统御 · 攻击者',
         submit: '登记首次攻击',
         fields: (refresh) => [
-          settlementInput('试图攻击我的生物', (value) {
+          settlementInput('试图攻击我的生物名称（选填）', (value) {
             name = value.trim();
             confirmed = false;
             refresh();
@@ -652,9 +661,17 @@ class NativeBardGlamour extends StatelessWidget {
             refresh();
           }),
         ],
-        selection: () =>
-            confirmed && name.isNotEmpty && !used.contains(_key(name))
-            ? {'target': name, 'firstAttackThisTurn': true, 'save': save}
+        selection: () => confirmed && !used.contains(_key(name))
+            ? {
+                'target': tableTargetName(
+                  name,
+                  context.language,
+                  number: 1,
+                  existing: used,
+                ),
+                'firstAttackThisTurn': true,
+                'save': save,
+              }
             : null,
       ),
     );

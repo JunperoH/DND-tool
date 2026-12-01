@@ -46,8 +46,8 @@ export function planWizardCast(character: CharacterRecord, combat: CombatState, 
  if (mode === 'signature' && (spell.level !== 3 || state.signatureUsed.includes(id))) throw new CharacterRuntimeError('This signature spell use is expended until a short or long rest');
  return { mode, choiceId: choice.id };
 }
-export function wizardCastOptions(character: CharacterRecord, id: string) {
- const combat = readCombatState(character.combat_state_json), spell = wizardBookSpell(character, id);
+export function wizardCastOptions(character: CharacterRecord, id: string, combat = readCombatState(character.combat_state_json)) {
+ const spell = wizardBookSpell(character, id);
  if (!spell) return [];
  return (['mastery', 'signature'] as const).flatMap(mode => {
   try { planWizardCast(character, combat, id, mode, 'wizard', spell.level); return [{ mode, level: spell.level }]; }

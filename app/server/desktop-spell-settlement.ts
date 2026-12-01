@@ -51,6 +51,17 @@ import { canCheckMarkedTarget } from '../shared/mark-checks.js';
 import { isMarkSpell, markCastSeconds } from '../shared/target-mark-state.js';
 import { desktopSpellRanger } from './desktop-spell-ranger.js';
 
+export function desktopAttackTargets(combat: CombatState): string[] {
+  const mark = combat.classState.targetMark;
+  const foe = combat.classState.favoredFoe;
+  return [...new Set([
+    ...(mark?.state === 'active' && mark.remainingSeconds > 0 && combat.concentrationCastId === mark.cast.id ? [mark.target] : []),
+    ...(foe?.state === 'active' ? [foe.target] : []),
+    ...glimmerRecords(combat).filter(row => row.active && !row.claim).map(row => row.target),
+    ...combat.classState.cleric.domains.graves.filter(row => row.status === 'active').map(row => row.target),
+  ])];
+}
+
 function spellAttackModes(character: CharacterRecord, combat: CombatState) {
   const projected: Record<string, string> = {};
   for (const mode of ['normal', 'advantage', 'disadvantage'] as const) {
@@ -170,6 +181,7 @@ export function desktopSpellSettlement(character: CharacterRecord, combat: Comba
       siege: formHasTrait(form, 'Siege Monster'),
       glimmerPending: glimmerRecords(combat).some(row => !row.closed && row.actualLightning === null),
       glimmerTargets: glimmerRecords(combat).filter(row => row.active && !row.claim).map(row => row.target),
+      markedTargets: desktopAttackTargets(combat),
       cannotAct: cannotAct(character, combat), minimum: tranceMinimum(character, combat),
       balanceAvailable, balanceModes: balanceAvailable ? spellAttackModes(character, combat) : undefined,
       favoredRemaining,

@@ -8,6 +8,7 @@ import 'desktop_language.dart';
 import 'native_arcane_recovery.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
+import 'native_dice_overlay.dart';
 import 'rules_client.dart';
 import 'theme.dart';
 
@@ -140,6 +141,7 @@ class _NativeRestState extends State<NativeRest> {
     final con = integer(plan['con']);
     final action = await _submit('hit-die:$pool:$die', () {
       final roll = Random.secure().nextInt(die) + 1;
+      showNativeDice(context, die, [roll]);
       return {
         'type': 'spendHitDie',
         if (pool == null) 'healing': max(0, roll + con),

@@ -59,7 +59,11 @@ void main() {
       final first = find.byKey(const ValueKey('quick-save-str'));
       final last = find.byKey(const ValueKey('quick-save-cha'));
       expect(tester.getTopLeft(last).dy, tester.getTopLeft(first).dy);
-      expect(find.byTooltip('Advanced save'), findsOneWidget);
+      final advanced = find.byTooltip('Advanced save');
+      expect(
+        tester.getRect(advanced).bottom,
+        lessThan(tester.getRect(first).top),
+      );
       await tester.tap(find.byTooltip('Dexterity save details'));
       await tester.pumpAndSettle();
       expect(find.text('Ability modifier'), findsOneWidget);

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'character.dart';
 import 'desktop_language.dart';
 import 'native_ui.dart';
+import 'native_dice_overlay.dart';
 import 'theme.dart';
 
 class NativeClassCard extends StatelessWidget {
@@ -229,13 +230,11 @@ class NativeHitPointEditor extends StatelessWidget {
               rolled
                   ? l('重掷 d$die', 'Reroll d$die')
                   : l('掷 d$die', 'Roll d$die'),
-              () => _update(
-                index,
-                row,
-                level,
-                'roll',
-                Random.secure().nextInt(die) + 1,
-              ),
+              () {
+                final result = Random.secure().nextInt(die) + 1;
+                _update(index, row, level, 'roll', result);
+                showNativeDice(context, die, [result]);
+              },
             ),
             Semantics(
               liveRegion: true,

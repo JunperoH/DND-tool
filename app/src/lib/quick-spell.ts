@@ -18,7 +18,7 @@ import type { CombatAction } from './combat-presets'
 import { isTrackedSummon } from '../../shared/spell-summon-state'
 import { isTrackedWard } from '../../shared/spell-ward-state'
 
-export function quickSpellOptions(character: CharacterRecord, action: CombatAction) {
+export function quickSpellOptions(character: CharacterRecord, action: CombatAction, state = readCombatState(character.combat_state_json)) {
   const { spell } = action
   if (!spell || action.preset || action.unavailable || isMarkSpell(spell.spell_id)) return
   const id = spell.spell_id
@@ -27,16 +27,15 @@ export function quickSpellOptions(character: CharacterRecord, action: CombatActi
   const level = spell.level ?? 0
   const source = castingSources(character, spell)
   if (source.length !== 1 || source[0] === 'artificer' || (level && (source[0] === 'wizard'
-    ? !isWizardPrepared(character, spell.spell_id, 'wizard') : isUnpreparedSpell(spell, source[0])))) return
+    ? !isWizardPrepared(character, spell.spell_id, 'wizard', state) : isUnpreparedSpell(spell, source[0])))) return
   const time = spell.casting_time ?? ''
-  const state = readCombatState(character.combat_state_json)
   if (!/^1 (action|bonus action|reaction)\b/i.test(time.trim()) || cannotAct(character, state) || isRaging(character, state) ||
       armorSpellIssue(character) || state.classState.druid.shape || activeConditions(character, state).has('charmed') ||
       spellTimingError(state, level, time) || spellActionIssue(state, time, {}) ||
       requiresFogSpellTargets(spell, state) || state.classState.sorcerer.surge?.nextSave?.seconds ||
       (state.classState.sorcerer.surge?.planarPosition && (id === 'dimension-door' || id === 'misty-step'))) return
 
-  const slots = combatSpellMethods(character, spell.spell_id, level)
+  const slots = combatSpellMethods(character, spell.spell_id, level, state)
     .filter(slot => level && !slot.psionicSorcery && !slot.shadowDarkness && !slot.wizardCasting)
     .sort((a, b) => a.level - b.level)
   return { spell, slots, defaultSlot: slots.find(slot => slot.remaining > 0) ?? slots[0] }

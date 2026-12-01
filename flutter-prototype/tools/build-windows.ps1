@@ -10,15 +10,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $prototype = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $prototype -Parent
-$manifest = Get-Content -LiteralPath (Join-Path $prototype 'pubspec.yaml') -Raw
-$match = [regex]::Match($manifest, '(?m)^version:[ \t]*(\d+)\.(\d+)\.(\d+)(?:\+\d+)?[ \t]*\r?$')
-if (!$match.Success) { throw 'Expected a numeric application version in pubspec.yaml' }
-$versionParts = 1..3 | ForEach-Object { [int]$match.Groups[$_].Value }
-if ($versionParts | Where-Object { $_ -gt 65535 }) { throw 'The Windows version parts must fit in 16 bits' }
-$version = $versionParts -join '.'
-$versionLabel = if ($versionParts[2]) { "v$version" } else { "v$($versionParts[0]).$($versionParts[1])" }
+. (Join-Path $PSScriptRoot 'app-version.ps1')
+$appVersion = Get-DndAppVersion $prototype
+$version = $appVersion.Number
+$versionLabel = $appVersion.Label
 $portableName = "DND5e-$versionLabel-Flutter-win-x64.exe"
-$dartDefine = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("DND_DESKTOP_VERSION=$versionLabel"))
+$dartDefine = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($appVersion.Define))
 $exe = if ($OutputFile) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFile) } else {
     Join-Path $repo "release\$portableName"
 }
@@ -40,7 +37,7 @@ function Invoke-Checked($Tool, [string[]]$Arguments) {
 function Build-AppResources($Output, $OriginalFilename, $Description) {
     $template = Get-Content -LiteralPath (Join-Path $prototype 'windows/app.rc.in') -Raw -Encoding UTF8
     $script = $template.Replace('@DISPLAY_VERSION@', $versionLabel)
-    $script = $script.Replace('@WINDOWS_VERSION@', (($versionParts + 0) -join ','))
+    $script = $script.Replace('@WINDOWS_VERSION@', $appVersion.Windows)
     $script = $script.Replace('@VERSION@', $version).Replace('@FILENAME@', $OriginalFilename)
     $script = $script.Replace('@FILE_DESCRIPTION@', $Description)
     $resourceName = [IO.Path]::GetFileNameWithoutExtension($OriginalFilename)

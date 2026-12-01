@@ -321,7 +321,8 @@ class NativeSpellHealingTargets extends StatefulWidget {
 
 class _NativeSpellHealingTargetsState extends State<NativeSpellHealingTargets> {
   late String _target = widget.initialTarget;
-  bool _confirmed = false, _shared = true, _sending = false, _failed = false;
+  int _targetCount = 1;
+  bool _shared = true, _sending = false, _failed = false;
 
   bool get _busy => widget.busy || _sending;
   bool get _group => widget.maxTargets > 1;
@@ -352,15 +353,19 @@ class _NativeSpellHealingTargetsState extends State<NativeSpellHealingTargets> {
   @override
   Widget build(BuildContext context) {
     final l = widget.language.text;
-    final names = (_group ? _target.split(RegExp(r'[,，\n]+')) : [_target])
+    final entered = (_group ? _target.split(RegExp(r'[,，\n]+')) : [_target])
         .map((name) => name.trim())
         .where((name) => name.isNotEmpty)
         .toList();
+    final count = entered.length > _targetCount ? entered.length : _targetCount;
+    final names = tableTargetNames([
+      ...entered,
+      for (var index = entered.length; index < count; index++) '',
+    ], widget.language);
     final distinct =
         names.map((name) => name.toLowerCase()).toSet().length == names.length;
     final valid =
         distinct &&
-        names.isNotEmpty &&
         names.length <= widget.maxTargets &&
         names.every((name) => name.length <= 100);
     return V4Panel(
@@ -371,14 +376,10 @@ class _NativeSpellHealingTargetsState extends State<NativeSpellHealingTargets> {
         children: [
           settlementInput(
             _group
-                ? l(
-                    '治疗目标（最多 ${widget.maxTargets} 人）',
-                    'Healing targets (up to ${widget.maxTargets})',
-                  )
-                : l('治疗目标', 'Healing target'),
+                ? l('治疗目标名称（选填）', 'Healing target names (optional)')
+                : l('治疗目标名称（选填）', 'Healing target name (optional)'),
             (value) => setState(() {
               _target = value;
-              _confirmed = false;
             }),
             initial: _target,
             enabled: !_busy,
@@ -386,6 +387,22 @@ class _NativeSpellHealingTargetsState extends State<NativeSpellHealingTargets> {
             limit: _group ? widget.maxTargets * 101 : 100,
           ),
           if (_group) ...[
+            selector<int>(
+              l('治疗目标数量', 'Number of healing targets'),
+              count <= widget.maxTargets ? count : null,
+              {
+                for (var option = 1; option <= widget.maxTargets; option++)
+                  if (option >= entered.length) option: '$option',
+              },
+              _busy || entered.length > widget.maxTargets
+                  ? null
+                  : (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _targetCount = value;
+                      });
+                    },
+            ),
             note(
               l('用逗号或换行分隔目标。', 'Separate targets with commas or new lines.'),
             ),
@@ -400,30 +417,11 @@ class _NativeSpellHealingTargetsState extends State<NativeSpellHealingTargets> {
               _busy ? null : (value) => setState(() => _shared = value),
             ),
           ],
-          settlementCheck(
-            _group
-                ? l(
-                    '所有目标均符合法术的治疗条件',
-                    'All targets meet the spell’s healing requirements',
-                  )
-                : l(
-                    '该目标符合法术的治疗条件',
-                    'This target meets the spell’s healing requirements',
-                  ),
-            _confirmed,
-            _busy ? null : (value) => setState(() => _confirmed = value),
-          ),
-          note(
-            l(
-              '确认射程和法术条件，目标须为可接受治疗的生物。',
-              'Confirm range and spell conditions for each creature receiving healing.',
-            ),
-          ),
           actionButton(
             _group
                 ? l('确认治疗目标', 'Confirm healing targets')
                 : l('掷治疗骰', 'Roll healing'),
-            _busy || !_confirmed || !valid ? null : () => _submit(names),
+            _busy || !valid ? null : () => _submit(names),
             primary: true,
           ),
           if (_failed)

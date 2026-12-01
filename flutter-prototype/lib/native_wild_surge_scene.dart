@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'native_wild_surge_choices.dart';
@@ -401,13 +402,23 @@ class NativeWildSurgeScene extends StatelessWidget {
     double? distance = 5;
     bool immune = target['immune'] == true, confirmed = false;
     final manual = surge['manual'] == true;
+    final known = records(row['targets']);
+    String targetName() => tableTargetName(
+      name,
+      context.language,
+      number: 1,
+      existing: [
+        '${surge['casterName']}',
+        ...known.map((row) => '${row['name']}'),
+      ],
+    );
     final choice = await settlementDialog(
       context,
       title: '核对目标回合结束时的光照',
       submit: '应用该回合的目盲状态',
       fields: (refresh) => [
         settlementInput(
-          '目标名称',
+          '目标名称（选填）',
           (value) {
             name = value.trim();
             confirmed = false;
@@ -431,8 +442,8 @@ class NativeWildSurgeScene extends StatelessWidget {
           confirmed = false;
           refresh();
         }),
-        if (manual && name.isNotEmpty)
-          note('$name · 第 ${_nextLightTurn(name)} 次回合结束记录'),
+        if (manual)
+          note('${targetName()} · 第 ${_nextLightTurn(targetName())} 次回合结束记录'),
         settlementCheck('该生物已结束自己的回合，位置和免疫已核对', confirmed, (value) {
           confirmed = value;
           refresh();
@@ -440,12 +451,12 @@ class NativeWildSurgeScene extends StatelessWidget {
       ],
       selection: () {
         final feet = distance;
-        final existing = records(row['targets']).any(
-          (target) => '${target['name']}'.toLowerCase() == name.toLowerCase(),
+        final label = targetName();
+        final existing = known.any(
+          (target) => '${target['name']}'.toLowerCase() == label.toLowerCase(),
         );
         return confirmed &&
-                name.isNotEmpty &&
-                name.toLowerCase() != '${surge['casterName']}'.toLowerCase() &&
+                label.toLowerCase() != '${surge['casterName']}'.toLowerCase() &&
                 feet != null &&
                 feet.isFinite &&
                 feet >= 0 &&
@@ -453,11 +464,11 @@ class NativeWildSurgeScene extends StatelessWidget {
                 (existing || (integer(row['seconds']) > 0 && feet <= 5))
             ? {
                 'id': row['id'],
-                'name': name,
+                'name': label,
                 'feet': feet,
                 'immune': immune,
                 'targetTurnEnded': true,
-                if (manual) 'targetTurn': _nextLightTurn(name),
+                if (manual) 'targetTurn': _nextLightTurn(label),
               }
             : null;
       },

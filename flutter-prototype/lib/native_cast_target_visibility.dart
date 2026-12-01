@@ -59,8 +59,11 @@ class SpellCastTargetDraft {
     DesktopLanguage language,
     VoidCallback refresh, {
     required bool usesSight,
+    String? targetName,
   }) {
-    if (_sceneRevision != scene['revision']) {
+    final identity = targetName ?? name;
+    if (_sceneRevision != scene['revision'] ||
+        (_confirmed != null && _confirmed!['target'] != identity)) {
       _sceneRevision = scene['revision'];
       _clearEvidence();
     }
@@ -71,7 +74,7 @@ class SpellCastTargetDraft {
     final inspectFog = fog.isNotEmpty && (usesSight || invisible);
     final confirmed = _evidence(scene) != null;
     final canConfirm =
-        name.isNotEmpty &&
+        identity.isNotEmpty &&
         scene['observerId'] != null &&
         scene['revision'] != null &&
         scene['canSee'] != false &&
@@ -140,7 +143,7 @@ class SpellCastTargetDraft {
                   _confirmed = {
                     'observerId': scene['observerId'],
                     'revision': scene['revision'],
-                    'target': name,
+                    'target': identity,
                     'targetInvisible': invisible,
                     'otherObstruction': _obstructed,
                     if (invisible) 'surgeSightSourceId': _sightSource,

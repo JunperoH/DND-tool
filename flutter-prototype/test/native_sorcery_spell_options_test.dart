@@ -92,8 +92,7 @@ void main() {
       await enter(tester, '触发条件与例外', '触碰标记砖块');
       await pick<String>(tester, '储存的已备法术', '火球术 · 3环');
       final submit = find.widgetWithText(FilledButton, confirmCast);
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, '确认这个法术符合所选目标方式，并准备好施法材料');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       await press(tester, confirmCast);
       expect(result, {
         ...base,
@@ -222,10 +221,6 @@ void main() {
     );
     await pick<String>(tester, 'Prepared spell to store', 'Fireball · Level 3');
     expect(find.text('Regular · Level 3 · 1/2'), findsOneWidget);
-    await press(
-      tester,
-      'The spell meets the selected targeting requirements and its components are ready',
-    );
     await press(tester, 'Confirm cast');
     expect(jsonMap(result?['glyph'])['spell'], {
       'spellId': 'fireball',

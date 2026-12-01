@@ -234,56 +234,54 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Lay on Hands consumes the chosen amount after eligibility is confirmed',
-    (tester) async {
-      final commands = <(String, Json)>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: NativeClassAction(
-              action: {
-                'classAbility': 'lay-on-hands',
-                'classId': 'paladin',
-                'name': '圣疗',
+  testWidgets('Lay on Hands consumes the chosen amount on submission', (
+    tester,
+  ) async {
+    final commands = <(String, Json)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NativeClassAction(
+            action: {
+              'classAbility': 'lay-on-hands',
+              'classId': 'paladin',
+              'name': '圣疗',
+            },
+            character: {
+              'current_hp': 11,
+              'feature_resources_json': {
+                'rule:paladin:lay-on-hands': {'used': 1, 'max': 10},
               },
-              character: {
-                'current_hp': 11,
-                'feature_resources_json': {
-                  'rule:paladin:lay-on-hands': {'used': 1, 'max': 10},
-                },
-              },
-              view: {
-                'classActions': {'ownTurn': true},
-              },
-              busy: false,
-              command: (id, payload) async {
-                commands.add((id, payload));
-                return true;
-              },
-            ),
+            },
+            view: {
+              'classActions': {'ownTurn': true},
+            },
+            busy: false,
+            command: (id, payload) async {
+              commands.add((id, payload));
+              return true;
+            },
           ),
         ),
-      );
-      await tester.tap(find.text('分配圣疗池'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, '恢复的生命值'), '6');
-      await tester.pumpAndSettle();
-      final submit = find.widgetWithText(FilledButton, '消耗圣疗池');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await tester.tap(find.text('受益生物是不死生物与构装体以外的有效目标'));
-      await tester.pumpAndSettle();
-      await tester.tap(submit);
-      await tester.pumpAndSettle();
-      expect(commands.single.$1, 'lay-on-hands');
-      expect(commands.single.$2, {
-        'mode': 'heal-self',
-        'amount': 6,
-        'target': '自身',
-        'eligibleTarget': true,
-      });
-    },
-  );
+      ),
+    );
+    await tester.tap(find.text('分配圣疗池'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '恢复的生命值'), '6');
+    await tester.pumpAndSettle();
+    final submit = find.widgetWithText(FilledButton, '消耗圣疗池');
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(commands.single.$1, 'lay-on-hands');
+    expect(commands.single.$2, {
+      'mode': 'heal-self',
+      'amount': 6,
+      'target': '自身',
+      'eligibleTarget': true,
+    });
+  });
 
   testWidgets('The player save sends a manual adjustment without a DC', (
     tester,
@@ -353,18 +351,21 @@ void main() {
       await tester.tap(find.text('开始'));
       await tester.pumpAndSettle();
       expect(find.text('超魔消耗 2 术法点，当前剩余 3。'), findsOneWidget);
-      await tester.enterText(find.widgetWithText(TextField, '第一个生物'), '目标甲');
-      await tester.enterText(find.widgetWithText(TextField, '第二个生物'), '目标甲');
+      await tester.enterText(
+        find.widgetWithText(TextField, '目标 1 名称（选填）'),
+        '目标甲',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, '目标 2 名称（选填）'),
+        '目标甲',
+      );
       await tester.pumpAndSettle();
-      final eligible = find.text('两个不同的生物均在范围内并符合目标条件');
       final submit = find.widgetWithText(FilledButton, '确认施放');
-      await tester.ensureVisible(eligible);
-      await tester.tap(eligible);
-      await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await tester.enterText(find.widgetWithText(TextField, '第二个生物'), '目标乙');
-      await tester.pumpAndSettle();
-      await tester.tap(eligible);
+      await tester.enterText(
+        find.widgetWithText(TextField, '目标 2 名称（选填）'),
+        '目标乙',
+      );
       await tester.pumpAndSettle();
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -405,11 +406,8 @@ void main() {
     final submit = find.widgetWithText(FilledButton, '确认施放');
     final place = find.widgetWithText(TextField, '忠犬出现位置');
     final password = find.widgetWithText(TextField, '警戒口令');
-    final eligible = find.text('位置在射程内、可见且未被占据');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.enterText(place, 'East arch');
-    await tester.ensureVisible(eligible);
-    await tester.tap(eligible);
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.enterText(password, 'Moon gate');

@@ -1,7 +1,7 @@
 import {polymorphFormFor} from './polymorph-view-state.js';
 import type { CharacterRecord } from './character-document.js';
 import type { EquipmentData, AbilityKey } from '../src/engine/types.js';
-import { readCombatState, type CombatState } from './combat.js';
+import { inspectCombatState, readCombatState, type CombatState } from './combat.js';
 import { inventoryItemKey } from './inventory-identity.js';
 import { formEquipmentMode } from './druid-equipment-state.js';
 
@@ -17,7 +17,7 @@ export function hasCombatFeature(character: CharacterRecord, classId: string, le
 export function combatAbilityModifier(character: CharacterRecord, key: AbilityKey) {
   const polymorph=polymorphFormFor(character);if(polymorph)return Math.floor((polymorph.abilityScores[key]-10)/2);
   const scores = character.derived?.snapshot.abilityScores ?? { ...parseCombatJson<Record<string, number>>(character.ability_scores_json, {}), ...parseCombatJson<Record<string, number>>(character.custom_ability_scores_json, {}) };
-  const shape = readCombatState(character.combat_state_json).classState.druid.shape;
+  const shape = inspectCombatState(character.combat_state_json).classState.druid.shape;
   if (shape && ['str', 'dex', 'con'].includes(key)) return Math.floor((shape.form.abilityScores[key] - 10) / 2);
   return Math.floor(((scores[key] ?? 10) - 10) / 2);
 }

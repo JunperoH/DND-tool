@@ -9,7 +9,7 @@ import { setConcentration } from './concentration.js';
 import { armorDisadvantage } from './armor-rules.js';
 import { reconcileCreation } from './creation-state.js';
 import type { CharacterRecord } from './character-document.js';
-import { readCombatState, type CombatState } from './combat.js';
+import { inspectCombatState, type CombatState } from './combat.js';
 import { hasCombatFeature } from './combat-character.js';
 import type { Condition, SelfEffect } from './effect-state.js';
 import { reconcileGlamourConcentration } from './glamour-state.js';
@@ -17,13 +17,13 @@ import { reconcileGlamourConcentration } from './glamour-state.js';
 const incapacitating: Condition[] = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 const autoFailure: Condition[] = ['paralyzed', 'petrified', 'stunned', 'unconscious'];
 export function permanentImmunities(character: CharacterRecord) {
-  if(polymorphFormFor(character)||readCombatState(character.combat_state_json).classState.polymorph)return {poison:false,disease:false};
+  if(polymorphFormFor(character)||inspectCombatState(character.combat_state_json).classState.polymorph)return {poison:false,disease:false};
   const purity = hasCombatFeature(character, 'monk', 10, 'purity-of-body');
   return { poison: purity, disease: purity || hasCombatFeature(character, 'paladin', 3, 'divine-health') };
 }
 /** Existing poisons/diseases remain recorded while petrified and resume after
  * it ends. Do not delete their source just because its conditions are suspended. */
-export function effectiveSelfEffects(character: CharacterRecord, combat = readCombatState(character.combat_state_json)) {
+export function effectiveSelfEffects(character: CharacterRecord, combat = inspectCombatState(character.combat_state_json)) {
   const immune = permanentImmunities(character);
   const base = combat.selfEffects.filter((effect) => !(effect.alcoholIntoxication&&(combat.classState.sorcerer.surge?.alcohol?.seconds??0)>0) && !(effect.kind === 'poison' && immune.poison) && !(effect.kind === 'disease' && immune.disease));
   const formImmunities = polymorphFormFor(character)?.conditionImmunities ?? combat.classState.polymorph?.form.conditionImmunities ?? combat.classState.druid.shape?.form.conditionImmunities ?? [];
@@ -31,7 +31,7 @@ export function effectiveSelfEffects(character: CharacterRecord, combat = readCo
   return base.filter((effect) => !petrified || !['poison', 'disease'].includes(effect.kind) || effect.conditions.includes('petrified'))
     .map((effect) => ({ ...effect, conditions: effect.conditions.filter((condition) => !formImmunities.includes(condition) && !(condition === 'poisoned' && (immune.poison || petrified))) }));
 }
-export function activeConditions(character: CharacterRecord, combat = readCombatState(character.combat_state_json)): Set<Condition> {
+export function activeConditions(character: CharacterRecord, combat = inspectCombatState(character.combat_state_json)): Set<Condition> {
   const result = new Set(effectiveSelfEffects(character, combat).flatMap((effect) => effect.conditions));
   if ((character.current_hp ?? character.max_hp ?? 0) <= 0 || character.life_status === 'dead') result.add('unconscious');
   if (combat.classState.monk.emptyBodyRounds > 0 && hasCombatFeature(character, 'monk', 18, 'empty-body')) result.add('invisible');

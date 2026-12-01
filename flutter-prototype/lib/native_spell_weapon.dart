@@ -33,7 +33,7 @@ class NativeSpellWeapon extends StatelessWidget {
 
   Future<Json?> _place(BuildContext context) {
     final l = context.l;
-    var location = '', confirmed = false;
+    var location = '';
     return settlementDialog(
       context,
       title: l('浮空武器 · 出现位置', 'Floating weapon · appearance position'),
@@ -41,24 +41,10 @@ class NativeSpellWeapon extends StatelessWidget {
       fields: (refresh) => [
         settlementInput(l('出现位置', 'Appearance position'), (value) {
           location = value.trim();
-          confirmed = false;
           refresh();
         }, limit: 120),
-        settlementCheck(
-          weapon['unoccupied'] == true
-              ? l(
-                  '位置在射程内、可见且未被占据',
-                  'The position is visible, unoccupied and within range',
-                )
-              : l('位置在法术射程内', 'The position is within the spell’s range'),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
       ],
-      selection: () => location.isEmpty || !confirmed
+      selection: () => location.isEmpty
           ? null
           : {
               'position': {'location': location, 'eligible': true},
@@ -71,14 +57,8 @@ class NativeSpellWeapon extends StatelessWidget {
     final maxDistance = integer(weapon['move']),
         maxAttacks = integer(weapon['attacks']);
     final boundTarget = weapon['boundTarget'] as String?;
-    final names = List.filled(maxAttacks, boundTarget ?? '');
     final kinds = List.filled(maxAttacks, 'creature');
-    final inRange = List.filled(maxAttacks, false);
-    var count = 1, feet = '0', location = '', confirmed = false;
-    void moved() {
-      confirmed = false;
-      inRange.fillRange(0, inRange.length, false);
-    }
+    var count = 1, feet = '0', location = '';
 
     return settlementDialog(
       context,
@@ -99,7 +79,6 @@ class NativeSpellWeapon extends StatelessWidget {
             l('移动距离（0–$maxDistance 尺）', 'Move distance (0–$maxDistance feet)'),
             (value) {
               feet = value.trim();
-              moved();
               refresh();
             },
             initial: '0',
@@ -110,23 +89,10 @@ class NativeSpellWeapon extends StatelessWidget {
               l('移动目的地', 'Destination'),
               (value) {
                 location = value.trim();
-                moved();
                 refresh();
               },
               initial: location,
               limit: 120,
-            ),
-            settlementCheck(
-              weapon['unoccupied'] == true
-                  ? l('目的地可见且未被占据', 'The destination is visible and unoccupied')
-                  : weapon['visible'] == true
-                  ? l('能够看见移动目的地', 'The destination is visible')
-                  : l('确认移动目的地', 'Confirm the destination'),
-              confirmed,
-              (value) {
-                confirmed = value;
-                refresh();
-              },
             ),
           ],
         ],
@@ -150,17 +116,6 @@ class NativeSpellWeapon extends StatelessWidget {
                 '第 ${i + 1} 击目标 · $boundTarget',
                 'Attack ${i + 1} target · $boundTarget',
               ),
-            )
-          else
-            settlementInput(
-              l('第 ${i + 1} 击目标', 'Attack ${i + 1} target'),
-              (value) {
-                names[i] = value.trim();
-                inRange[i] = false;
-                refresh();
-              },
-              initial: names[i],
-              limit: 100,
             ),
           if (weapon['creaturesOnly'] != true && boundTarget == null)
             selector(
@@ -175,21 +130,9 @@ class NativeSpellWeapon extends StatelessWidget {
               },
               (value) {
                 kinds[i] = value!;
-                inRange[i] = false;
                 refresh();
               },
             ),
-          settlementCheck(
-            l(
-              '第 ${i + 1} 击目标在武器 5 尺内',
-              'Attack ${i + 1} target is within 5 feet of the weapon',
-            ),
-            inRange[i],
-            (value) {
-              inRange[i] = value;
-              refresh();
-            },
-          ),
         ],
       ],
       selection: () {
@@ -198,15 +141,18 @@ class NativeSpellWeapon extends StatelessWidget {
             (distance == null ||
                 distance < 0 ||
                 distance > maxDistance ||
-                (distance == 0 ? count == 0 : !confirmed || location.isEmpty)))
+                (distance == 0 ? count == 0 : location.isEmpty)))
           return null;
-        for (var i = 0; i < count; i++) {
-          if (names[i].isEmpty || !inRange[i]) return null;
-        }
         return {
           'targets': [
             for (var i = 0; i < count; i++)
-              {'name': names[i], 'kind': kinds[i], 'withinFiveFeet': true},
+              {
+                'name':
+                    boundTarget ??
+                    tableTargetName('', context.language, number: i + 1),
+                'kind': kinds[i],
+                'withinFiveFeet': true,
+              },
           ],
           if (!initial && distance! > 0)
             'move': {'feet': distance, 'location': location, 'eligible': true},

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -50,8 +51,9 @@ Future<Json?> bardWeaponDamage(
       freeFlourish && (available == 0 || savedFlourish['master'] == true);
   var kind = '${savedFlourish['kind'] ?? 'defensive'}';
   var startsFromAction = attackAction;
-  var name = '${attack['target'] ?? unit['target'] ?? ''}', nearby = '';
-  final originalTarget = name;
+  final originalTarget = '${attack['target'] ?? unit['target'] ?? ''}';
+  final name = tableTargetName(originalTarget, context.language);
+  var nearby = 0;
   var move = false;
   int fees() => (psychic ? 1 : 0) + (flourish && !master ? 1 : 0);
   return settlementDialog(
@@ -72,17 +74,11 @@ Future<Json?> bardWeaponDamage(
           refresh();
         }),
       if (flourish || psychic) ...[
-        if (originalTarget.isEmpty)
-          settlementInput('命中的生物', (value) {
-            name = value.trim();
-            refresh();
-          })
-        else
-          note('本击目标 · $originalTarget'),
+        if (originalTarget.isNotEmpty) note('本击目标 · $originalTarget'),
         if (flourish) ...[
           selector('剑舞方式', kind, bardFlourishNames, (value) {
             kind = value ?? 'defensive';
-            nearby = '';
+            nearby = 0;
             move = false;
             refresh();
           }),
@@ -97,10 +93,15 @@ Future<Json?> bardWeaponDamage(
               refresh();
             }),
           if (kind == 'slashing')
-            settlementInput('其他可见且在我 5 尺内的生物（逗号分隔）', (value) {
-              nearby = value;
-              refresh();
-            }, limit: 2000),
+            selector(
+              '5 尺内其他可见生物数量',
+              nearby,
+              {for (var index = 0; index <= 20; index++) index: '$index'},
+              (value) {
+                nearby = value ?? 0;
+                refresh();
+              },
+            ),
           if (kind == 'mobile' &&
               combat['reactionUsed'] != true &&
               jsonMap(college['combatStats'])['speed'] != 0)
@@ -118,21 +119,20 @@ Future<Json?> bardWeaponDamage(
     ],
     selection: () {
       if (!flourish && !psychic) return const {};
-      if (fees() > available || name.isEmpty || flourish && !startsFromAction)
-        return null;
-      final targets = flourish && kind == 'slashing'
-          ? nearby
-                .split(RegExp('[,，]'))
-                .map((entry) => entry.trim())
-                .where((entry) => entry.isNotEmpty)
-                .toList()
-          : const <String>[];
-      final normalized = targets.map((entry) => entry.toLowerCase()).toSet();
-      if (targets.length > 20 ||
-          normalized.length != targets.length ||
-          normalized.contains(name.toLowerCase()) ||
-          targets.any((entry) => entry.length > 100))
-        return null;
+      if (fees() > available || flourish && !startsFromAction) return null;
+      final targets = <String>[name];
+      if (flourish && kind == 'slashing') {
+        for (var index = 0; index < nearby; index++) {
+          targets.add(
+            tableTargetName(
+              '',
+              context.language,
+              number: index + 1,
+              existing: targets,
+            ),
+          );
+        }
+      }
       return {
         'options': {
           if (flourish) 'flourish': {'kind': kind, 'master': master},
@@ -141,7 +141,7 @@ Future<Json?> bardWeaponDamage(
         'bard': {
           'target': name,
           'attackAction': startsFromAction,
-          'slashingTargets': targets,
+          'slashingTargets': targets.skip(1).toList(),
           'move': flourish && kind == 'mobile' && move,
         },
       };

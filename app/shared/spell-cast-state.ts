@@ -56,7 +56,7 @@ export const spellCastRecordSchema = z.object({
   twinTargets: z.tuple([z.string().min(1).max(100), z.string().min(1).max(100)]).nullable().default(null),
   original: spellPropertiesSchema, effective: spellPropertiesSchema,
 });
-export const spellCastsSchema = z.array(spellCastRecordSchema).max(20).default([]);
+export const spellCastsSchema = z.array(spellCastRecordSchema).default([]);
 export type SpellCastRecord = z.infer<typeof spellCastRecordSchema>;
 
 export function isSpellAreaActive({ cast, glyphEffectEnded }: { cast: SpellCastRecord; glyphEffectEnded?: true }, combat: CombatState) {

@@ -44,7 +44,7 @@ class NativeSpellSaveDamage extends StatefulWidget {
 class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
   List<_DamageGroup> _groups = [_DamageGroup()];
   Json _source = const {};
-  bool _open = false, _confirmed = false, _sending = false, _failed = false;
+  bool _open = false, _sending = false, _failed = false;
   String _mode = 'base';
 
   bool get _busy => widget.busy || _sending;
@@ -69,7 +69,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
 
   void _pickSource(Json? roll) {
     _source = roll == null ? const {} : Map<String, dynamic>.of(roll);
-    _confirmed = false;
     _failed = false;
     _mode = 'base';
     final byType = <String, _DamageGroup>{};
@@ -139,10 +138,7 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
   }
 
   Json? _choice(Map<String, String> types) {
-    if (!_confirmed ||
-        _stale ||
-        !_linked && !widget.manualAllowed ||
-        _groups.isEmpty)
+    if (_stale || !_linked && !widget.manualAllowed || _groups.isEmpty)
       return null;
     final seen = <String>{};
     final result = <Json>[];
@@ -266,7 +262,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                         ? null
                         : (value) => setState(() {
                             _mode = value ?? 'base';
-                            _confirmed = false;
                           }),
                   ),
                   if (widget.conversion.isNotEmpty)
@@ -283,7 +278,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                           ? null
                           : () => setState(() {
                               _groups.add(_DamageGroup());
-                              _confirmed = false;
                             }),
                     ),
                   note(
@@ -302,16 +296,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                             '按伤害类型处理抗性、易伤和免疫。',
                             'Apply resistance, vulnerability, and immunity by damage type.',
                           ),
-                  ),
-                  settlementCheck(
-                    l(
-                      '确认伤害属于本次豁免，输入方式符合目标规则',
-                      'This damage belongs to this save and uses the target’s applicable rules',
-                    ),
-                    _confirmed,
-                    _busy
-                        ? null
-                        : (value) => setState(() => _confirmed = value),
                   ),
                   actionButton(
                     l('保存目标伤害', 'Save target damage'),
@@ -364,7 +348,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                       : (value) => setState(() {
                           group.type = value;
                           group.traits.clear();
-                          _confirmed = false;
                         }),
                 ),
               ),
@@ -374,7 +357,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                   l('伤害数值 ${index + 1}', 'Damage amount ${index + 1}'),
                   (value) => setState(() {
                     group.amount = value;
-                    _confirmed = false;
                   }),
                   initial: group.amount,
                   enabled: !_busy,
@@ -389,7 +371,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                       ? null
                       : () => setState(() {
                           _groups.remove(group);
-                          _confirmed = false;
                         }),
                   icon: const Icon(Icons.close),
                 ),
@@ -419,7 +400,6 @@ class _NativeSpellSaveDamageState extends State<NativeSpellSaveDamage> {
                           value
                               ? group.traits.add(trait)
                               : group.traits.remove(trait);
-                          _confirmed = false;
                         }),
                 ),
             ],

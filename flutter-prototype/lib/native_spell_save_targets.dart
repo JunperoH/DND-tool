@@ -32,7 +32,6 @@ class NativeSpellRollTargets extends StatefulWidget {
 
 class _NativeSpellRollTargetsState extends State<NativeSpellRollTargets> {
   final _drafts = [_SaveTargetDraft()];
-  bool _eligible = false, _notCharmer = false;
   bool _submitting = false, _failed = false;
 
   bool get _busy => widget.busy || _submitting;
@@ -40,8 +39,6 @@ class _NativeSpellRollTargetsState extends State<NativeSpellRollTargets> {
   void _changeTargets(VoidCallback change) {
     setState(() {
       change();
-      _eligible = false;
-      _notCharmer = false;
       _failed = false;
     });
   }
@@ -55,7 +52,7 @@ class _NativeSpellRollTargetsState extends State<NativeSpellRollTargets> {
     final saved = await widget.command('spell-roll-targets', {
       'targets': targets,
       'eligibleTargets': true,
-      'targetNotCharmer': _notCharmer,
+      'targetNotCharmer': widget.cast['charmed'] == true,
     });
     if (!mounted) return;
     setState(() {
@@ -73,21 +70,16 @@ class _NativeSpellRollTargetsState extends State<NativeSpellRollTargets> {
     ).whereType<String>().toList();
     final self = widget.profile['selfOnly'] == true;
     final readOnly = self || twin.isNotEmpty;
-    final charmed = widget.cast['charmed'] == true;
     final targets = self
         ? ['${widget.cast['casterName'] ?? ''}']
         : twin.isNotEmpty
         ? twin
-        : _drafts.map((draft) => draft.name.trim()).toList();
+        : tableTargetNames(_drafts.map((draft) => draft.name), language);
     final duplicate =
         targets.map((name) => name.toLowerCase()).toSet().length !=
             targets.length &&
         targets.every((name) => name.isNotEmpty);
-    final valid =
-        _eligible &&
-        (!charmed || _notCharmer) &&
-        !duplicate &&
-        targets.every((name) => name.isNotEmpty);
+    final valid = !duplicate && targets.every((name) => name.isNotEmpty);
     final form = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -124,7 +116,10 @@ class _NativeSpellRollTargetsState extends State<NativeSpellRollTargets> {
                 children: [
                   Expanded(
                     child: settlementInput(
-                      l('目标 ${index + 1}', 'Target ${index + 1}'),
+                      l(
+                        '目标 ${index + 1} 名称（选填）',
+                        'Target ${index + 1} name (optional)',
+                      ),
                       (value) => _changeTargets(() => draft.name = value),
                       initial: draft.name,
                       enabled: !_busy,
@@ -159,23 +154,6 @@ class _NativeSpellRollTargetsState extends State<NativeSpellRollTargets> {
               'Target names must be unique within this cast.',
             ),
             color: danger,
-          ),
-        settlementCheck(
-          l(
-            '所列目标在效果范围内，需要进行本次豁免',
-            'The listed targets are in the area and must make this save',
-          ),
-          _eligible,
-          _busy ? null : (value) => setState(() => _eligible = value),
-        ),
-        if (charmed)
-          settlementCheck(
-            l(
-              '所列目标不违反我的魅惑限制',
-              'None of these targets is the source of my Charmed condition',
-            ),
-            _notCharmer,
-            _busy ? null : (value) => setState(() => _notCharmer = value),
           ),
         actionButton(
           l('记录目标豁免', 'Record saving throw targets'),
@@ -224,18 +202,18 @@ class _NativeAdditionalSpellSaveTargetState
     extends State<NativeAdditionalSpellSaveTarget> {
   String _name = '';
   Key _fieldKey = UniqueKey();
-  bool _eligible = false, _submitting = false, _failed = false;
+  bool _submitting = false, _failed = false;
 
   bool get _busy => widget.busy || _submitting;
 
-  Future<void> _submit() async {
+  Future<void> _submit(String name) async {
     if (_busy) return;
     setState(() {
       _submitting = true;
       _failed = false;
     });
     final saved = await widget.command('spell-save-add-target', {
-      'name': _name,
+      'name': name,
       'eligibleTarget': true,
     });
     if (!mounted) return;
@@ -244,7 +222,6 @@ class _NativeAdditionalSpellSaveTargetState
       _failed = !saved;
       if (saved) {
         _name = '';
-        _eligible = false;
         _fieldKey = UniqueKey();
       }
     });
@@ -253,6 +230,11 @@ class _NativeAdditionalSpellSaveTargetState
   @override
   Widget build(BuildContext context) {
     final l = widget.language.text;
+    final name = tableTargetName(
+      _name,
+      widget.language,
+      existing: widget.existing,
+    );
     final duplicate =
         _name.isNotEmpty &&
         widget.existing.any(
@@ -266,10 +248,9 @@ class _NativeAdditionalSpellSaveTargetState
       title: Text(l('添加其他受影响目标', 'Add another affected target')),
       children: [
         settlementInput(
-          l('新目标姓名', 'New target name'),
+          l('新目标姓名（选填）', 'New target name (optional)'),
           (value) => setState(() {
             _name = value.trim();
-            _eligible = false;
             _failed = false;
           }),
           key: _fieldKey,
@@ -283,14 +264,9 @@ class _NativeAdditionalSpellSaveTargetState
             ),
             color: danger,
           ),
-        settlementCheck(
-          l('目标符合本次法术条件，不追加超魔', 'Target is eligible; no additional Metamagic'),
-          _eligible,
-          _busy ? null : (value) => setState(() => _eligible = value),
-        ),
         actionButton(
           l('添加目标记录', 'Add target record'),
-          _busy || _name.isEmpty || !_eligible || duplicate ? null : _submit,
+          _busy || duplicate ? null : () => _submit(name),
         ),
         if (_failed)
           note(

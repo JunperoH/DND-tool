@@ -208,7 +208,7 @@ class _NativeSpellCastOptionsState extends State<NativeSpellCastOptions> {
 }
 
 class SpellCastOptionsDraft {
-  var houndLocation = '', houndPassword = '', houndPlacementConfirmed = false;
+  var houndLocation = '', houndPassword = '';
   GlyphInscriptionDraft? _glyph;
   String? symbolEffect;
   var symbolMedium = 'surface', symbolLocation = '', symbolTrigger = '';
@@ -222,26 +222,17 @@ class SpellCastOptionsDraft {
       plane = '',
       method = 'seen',
       occupied = false,
-      visible = false,
       weight = '0';
   var companion = false,
       companionName = '',
       companionSize = 'Medium',
       companionFeet = '',
       gear = '0',
-      capacity = '',
-      willing = false;
-  var targetsEligible = false,
-      twinsEligible = false,
-      respectsCharm = false,
-      carefulNow = false,
-      lasting = false,
-      marked = 0;
+      capacity = '';
+  var lasting = false, marked = 0;
   var tempTarget = 'other', form = 'tree', enhancement = 'bear';
   String? convertFrom, convertTo, focus, _action;
-  var focusReady = false;
   final materials = <String, int>{};
-  var materialConfirmed = false;
   PsionicComponentsDraft? _psionic;
   final flight = StormFlightDraft();
   var useFlight = false;
@@ -259,6 +250,8 @@ class SpellCastOptionsDraft {
     required bool showSlotSummary,
   }) {
     final l = language.text;
+    String targetName(SpellCastTargetDraft target, int index) =>
+        tableTargetName(target.name, language, number: index + 1);
     final spell = '${entry['spellId']}', metamagic = base['metamagic'];
     final inscribesSymbol = spell == 'symbol';
     final conjuresHound = spell == 'faithful-hound';
@@ -320,7 +313,6 @@ class SpellCastOptionsDraft {
     final art = base['castingClass'] == 'artificer';
     if (art && !options.any((option) => option['itemKey'] == focus)) {
       focus = options.firstOrNull?['itemKey'] as String?;
-      focusReady = false;
     }
     final requiresMaterial =
         art && jsonMap(entry['materialRequirement']).isNotEmpty;
@@ -382,24 +374,12 @@ class SpellCastOptionsDraft {
           ),
           settlementInput(l('忠犬出现位置', 'Where the hound appears'), (value) {
             houndLocation = value.trim();
-            houndPlacementConfirmed = false;
             refresh();
           }, limit: 120),
           settlementInput(l('警戒口令', 'Watchword'), (value) {
             houndPassword = value.trim();
             refresh();
           }, limit: 100),
-          settlementCheck(
-            l(
-              '位置在射程内、可见且未被占据',
-              'The space is within range, visible and unoccupied',
-            ),
-            houndPlacementConfirmed,
-            (value) {
-              houndPlacementConfirmed = value;
-              refresh();
-            },
-          ),
         ],
         if (inscribesSymbol) ...[
           PanelTitle(
@@ -551,12 +531,10 @@ class SpellCastOptionsDraft {
               children: [
                 settlementInput(
                   index == 0
-                      ? l('第一个生物', 'First creature')
-                      : l('第二个生物', 'Second creature'),
+                      ? l('目标 1 名称（选填）', 'Target 1 name (optional)')
+                      : l('目标 2 名称（选填）', 'Target 2 name (optional)'),
                   (value) {
                     target.rename(value);
-                    twinsEligible = false;
-                    respectsCharm = false;
                     refresh();
                   },
                   initial: target.name,
@@ -566,20 +544,10 @@ class SpellCastOptionsDraft {
                   language,
                   refresh,
                   usesSight: visibleTarget,
+                  targetName: targetName(target, index),
                 ),
               ],
             ),
-          settlementCheck(
-            l(
-              '两个不同的生物均在范围内并符合目标条件',
-              'Both are different creatures within range and meet the targeting requirements',
-            ),
-            twinsEligible,
-            (value) {
-              twinsEligible = value;
-              refresh();
-            },
-          ),
         ],
         if (saveApplies) ...[
           PanelTitle(
@@ -608,12 +576,13 @@ class SpellCastOptionsDraft {
                     children: [
                       Expanded(
                         child: settlementInput(
-                          l('目标 ${index + 1}', 'Target ${index + 1}'),
+                          l(
+                            '目标 ${index + 1} 名称（选填）',
+                            'Target ${index + 1} name (optional)',
+                          ),
                           (value) {
                             target.rename(value);
                             carefullyProtected.remove(index);
-                            targetsEligible = false;
-                            respectsCharm = false;
                             refresh();
                           },
                           initial: target.name,
@@ -626,7 +595,6 @@ class SpellCastOptionsDraft {
                             _targets.removeAt(index);
                             marked = 0;
                             carefullyProtected.clear();
-                            targetsEligible = false;
                             refresh();
                           },
                           icon: const Icon(Icons.close),
@@ -638,6 +606,7 @@ class SpellCastOptionsDraft {
                     language,
                     refresh,
                     usesSight: visibleTarget,
+                    targetName: targetName(target, index),
                   ),
                 ],
               ),
@@ -646,21 +615,9 @@ class SpellCastOptionsDraft {
                 alignment: Alignment.centerLeft,
                 child: actionButton(l('添加目标', 'Add target'), () {
                   _targets.add(SpellCastTargetDraft());
-                  targetsEligible = false;
                   refresh();
                 }),
               ),
-            settlementCheck(
-              l(
-                '这些目标均在范围内且满足法术条件',
-                'All targets are within range and meet the spell’s requirements',
-              ),
-              targetsEligible,
-              (value) {
-                targetsEligible = value;
-                refresh();
-              },
-            ),
           ],
           if (heightened && !selfOnly)
             selector(
@@ -668,9 +625,7 @@ class SpellCastOptionsDraft {
               marked,
               {
                 for (final (i, target) in _targets.indexed)
-                  i: target.name.isEmpty
-                      ? l('目标 ${i + 1}', 'Target ${i + 1}')
-                      : target.name,
+                  i: targetName(target, i),
               },
               (value) {
                 marked = value ?? 0;
@@ -685,10 +640,10 @@ class SpellCastOptionsDraft {
               ),
             ),
             for (final (index, target) in _targets.indexed)
-              if (target.name.isNotEmpty &&
-                  target.name.toLowerCase() != caster.toLowerCase())
+              if (targetName(target, index).toLowerCase() !=
+                  caster.toLowerCase())
                 settlementCheck(
-                  target.name,
+                  targetName(target, index),
                   carefullyProtected.contains(index),
                   (value) {
                     if (value && carefullyProtected.length < carefulLimit) {
@@ -700,38 +655,9 @@ class SpellCastOptionsDraft {
                     refresh();
                   },
                 ),
-            settlementCheck(
-              l(
-                '所选生物在本次施法时即进行豁免',
-                'The selected creatures make their saves when this spell is cast',
-              ),
-              carefulNow,
-              (value) {
-                carefulNow = value;
-                refresh();
-              },
-            ),
           ],
         ],
-        if (hasMark)
-          ..._mark.fields(
-            language,
-            refresh,
-            hex: spell == 'hex',
-            charmed: hasCharm,
-          ),
-        if (hasCharm && !hasMark)
-          settlementCheck(
-            l(
-              '本次法术目标包含的生物均不是魅惑来源',
-              'The spell does not target the source of your Charmed condition',
-            ),
-            respectsCharm,
-            (value) {
-              respectsCharm = value;
-              refresh();
-            },
-          ),
+        if (hasMark) ..._mark.fields(language, refresh, hex: spell == 'hex'),
         if (metamagic == 'transmuted') ...[
           PanelTitle(Icons.swap_horiz, l('转化法术', 'Transmuted Spell')),
           if (transmuteFrom.isEmpty)
@@ -839,14 +765,12 @@ class SpellCastOptionsDraft {
           if (teleport) ...[
             settlementInput(l('传送目的地', 'Destination'), (value) {
               to = value.trim();
-              visible = false;
               refresh();
             }, limit: 160),
             settlementInput(
               l('距离（尺）', 'Distance (ft.)'),
               (value) {
                 feet = value;
-                visible = false;
                 refresh();
               },
               numeric: true,
@@ -860,15 +784,6 @@ class SpellCastOptionsDraft {
               },
               limit: 160,
             ),
-            if (spell == 'misty-step')
-              settlementCheck(
-                l('落点是可见的未占据空间', 'The destination is visible and unoccupied'),
-                visible,
-                (value) {
-                  visible = value;
-                  refresh();
-                },
-              ),
             if (spell == 'dimension-door') ...[
               selector(
                 l('确定落点的方式', 'How you identify the destination'),
@@ -913,9 +828,10 @@ class SpellCastOptionsDraft {
                 },
               ),
               if (companion) ...[
-                settlementInput(l('同伴名称', 'Companion name'), (value) {
+                settlementInput(l('同伴名称（选填）', 'Companion name (optional)'), (
+                  value,
+                ) {
                   companionName = value.trim();
-                  willing = false;
                   refresh();
                 }, limit: 160),
                 selector(
@@ -960,14 +876,6 @@ class SpellCastOptionsDraft {
                   },
                   numeric: true,
                 ),
-                settlementCheck(
-                  l('同伴自愿同行', 'The companion is willing'),
-                  willing,
-                  (value) {
-                    willing = value;
-                    refresh();
-                  },
-                ),
               ],
             ],
           ],
@@ -994,18 +902,6 @@ class SpellCastOptionsDraft {
             },
             (value) {
               focus = value;
-              focusReady = false;
-              refresh();
-            },
-          ),
-          settlementCheck(
-            l(
-              '已持握所选法器，或穿戴所选奥术护甲',
-              'You are holding the focus or wearing the selected Arcane Armor',
-            ),
-            focusReady,
-            (value) {
-              focusReady = value;
               refresh();
             },
           ),
@@ -1029,27 +925,17 @@ class SpellCastOptionsDraft {
                 numeric: true,
                 limit: 6,
               ),
-            settlementCheck(
-              l(
-                '选中的材料符合价格与消耗要求',
-                'The selected components meet the cost and consumption requirements',
-              ),
-              materialConfirmed,
-              (value) {
-                materialConfirmed = value;
-                refresh();
-              },
-            ),
           ],
         ],
       ],
       selection: () {
         bool invalidTargets(List<SpellCastTargetDraft> draft) {
           final names = draft
-              .map((target) => target.name.toLowerCase())
+              .asMap()
+              .entries
+              .map((entry) => targetName(entry.value, entry.key).toLowerCase())
               .toSet();
-          return names.contains('') ||
-              names.length != draft.length ||
+          return names.length != draft.length ||
               draft.any(
                 (target) =>
                     !target.validSight(scene, requiresSight: fogRequired),
@@ -1058,10 +944,7 @@ class SpellCastOptionsDraft {
 
         final glyphChoice = glyph?.choice;
         if (glyph != null && glyphChoice == null) return null;
-        if (conjuresHound &&
-            (!houndPlacementConfirmed ||
-                houndLocation.isEmpty ||
-                houndPassword.isEmpty))
+        if (conjuresHound && (houndLocation.isEmpty || houndPassword.isEmpty))
           return null;
         if (inscribesSymbol &&
             (symbolEffect == null ||
@@ -1076,7 +959,11 @@ class SpellCastOptionsDraft {
             : null;
         final consumed = psionicDraft?.choice;
         final markChoice = hasMark
-            ? _mark.choice(hex: spell == 'hex', charmed: hasCharm)
+            ? _mark.choice(
+                language: language,
+                hex: spell == 'hex',
+                charmed: hasCharm,
+              )
             : null;
         if (cost + spellPoints > points ||
             spellPoints > basePoints ||
@@ -1084,17 +971,11 @@ class SpellCastOptionsDraft {
             flightSelected && flightChoice == null ||
             hasHeart && heartChoice == null ||
             (heightened || careful) && save.isEmpty ||
-            hasCharm && !hasMark && !respectsCharm ||
-            hasMark && markChoice == null ||
-            twinned &&
-                (twinIssue != null ||
-                    !twinsEligible ||
-                    invalidTargets(_twins)) ||
+            twinned && (twinIssue != null || invalidTargets(_twins)) ||
             saveApplies &&
-                (!selfOnly && (!targetsEligible || invalidTargets(_targets)) ||
+                (!selfOnly && invalidTargets(_targets) ||
                     careful &&
-                        (!carefulNow ||
-                            selfOnly ||
+                        (selfOnly ||
                             carefullyProtected.isEmpty ||
                             carefullyProtected.length > carefulLimit)) ||
             metamagic == 'transmuted' &&
@@ -1116,14 +997,11 @@ class SpellCastOptionsDraft {
                         : metamagic == 'distant'
                         ? 1000
                         : 500) ||
-                (spell == 'misty-step' && !visible) ||
                 (spell == 'dimension-door' &&
                     (pounds == null ||
                         (occupied && !doorDefense.valid) ||
                         companion &&
-                            (companionName.isEmpty ||
-                                !willing ||
-                                withFeet == null ||
+                            (withFeet == null ||
                                 withFeet > 5 ||
                                 withGear == null ||
                                 withCapacity == null ||
@@ -1134,10 +1012,8 @@ class SpellCastOptionsDraft {
             .firstOrNull;
         if (art &&
             (equipped == null ||
-                !focusReady ||
                 requiresMaterial &&
-                    (!materialConfirmed ||
-                        materials.isEmpty ||
+                    (materials.isEmpty ||
                         materials.length > 8 ||
                         inventory.any(
                           (item) =>
@@ -1153,7 +1029,7 @@ class SpellCastOptionsDraft {
             inscribesSymbol) {
           result.remove('targets');
         } else if (hasCharm && targets.isNotEmpty) {
-          result['targets'] = {...targets, 'targetNotCharmer': respectsCharm};
+          result['targets'] = {...targets, 'targetNotCharmer': true};
         }
         return {
           ...result,
@@ -1180,9 +1056,12 @@ class SpellCastOptionsDraft {
             'wildActionId': action,
           if (twinned)
             'twin': {
-              'targets': _twins.map((target) => target.name).toList(),
+              'targets': [
+                for (final (index, target) in _twins.indexed)
+                  targetName(target, index),
+              ],
               'eligibleCreatures': true,
-              'respectsCharmed': respectsCharm,
+              'respectsCharmed': hasCharm,
               if (_twins.any((target) => target.surgeSight(scene) != null))
                 'surgeSight': _twins
                     .map((target) => target.surgeSight(scene))
@@ -1195,7 +1074,7 @@ class SpellCastOptionsDraft {
               'targets': [
                 for (final (index, target) in _targets.indexed)
                   {
-                    'name': target.name,
+                    'name': targetName(target, index),
                     if (target.surgeSight(scene) case final sight?)
                       'surgeSight': sight,
                     if (target.visual(scene) case final visual?)
@@ -1206,8 +1085,8 @@ class SpellCastOptionsDraft {
                   },
               ],
               'eligibleTargets': true,
-              'carefulSavesNow': carefulNow,
-              'targetNotCharmer': respectsCharm,
+              'carefulSavesNow': careful,
+              'targetNotCharmer': hasCharm,
             },
           if (markChoice != null) 'targetMark': markChoice,
           if (metamagic == 'transmuted')
@@ -1240,7 +1119,7 @@ class SpellCastOptionsDraft {
               if (plane.isNotEmpty) 'destinationPlane': plane,
               if (companion)
                 'companion': {
-                  'name': companionName,
+                  'name': tableTargetName(companionName, language),
                   'size': companionSize,
                   'feet': withFeet,
                   'willing': true,

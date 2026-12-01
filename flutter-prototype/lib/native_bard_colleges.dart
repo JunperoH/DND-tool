@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -120,7 +121,7 @@ class NativeBardColleges extends StatelessWidget {
         title: '扰神之词 · 选择目标',
         submit: '消耗一次激励并掷骰',
         fields: (refresh) => [
-          settlementInput('要动摇的生物', (value) {
+          settlementInput('要动摇的生物名称（选填）', (value) {
             name = value.trim();
             visible = false;
             refresh();
@@ -130,8 +131,11 @@ class NativeBardColleges extends StatelessWidget {
             refresh();
           }),
         ],
-        selection: () => visible && name.isNotEmpty
-            ? {'target': name, 'visibleWithin60': true}
+        selection: () => visible
+            ? {
+                'target': tableTargetName(name, context.language),
+                'visibleWithin60': true,
+              }
             : null,
       ),
     );
@@ -212,7 +216,7 @@ class NativeBardColleges extends StatelessWidget {
         title: '传播 ${trigger['target']} 的激励',
         submit: '使用反应并授予激励骰',
         fields: (refresh) => [
-          settlementInput('接受激励的新目标', (value) {
+          settlementInput('接受激励的新目标名称（选填）', (value) {
             target = value.trim();
             allowed = false;
             refresh();
@@ -224,13 +228,15 @@ class NativeBardColleges extends StatelessWidget {
             refresh();
           }),
         ],
-        selection: () =>
-            allowed &&
-                target.isNotEmpty &&
-                !existing.contains(target.toLowerCase())
+        selection: () => allowed && !existing.contains(target.toLowerCase())
             ? {
                 'triggerId': trigger['id'],
-                'target': target,
+                'target': tableTargetName(
+                  target,
+                  context.language,
+                  number: 1,
+                  existing: existing,
+                ),
                 'eligibleTargets': true,
               }
             : null,
@@ -305,7 +311,7 @@ class NativeBardColleges extends StatelessWidget {
             },
           ),
           for (var i = 0; i < targets.length; i++)
-            settlementInput('听众 ${i + 1}', (value) {
+            settlementInput('听众 ${i + 1} 名称（选填）', (value) {
               targets[i] = value.trim();
               confirmed = false;
               refresh();
@@ -334,15 +340,18 @@ class NativeBardColleges extends StatelessWidget {
           }),
         ],
         selection: () {
+          final listeners = [
+            for (final (index, name) in targets.indexed)
+              tableTargetName(name, context.language, number: index + 1),
+          ];
           if (!confirmed ||
-              targets.contains('') ||
-              targets.map((name) => name.toLowerCase()).toSet().length !=
-                  targets.length)
+              listeners.map((name) => name.toLowerCase()).toSet().length !=
+                  listeners.length)
             return null;
           final slot = slots.where((row) => row['id'] == payment).firstOrNull;
           if (payment != 'free' && slot == null) return null;
           return {
-            'targets': targets.toList(),
+            'targets': listeners,
             'within60': true,
             'payment': {
               'pool': payment == 'free'
@@ -434,13 +443,13 @@ class NativeBardColleges extends StatelessWidget {
         title: terror ? '恶毒言辞' : '阴暗学识',
         submit: '消耗次数并登记效果',
         fields: (refresh) => [
-          settlementInput('受影响的生物', (value) {
+          settlementInput('受影响的生物名称（选填）', (value) {
             target = value.trim();
             confirmed = false;
             refresh();
           }),
           if (terror)
-            settlementInput('目标恐惧的生物', (value) {
+            settlementInput('目标恐惧的生物名称（选填）', (value) {
               source = value.trim();
               confirmed = false;
               refresh();
@@ -481,18 +490,17 @@ class NativeBardColleges extends StatelessWidget {
             },
           ),
         ],
-        selection: () =>
-            !confirmed || target.isEmpty || (terror && source.isEmpty)
+        selection: () => !confirmed
             ? null
             : terror
             ? {
-                'target': target,
-                'source': source,
+                'target': tableTargetName(target, context.language, number: 1),
+                'source': tableTargetName(source, context.language, number: 2),
                 'privateHumanoidMinute': true,
                 'save': save,
               }
             : {
-                'target': target,
+                'target': tableTargetName(target, context.language, number: 1),
                 'within30': true,
                 'sharesLanguage': shares,
                 'canHear': hears,

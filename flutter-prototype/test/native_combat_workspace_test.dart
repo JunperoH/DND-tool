@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/character.dart';
 import '../lib/native_cast_settlement.dart';
 import '../lib/native_combat.dart';
+import '../lib/native_combat_actions.dart';
 import '../lib/native_combat_activity.dart';
 import '../lib/native_combat_resources.dart';
 import '../lib/native_combat_workspace.dart';
@@ -136,12 +137,85 @@ Future<_WorkspaceWorker> show(
 }
 
 void main() {
+  testWidgets('wrapped spell cards move only the slot picker to the left', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    final card = key('combat-card-shield');
+    final slot = inside(card, find.byType(DropdownButtonFormField<String>));
+    final cast = key('use-shield');
+    final favorite = inside(card, find.byType(IconButton));
+    Future<void> resize(double width) async {
+      await tester.binding.setSurfaceSize(Size(width, 620));
+      await tester.pumpAndSettle();
+    }
+
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await resize(660);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: v4Theme(),
+        home: Scaffold(
+          body: NativeCombatActions(
+            view: {
+              'suggestedActions': ['shield'],
+              'spells': [
+                {
+                  'id': 'shield',
+                  'name': '护盾术',
+                  'category': 'reaction',
+                  'spell': {'level': 1},
+                  'quickSlotIds': ['normal-1'],
+                  'slots': [
+                    {'id': 'normal-1', 'level': 1, 'remaining': 4, 'total': 4},
+                  ],
+                },
+              ],
+            },
+            selected: null,
+            slots: const {},
+            setSlot: (_, _) {},
+            inspect: (_) {},
+            use: (row) => actions.add('cast-${row['id']}'),
+            favorite: (row) => actions.add('favorite-${row['id']}'),
+            busy: false,
+          ),
+        ),
+      ),
+    );
+
+    double rightInset(Finder item) =>
+        tester.getRect(card).right - tester.getRect(item).right;
+    final castInset = rightInset(cast);
+    final favoriteInset = rightInset(favorite);
+    expect(tester.getRect(slot).right, lessThan(tester.getRect(cast).left));
+    expect(tester.getRect(slot).left, greaterThan(tester.getCenter(card).dx));
+
+    for (final width in [500.0, 320.0]) {
+      await resize(width);
+      expect(
+        tester.getRect(slot).left,
+        closeTo(tester.getRect(card).left + 11, 1),
+      );
+      expect(tester.getCenter(slot).dy, closeTo(tester.getCenter(cast).dy, 1));
+      expect(rightInset(cast), closeTo(castInset, 1));
+      expect(rightInset(favorite), closeTo(favoriteInset, 1));
+    }
+    await tap(tester, cast);
+    await tap(tester, favorite);
+    expect(actions, ['cast-shield', 'favorite-shield']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Android landscape keeps the focused cast field above the IME', (
     tester,
   ) async {
     await show(tester, 800, height: 360, markingSpell: true, mobile: true);
     await tap(tester, key('use-spell:hex'));
-    final target = inside(pane, find.widgetWithText(TextFormField, '标记目标'));
+    final target = inside(
+      pane,
+      find.widgetWithText(TextFormField, '标记目标名称（选填）'),
+    );
     await tester.enterText(target, '山丘巨人');
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 200);
@@ -308,9 +382,8 @@ void main() {
       final worker = await show(tester, 1050, battleTab: battleTab);
       await tap(tester, key('use-spell:magic-missile'));
       await tap(tester, inside(pane, find.widgetWithText(FilledButton, '施放')));
-      final target = inside(pane, find.widgetWithText(TextFormField, '目标 1'));
-      await tester.enterText(target, '守门人');
-      await tester.pumpAndSettle();
+      await tap(tester, inside(pane, find.byTooltip('少分一枚')));
+      await tap(tester, inside(pane, find.text('添加飞弹目标')));
       final backdrop = find
           .byType(ModalBarrier)
           .hitTestable(at: Alignment.topCenter);
@@ -323,16 +396,12 @@ void main() {
 
       battleTab.value = true;
       await tester.pumpAndSettle();
-      expect(target, findsOneWidget);
-      expect(
-        find.descendant(of: target, matching: find.text('守门人')),
-        findsOneWidget,
-      );
+      expect(inside(pane, find.text('目标 2')), findsOneWidget);
       expect(backdrop, findsOneWidget);
-      await tap(tester, inside(pane, find.text('所有目标均可见且在范围内')));
       await tap(tester, inside(pane, find.text('掷飞弹伤害')));
       expect(worker.followUps.single.$2['targets'], [
-        {'name': '守门人', 'darts': 3},
+        {'name': '桌上目标 1', 'darts': 2},
+        {'name': '桌上目标 2', 'darts': 1},
       ]);
     },
   );
@@ -464,12 +533,6 @@ void main() {
       );
       expect(inside(pane, find.text('魔法飞弹 · 施法结算')), findsOneWidget);
       expect(find.byType(ModalBarrier).hitTestable(), findsNothing);
-      await tester.enterText(
-        inside(pane, find.widgetWithText(TextFormField, '目标 1')),
-        '守卫',
-      );
-      await tester.pump();
-      await tap(tester, inside(pane, find.text('所有目标均可见且在范围内')));
       await tap(tester, inside(pane, find.text('掷飞弹伤害')));
       final (followUp, payload) = worker.followUps.single;
       expect(followUp, 'surge-missile-roll');
@@ -477,7 +540,7 @@ void main() {
         'castId': command['requestId'],
         'targetsVisibleInRange': true,
         'targets': [
-          {'name': '守卫', 'darts': 3},
+          {'name': '桌上目标 1', 'darts': 3},
         ],
       });
 
@@ -562,18 +625,20 @@ void main() {
     (tester) async {
       final worker = await show(tester, 1380, markingSpell: true);
       await tap(tester, key('use-spell:hex'));
-      final target = inside(pane, find.widgetWithText(TextFormField, '标记目标'));
-      final eligible = inside(
+      final target = inside(
         pane,
-        find.widgetWithText(CheckboxListTile, '目标是可见且在本次射程内的生物'),
+        find.widgetWithText(TextFormField, '标记目标名称（选填）'),
+      );
+      final ability = inside(
+        pane,
+        find.widgetWithText(DropdownButtonFormField<String>, '诅咒属性检定'),
       );
       final cast = inside(pane, find.widgetWithText(FilledButton, '施放'));
       expect(target, findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(tester.widget<FilledButton>(cast).onPressed, isNull);
+      expect(tester.widget<FilledButton>(cast).onPressed, isNotNull);
       await tester.enterText(target, '卫兵');
       await tester.pumpAndSettle();
-      await tap(tester, eligible);
       await pick<String>(tester, '诅咒属性检定', '感知');
       final picker = inside(
         pane,
@@ -581,7 +646,7 @@ void main() {
       );
       expect(
         tester.getTopLeft(picker).dy,
-        greaterThan(tester.getBottomLeft(eligible).dy),
+        greaterThan(tester.getBottomLeft(ability).dy),
       );
       await tap(tester, picker);
       await tap(tester, find.text('契约 · 1环 · 1/2').last);
@@ -594,8 +659,7 @@ void main() {
       );
       await tester.enterText(target, '哨兵');
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(cast).onPressed, isNull);
-      await tap(tester, eligible);
+      expect(tester.widget<FilledButton>(cast).onPressed, isNotNull);
       worker.accept = false;
       await tap(tester, cast);
       expect(find.byType(AlertDialog), findsNothing);
@@ -628,20 +692,18 @@ void main() {
       final worker = await show(tester, 1380, fog: true);
       await tap(tester, key('use-spell:magic-missile'));
       final cast = inside(pane, find.widgetWithText(FilledButton, '施放'));
-      final target = inside(pane, find.widgetWithText(TextFormField, '目标 1'));
+      final target = inside(
+        pane,
+        find.widgetWithText(TextFormField, '目标 1 名称（选填）'),
+      );
       final verify = inside(
         pane,
         find.widgetWithText(OutlinedButton, '确认当前目标视线'),
-      );
-      final eligible = inside(
-        pane,
-        find.widgetWithText(CheckboxListTile, '这些目标均在范围内且满足法术条件'),
       );
       expect(find.byType(AlertDialog), findsNothing);
       expect(tester.widget<FilledButton>(cast).onPressed, isNull);
       await tester.enterText(target, '卫兵');
       await tester.pumpAndSettle();
-      await tap(tester, eligible);
       await pick<String>(tester, '云雾视线 · 庭院', '视线穿过云雾');
       expect(tester.widget<OutlinedButton>(verify).onPressed, isNull);
       expect(tester.widget<FilledButton>(cast).onPressed, isNull);
@@ -652,7 +714,6 @@ void main() {
       expect(tester.widget<FilledButton>(cast).onPressed, isNull);
       await pick<String>(tester, '云雾视线 · 庭院', '双方在区域外，视线不穿过云雾');
       await tap(tester, verify);
-      await tap(tester, eligible);
       await tap(tester, cast);
       expect(find.byType(AlertDialog), findsNothing);
       expect(inside(pane, find.text('魔法飞弹 · 施法结算')), findsOneWidget);

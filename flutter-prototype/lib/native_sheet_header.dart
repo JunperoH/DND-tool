@@ -5,6 +5,10 @@ import 'desktop_language.dart';
 import 'profile.dart';
 import 'theme.dart';
 
+const nativeSheetMaxWidth = 1424.0;
+
+double nativeSheetInset(double width) => (width * .02).clamp(10.4, 24.0);
+
 class NativeSheetHeader extends StatelessWidget {
   const NativeSheetHeader({
     super.key,
@@ -36,19 +40,22 @@ class NativeSheetHeader extends StatelessWidget {
     final language = context.language;
     final classLabel = characterClassLabel(character, catalog, language);
     final tabs = [
-      (l('战斗', 'Combat'), Icons.bolt_outlined, null),
-      (l('档案', 'Profile'), Icons.person_outline, null),
+      (1, l('档案', 'Profile'), Icons.person_outline, null),
+      (0, l('战斗', 'Combat'), Icons.bolt_outlined, null),
       (
+        2,
         l('法术', 'Spells'),
         Icons.auto_awesome_outlined,
         jsonList(record['spells']).length,
       ),
       (
+        3,
         l('背包', 'Inventory'),
         Icons.backpack_outlined,
         jsonList(record['inventory']).length,
       ),
       (
+        4,
         l('特性', 'Features'),
         Icons.menu_book_outlined,
         jsonList(record['features']).length,
@@ -66,12 +73,15 @@ class NativeSheetHeader extends StatelessWidget {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 3,
             children: [
               Text(
                 character.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: v4HeadingStyle(16),
+                style: v4HeadingStyle(
+                  16,
+                ).copyWith(height: 1.18, letterSpacing: 0),
               ),
               Tooltip(
                 message: classLabel,
@@ -79,7 +89,12 @@ class NativeSheetHeader extends StatelessWidget {
                   classLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: context.v4Color(muted)),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    letterSpacing: 0,
+                    color: context.v4Color(muted),
+                  ),
                 ),
               ),
             ],
@@ -89,68 +104,65 @@ class NativeSheetHeader extends StatelessWidget {
     );
     final navigation = Row(
       mainAxisSize: MainAxisSize.min,
+      spacing: 4,
       children: [
-        for (final (index, (label, icon, count)) in tabs.indexed)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ChoiceChip(
-              key: ValueKey('sheet-tab-$index'),
-              selected: tab == index,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-              visualDensity: VisualDensity.compact,
-              showCheckmark: false,
-              backgroundColor: Colors.transparent,
-              selectedColor: context.v4Color(raised),
-              side: BorderSide(
-                color: tab == index
-                    ? context.v4Color(frame)
-                    : Colors.transparent,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-              ),
-              labelStyle: TextStyle(
-                color: context.v4Color(tab == index ? gold : muted),
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-              avatar: V4Icon(
-                icon,
-                color: tab == index ? gold : muted,
-                size: 14,
-              ),
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(label),
-                  if (count != null) ...[
-                    const SizedBox(width: 5),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: context.v4Color(recess),
-                        borderRadius: BorderRadius.circular(8),
+        for (final (index, label, icon, count) in tabs)
+          ChoiceChip(
+            key: ValueKey('sheet-tab-$index'),
+            selected: tab == index,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            visualDensity: VisualDensity.compact,
+            showCheckmark: false,
+            backgroundColor: Colors.transparent,
+            selectedColor: context.v4Color(raised),
+            side: BorderSide(
+              color: tab == index ? context.v4Color(frame) : Colors.transparent,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
+            labelStyle: TextStyle(
+              color: context.v4Color(tab == index ? gold : muted),
+              fontSize: 13,
+              height: 1.25,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w600,
+            ),
+            avatar: V4Icon(icon, color: tab == index ? gold : muted, size: 14),
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label),
+                if (count != null) ...[
+                  const SizedBox(width: 5),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: context.v4Color(recess),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        child: V4Text(
-                          '$count',
-                          color: tab == index ? gold : muted,
-                          style: v4NumericStyle(10),
-                        ),
+                      child: V4Text(
+                        '$count',
+                        color: tab == index ? gold : muted,
+                        style: v4NumericStyle(10),
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
-              onSelected: (_) => onTab(index),
+              ],
             ),
+            onSelected: (_) => onTab(index),
           ),
       ],
     );
+    final screen = MediaQuery.sizeOf(context);
+    final inset = nativeSheetInset(screen.width);
+    final shortMobile = mobile && screen.height < 480;
     return Material(
       key: const ValueKey('sheet-sticky-header'),
       color: context.v4Color(recess),
@@ -159,13 +171,18 @@ class NativeSheetHeader extends StatelessWidget {
           border: Border(bottom: BorderSide(color: context.v4Color(frame))),
         ),
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1414),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(15, 5, 15, 5),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              shortMobile ? 5 : 9,
+              inset,
+              shortMobile ? 5 : 10,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: nativeSheetMaxWidth),
               child: LayoutBuilder(
                 builder: (context, size) {
-                  final width = size.maxWidth + 30;
+                  final width = size.maxWidth + inset * 2;
                   final inline = !mobile && width >= 1024;
                   final actions = utilities(
                     compact: width < 640,
@@ -174,6 +191,7 @@ class NativeSheetHeader extends StatelessWidget {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
+                    spacing: shortMobile ? 4 : 8,
                     children: [
                       Row(
                         children: [
@@ -184,17 +202,16 @@ class NativeSheetHeader extends StatelessWidget {
                               child: Align(
                                 alignment: Alignment.center,
                                 child: DecoratedBox(
+                                  key: const ValueKey('sheet-navigation-frame'),
                                   decoration: BoxDecoration(
                                     color: context.v4Color(recess),
                                     border: Border.all(
                                       color: context.v4Color(hairline),
                                     ),
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                    ),
+                                    padding: const EdgeInsets.all(4),
                                     child: SingleChildScrollView(
                                       scrollDirection: Axis.horizontal,
                                       child: navigation,
@@ -216,8 +233,9 @@ class NativeSheetHeader extends StatelessWidget {
                               top: BorderSide(color: context.v4Color(hairline)),
                             ),
                           ),
-                          child: SizedBox(
+                          child: Container(
                             width: double.infinity,
+                            padding: const EdgeInsets.only(top: 3),
                             child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: navigation,

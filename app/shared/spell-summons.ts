@@ -69,7 +69,6 @@ function recordRoll(combat: CombatState, cast: SpellCastRecord, id: string, labe
 export function startSpellSummon(character: CharacterRecord, combat: CombatState, cast: SpellCastRecord, die: (sides: number) => number, targets?: SpellTargetsChoice) {
   const kind = cast.spellId;
   if (!isTrackedSummon(kind)) return false;
-  if (combat.classState.spellSummons.length >= 40) fail('Close ended summon records before creating another');
   const placement = cast.glyphRelease?.placement;
   const formation = placement?.formation ?? glyphSummonFormation(kind, cast.castLevel, die)!;
   const dc = glyphCaster(cast)?.dc ?? spellCastingSaveDC(character, cast.castingClass)?.dc ?? null;

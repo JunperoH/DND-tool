@@ -561,12 +561,13 @@ class _ShapeTargetState extends State<_ShapeTarget> {
         profile['name'];
     final rolled = bonus['attackId'] != null;
     final recorded = jsonMap(bonus['hitOptions']);
-    if (_attack.target.text != target) _attack.target.text = target;
+    _attack.target = target;
     final input = _attack.selection(
       profile,
       widget.controls,
       widget.druid,
       effect['shapeId'],
+      language: context.language,
     );
     final binding = {
       if (!rolled) ...?input,

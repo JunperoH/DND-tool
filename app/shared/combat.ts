@@ -191,6 +191,35 @@ export function rollKindLabel(record: RollRecord, zh: boolean) {
     : record.purpose === 'reduction' ? zh ? '减伤' : 'Damage reduction'
     : record.kind === 'attack' ? zh ? '命中' : 'Attack' : zh ? '伤害' : 'Damage';
 }
+
+const recentCombatStates = new Map<string, CombatState>();
+const recentCombatStateLimit = 4;
+
+function freezeCombatSnapshot(value: unknown): void {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  for (const child of Object.values(value)) freezeCombatSnapshot(child);
+  Object.freeze(value);
+}
+
+/** Share validated snapshots for projections. Use readCombatState before editing. */
+export function inspectCombatState(json?: string | null): Readonly<CombatState> {
+  if (!json) return emptyCombatState();
+  const cached = recentCombatStates.get(json);
+  if (cached) return cached;
+  try {
+    const state = combatStateSchema.parse(JSON.parse(json));
+    freezeCombatSnapshot(state);
+    recentCombatStates.set(json, state);
+    if (recentCombatStates.size > recentCombatStateLimit) {
+      const oldest = recentCombatStates.keys().next().value;
+      if (oldest !== undefined) recentCombatStates.delete(oldest);
+    }
+    return state;
+  } catch {
+    return emptyCombatState();
+  }
+}
+
 export function readCombatState(json?: string | null): CombatState {
-  try { return combatStateSchema.parse(JSON.parse(json || '{}')); } catch { return emptyCombatState(); }
+  return json ? structuredClone(inspectCombatState(json)) : emptyCombatState();
 }

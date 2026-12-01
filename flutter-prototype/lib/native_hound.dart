@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -263,7 +264,7 @@ class _NativeHoundState extends State<NativeHound> {
       title: '凶兆猎犬 · 指定目标',
       submit: '消耗 3 术法点并掷猎犬先攻',
       fields: (refresh) => [
-        settlementInput('指定目标名称（与法术目标同名）', (value) {
+        settlementInput('指定目标名称（选填，可与法术目标同名）', (value) {
           target = value.trim();
           visible = false;
           space = false;
@@ -285,10 +286,16 @@ class _NativeHoundState extends State<NativeHound> {
           }),
         note('持续 5 分钟，独立先攻 1d20 +2，无需专注。召唤后可按场景更新与目标的距离。'),
       ],
-      selection: () =>
-          target.isNotEmpty && visible && space && (!charmed || notCharmer)
+      selection: () => visible && space && (!charmed || notCharmer)
           ? {
-              'target': target,
+              'target': tableTargetName(
+                target,
+                context.language,
+                number: 1,
+                existing: records(
+                  data['records'],
+                ).map((row) => '${row['target']}'),
+              ),
               'visibleWithin120': true,
               'unoccupiedWithin30': true,
               'targetNotCharmer': notCharmer,

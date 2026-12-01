@@ -15,11 +15,14 @@ export function resolveSpeech(c:CharacterRecord,combat:CombatState,input:SpeechS
  if(s.ability==='telepathic-speech'){
   if(!hasSpeech(c)||cannotAct(c,combat)||(c.current_hp??0)<=0||!combat.classState.ownTurn||sorceryBonusUsed(combat))throw new CharacterRuntimeError('Telepathic Speech requires Aberrant Mind level 1, your turn and an available bonus action');
   const remaining=classLevel(c,'sorcerer')*60;
-  combat.classState.sorcerer.speech={id,at:new Date().toISOString(),target:s.target,remaining,ended:null,distanceMiles:s.feet/5280,checked:false,mutualLanguage:false,language:''};combat.classState.attacks.bonusUsed=true;
-  summary=`附赠动作：与${s.target}建立传心连接，持续${remaining/60}分钟；通信距离${speechMiles(c)}英里${previous&&!previous.ended&&previous.target!==s.target?`；与${previous.target}的旧连接结束`:''}`;
-  summaryEn=`Bonus action: linked with ${s.target} for ${remaining/60} minutes; communication range ${speechMiles(c)} miles${previous&&!previous.ended&&previous.target!==s.target?`; previous link with ${previous.target} ended`:''}`;
+  if(!s.atTable&&(!s.target||s.feet===undefined||!s.visibleCreature))throw new CharacterRuntimeError('Confirm a visible creature within 30 feet, or resolve the connection at the table');
+  const target=s.atTable?null:s.target??null;
+  combat.classState.sorcerer.speech={id,at:new Date().toISOString(),target,remaining,ended:null,distanceMiles:s.atTable||s.feet===undefined?null:s.feet/5280,checked:false,mutualLanguage:false,language:''};combat.classState.attacks.bonusUsed=true;
+  const replaces=previous&&!previous.ended&&(!target||previous.target!==target);
+  summary=`附赠动作：${target?`与${target}建立传心连接`:'建立传心连接，目标由桌上判定'}，持续${remaining/60}分钟，通信距离${speechMiles(c)}英里${replaces?'。旧连接结束':''}`;
+  summaryEn=`Bonus action: linked ${target?`with ${target}`:'at the table'} for ${remaining/60} minutes, with a range of ${speechMiles(c)} miles${replaces?'. Previous link ended':''}`;
  }else{
-  if(!previous||!speechAvailable(c,combat))throw new CharacterRuntimeError('An active Telepathic Speech connection is required');
+  if(!previous?.target||!speechAvailable(c,combat))throw new CharacterRuntimeError('A tracked Telepathic Speech connection is required');
   if(s.mutualLanguage&&!s.language)throw new CharacterRuntimeError('Record the language(s) each listener understands');
   previous.distanceMiles=s.distanceMiles;previous.checked=true;previous.mutualLanguage=s.mutualLanguage;previous.language=s.language;
   const available=s.distanceMiles<=speechMiles(c)&&s.mutualLanguage;

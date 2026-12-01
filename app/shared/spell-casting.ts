@@ -104,7 +104,6 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   if (original.id === faithfulHoundSpellId && (!selection.faithfulHound || activeConditions(character,combat).has('blinded')))
     throw new CharacterRuntimeError('Confirm the password and a visible unoccupied position within range for Faithful Hound');
   if (selection.faithfulHound && original.id !== faithfulHoundSpellId) throw new CharacterRuntimeError('Only Faithful Hound uses this placement and password');
-  if (selection.glyph && combat.classState.spellGlyphs.length >= 40) throw new CharacterRuntimeError('Close older glyph records before inscribing another');
   const storedGlyph = selection.glyph && prepareStoredGlyph(character, combat, selection.glyph, selection.slotLevel ?? original.level, rules);
   const dealsDamage = hasSpellDamage(original) && (!selection.symbol || selection.symbol.effect === 'death');
   const preset = selection.presetId ? combat.presets.find(preset => preset.id === selection.presetId) : undefined;
@@ -194,7 +193,6 @@ export function resolveSpellCast(character: CharacterRecord, current: CharacterR
   openSurge(character,combat,receipt);
   if (selection.targetMark) createTargetMark(character, combat, receipt, selection.targetMark);
   if (twinTargets) {
-    if (combat.classState.spellTwins.length >= 40) throw new CharacterRuntimeError('Close older Twinned Spell target records first');
     combat.classState.spellTwins.push({ cast: receipt, targets: twinTargets.map(name => ({ name, applied: false, note: '' })) });
   }
   const saveTargets = twinTargets && (spellSavingThrow(original)||requiresVisibleSpellTargets(original)) ? { targets: twinTargets.map((name,index) => ({ name, metamagic: false, visual:selection.twin?.visual?.[index]??undefined, surgeSight:selection.twin?.surgeSight?.[index]??undefined })), eligibleTargets: true, carefulSavesNow: false, targetNotCharmer: selection.twin?.respectsCharmed ?? false } : selection.targets;

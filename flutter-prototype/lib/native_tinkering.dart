@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -272,7 +273,7 @@ class NativeTinkering extends StatelessWidget {
       submit: '登记播放',
       fields: (refresh) => [
         note('${jsonMap(item['property'])['content']}'),
-        settlementInput('轻触物件的生物', (value) {
+        settlementInput('轻触物件的生物名称（选填）', (value) {
           name = value.trim();
           tapped = false;
           refresh();
@@ -282,8 +283,12 @@ class NativeTinkering extends StatelessWidget {
           refresh();
         }),
       ],
-      selection: () => tapped && name.isNotEmpty
-          ? {'objectId': item['id'], 'actor': name, 'tapped': true}
+      selection: () => tapped
+          ? {
+              'objectId': item['id'],
+              'actor': tableTargetName(name, context.language),
+              'tapped': true,
+            }
           : null,
     );
     if (choice != null && context.mounted)

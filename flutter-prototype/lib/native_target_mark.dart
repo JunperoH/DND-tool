@@ -10,19 +10,23 @@ import 'theme.dart';
 
 class MarkTargetDraft {
   String target = '', ability = 'str';
-  bool eligible = false, respectsCharmed = false;
 
-  Json? choice({
+  Json choice({
+    required DesktopLanguage language,
     required bool hex,
     required bool charmed,
     String? fixedAbility,
+    String? priorTarget,
   }) {
-    if (target.isEmpty || !eligible || (charmed && !respectsCharmed))
-      return null;
     return {
-      'target': target,
+      'target': tableTargetName(
+        target,
+        language,
+        number: 1,
+        existing: [if (priorTarget != null) priorTarget],
+      ),
       'eligibleCreature': true,
-      'respectsCharmed': respectsCharmed,
+      'respectsCharmed': charmed,
       if (hex) 'hexAbility': fixedAbility ?? ability,
     };
   }
@@ -31,17 +35,17 @@ class MarkTargetDraft {
     DesktopLanguage language,
     VoidCallback refresh, {
     required bool hex,
-    required bool charmed,
     bool transfer = false,
     bool enabled = true,
   }) {
     final l = language.text;
     return [
       settlementInput(
-        transfer ? l('新标记目标', 'New marked target') : l('标记目标', 'Marked target'),
+        transfer
+            ? l('新标记目标名称（选填）', 'New marked target name (optional)')
+            : l('标记目标名称（选填）', 'Marked target name (optional)'),
         (value) {
           target = value.trim();
-          eligible = respectsCharmed = false;
           refresh();
         },
         initial: target,
@@ -55,30 +59,6 @@ class MarkTargetDraft {
           enabled
               ? (value) {
                   ability = value ?? 'str';
-                  refresh();
-                }
-              : null,
-        ),
-      settlementCheck(
-        l(
-          '目标是可见且在本次射程内的生物',
-          'Target is a visible creature within this spell’s range',
-        ),
-        eligible,
-        enabled
-            ? (value) {
-                eligible = value;
-                refresh();
-              }
-            : null,
-      ),
-      if (charmed)
-        settlementCheck(
-          l('目标不是任何魅惑我的生物', 'Target is not any creature charming me'),
-          respectsCharmed,
-          enabled
-              ? (value) {
-                  respectsCharmed = value;
                   refresh();
                 }
               : null,
@@ -114,7 +94,7 @@ class NativeTargetMark extends StatefulWidget {
 class _NativeTargetMarkState extends State<NativeTargetMark> {
   MarkTargetDraft draft = MarkTargetDraft();
   int draftRevision = 0;
-  bool zero = false, submitting = false, failed = false;
+  bool submitting = false, failed = false;
   String reason = 'voluntary';
 
   (Object?, Object?, Object?) _identity(Json cast) {
@@ -128,7 +108,7 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
     if (_identity(oldWidget.cast) == _identity(widget.cast)) return;
     draft = MarkTargetDraft();
     draftRevision++;
-    zero = failed = false;
+    failed = false;
     reason = 'voluntary';
   }
 
@@ -154,7 +134,6 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
             if (saved) {
               draft = MarkTargetDraft();
               draftRevision++;
-              zero = false;
             }
           }
         });
@@ -179,9 +158,11 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
     final charmed = cast['charmed'] == true;
     final ability = mark['hexAbility'] as String?;
     final choice = draft.choice(
+      language: widget.language,
       hex: hex,
       charmed: charmed,
       fixedAbility: transfer ? ability : null,
+      priorTarget: transfer ? target as String? : null,
     );
     final minutes = (integer(mark['remainingSeconds']) / 60).ceil();
     final label = ability == null ? '' : abilityName(ability, widget.language);
@@ -239,20 +220,12 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
               geniusPlan: widget.checkGenius,
               openHunterCheck: widget.openHunterCheck,
             ),
-          if (active && phase == 'active') ...[
-            settlementCheck(
-              l(
-                '确认此目标实际降至 0 生命',
-                'Confirm this target actually dropped to 0 HP',
-              ),
-              zero,
-              blocked ? null : (value) => setState(() => zero = value),
-            ),
+          if (active && phase == 'active')
             Align(
               alignment: Alignment.centerLeft,
               child: actionButton(
                 l('记录目标归零', 'Record target at zero'),
-                blocked || !zero
+                blocked
                     ? null
                     : () => _send('mark-target-down', {
                         'target': target,
@@ -260,7 +233,6 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
                       }),
               ),
             ),
-          ],
           if (bind || transfer) ...[
             if (bind)
               note(
@@ -278,7 +250,6 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
                   widget.language,
                   () => setState(() {}),
                   hex: hex,
-                  charmed: charmed,
                   transfer: transfer,
                   enabled: !blocked,
                 ),
@@ -298,7 +269,6 @@ class _NativeTargetMarkState extends State<NativeTargetMark> {
                     ? l('转移标记', 'Transfer mark')
                     : l('补填本次目标', 'Attach target to this cast'),
                 blocked ||
-                        choice == null ||
                         (transfer &&
                             (!canTransfer || choice['target'] == target))
                     ? null

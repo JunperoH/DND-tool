@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -289,8 +290,7 @@ class NativeDancingItem extends StatelessWidget {
   }
 
   Future<void> _attack(BuildContext context, {required bool reaction}) async {
-    var target = '', mode = 'normal';
-    var ready = false;
+    var mode = 'normal';
     await _send(
       context,
       'dancing-attack',
@@ -299,33 +299,18 @@ class NativeDancingItem extends StatelessWidget {
         title: reaction ? '舞空物品 · 借机攻击' : '舞空物品 · 力场猛击',
         submit: '掷物品攻击骰',
         fields: (refresh) => [
-          settlementInput('猛击目标', (value) {
-            target = value.trim();
-            ready = false;
-            refresh();
-          }),
           selector('掷骰方式', mode, settlementModes, (value) {
             mode = value ?? 'normal';
             refresh();
           }),
-          settlementCheck(
-            reaction ? '目标在 5 尺触及内，诗人可见且借机攻击已触发' : '目标在 5 尺触及内，诗人能看见它',
-            ready,
-            (value) {
-              ready = value;
-              refresh();
-            },
-          ),
         ],
-        selection: () => ready && target.isNotEmpty
-            ? {
-                'target': target,
-                'visibleWithin5': true,
-                'reaction': reaction,
-                'opportunityConfirmed': reaction,
-                'mode': mode,
-              }
-            : null,
+        selection: () => {
+          'target': tableTargetName('', context.language),
+          'visibleWithin5': true,
+          'reaction': reaction,
+          'opportunityConfirmed': reaction,
+          'mode': mode,
+        },
       ),
     );
   }
@@ -429,7 +414,7 @@ class NativeDancingItem extends StatelessWidget {
         ? actor
         : who == 'item'
         ? '${item['name']}'
-        : other;
+        : tableTargetName(other, context.language, number: 1, existing: used);
     await _send(
       context,
       'dancing-speed',
@@ -453,7 +438,7 @@ class NativeDancingItem extends StatelessWidget {
             },
           ),
           if (who == 'other')
-            settlementInput('生物名称', (value) {
+            settlementInput('生物名称（选填）', (value) {
               other = value.trim();
               ready = false;
               refresh();

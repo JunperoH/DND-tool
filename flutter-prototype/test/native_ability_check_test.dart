@@ -61,7 +61,7 @@ void main() {
       await pick<String>(tester, '宿敌检定', '追踪 · 兽人');
       final submit = find.widgetWithText(FilledButton, '掷检定');
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await enter(tester, '本次宿敌目标', '兽人斥候');
+      await enter(tester, '本次宿敌目标名称（选填）', '兽人斥候');
       expect(
         find.text('本次投掷 · 1d20 ${signed(integer(plan['bonus']))}'),
         findsOneWidget,
@@ -297,7 +297,7 @@ void main() {
       await press(tester, '本次魅力检定正在与龙互动');
       final submit = find.widgetWithText(FilledButton, '掷检定');
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await enter(tester, '互动的龙', '青铜龙');
+      await enter(tester, '互动的龙名称（选填）', '青铜龙');
       expect(find.text('龙族先祖 · 熟练贡献 +3'), findsOneWidget);
       oldPlan.complete({
         'mode': 'normal',

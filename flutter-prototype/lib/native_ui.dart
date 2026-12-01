@@ -6,6 +6,78 @@ import 'theme.dart';
 
 List<Json> records(Object? value) => jsonList(value).map(jsonMap).toList();
 
+Map<String, String> attackTargetOptions(
+  Iterable<Object?> targets,
+  DesktopLanguage language,
+) {
+  final recorded = <String, String>{};
+  for (final target in targets.whereType<String>()) {
+    final name = target.trim();
+    if (name.isNotEmpty && name.length <= 100) {
+      recorded.putIfAbsent(name.toLowerCase(), () => name);
+    }
+  }
+  if (recorded.isEmpty) return const {};
+  return {
+    '': language.text('桌上新目标', 'New tabletop target'),
+    for (final name in recorded.values) name: name,
+  };
+}
+
+Iterable<Object?> markedAttackTargets(Json view) sync* {
+  yield* jsonList(view['attackTargets']);
+  for (final cast in records(view['casts'])) {
+    final mark = jsonMap(cast['mark']);
+    if (cast['markActive'] == true && mark['state'] == 'active') {
+      yield mark['target'];
+    }
+  }
+  final ranger = jsonMap(jsonMap(view['classActions'])['ranger']);
+  yield jsonMap(ranger['attack'])['markTarget'];
+}
+
+String tableTargetName(
+  String name,
+  DesktopLanguage language, {
+  int? number,
+  Iterable<String> existing = const [],
+}) {
+  final trimmed = name.trim();
+  if (trimmed.isNotEmpty) return trimmed;
+  final label = language.text('桌上目标', 'Table target');
+  if (number == null && existing.isEmpty) return label;
+  var index = number ?? 1;
+  final used = existing.map((value) => value.trim().toLowerCase()).toSet();
+  while (used.contains('$label $index'.toLowerCase())) {
+    index++;
+  }
+  return '$label $index';
+}
+
+List<String> tableTargetNames(
+  Iterable<String> drafts,
+  DesktopLanguage language,
+) {
+  final taken = drafts.where((name) => name.trim().isNotEmpty).toList();
+  return [
+    for (final (index, draft) in drafts.indexed)
+      if (draft.trim().isNotEmpty)
+        draft.trim()
+      else
+        _reserveTableTarget(language, index + 1, taken),
+  ];
+}
+
+String _reserveTableTarget(
+  DesktopLanguage language,
+  int number,
+  List<String> taken,
+) {
+  final name = tableTargetName('', language, number: number, existing: taken);
+  taken.add(name);
+  return name;
+}
+
 String? _firstText(Iterable<Object?> candidates) => candidates
     .whereType<String>()
     .where((value) => value.trim().isNotEmpty)

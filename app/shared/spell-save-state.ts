@@ -78,7 +78,7 @@ export const spellSaveSessionSchema = z.object({
     savesMade: z.number().int().min(0), saves: z.array(spellTargetSaveSchema).max(40) })).min(0).max(40),
 });
 /** Pending target work is independent of the twenty-entry casting/roll history. */
-export const spellSaveSessionsSchema = z.array(spellSaveSessionSchema).max(40).default([]);
+export const spellSaveSessionsSchema = z.array(spellSaveSessionSchema).default([]);
 export type SpellSaveSession = z.infer<typeof spellSaveSessionSchema>;
 export type SpellTargetSave = z.infer<typeof spellTargetSaveSchema>;
 

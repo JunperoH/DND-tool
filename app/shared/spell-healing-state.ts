@@ -10,4 +10,4 @@ export const spellHealingSchema=z.array(z.object({
      pools: z.array(z.string().max(160)).max(8).optional(), formId: z.string().max(160).nullable().optional(),
      restored: z.number().int().nonnegative().optional()}).optional(),
  }).nullable()})).min(0).max(6),
-})).max(40).default([]);
+})).default([]);

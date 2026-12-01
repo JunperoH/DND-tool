@@ -3,8 +3,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
+import 'native_dice_overlay.dart';
 import 'rules_client.dart' show requestId;
 import 'theme.dart';
 
@@ -189,7 +191,7 @@ class _NativeAlliedHealingState extends State<NativeAlliedHealing> {
         ),
         for (final (index, target) in targets.indexed)
           settlementInput(
-            '治疗目标 ${index + 1}',
+            '治疗目标 ${index + 1} 名称（选填）',
             (value) {
               targets[index] = value;
               trigger = false;
@@ -242,12 +244,14 @@ class _NativeAlliedHealingState extends State<NativeAlliedHealing> {
         }),
       ],
       selection: () {
-        final people = targets.map((name) => name.trim()).toList();
+        final people = [
+          for (final (index, name) in targets.indexed)
+            tableTargetName(name, context.language, number: index + 1),
+        ];
         final modifier = fixedBonus() ?? int.tryParse(bonus.trim());
         if (!near ||
             !trigger ||
             caster.trim().isEmpty ||
-            people.any((name) => name.isEmpty) ||
             people.map((name) => name.toLowerCase()).toSet().length !=
                 people.length ||
             modifier == null ||
@@ -267,17 +271,16 @@ class _NativeAlliedHealingState extends State<NativeAlliedHealing> {
     );
     if (roll == null || !mounted) return;
     final random = Random.secure();
+    final sides = integer(roll['sides']);
+    final dice = List.generate(
+      integer(roll['count']),
+      (_) => random.nextInt(sides) + 1,
+    );
     setState(() {
       _rollTurn = sourceTurn;
-      _pending = {
-        ...roll,
-        'sourceRollId': requestId(),
-        'original': List.generate(
-          integer(roll['count']),
-          (_) => random.nextInt(integer(roll['sides'])) + 1,
-        ),
-      };
+      _pending = {...roll, 'sourceRollId': requestId(), 'original': dice};
     });
+    showNativeDice(context, sides, dice);
   }
 
   void _clear() {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -10,6 +11,7 @@ import 'desktop_language.dart';
 import 'desktop_preferences.dart';
 import 'native_combat.dart';
 import 'native_combat_workspace.dart';
+import 'native_dice_overlay.dart';
 import 'native_features.dart';
 import 'native_home.dart';
 import 'native_initiative.dart';
@@ -31,10 +33,12 @@ class NativeV4App extends StatefulWidget {
   const NativeV4App({
     super.key,
     required this.engine,
+    this.dice,
     this.preferences,
     this.mobile = false,
   });
   final Future<RulesClient> engine;
+  final ValueListenable<List<RolledDie>>? dice;
   final DesktopPreferences? preferences;
   final bool mobile;
   @override
@@ -46,6 +50,7 @@ class _NativeV4AppState extends State<NativeV4App> {
   late ThemeMode themeMode = widget.preferences?.loadTheme() ?? ThemeMode.dark;
   late DesktopLanguage language =
       widget.preferences?.loadLanguage() ?? DesktopLanguage.chinese;
+  late bool diceAnimation = widget.preferences?.loadDiceAnimation() ?? true;
 
   void _toggleTheme() {
     setState(() {
@@ -63,6 +68,11 @@ class _NativeV4AppState extends State<NativeV4App> {
           : DesktopLanguage.english,
     );
     unawaited(widget.preferences?.saveLanguage(language));
+  }
+
+  void _toggleDiceAnimation() {
+    setState(() => diceAnimation = !diceAnimation);
+    unawaited(widget.preferences?.saveDiceAnimation(diceAnimation));
   }
 
   Future<(RulesClient, RulesCatalog)> _load() async => (
@@ -86,6 +96,13 @@ class _NativeV4AppState extends State<NativeV4App> {
     themeMode: themeMode,
     themeAnimationDuration: Duration.zero,
     debugShowCheckedModeBanner: false,
+    builder: widget.dice == null
+        ? null
+        : (context, child) => NativeDiceOverlay(
+            rolls: widget.dice!,
+            animationEnabled: diceAnimation,
+            child: child!,
+          ),
     home: FutureBuilder(
       future: ready,
       builder: (context, snapshot) {
@@ -115,6 +132,8 @@ class _NativeV4AppState extends State<NativeV4App> {
           mobile: widget.mobile,
           toggleTheme: _toggleTheme,
           toggleLanguage: _toggleLanguage,
+          diceAnimation: diceAnimation,
+          toggleDiceAnimation: _toggleDiceAnimation,
         );
       },
     ),
@@ -131,6 +150,8 @@ class _Workbench extends StatefulWidget {
     required this.mobile,
     required this.toggleTheme,
     required this.toggleLanguage,
+    required this.diceAnimation,
+    required this.toggleDiceAnimation,
   });
   final RulesClient engine;
   final RulesCatalog catalog;
@@ -138,6 +159,8 @@ class _Workbench extends StatefulWidget {
   final bool mobile;
   final VoidCallback toggleTheme;
   final VoidCallback toggleLanguage;
+  final bool diceAnimation;
+  final VoidCallback toggleDiceAnimation;
   @override
   State<_Workbench> createState() => _WorkbenchState();
 }
@@ -754,29 +777,40 @@ class _WorkbenchState extends State<_Workbench> {
             onPressed: busy ? null : () => _navigate(_import),
             icon: const Icon(Icons.file_upload_outlined),
           ),
-          PopupMenuButton<String>(
-            tooltip: l('显示设置', 'Display settings'),
-            onSelected: _mobilePreference,
-            itemBuilder: (_) => _mobilePreferenceItems(),
-            icon: const Icon(Icons.more_vert),
-          ),
+          _displaySettings(),
         ],
       ),
     ),
   );
 
-  List<PopupMenuEntry<String>> _mobilePreferenceItems() => [
+  CheckedPopupMenuItem<String> _diceAnimationItem() => CheckedPopupMenuItem(
+    value: 'dice-animation',
+    checked: widget.diceAnimation,
+    child: Text(l('骰子滚动动画', 'Dice rolling animation')),
+  );
+
+  List<PopupMenuEntry<String>> _displayPreferenceItems() => [
     PopupMenuItem(value: 'theme', child: Text(l('切换深浅主题', 'Switch theme'))),
     PopupMenuItem(
       value: 'language',
       child: Text(l('Switch to English', '切换为中文')),
     ),
+    _diceAnimationItem(),
   ];
 
-  void _mobilePreference(String action) {
+  void _displayPreference(String action) {
     if (action == 'theme') widget.toggleTheme();
     if (action == 'language') widget.toggleLanguage();
+    if (action == 'dice-animation') widget.toggleDiceAnimation();
   }
+
+  Widget _displaySettings() => PopupMenuButton<String>(
+    tooltip: l('显示设置', 'Display settings'),
+    onSelected: _displayPreference,
+    itemBuilder: (_) => _displayPreferenceItems(),
+    style: widget.mobile ? null : _sheetIconStyle,
+    icon: const Icon(Icons.settings_outlined, size: 18),
+  );
 
   Widget _topBar(bool compact) => DecoratedBox(
     key: const ValueKey('workbench-topbar'),
@@ -814,6 +848,7 @@ class _WorkbenchState extends State<_Workbench> {
                 ),
                 _themeButton(compact: true),
                 _languageButton(compact: true),
+                _displaySettings(),
               ],
             ),
           ),
@@ -961,14 +996,16 @@ class _WorkbenchState extends State<_Workbench> {
             vertical: 24,
           )
         : EdgeInsets.symmetric(
-            horizontal: (screen.width * .02).clamp(10.4, 24.0),
+            horizontal: nativeSheetInset(screen.width),
           ).copyWith(
-            top: mobileSheet && screen.height < 480 ? 4 : 14,
+            top: mobileSheet && screen.height < 480 ? 4 : 12,
             bottom: mobileSheet ? 14 : 72,
           );
     final body = Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: header == null ? 1370 : 1424),
+        constraints: BoxConstraints(
+          maxWidth: header == null ? 1370 : nativeSheetMaxWidth,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1393,8 +1430,9 @@ class _WorkbenchState extends State<_Workbench> {
               ),
               if (widget.mobile) ...[
                 const PopupMenuDivider(),
-                ..._mobilePreferenceItems(),
-              ],
+                ..._displayPreferenceItems(),
+              ] else
+                _diceAnimationItem(),
               const PopupMenuDivider(),
               PopupMenuItem(
                 value: 'delete',
@@ -1420,7 +1458,8 @@ class _WorkbenchState extends State<_Workbench> {
                   _remove(row);
                 case 'theme':
                 case 'language':
-                  _mobilePreference(action);
+                case 'dice-animation':
+                  _displayPreference(action);
               }
             },
           ),

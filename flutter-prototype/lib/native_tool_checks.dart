@@ -126,7 +126,7 @@ class NativeToolCheck extends StatelessWidget {
               refresh();
             }),
             if (dragon)
-              settlementInput('互动的龙', (value) {
+              settlementInput('互动的龙名称（选填）', (value) {
                 dragonName = value.trim();
                 refresh();
               }, initial: dragonName),
@@ -163,8 +163,7 @@ class NativeToolCheck extends StatelessWidget {
             !usable ||
             extra == null ||
             extra.abs() > 1000 ||
-            (extra != 0 && reason.isEmpty) ||
-            (dragon && dragonName.isEmpty)) {
+            (extra != 0 && reason.isEmpty)) {
           return null;
         }
         return {
@@ -174,7 +173,10 @@ class NativeToolCheck extends StatelessWidget {
           'fearSourceVisible': fear,
           if (balance) 'restoreBalance': {'visible': true},
           if (dragon)
-            'dragonInteraction': {'target': dragonName, 'dragon': true},
+            'dragonInteraction': {
+              'target': tableTargetName(dragonName, context.language),
+              'dragon': true,
+            },
           'extraBonus': extra,
           'extraReason': extra == 0 ? '' : reason,
           'context': task,

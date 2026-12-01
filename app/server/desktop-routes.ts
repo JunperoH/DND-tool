@@ -52,7 +52,7 @@ import { desktopAbilityChecks, desktopCheckContext, desktopToolChecks } from './
 import { desktopSavingThrows } from './desktop-saving-throws.js';
 import type { WizardSnapshot } from '../src/stores/character-creation.js';
 
-import { desktopSpellSettlement } from './desktop-spell-settlement.js';
+import { desktopAttackTargets, desktopSpellSettlement } from './desktop-spell-settlement.js';
 import { desktopWeaponRanger } from './desktop-spell-ranger.js';
 import { desktopSorcererLearning } from './desktop-sorcerer-learning.js';
 import { desktopDruid } from './desktop-druid.js';
@@ -393,14 +393,14 @@ export function desktopCombatView(original: CharacterRecord) {
     const spell = action.spell!;
     const sources = castingSources(character, spell);
     const materialRequirement = artificerMaterialRequirement({ material: spell.material ?? null });
-    const quick = quickSpellOptions(character, action);
+    const quick = quickSpellOptions(character, action, combat);
     const save = spellSavingThrow(spell);
     const visibleTarget = requiresVisibleSpellTargets(spell);
     return {
       ...action, spellId: spell.spell_id, sources,
       summary: summarize(action), defaultSlotId: quick?.defaultSlot?.id,
       quickSlotIds: quick?.slots.map(slot => slot.id) ?? null,
-      slots: spell.level ? combatSpellMethods(character, spell.spell_id, spell.level).map(slot => ({
+      slots: spell.level ? combatSpellMethods(character, spell.spell_id, spell.level, combat).map(slot => ({
         ...describeSlot(slot), twinIssue: twinEligibility(spell, slot.level, character.level),
       })) : [],
       save,
@@ -429,6 +429,7 @@ export function desktopCombatView(original: CharacterRecord) {
   const casts = combatSpellCasts(combat);
   const armor = armorEffects(character);
   return {
+    attackTargets: desktopAttackTargets(combat),
     actions: actions.filter(action => !action.spell).map(action => ({
       ...action, classId: action.classAbility ? classCombatProfiles[action.classAbility].classId : undefined,
       summary: summarize(action), usable: canUseCombatAction(action, character),

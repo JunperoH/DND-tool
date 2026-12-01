@@ -97,7 +97,8 @@ import { applyConditionConsequences } from '../shared/conditions.js';
 import { reconcileFeatureResources } from '../shared/character-resources.js';
 import { resolveClassCombat, ClassCombatConflictError } from '../shared/class-combat.js';
 import { emptyMonkCombatState, readCombatState, combatStateSchema } from '../shared/combat.js';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { rollActionDie } from './action-dice.js';
 import { equipmentSlot } from '../shared/equipment-slot.js';
 import type { SpellData } from '../src/engine/types.js';
 import { isExpansionRuleSource } from '../src/lib/source-labels.js';
@@ -748,7 +749,7 @@ export function applyCharacterAction(
       const doorSelection=action.selection.ability==='dimension-door-companion'&&!deathReplay?action.selection:null;
       const doorCaster=doorSelection?loadCharacterRecord(db,doorSelection.casterId,false):null;
       if(doorSelection&&!doorCaster)throw new CharacterActionError('The Dimension Door caster is unavailable');
-      const result = resolveClassCombat(character, runtimeStateFromRecord(character), action, (sides) => randomInt(1, sides + 1),
+      const result = resolveClassCombat(character, runtimeStateFromRecord(character), action, rollActionDie,
         { dimensionDoorCaster:doorCaster??undefined, form: (id) => getWildShapeForm(getDnd5eDb(), id), equipment: (id) => equipmentRule(getDnd5eDb(), id),
           spell: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
           spellClasses: (id) => queryAll(getDnd5eDb(), 'SELECT class_id FROM spell_classes WHERE spell_id = ?', [id]).map((row) => String(row.class_id)) });
@@ -906,7 +907,7 @@ export function applyCharacterAction(
         }
         state = reconcileSpellTempHp(combat, state);
         syncDefensiveField(combat, state, action.type === 'longRest' ? 'long-rest' : undefined);
-        state = resolveBardRest(character, before, state, combat, action, (sides) => randomInt(1, sides + 1));
+        state = resolveBardRest(character, before, state, combat, action, rollActionDie);
         if (action.type === 'shortRest') state = resolveSorcererRest(character, state, combat);
         if(action.type==='shortRest'&&action.arcaneRecovery)state=resolveArcaneRecovery(character,state,combat,action.arcaneRecovery,action.requestId!);
         if((action.type==='shortRest'||action.type==='longRest'||action.type==='spendHitDie')&&action.requestId)combat.classState.requests=[...combat.classState.requests,action.requestId].slice(-64);
@@ -1460,7 +1461,7 @@ export function applyReincarnationRecord(db:Database,characterId:number,action:R
   if(combat.classState.requests.includes(action.requestId)){db.run('COMMIT');return;}
   if(action.expectedRevision!==character.revision)throw new CharacterConflictError('Character changed; reload before Reincarnate');
   if(!state||pendingReincarnation(state)?.id!==action.eventId)throw new CharacterActionError('This immediate Reincarnate event is unavailable');
-  if(action.type==='soul')combat.classState.sorcerer.surge!.reincarnation=chooseReincarnationBody(state,action.eventId,action.choice,()=>randomInt(1,101));
+  if(action.type==='soul')combat.classState.sorcerer.surge!.reincarnation=chooseReincarnationBody(state,action.eventId,action.choice,()=>rollActionDie(100));
   else{
    if(!plan||plan.characterId!==characterId||plan.revision!==character.revision||plan.eventId!==action.eventId)throw new CharacterConflictError('Reincarnate derivation is stale');
    if(!plan.ready)throw new CharacterActionError('Complete source review, required racial choices and feat prerequisites before returning');

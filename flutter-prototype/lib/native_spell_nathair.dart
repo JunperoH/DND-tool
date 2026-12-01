@@ -90,7 +90,7 @@ class NativeNathairArea extends StatelessWidget {
   Future<void> _roll(BuildContext context, int previous) async {
     final l = language.text;
     final first = previous == 0;
-    var move = false, confirmed = false, center = '';
+    var move = false, center = '';
     int? feet = 5;
     final data = await settlementDialog(
       context,
@@ -104,7 +104,6 @@ class NativeNathairArea extends StatelessWidget {
             value,
           ) {
             move = value;
-            confirmed = false;
             refresh();
           }),
         if (first || move)
@@ -115,7 +114,6 @@ class NativeNathairArea extends StatelessWidget {
             ),
             (value) {
               center = value.trim();
-              confirmed = false;
               refresh();
             },
             initial: center,
@@ -126,33 +124,15 @@ class NativeNathairArea extends StatelessWidget {
             l('移动距离（尺）', 'Distance moved (ft)'),
             (value) {
               feet = int.tryParse(value);
-              confirmed = false;
               refresh();
             },
             initial: '${feet ?? ''}',
             numeric: true,
             limit: 2,
           ),
-        settlementCheck(
-          first
-              ? l(
-                  '确认方体在本次施法射程内且可见',
-                  'Confirm the cube is visible and within casting range',
-                )
-              : l(
-                  '确认我的回合开始，且区域位置已确定',
-                  'Confirm your turn started and the cube position is set',
-                ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
       ],
       selection: () {
-        if (!confirmed ||
-            ((first || move) && center.isEmpty) ||
+        if (((first || move) && center.isEmpty) ||
             (move && (feet == null || feet! < 1 || feet! > 10)))
           return null;
         return {
@@ -176,32 +156,31 @@ class NativeNathairArea extends StatelessWidget {
 
   Future<void> _register(BuildContext context, int number) async {
     final l = language.text;
-    var name = '', confirmed = false;
+    var name = '';
     final data = await settlementDialog(
       context,
       title: l('登记区域目标', 'Register area target'),
       submit: l('登记目标', 'Register creature'),
       fields: (refresh) => [
-        settlementInput(l('区域内的生物', 'Creature in the cube'), (value) {
-          name = value.trim();
-          confirmed = false;
-          refresh();
-        }),
-        settlementCheck(
-          l(
-            '确认该生物在本次 d4 掷出时位于区域内',
-            'Confirm this creature was inside when this d4 was rolled',
-          ),
-          confirmed,
+        settlementInput(
+          l('区域内的生物名称（选填）', 'Creature name in the cube (optional)'),
           (value) {
-            confirmed = value;
+            name = value.trim();
             refresh();
           },
         ),
       ],
-      selection: () => name.isNotEmpty && confirmed
-          ? {'number': number, 'name': name, 'inCube': true, 'confirmed': true}
-          : null,
+      selection: () => {
+        'number': number,
+        'name': tableTargetName(
+          name,
+          language,
+          number: 1,
+          existing: records(flow['targets']).map((row) => '${row['name']}'),
+        ),
+        'inCube': true,
+        'confirmed': true,
+      },
     );
     if (context.mounted && data != null)
       await command('spell-nathair-target', data);

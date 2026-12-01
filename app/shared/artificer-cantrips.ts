@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { CharacterRecord } from './character-document.js';
-import { readCombatState, type CombatState } from './combat.js';
+import { inspectCombatState, readCombatState, type CombatState } from './combat.js';
 import { classLevel } from './combat-character.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 type CantripRules = {spell: (id: string) => {level: number} | null; spellClasses?: (id: string) => string[]};
@@ -14,9 +14,10 @@ function legacyCantrips(c: CharacterRecord, rules?: CantripRules) {
   return c.spells.filter(spell => (rules?.spell(spell.spell_id)?.level ?? spell.level) === 0 && spell.casting_origin !== 'feature'
     && (spell.spellcasting_source?.trim().toLowerCase() === 'artificer' || (!spell.spellcasting_source && (rules?.spellClasses?.(spell.spell_id) ?? spell.listed_classes ?? []).includes('artificer')))).map(spell => spell.spell_id);
 }
-export function activeArtificerCantrips(c: CharacterRecord, combat = readCombatState(c.combat_state_json)) {
-  const level = classLevel(c, 'artificer'), state = combat.classState.artificer.cantrips;
+export function activeArtificerCantrips(c: CharacterRecord, combat?: CombatState) {
+  const level = classLevel(c, 'artificer');
   if (!level) return [];
+  const state = (combat ?? inspectCombatState(c.combat_state_json)).classState.artificer.cantrips;
   if (!state) {const legacy = legacyCantrips(c); return legacy.length <= artificerCantripCount(level) ? legacy : [];}
   if (state.review) return [];
   return state.slots.flatMap((spell, index) => spell && ARTIFICER_CANTRIP_UNLOCKS[index] <= level ? [spell] : []);

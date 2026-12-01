@@ -46,7 +46,7 @@ class NativeSpellVoidEscape extends StatelessWidget {
 
   Future<void> _roll(BuildContext context, int attempt) async {
     final l = language.text;
-    var helper = '', mode = 'normal', confirmed = false;
+    var helper = '', mode = 'normal';
     int? bonus = 0;
     final fields = await settlementDialog(
       context,
@@ -63,7 +63,6 @@ class NativeSpellVoidEscape extends StatelessWidget {
           l('协助者（目标自行挣脱时留空）', 'Helper (leave blank if the target acts)'),
           (value) {
             helper = value;
-            confirmed = false;
             refresh();
           },
         ),
@@ -83,19 +82,8 @@ class NativeSpellVoidEscape extends StatelessWidget {
           numeric: true,
           signed: true,
         ),
-        settlementCheck(
-          l(
-            '确认目标受球体束缚，检定者符合条件并使用了动作',
-            'Confirm the target is restrained by the sphere and the eligible creature used its action',
-          ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
       ],
-      selection: () => confirmed && bonus != null && bonus!.abs() <= 100
+      selection: () => bonus != null && bonus!.abs() <= 100
           ? {
               'attempt': attempt,
               'helper': helper.trim(),

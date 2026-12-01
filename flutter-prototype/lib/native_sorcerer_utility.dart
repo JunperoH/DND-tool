@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -50,7 +51,7 @@ class NativeSorcererUtility extends StatelessWidget {
         note('建立连接时须看见 30 尺内的目标。连接后可在 $miles 英里内以双方理解的语言交流。'),
         if (link.isNotEmpty)
           note(
-            '${link['target']} · ${active ? '剩余 ${link['remaining']} 秒' : '连接已结束'}',
+            '${link['target'] ?? '桌上传心连接'} · ${active ? '剩余 ${link['remaining']} 秒' : '连接已结束'}',
           ),
         if (active && link['checked'] == true)
           note(
@@ -63,64 +64,24 @@ class NativeSorcererUtility extends StatelessWidget {
           runSpacing: 8,
           children: [
             actionButton(
-              active ? '更换传心对象' : '建立传心连接',
-              canConnect ? () => _connect(context) : null,
+              active ? '更换连接 · 附赠动作' : '建立连接 · 附赠动作',
+              canConnect
+                  ? () => command('telepathic-speech', {'atTable': true})
+                  : null,
               primary: true,
             ),
             if (active) ...[
-              actionButton(
-                '核对交流条件',
-                busy ? null : () => _checkSpeech(context, link),
-              ),
+              if (link['target'] != null)
+                actionButton(
+                  '核对交流条件',
+                  busy ? null : () => _checkSpeech(context, link),
+                ),
               actionButton('推进连接时间', busy ? null : () => _speechTime(context)),
             ],
           ],
         ),
       ],
     );
-  }
-
-  Future<void> _connect(BuildContext context) async {
-    String target = '';
-    double? distance = 30;
-    bool visible = false;
-    final choice = await settlementDialog(
-      context,
-      title: '建立传心谈话',
-      submit: '消耗附赠动作并连接',
-      fields: (refresh) => [
-        settlementInput('目标生物', (value) {
-          target = value.trim();
-          visible = false;
-          refresh();
-        }),
-        settlementInput(
-          '距离（0–30 尺）',
-          (value) {
-            distance = double.tryParse(value.trim());
-            visible = false;
-            refresh();
-          },
-          initial: '30',
-          limit: 8,
-        ),
-        settlementCheck('确认当前能看见此生物', visible, (value) {
-          visible = value;
-          refresh();
-        }),
-      ],
-      selection: () =>
-          visible &&
-              target.isNotEmpty &&
-              distance != null &&
-              distance!.isFinite &&
-              distance! >= 0 &&
-              distance! <= 30
-          ? {'target': target, 'feet': distance, 'visibleCreature': true}
-          : null,
-    );
-    if (choice != null && context.mounted)
-      await command('telepathic-speech', choice);
   }
 
   Future<void> _checkSpeech(BuildContext context, Json link) async {
@@ -259,7 +220,7 @@ class NativeSorcererUtility extends StatelessWidget {
       title: '恢复平衡 · 消除优势或劣势',
       submit: '消耗反应及一次恢复平衡',
       fields: (refresh) => [
-        settlementInput('准备掷骰的生物', (value) {
+        settlementInput('目标名称（选填）', (value) {
           target = value.trim();
           visible = false;
           refresh();
@@ -316,7 +277,6 @@ class NativeSorcererUtility extends StatelessWidget {
       ],
       selection: () =>
           visible &&
-              target.isNotEmpty &&
               details.isNotEmpty &&
               feet != null &&
               feet!.isFinite &&
@@ -324,7 +284,7 @@ class NativeSorcererUtility extends StatelessWidget {
               feet! <= 60 &&
               (!mustExcludeCharmer() || notCharmer)
           ? {
-              'target': target,
+              'target': tableTargetName(target, context.language),
               'context': details,
               'kind': kind,
               'feet': feet,

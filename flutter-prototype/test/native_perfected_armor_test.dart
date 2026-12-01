@@ -58,7 +58,7 @@ void main() {
       );
       await display();
       await press(tester, '反应 · 掷目标力量豁免');
-      await enter(tester, '结束回合的生物', '食人魔');
+      await enter(tester, '结束回合的生物名称（选填）', '食人魔');
       await press(tester, '可以看见目标，且目标刚结束自己的回合');
       await press(tester, '消耗反应并掷骰');
       commands.check('perfected-guardian', {
@@ -98,7 +98,6 @@ void main() {
       ]);
       await press(tester, '掷武器攻击');
       expect(find.text('本击目标 · 食人魔'), findsOneWidget);
-      await press(tester, '攻击所用手部没有持物');
       await press(tester, '掷攻击骰');
       final attack = commands.calls.last.$2;
       expect(commands.calls.last.$1, 'guardian-strike');

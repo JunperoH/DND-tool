@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -37,7 +38,7 @@ class NativeSpellFaithfulHound extends StatelessWidget {
       title: '登记生物进入 30 尺警戒范围',
       submit: '检查是否警戒吠叫',
       fields: (refresh) => [
-        settlementInput('进入的生物', (value) {
+        settlementInput('进入的生物名称（选填）', (value) {
           name = value.trim();
           entered = false;
           refresh();
@@ -69,10 +70,10 @@ class NativeSpellFaithfulHound extends StatelessWidget {
           refresh();
         }),
       ],
-      selection: () => name.isEmpty || !entered
+      selection: () => !entered
           ? null
           : {
-              'target': name,
+              'target': tableTargetName(name, context.language),
               'size': size,
               'spoken': spoken,
               'enteredWithinThirty': true,
@@ -81,12 +82,7 @@ class NativeSpellFaithfulHound extends StatelessWidget {
   }
 
   Future<Json?> _bite(BuildContext context, int turn) {
-    var name = '',
-        armor = '',
-        eligible = false,
-        seen = false,
-        advantage = false,
-        disadvantage = false;
+    var armor = '', seen = false, advantage = false, disadvantage = false;
     return settlementDialog(
       context,
       title: '回合开始 · 忠犬咬击',
@@ -94,19 +90,10 @@ class NativeSpellFaithfulHound extends StatelessWidget {
       fields: (refresh) => [
         note('忠犬能看见隐形生物和以太位面，并无视幻术。'),
         note('忠犬命中加值 ${signed(integer(hound['attackBonus']))}', color: arcane),
-        settlementInput('咬击目标', (value) {
-          name = value.trim();
-          eligible = false;
-          refresh();
-        }, limit: 100),
         settlementInput('目标 AC（可留空）', (value) {
           armor = value.trim();
           refresh();
         }, numeric: true),
-        settlementCheck('回合开始时，目标是距忠犬 5 尺内的敌对生物', eligible, (value) {
-          eligible = value;
-          refresh();
-        }),
         settlementCheck('目标能看见忠犬', seen, (value) {
           seen = value;
           refresh();
@@ -122,12 +109,9 @@ class NativeSpellFaithfulHound extends StatelessWidget {
       ],
       selection: () {
         final ac = int.tryParse(armor);
-        if (!eligible ||
-            name.isEmpty ||
-            (armor.isNotEmpty && (ac == null || ac < 1 || ac > 100)))
-          return null;
+        if (armor.isNotEmpty && (ac == null || ac < 1 || ac > 100)) return null;
         return {
-          'target': name,
+          'target': tableTargetName('', context.language),
           'turn': turn,
           'hostileWithinFive': true,
           if (ac != null) 'armorClass': ac,

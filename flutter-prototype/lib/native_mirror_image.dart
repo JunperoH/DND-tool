@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'character.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
+import 'native_dice_overlay.dart';
 import 'theme.dart';
 
 class NativeMirrorImage extends StatelessWidget {
@@ -142,10 +143,12 @@ class NativeMirrorImage extends StatelessWidget {
           : null,
     );
     if (choice != null && context.mounted) {
-      await command('wild-surge-mirror-attack', {
+      final roll = Random.secure().nextInt(20) + 1;
+      final saved = await command('wild-surge-mirror-attack', {
         ...choice,
-        'attackRoll': Random.secure().nextInt(20) + 1,
+        'attackRoll': roll,
       });
+      if (saved && context.mounted) showNativeDice(context, 20, [roll]);
     }
   }
 

@@ -70,7 +70,6 @@ export function openSpellSaves(character: CharacterRecord, combat: CombatState, 
   const profile = spellSavingThrow(spell), dc = glyphCaster(cast) ?? spellCastingSaveDC(character, cast.castingClass);
   if (!profile) return; // Validated visual-only targets do not create a saving throw.
   if (!dc) fail('Choose an available casting class to determine this spell’s save DC');
-  if (combat.classState.spellSaves.length >= 40) fail('Close older spell target records before opening another');
   const symbol = cast.symbol && symbolEffects[cast.symbol.effect];
   const session = spellSaveSessionSchema.parse({ cast, profile: { ...profile, ...dc, dc: profile.fixedDc ?? dc.dc,
     ...(symbol ? {ability: symbol.ability, abilities: [symbol.ability], hasDamage: cast.symbol?.effect === 'death',

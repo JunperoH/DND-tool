@@ -68,7 +68,7 @@ void main() {
       await press(tester, '这是仍在持续的法术');
       await press(tester, '下一步');
       await press(tester, '添加区域内目标');
-      await enter(tester, '目标名称', '斥候');
+      await enter(tester, '目标名称（选填）', '斥候');
       await enter(tester, '分配给目标的治疗', '66');
       await press(tester, '解除所受的 6 环及以下法术');
       await press(tester, '添加目标所受法术');
@@ -171,7 +171,7 @@ void main() {
       );
       await display();
       await press(tester, '召唤猎犬 · 3 术法点');
-      await enter(tester, '指定目标名称（与法术目标同名）', '敌法师');
+      await enter(tester, '指定目标名称（选填，可与法术目标同名）', '敌法师');
       await press(tester, '能看见 120 尺内的指定目标');
       await press(tester, '出生点在目标 30 尺内且未被占据');
       await press(tester, '消耗 3 术法点并掷猎犬先攻');

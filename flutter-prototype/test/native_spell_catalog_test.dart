@@ -101,10 +101,6 @@ void main() {
       );
       final target = find.byKey(const ValueKey('save-target-0'));
       await click('Record damage for this save', target);
-      await click(
-        'This damage belongs to this save and uses the target’s applicable rules',
-        target,
-      );
       await click('Save target damage', target);
       expect(dialog, findsNothing);
       expect(commands.single.$1, 'spell-save-damage');
@@ -310,7 +306,6 @@ Future<void> _check(
           '${jsonList(units['label']).firstOrNull ?? '触发数量'}（${units['min']}–${units['max']}）';
       await enter(field(label), '${entry['units']}');
     }
-    await tap(find.text('本阶段已实际触发'));
     await tap(
       getButton(stage['result'] == 'temporary-hp' ? '掷临时生命值' : '结算本阶段', dialog),
     );
@@ -329,8 +324,7 @@ Future<void> _check(
     case 'glyph-trigger':
       expect(find.text('等待触发'), findsOneWidget, reason: why);
       await tap(getButton('触发刻纹'));
-      await enter(field('触发生物'), 'Intruder');
-      await tap(find.text('确认刻画时设定的条件已实际发生'));
+      await enter(field('触发生物名称（选填）'), 'Intruder');
       await tap(getButton('触发刻纹', dialog));
       emitted('spell-glyph-trigger', {
         'target': 'Intruder',
@@ -345,8 +339,7 @@ Future<void> _check(
     case 'glyph-placement-trigger':
       await tap(getButton('触发刻纹'));
       expect(find.text('添加受影响生物'), findsNothing);
-      await enter(field('触发生物'), 'Intruder');
-      await tap(find.text('确认刻画时设定的条件已实际发生'));
+      await enter(field('触发生物名称（选填）'), 'Intruder');
       await tap(getButton('触发刻纹', dialog));
       emitted('spell-glyph-trigger', {
         'target': 'Intruder',
@@ -385,7 +378,6 @@ Future<void> _check(
       await tap(getButton('施法时攻击'));
       expect(find.text('第 1 击目标 · Intruder'), findsOneWidget);
       expect(field('第 1 击目标'), findsNothing);
-      await tap(find.text('第 1 击目标在武器 5 尺内'));
       await tap(getButton('登记首次攻击', dialog));
       emitted('spell-weapon-initial', {
         'targets': [
@@ -396,7 +388,7 @@ Future<void> _check(
       expect(find.text('守卫位置 · East arch · 口令 Moon gate'), findsOneWidget);
       expect(getButton('回合开始 · 忠犬咬击'), findsNothing);
       await tap(getButton('登记生物进入 30 尺警戒范围'));
-      await enter(field('进入的生物'), 'Scout');
+      await enter(field('进入的生物名称（选填）'), 'Scout');
       await choose('生物体型', '小型');
       await enter(field('实际念出的口令（可留空）'), 'Moon gate');
       await tap(find.text('此生物确实进入忠犬 30 尺内'));
@@ -410,13 +402,11 @@ Future<void> _check(
     case 'faithful-hound-bite':
       final hound = jsonMap(cast['faithfulHound']);
       await tap(getButton('回合开始 · 忠犬咬击'));
-      await enter(field('咬击目标'), 'Scout');
       await enter(field('目标 AC（可留空）'), '12');
-      await tap(find.text('回合开始时，目标是距忠犬 5 尺内的敌对生物'));
       await tap(find.text('有劣势来源'));
       await tap(getButton('掷忠犬咬击', dialog));
       emitted('spell-faithful-hound-bite', {
-        'target': 'Scout',
+        'target': '桌上目标',
         'turn': hound['biteTurn'],
         'hostileWithinFive': true,
         'armorClass': 12,
@@ -484,13 +474,6 @@ Future<void> _check(
       expect(getButton('掷攻击骰'), findsNothing);
       await tap(getButton('登记出现位置'));
       await enter(field('出现位置'), 'East stair');
-      await tap(
-        find.text(
-          entry['spellId'] == 'blade-of-disaster'
-              ? '位置在射程内、可见且未被占据'
-              : '位置在法术射程内',
-        ),
-      );
       await tap(getButton('确认出现位置', dialog));
       emitted('spell-weapon-place', {
         'position': {'location': 'East stair', 'eligible': true},
@@ -498,16 +481,12 @@ Future<void> _check(
     case 'weapon-two-targets':
       await tap(getButton('施法时攻击'));
       await choose('本次攻击次数', '2 次');
-      await enter(field('第 1 击目标'), 'Target');
-      await tap(find.text('第 1 击目标在武器 5 尺内'));
-      await enter(field('第 2 击目标'), 'Brazier');
       await choose('第 2 击目标类型', '未被携带的物件');
-      await tap(find.text('第 2 击目标在武器 5 尺内'));
       await tap(getButton('登记首次攻击', dialog));
       emitted('spell-weapon-initial', {
         'targets': [
-          {'name': 'Target', 'kind': 'creature', 'withinFiveFeet': true},
-          {'name': 'Brazier', 'kind': 'object', 'withinFiveFeet': true},
+          {'name': '桌上目标 1', 'kind': 'creature', 'withinFiveFeet': true},
+          {'name': '桌上目标 2', 'kind': 'object', 'withinFiveFeet': true},
         ],
       });
     case 'weapon-critical':
@@ -521,22 +500,11 @@ Future<void> _check(
       await tap(getButton('附赠动作 · 移动与攻击'));
       await enter(field('移动距离（0–$distance 尺）'), '$distance');
       await enter(field('移动目的地'), 'West stair');
-      await tap(
-        find.text(
-          weapon['unoccupied'] == true
-              ? '目的地可见且未被占据'
-              : weapon['visible'] == true
-              ? '能够看见移动目的地'
-              : '确认移动目的地',
-        ),
-      );
-      await enter(field('第 1 击目标'), 'Target');
-      await tap(find.text('第 1 击目标在武器 5 尺内'));
       await tap(getButton('使用附赠动作', dialog));
       emitted('spell-weapon-bonus', {
         'move': {'location': 'West stair', 'eligible': true, 'feet': distance},
         'targets': [
-          {'name': 'Target', 'kind': 'creature', 'withinFiveFeet': true},
+          {'name': '桌上目标 1', 'kind': 'creature', 'withinFiveFeet': true},
         ],
       });
     case 'demon-place':
@@ -545,7 +513,6 @@ Future<void> _check(
       await tap(getButton('登记召唤位置'));
       await enter(field('恶魔名称'), 'Shadow demon');
       await enter(field('召唤位置'), 'South alcove');
-      await tap(find.text('确认挑战等级符合上限，位置在射程内、可见且未被占据'));
       await tap(find.text('施法时画下鲜血保护圈'));
       await enter(field('保护圈位置'), 'Around the caster');
       await tap(find.text('确认使用了过去 24 小时内被杀死的类人生物鲜血'));
@@ -638,7 +605,6 @@ Future<void> _check(
       await tap(getButton('登记召唤位置'));
       await enter(field('魔鬼名称'), 'Barbed devil');
       await enter(field('召唤位置'), 'Empty altar');
-      await tap(find.text('确认挑战等级符合上限，位置在射程内、可见且未被占据'));
       await choose('魔鬼挑战等级 · CR ≤ 6', '6');
       await tap(find.text('确认施法时备有至少 999 GP 的红宝石'));
       await tap(getButton('确认召唤位置', dialog));
@@ -710,7 +676,6 @@ Future<void> _check(
       expect(find.text('圈套术 · 触发与挣脱'), findsOneWidget);
       await tap(getButton('登记布置'));
       await enter(field('布置位置'), 'Archive floor');
-      await tap(find.text('已在触及的地面画出 5 尺半径的绳圈'));
       await tap(getButton('确认布置', dialog));
       emitted('spell-ward-place', {
         'placement': {
@@ -725,7 +690,6 @@ Future<void> _check(
       await enter(field('布置位置'), 'Vault door');
       await choose('弹药类型', '弩矢');
       await enter(field('豁免名单（每行一个）'), 'Guide');
-      await tap(find.text('已把所选非魔法弹药插入射程内的地面'));
       await tap(getButton('确认布置', dialog));
       emitted('spell-ward-place', {
         'placement': {
@@ -739,7 +703,7 @@ Future<void> _check(
     case 'ward-cordon-trigger':
       final cordon = phase == 'ward-cordon-trigger';
       await tap(getButton(cordon ? '首次进入 30 尺内' : '登记踏入圈套'));
-      await enter(field('触发目标'), 'Intruder');
+      await enter(field('触发目标名称（选填）'), 'Intruder');
       await enter(field('敏捷豁免加值'), '-3');
       await tap(find.text(cordon ? '本回合首次进入 30 尺内' : '目标实际踏入了圈套内的地面').last);
       await tap(getButton('掷敏捷豁免', dialog));
@@ -765,7 +729,6 @@ Future<void> _check(
       await tap(getButton('用奥秘解除束缚'));
       await enter(field('检定者'), 'Scout');
       await enter(field('奥秘检定加值'), '4');
-      await tap(find.text('检定者可触及受束缚生物并已花费动作'));
       await tap(getButton('掷智力（奥秘）', dialog));
       emitted('spell-ward-check', {
         'actor': 'Scout',
@@ -834,7 +797,6 @@ Future<void> _check(
     case 'nathair-place':
       await tap(getButton('放置区域 · 掷 d4'));
       await enter(field('区域中心'), 'North gate');
-      await tap(find.text('确认方体在本次施法射程内且可见'));
       await tap(getButton('掷 d4', dialog));
       emitted('spell-nathair-pulse', {
         'number': 1,
@@ -849,7 +811,6 @@ Future<void> _check(
       await tap(find.text('掷骰前移动区域'));
       await enter(field('新的区域中心'), 'East stair');
       await enter(field('移动距离（尺）'), '10');
-      await tap(find.text('确认我的回合开始，且区域位置已确定'));
       await tap(getButton('掷 d4', dialog));
       emitted('spell-nathair-pulse', {
         'number': 2,
@@ -862,8 +823,7 @@ Future<void> _check(
       });
     case 'nathair-register':
       await tap(getButton('登记区域目标'));
-      await enter(field('区域内的生物'), 'Scout');
-      await tap(find.text('确认该生物在本次 d4 掷出时位于区域内'));
+      await enter(field('区域内的生物名称（选填）'), 'Scout');
       await tap(getButton('登记目标', dialog));
       emitted('spell-nathair-target', {
         'number': 1,
@@ -892,7 +852,6 @@ Future<void> _check(
       expect(find.textContaining('10d12 力场'), findsOneWidget, reason: why);
       await tap(getButton('选择虫洞落点', saveRow));
       await enter(field('虫洞落点'), 'East ledge');
-      await tap(find.text('确认落点是可见的空位，且距目标至多 30 尺'));
       await tap(getButton('记录虫洞落点', dialog));
       emitted('spell-reality-break-destination', {
         'index': index,
@@ -957,16 +916,14 @@ Future<void> _check(
     case 'healing':
       if (records(jsonMap(cast['healing'])['targets']).isEmpty) {
         final maximum = integer(jsonMap(cast['healing'])['maxTargets']);
-        await enter(field('治疗目标（最多 $maximum 人）', inline: true), 'Ally');
-        await tap(find.text('所有目标均符合法术的治疗条件'));
+        await enter(field('治疗目标名称（选填）', inline: true), 'Ally');
         await tap(getButton('确认治疗目标'));
         emitted('choose-healing-targets', {
           'targets': ['Ally'],
           'eligibleTargets': true,
         });
       } else {
-        await enter(field('治疗目标', inline: true), 'Ally');
-        await tap(find.text('该目标符合法术的治疗条件'));
+        await enter(field('治疗目标名称（选填）', inline: true), 'Ally');
         await tap(getButton('掷治疗骰'));
         emitted('roll-spell-healing', {
           'target': 'Ally',
@@ -974,25 +931,17 @@ Future<void> _check(
         });
       }
     case 'missiles':
-      await enter(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField && widget.decoration?.labelText == '目标 1',
-        ),
-        'Target',
-      );
-      await tap(find.text('所有目标均可见且在范围内'));
+      expect(find.text('目标 1'), findsOneWidget, reason: why);
       await tap(getButton('掷飞弹伤害'));
       emitted('surge-missile-roll', {
         'targets': [
-          {'name': 'Target', 'darts': cast['missileCount']},
+          {'name': '桌上目标 1', 'darts': cast['missileCount']},
         ],
       });
     case 'missile-apply':
       final receipt = jsonMap(jsonMap(cast['rolls'])['surgeMissiles']);
       final first = records(receipt['targets']).first;
       await tap(getButton('结算目标伤害').first);
-      await tap(find.text('已按目标的护盾、免疫及减免处理'));
       await tap(getButton('应用伤害', dialog));
       emitted('surge-missile-applied', {
         'index': 0,
@@ -1039,13 +988,14 @@ Future<void> _check(
       );
     case 'attack':
       await tap(getButton('掷攻击骰', damageRow));
-      if (cast['weapon'] == null) {
-        await enter(field('攻击目标'), 'Target');
-      } else {
+      if (cast['weapon'] != null) {
         expect(find.text('攻击目标 · Target'), findsOneWidget);
       }
       await tap(getButton('掷攻击骰', dialog));
-      emitted('spell-roll-attack', {'index': index, 'target': 'Target'});
+      emitted('spell-roll-attack', {
+        'index': index,
+        'target': cast['weapon'] == null ? '桌上目标' : 'Target',
+      });
     case 'hit':
       await tap(getButton('命中', damageRow));
       emitted('spell-roll-outcome', {'index': index, 'outcome': 'hit'});
@@ -1055,7 +1005,6 @@ Future<void> _check(
         final profile = jsonMap(jsonMap(cast['rolls'])['profile']);
         if (jsonList(profile['damageChoices']).length > 1)
           await choose('伤害类型', damageNames[entry['type']]!);
-        if (profile['trigger'] != null) await tap(find.text('本次伤害已按规则触发'));
         await tap(getButton('掷伤害', dialog));
       }
       emitted('spell-roll-damage', {
@@ -1069,8 +1018,7 @@ Future<void> _check(
           .map((instance) => jsonMap(instance['damage']))
           .firstWhere((roll) => sources.contains(roll['id']));
       await tap(getButton('记录对应伤害', saveRow));
-      final confirm = find.text('确认伤害属于本次豁免，输入方式符合目标规则');
-      if (confirm.evaluate().isEmpty) {
+      if (getButton('保存目标伤害', saveRow).evaluate().isEmpty) {
         await tap(
           within(
             saveRow,
@@ -1079,7 +1027,6 @@ Future<void> _check(
         );
         await tap(find.textContaining(' · ${roll['total']}').last);
       }
-      await tap(within(saveRow, confirm));
       await tap(getButton('保存目标伤害', saveRow));
       emitted('spell-save-damage', {
         'index': index,

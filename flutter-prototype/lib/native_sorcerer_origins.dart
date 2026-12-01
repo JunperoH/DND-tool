@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -286,7 +287,7 @@ class NativeSorcererOrigins extends StatelessWidget {
           refresh();
         }),
         for (var i = 0; i < targets.length; i++)
-          settlementInput('受影响的生物 ${i + 1}', (value) {
+          settlementInput('受影响的生物 ${i + 1} 名称（选填）', (value) {
             targets[i] = value.trim();
             confirmed = false;
             refresh();
@@ -309,11 +310,14 @@ class NativeSorcererOrigins extends StatelessWidget {
         }),
       ],
       selection: () {
+        final names = [
+          for (final (index, name) in targets.indexed)
+            tableTargetName(name, context.language, number: index + 1),
+        ];
         return confirmed &&
-                !targets.contains('') &&
-                targets.map((name) => name.toLowerCase()).toSet().length ==
-                    targets.length
-            ? {'source': source, 'targets': targets.toList(), 'within30': true}
+                names.map((name) => name.toLowerCase()).toSet().length ==
+                    names.length
+            ? {'source': source, 'targets': names, 'within30': true}
             : null;
       },
     );
@@ -407,7 +411,7 @@ class NativeSorcererOrigins extends StatelessWidget {
           },
         ),
         if (target == 'other') ...[
-          settlementInput('生物名称', (value) {
+          settlementInput('生物名称（选填）', (value) {
             name = value.trim();
             visible = false;
             refresh();
@@ -432,7 +436,6 @@ class NativeSorcererOrigins extends StatelessWidget {
           (!existing || replace) &&
               (target == 'self' ||
                   (visible &&
-                      name.isNotEmpty &&
                       feet != null &&
                       feet!.isFinite &&
                       feet! >= 0 &&
@@ -441,7 +444,9 @@ class NativeSorcererOrigins extends StatelessWidget {
               'target': target,
               'source': source,
               'points': points,
-              'name': target == 'self' ? '自身' : name,
+              'name': target == 'self'
+                  ? '自身'
+                  : tableTargetName(name, context.language),
               'feet': target == 'self' ? 0 : feet,
               if (target == 'other') 'visible': true,
             }

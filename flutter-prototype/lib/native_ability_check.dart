@@ -153,8 +153,7 @@ class _NativeAbilityCheckFormState extends State<NativeAbilityCheckForm> {
         extra.abs() > 1000 ||
         (!inline && extra != 0 && reason.isEmpty) ||
         (toolKey != null && (tool == null || !toolUsable)) ||
-        (dragon && dragonName.isEmpty) ||
-        (enemyId != null && (enemy == null || enemyTarget.isEmpty)) ||
+        (enemyId != null && enemy == null) ||
         (widget.hunter != null && !hunting))
       return null;
     return {
@@ -166,10 +165,14 @@ class _NativeAbilityCheckFormState extends State<NativeAbilityCheckForm> {
       'sightBased': sight,
       if (balance) 'restoreBalance': {'visible': true},
       if (hunting) 'markSearch': {...hunt, 'findingTarget': true},
-      if (dragon) 'dragonInteraction': {'target': dragonName, 'dragon': true},
+      if (dragon)
+        'dragonInteraction': {
+          'target': tableTargetName(dragonName, context.language),
+          'dragon': true,
+        },
       if (enemy case final selected?)
         'favoredEnemy': {
-          'target': enemyTarget,
+          'target': tableTargetName(enemyTarget, context.language),
           'type': selected['type'],
           if (selected['race'] != null) 'race': selected['race'],
           'purpose': attribute == 'int' ? 'recall' : 'track',
@@ -365,7 +368,7 @@ class _NativeAbilityCheckFormState extends State<NativeAbilityCheckForm> {
         if (enemyId != null) ...[
           const SizedBox(height: 8),
           settlementInput(
-            l('本次宿敌目标', 'Favored Enemy target'),
+            l('本次宿敌目标名称（选填）', 'Favored Enemy target name (optional)'),
             (value) =>
                 _update(() => enemyTarget = value.trim(), resetBalance: true),
             initial: enemyTarget,
@@ -389,7 +392,7 @@ class _NativeAbilityCheckFormState extends State<NativeAbilityCheckForm> {
         ),
         if (dragon)
           settlementInput(
-            l('互动的龙', 'Dragon involved'),
+            l('互动的龙名称（选填）', 'Dragon name (optional)'),
             (value) => _update(() => dragonName = value.trim()),
             initial: dragonName,
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 
@@ -490,7 +491,7 @@ Future<Json?> _fear(BuildContext context) {
     title: '浪涌恐惧',
     submit: '应用恐惧',
     fields: (refresh) => [
-      settlementInput('最近生物的名称', (value) {
+      settlementInput('最近生物的名称（选填）', (value) {
         creature = value.trim();
         nearest = false;
         refresh();
@@ -500,9 +501,12 @@ Future<Json?> _fear(BuildContext context) {
         refresh();
       }),
     ],
-    selection: () => creature.isNotEmpty && nearest
+    selection: () => nearest
         ? {
-            'fear': {'creature': creature, 'nearestConfirmed': true},
+            'fear': {
+              'creature': tableTargetName(creature, context.language),
+              'nearestConfirmed': true,
+            },
           }
         : null,
   );
@@ -559,7 +563,7 @@ Future<Json?> _targets(
             Row(
               children: [
                 Expanded(
-                  child: settlementInput('生物 ${index + 1}', (value) {
+                  child: settlementInput('生物 ${index + 1} 名称（选填）', (value) {
                     candidate.name = value.trim();
                     confirmed = false;
                     refresh();
@@ -606,12 +610,15 @@ Future<Json?> _targets(
       }),
     ],
     selection: () {
+      final labels = [
+        for (final (index, row) in candidates.indexed)
+          tableTargetName(row.name, context.language, number: index + 1),
+      ];
       final names = [
         if (caster != null) caster.toLowerCase(),
-        ...candidates.map((row) => row.name.toLowerCase()),
+        ...labels.map((label) => label.toLowerCase()),
       ];
       if (!confirmed ||
-          names.contains('') ||
           names.toSet().length != names.length ||
           candidates.any(
             (row) =>
@@ -629,9 +636,9 @@ Future<Json?> _targets(
             'self': true,
             if (flight) 'willing': self,
           },
-        for (final row in candidates)
+        for (final (index, row) in candidates.indexed)
           {
-            'name': row.name,
+            'name': labels[index],
             'feet': row.distance,
             if (caster != null) 'self': false,
             if (flight) 'willing': row.willing,

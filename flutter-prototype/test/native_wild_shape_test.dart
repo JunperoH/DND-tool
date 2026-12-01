@@ -511,13 +511,12 @@ void main() {
       },
     );
     expect(find.text('狂暴冲杀已支付附赠动作，可选择新目标啮咬一次。'), findsOneWidget);
-    await enter(tester, '形态攻击目标', '下一名守卫');
     await press(tester, '命中 +5');
     expect(find.byType(AlertDialog), findsNothing);
     commands.check('wild-shape-roll', {
       'shapeId': 'shape',
       'actionId': 'bite',
-      'target': '下一名守卫',
+      'target': '桌上目标 1',
       'mode': 'normal',
       'creature': true,
       'targetProne': false,
@@ -538,6 +537,20 @@ void main() {
         tester,
         commands,
         druid: {
+          'targets': [
+            {
+              'target': 'Guard 1',
+              'status': 'active',
+              'kind': 'prone',
+              'id': 'first',
+            },
+            {
+              'target': 'Guard 2',
+              'status': 'active',
+              'kind': 'prone',
+              'id': 'second',
+            },
+          ],
           'shape': {
             'id': 'shape',
             'form': {
@@ -574,15 +587,11 @@ void main() {
         'Form attack source',
         'Haste action · one attack',
       );
-      await enter(tester, 'Form attack target', 'Guard 1');
+      await pick<String>(tester, 'Choose a tracked target', 'Guard 1');
       final attack = find.widgetWithText(OutlinedButton, 'Attack +6');
       expect(tester.widget<OutlinedButton>(attack).onPressed, isNull);
       await press(tester, 'Target is currently prone');
-      expect(tester.widget<OutlinedButton>(attack).onPressed, isNull);
-      await press(
-        tester,
-        'Confirmed this additional action is available this turn',
-      );
+      expect(tester.widget<OutlinedButton>(attack).onPressed, isNotNull);
       await press(tester, 'Attack +6');
       commands.check('wild-shape-roll', {
         'shapeId': 'shape',
@@ -597,7 +606,7 @@ void main() {
         'actionAvailable': true,
         'kind': 'attack',
       });
-      await enter(tester, 'Form attack target', 'Guard 2');
+      await pick<String>(tester, 'Choose a tracked target', 'Guard 2');
       expect(tester.widget<OutlinedButton>(attack).onPressed, isNull);
       expect(find.byType(AlertDialog), findsNothing);
     },
@@ -662,7 +671,6 @@ void main() {
       expect(find.text('已跳过／未命中'), findsOneWidget);
       expect(find.text('2. 啮咬 · 守卫 2'), findsOneWidget);
       expect(find.text('形态命中伤害'), findsNothing);
-      await enter(tester, '形态攻击目标', '第三个目标');
       await press(tester, '形态重击伤害');
       commands.check('wild-shape-roll', {
         'shapeId': 'shape',
@@ -780,7 +788,7 @@ void main() {
                 'shapeId': 'shape',
                 'turn': 8,
                 'actionId': 'bite',
-                'target': '墓穴卫兵',
+                'target': '桌上目标 1',
                 'attackId': 'natural20',
                 'natural': 20,
                 'payment': {'kind': 'action'},
@@ -795,7 +803,6 @@ void main() {
       }
 
       await open();
-      await enter(tester, '形态攻击目标', '墓穴卫兵');
       await pick<String>(tester, '至圣斩法术位', '契约 · 2环 · 1/1');
       await press(tester, '目标是不死生物或邪魔（额外 1d8）');
       await settlePreview();
@@ -816,7 +823,7 @@ void main() {
         'shapeId': 'shape',
         'actionId': 'bite',
         'singleId': 'pending',
-        'target': '墓穴卫兵',
+        'target': '桌上目标 1',
         'kind': 'damage',
         'hit': true,
         'critical': true,
@@ -961,10 +968,7 @@ void main() {
       final roll = find.widgetWithText(FilledButton, '形态命中伤害');
       expect(tester.widget<FilledButton>(roll).onPressed, isNull);
       await press(tester, '本击是诅咒后你或盟友对该目标的首次命中');
-      await enter(tester, '其他可见且在自身 5 尺内的目标（逗号分隔）', '队长');
-      await settlePreview();
-      expect(tester.widget<FilledButton>(roll).onPressed, isNull);
-      await enter(tester, '其他可见且在自身 5 尺内的目标（逗号分隔）', '守卫甲，守卫乙');
+      await pick<int>(tester, '5 尺内其他可见生物数量', '2');
       await pick<String>(tester, '目标 · 雷鸣', '抗性');
       await settlePreview();
       expect(find.textContaining('神圣打击 1d8 雷鸣（最大）'), findsOneWidget);
@@ -992,7 +996,7 @@ void main() {
           ],
         },
         'bard': {
-          'slashingTargets': ['守卫甲', '守卫乙'],
+          'slashingTargets': ['桌上目标 2', '桌上目标 3'],
           'move': false,
         },
       });
@@ -1034,10 +1038,8 @@ void main() {
     };
     await show(tester, commands, druid: animal, plan: plan, ownTurn: false);
     await pick<String>(tester, '形态攻击来源', '机会攻击 · 反应');
-    await enter(tester, '形态攻击目标', '狼人');
     final roll = find.widgetWithText(OutlinedButton, '命中 +5');
-    expect(tester.widget<OutlinedButton>(roll).onPressed, isNull);
-    await press(tester, '已确认可见敌人离开触及，且满足机会攻击触发条件');
+    expect(tester.widget<OutlinedButton>(roll).onPressed, isNotNull);
     await press(tester, '集群战术：该生物旁 5 尺内有未失能盟友');
     await press(tester, '恐惧来源在视线内');
     await press(tester, '本回合已先向该目标直线移动至少 20 尺');
@@ -1047,7 +1049,7 @@ void main() {
       'shapeId': 'shape',
       'actionId': 'claw',
       'kind': 'attack',
-      'target': '狼人',
+      'target': '桌上目标 1',
       'mode': 'normal',
       'creature': true,
       'targetProne': false,
@@ -1496,7 +1498,7 @@ void main() {
           ],
         },
       );
-      await enter(tester, '火焰形态目标', 'guard');
+      await enter(tester, '火焰形态目标名称（选填）', 'guard');
       await press(tester, '上述触发实际发生');
       final submit = find.widgetWithText(FilledButton, '记录火焰触发');
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
@@ -1773,7 +1775,7 @@ void main() {
       );
       await whelm();
       expect(find.text('Whelm · Action · 2d8+4'), findsOneWidget);
-      await enter(tester, 'Area target 1', 'Guard');
+      await enter(tester, 'Area target 1 name (optional)', 'Guard');
       await pick<String>(tester, 'Target size 1', 'Large');
       await press(
         tester,
@@ -1834,17 +1836,17 @@ void main() {
           },
         },
       );
-      await enter(tester, '范围目标 1', '守卫');
+      await enter(tester, '范围目标 1 名称（选填）', '守卫');
       await press(tester, '已列出当前处于形态空间内的所有生物');
       final go = find.widgetWithText(FilledButton, '施展旋风');
       expect(tester.widget<FilledButton>(go).onPressed, isNull);
       await pick<String>(tester, '范围动作来源', '动作如潮');
       expect(tester.widget<FilledButton>(go).onPressed, isNotNull);
       await press(tester, '添加范围目标');
-      await enter(tester, '范围目标 2', ' 守卫 ');
+      await enter(tester, '范围目标 2 名称（选填）', ' 守卫 ');
       await press(tester, '已列出当前处于形态空间内的所有生物');
       expect(tester.widget<FilledButton>(go).onPressed, isNull);
-      await enter(tester, '范围目标 2', '斥候');
+      await enter(tester, '范围目标 2 名称（选填）', '斥候');
       expect(tester.widget<FilledButton>(go).onPressed, isNull);
       await press(tester, '已列出当前处于形态空间内的所有生物');
       await press(tester, '施展旋风');

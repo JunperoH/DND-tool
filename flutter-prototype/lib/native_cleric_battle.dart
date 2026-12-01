@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_cleric_domains.dart' show clericAttackDamage;
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
@@ -202,9 +203,10 @@ class NativeClericBattle extends StatelessWidget {
   Future<void> _priestAttack(BuildContext context, List<Json> weapons) async {
     String? weapon = weapons.first['id'] as String?;
     String target = '', mode = 'normal';
-    bool after = features['trackedAttack'] == true,
-        available = false,
-        notCharmer = false;
+    final targets = attackTargetOptions(
+      markedAttackTargets(view),
+      context.language,
+    );
     final value = await settlementDialog(
       context,
       title: '使用战争祭司追加攻击',
@@ -219,42 +221,21 @@ class NativeClericBattle extends StatelessWidget {
             refresh();
           },
         ),
-        settlementInput('攻击目标', (next) {
-          target = next.trim();
-          notCharmer = false;
-          refresh();
-        }),
+        if (targets.isNotEmpty)
+          selector('选择已有目标', target, targets, (next) {
+            target = next ?? '';
+            refresh();
+          }),
         selector('掷骰方式', mode, settlementModes, (next) {
           mode = next ?? 'normal';
           refresh();
         }),
-        if (features['trackedAttack'] == true)
-          note('已记录本回合的攻击动作。')
-        else
-          settlementCheck('本回合已经执行攻击动作', after, (next) {
-            after = next;
-            refresh();
-          }),
-        settlementCheck('本次可以使用附赠动作', available, (next) {
-          available = next;
-          refresh();
-        }),
-        if (charmed)
-          settlementCheck('此目标不是魅惑我的生物', notCharmer, (next) {
-            notCharmer = next;
-            refresh();
-          }),
       ],
       selection: () {
         final selected = weapons
             .where((row) => row['id'] == weapon)
             .firstOrNull;
-        if (!after ||
-            !available ||
-            target.isEmpty ||
-            selected == null ||
-            (charmed && !notCharmer))
-          return null;
+        if (selected == null) return null;
         return {
           'weaponId': selected['weaponId'],
           'kind': 'attack',
@@ -264,8 +245,15 @@ class NativeClericBattle extends StatelessWidget {
           if (selected['presetId'] != null) 'presetId': selected['presetId'],
           if (selected['enabled'] != null) 'enabledParts': selected['enabled'],
           'context': {
-            'attackTarget': {'target': target, 'creature': true},
-            'targetNotCharmer': notCharmer,
+            'attackTarget': {
+              'target': tableTargetName(
+                target,
+                context.language,
+                existing: targets.keys.where((name) => name.isNotEmpty),
+              ),
+              'creature': true,
+            },
+            'targetNotCharmer': charmed,
           },
         };
       },
@@ -285,9 +273,6 @@ class NativeClericBattle extends StatelessWidget {
         !await confirm(context, '结束本次攻击', '确认本次攻击未命中。', action: '登记未命中'))
       return;
     if (!context.mounted) return;
-    if (charmed &&
-        !await confirm(context, '核对攻击目标', '确认本次攻击的目标不是魅惑你的来源。', action: '确认目标'))
-      return;
     if (!context.mounted) return;
     final riders = outcome == 'miss'
         ? const <String, dynamic>{}
@@ -334,7 +319,7 @@ class NativeClericBattle extends StatelessWidget {
       title: '风暴狂怒反击',
       submit: '消耗反应和次数',
       fields: (refresh) => [
-        settlementInput('攻击者名称', (next) {
+        settlementInput('攻击者名称（选填）', (next) {
           target = next.trim();
           hit = false;
           notCharmer = false;
@@ -378,9 +363,9 @@ class NativeClericBattle extends StatelessWidget {
             refresh();
           }),
       ],
-      selection: () => hit && target.isNotEmpty && (!charmed || notCharmer)
+      selection: () => hit && (!charmed || notCharmer)
           ? {
-              'target': target,
+              'target': tableTargetName(target, context.language),
               'damageType': type,
               'save': save,
               'maximize': maximize,
@@ -448,7 +433,7 @@ class NativeClericBattle extends StatelessWidget {
           refresh();
         }),
         if (who == 'other')
-          settlementInput('受击者名称', (next) {
+          settlementInput('受击者名称（选填）', (next) {
             target = next.trim();
             critical = false;
             refresh();
@@ -497,15 +482,14 @@ class NativeClericBattle extends StatelessWidget {
       ],
       selection: () =>
           critical &&
-              (who == 'self'
-                  ? damage != null && damage! >= 0 && damage! <= 100000
-                  : target.isNotEmpty)
+              (who != 'self' ||
+                  damage != null && damage! >= 0 && damage! <= 100000)
           ? {
               'self': who == 'self',
               'criticalHit': true,
               'reactionAvailable': true,
               if (who == 'other') ...{
-                'target': target,
+                'target': tableTargetName(target, context.language),
                 'visibleWithin30': true,
               } else ...{
                 'normalDamage': damage,
@@ -528,7 +512,7 @@ class NativeClericBattle extends StatelessWidget {
       title: '守魂者 · 分配回复',
       submit: '结算回复',
       fields: (refresh) => [
-        settlementInput('死亡敌人', (next) {
+        settlementInput('死亡敌人名称（选填）', (next) {
           enemy = next.trim();
           inRange = false;
           refresh();
@@ -551,7 +535,7 @@ class NativeClericBattle extends StatelessWidget {
           refresh();
         }),
         if (who == 'other')
-          settlementInput('受治疗生物名称', (next) {
+          settlementInput('受治疗生物名称（选填）', (next) {
             target = next.trim();
             inRange = false;
             refresh();
@@ -565,20 +549,14 @@ class NativeClericBattle extends StatelessWidget {
           },
         ),
       ],
-      selection: () =>
-          inRange &&
-              enemy.isNotEmpty &&
-              dice != null &&
-              dice! >= 1 &&
-              dice! <= 1000 &&
-              (who == 'self' || target.isNotEmpty)
+      selection: () => inRange && dice != null && dice! >= 1 && dice! <= 1000
           ? {
-              'enemy': enemy,
+              'enemy': tableTargetName(enemy, context.language, number: 1),
               'enemyDiedVisibleWithin60': true,
               'hitDice': dice,
               'self': who == 'self',
               if (who == 'other') ...{
-                'target': target,
+                'target': tableTargetName(target, context.language, number: 2),
                 'recipientWithin60': true,
               },
             }

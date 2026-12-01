@@ -1,14 +1,14 @@
 import { armorerHeavyProficiency } from './arcane-armor.js';
 import type { CharacterRecord } from './character-document.js';
 import type { EquipmentData } from '../src/engine/types.js';
-import { readCombatState } from './combat.js';
+import { inspectCombatState } from './combat.js';
 import { parseCombatJson } from './combat-character.js';
 import { formEquipmentMode } from './druid-equipment-state.js';
 import { inventoryItemKey } from './inventory-identity.js';
 
 const category = (value: string) => ({ 'light-armor': 'light', 'medium-armor': 'medium', 'heavy-armor': 'heavy', shields: 'shield' }[value.toLowerCase()] ?? value.toLowerCase());
 export function armorEffects(character: CharacterRecord, lookup?: (id: string) => EquipmentData | null) {
-  const druid = readCombatState(character.combat_state_json).classState.druid;
+  const druid = inspectCombatState(character.combat_state_json).classState.druid;
   const snapshot = character.derived?.snapshot ?? parseCombatJson<{ armorProficiencies?: string[] }>(character.computed_snapshot_json, {});
   const proficiencies = new Set((snapshot.armorProficiencies ?? parseCombatJson<string[]>(character.armor_prof_json, [])).map(category));
   if (armorerHeavyProficiency(character)) proficiencies.add('heavy');

@@ -10,6 +10,8 @@ import '../lib/character.dart';
 import '../lib/desktop_language.dart';
 import '../lib/desktop_preferences.dart';
 import '../lib/native_app.dart';
+import '../lib/native_combat_actions.dart';
+import '../lib/native_saving_throws.dart';
 import '../lib/native_wizard.dart';
 import '../lib/portrait_file.dart';
 import '../lib/profile.dart';
@@ -588,6 +590,40 @@ void main() {
   );
 
   testWidgets(
+    'the sheet separates the header rows and aligns them with the combat body',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1480, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _launch(tester, _ReferenceWorker(showCombatOverview: true));
+      await press(tester, '打开角色');
+      final header = find.byKey(const ValueKey('sheet-sticky-header'));
+      final battle = find.byKey(const ValueKey('sheet-tab-0'));
+      final overview = find.byKey(const ValueKey('combat-overview'));
+      final focus = find.byKey(const ValueKey('overview-concentration'));
+      final saves = find.byType(NativeSavingThrowRibbon);
+      final body = find.byType(NativeCombatActions);
+
+      for (final width in [1480.0, 650.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 950));
+        await tester.pumpAndSettle();
+        final overviewRect = tester.getRect(overview);
+        final bodyRect = tester.getRect(body);
+        expect(
+          overviewRect.top - tester.getRect(battle).bottom,
+          greaterThanOrEqualTo(8),
+        );
+        expect(
+          tester.getRect(saves).top - tester.getRect(focus).bottom,
+          greaterThanOrEqualTo(8),
+        );
+        expect(bodyRect.top - tester.getRect(header).bottom, closeTo(12, 1));
+        expect(overviewRect.left, closeTo(bodyRect.left, 1));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
     'sheet header keeps the V4 tools reachable at desktop and narrow widths',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1360, 900));
@@ -596,6 +632,9 @@ void main() {
       await press(tester, '打开角色');
       final header = find.byKey(const ValueKey('sheet-sticky-header'));
       final profile = find.byKey(const ValueKey('sheet-tab-1'));
+      final battle = find.byKey(const ValueKey('sheet-tab-0'));
+      final features = find.byKey(const ValueKey('sheet-tab-4'));
+      final navigation = find.byKey(const ValueKey('sheet-navigation-frame'));
       final rules = find.byKey(const ValueKey('sheet-rule-lookup'));
       final hint = find.byKey(const ValueKey('sheet-rule-lookup-key'));
       expect(
@@ -617,6 +656,16 @@ void main() {
         findsOneWidget,
       );
       expect(hint, findsOneWidget);
+      final frame = tester.getRect(navigation);
+      final selectedTab = tester.getRect(battle);
+      expect(selectedTab.top - frame.top, closeTo(4, .1));
+      expect(frame.bottom - selectedTab.bottom, closeTo(4, .1));
+      expect(tester.getRect(profile).left - frame.left, closeTo(4, .1));
+      expect(frame.right - tester.getRect(features).right, closeTo(4, .1));
+      expect(
+        tester.getRect(profile).left,
+        lessThan(tester.getRect(battle).left),
+      );
       expect(
         tester.getCenter(profile).dy,
         closeTo(tester.getCenter(rules).dy, 1),
@@ -635,6 +684,11 @@ void main() {
 
       await tester.binding.setSurfaceSize(const Size(520, 900));
       await tester.pumpAndSettle();
+      expect(navigation, findsNothing);
+      expect(
+        tester.getRect(profile).left,
+        lessThan(tester.getRect(battle).left),
+      );
       expect(tester.widget<IconButton>(rules).tooltip, contains('快捷键 /'));
       expect(hint, findsNothing);
       expect(
@@ -1108,7 +1162,7 @@ void main() {
   });
 
   test(
-    'Portable theme and language preferences survive queued updates',
+    'Portable theme, language and dice preferences survive queued updates',
     () async {
       final directory = Directory.systemTemp.createTempSync('dnd-theme-');
       final file = File(
@@ -1117,16 +1171,22 @@ void main() {
       final languageFile = File(
         '${directory.path}${Platform.pathSeparator}language.txt',
       );
+      final diceFile = File(
+        '${directory.path}${Platform.pathSeparator}dice-animation.txt',
+      );
       try {
         final store = DesktopPreferences(directory.path);
         expect(store.loadTheme(), ThemeMode.dark);
         expect(store.loadLanguage(), DesktopLanguage.chinese);
+        expect(store.loadDiceAnimation(), isTrue);
         await Future.wait([
           store.saveTheme(ThemeMode.dark),
           store.saveLanguage(DesktopLanguage.english),
           store.saveTheme(ThemeMode.light),
+          store.saveDiceAnimation(false),
         ]);
         expect(DesktopPreferences(directory.path).loadTheme(), ThemeMode.light);
+        expect(DesktopPreferences(directory.path).loadDiceAnimation(), isFalse);
         expect(
           DesktopPreferences(directory.path).loadLanguage(),
           DesktopLanguage.english,
@@ -1143,10 +1203,29 @@ void main() {
       } finally {
         if (file.existsSync()) file.deleteSync();
         if (languageFile.existsSync()) languageFile.deleteSync();
+        if (diceFile.existsSync()) diceFile.deleteSync();
         directory.deleteSync();
       }
     },
   );
+
+  testWidgets('display settings and character menu share the dice toggle', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1320, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _launch(tester, _ReferenceWorker());
+    final item = find.widgetWithText(CheckedPopupMenuItem<String>, '骰子滚动动画');
+    await tester.tap(find.byTooltip('显示设置'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckedPopupMenuItem<String>>(item).checked, isTrue);
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    await press(tester, '打开角色');
+    await tester.tap(find.byTooltip('角色管理菜单'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckedPopupMenuItem<String>>(item).checked, isFalse);
+  });
 
   testWidgets('Profile chooses, crops, and removes a portable avatar', (
     tester,
@@ -1264,6 +1343,7 @@ void main() {
 class _MemoryPreference implements DesktopPreferences {
   ThemeMode mode = ThemeMode.dark;
   DesktopLanguage language = DesktopLanguage.chinese;
+  bool diceAnimation = true;
   int? recent;
 
   @override
@@ -1280,6 +1360,14 @@ class _MemoryPreference implements DesktopPreferences {
   @override
   Future<void> saveLanguage(DesktopLanguage value) async {
     language = value;
+  }
+
+  @override
+  bool loadDiceAnimation() => diceAnimation;
+
+  @override
+  Future<void> saveDiceAnimation(bool enabled) async {
+    diceAnimation = enabled;
   }
 
   @override
@@ -1578,6 +1666,11 @@ class _ReferenceWorker implements RulesClient {
           },
         if (showCombatOverview) ...{
           'vitals': {'hp': 9, 'maxHp': 9, 'tempHp': tempHp},
+          'savingThrows': {
+            'options': {
+              'dex': {'modifier': 2, 'total': 2},
+            },
+          },
           'concentration': 'fog-cloud',
           'concentrationTracker': {
             'options': [

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -509,9 +510,13 @@ class _CavalcadeTargetState extends State<_CavalcadeTarget> {
 
   @override
   Widget build(BuildContext context) {
-    final duplicate = widget.taken.contains(name.trim().toLowerCase());
+    final target = tableTargetName(
+      name,
+      context.language,
+      existing: widget.taken,
+    );
+    final duplicate = widget.taken.contains(target.toLowerCase());
     final ready =
-        name.trim().isNotEmpty &&
         !duplicate &&
         inside &&
         (kind == 'object' || healing != null && healing! <= 100) &&
@@ -535,7 +540,7 @@ class _CavalcadeTargetState extends State<_CavalcadeTarget> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               settlementInput(
-                '目标名称',
+                '目标名称（选填）',
                 (value) => setState(() {
                   name = value;
                   inside = false;
@@ -592,7 +597,7 @@ class _CavalcadeTargetState extends State<_CavalcadeTarget> {
           '保存区域目标',
           ready
               ? () => Navigator.pop(context, {
-                  'name': name.trim(),
+                  'name': target,
                   'kind': kind,
                   'healing': kind == 'object' ? 0 : healing,
                   'dispel': dispel,

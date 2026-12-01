@@ -233,16 +233,14 @@ class NativeClericDomains extends StatelessWidget {
       ],
       selection: () {
         final number = int.tryParse(total);
-        if (!confirmed ||
-            (!self &&
-                (target.isEmpty || number == null || number.abs() > 100000)))
+        if (!confirmed || (!self && (number == null || number.abs() > 100000)))
           return null;
         return {
           'self': self,
           'sourceId': source,
           'beforeOutcome': true,
           if (!self) ...{
-            'target': target,
+            'target': tableTargetName(target, context.language),
             'total': number,
             if (natural != 'none') 'natural': int.parse(natural),
           },
@@ -337,7 +335,7 @@ class NativeClericDomains extends StatelessWidget {
       title: '往墓之途',
       submit: '施加诅咒并扣次',
       fields: (refresh) => [
-        settlementInput('诅咒目标', (value) {
+        settlementInput('诅咒目标名称（选填）', (value) {
           target = value.trim();
           refresh();
         }),
@@ -351,9 +349,9 @@ class NativeClericDomains extends StatelessWidget {
             refresh();
           }),
       ],
-      selection: () => target.isNotEmpty && visible && (!charmed || different)
+      selection: () => visible && (!charmed || different)
           ? {
-              'target': target,
+              'target': tableTargetName(target, context.language),
               'visibleWithin30': true,
               'targetNotCharmer': different,
             }
@@ -502,7 +500,7 @@ class NativeClericDomains extends StatelessWidget {
 
   Future<void> _maximize(BuildContext context, List<Json> sources) async {
     var source = sources.first;
-    var level = '', target = '';
+    var level = '';
     var hit = false, critical = false, notCharmer = false;
     final enabled = <String>{};
     final charmed = jsonMap(view['spellCasting'])['charmed'] == true;
@@ -571,10 +569,6 @@ class NativeClericDomains extends StatelessWidget {
               '${ruleName(part)} · ${part['count']}d${part['die']} · ${damageNames[part['damageType']] ?? ''}',
             ),
         if (source['attackBonus'] != null) ...[
-          settlementInput('攻击目标', (value) {
-            target = value.trim();
-            refresh();
-          }),
           if (charmed)
             settlementCheck('目标不是魅惑来源', notCharmer, (value) {
               notCharmer = value;
@@ -612,12 +606,7 @@ class NativeClericDomains extends StatelessWidget {
           'hit': hit,
           'critical': critical,
           if (min > 0) 'slotLevel': ring,
-          if (attacking)
-            'context': {
-              'targetNotCharmer': notCharmer,
-              if (target.isNotEmpty)
-                'attackTarget': {'target': target, 'creature': true},
-            },
+          if (attacking) 'context': {'targetNotCharmer': notCharmer},
         };
       },
     );

@@ -103,6 +103,7 @@ void main() {
       };
       Json view(List<Json> history) => {
         ..._view(history: history),
+        'attackTargets': ['桌上目标 1'],
         'classActions': {
           'weaponHitFeatures': {
             'smite': true,
@@ -130,7 +131,7 @@ void main() {
       );
       await mount([]);
       await press(tester, '掷武器攻击');
-      await enter(tester, '攻击目标', '守卫');
+      expect(find.widgetWithText(TextFormField, '攻击目标名称（选填）'), findsNothing);
       await pick<String>(tester, '攻击距离类型', '投掷');
       await pick<String>(tester, '武器属性', '敏捷');
       await press(tester, '掷攻击骰');
@@ -138,7 +139,7 @@ void main() {
         'weaponId': 'dagger',
         'kind': 'attack',
         'context': {
-          'attackTarget': {'target': '守卫', 'creature': true},
+          'attackTarget': {'target': '桌上目标 2', 'creature': true},
           'targetNotCharmer': false,
         },
         'options': {
@@ -377,7 +378,6 @@ void main() {
       await read(const {'id': 'caught'});
       await pick<String>(tester, '接住的投掷武器／弹药来源', '长弓弹药');
       await press(tester, '掷武器攻击');
-      await enter(tester, '攻击目标', '弓手');
       await enter(tester, '目标距离（尺）', '61');
       final send = find.widgetWithText(FilledButton, '掷攻击骰');
       expect(tester.widget<FilledButton>(send).onPressed, isNull);
@@ -390,7 +390,7 @@ void main() {
         'kind': 'attack',
         'distanceFeet': 35,
         'context': {
-          'attackTarget': {'target': '弓手', 'creature': true},
+          'attackTarget': {'target': '桌上目标', 'creature': true},
           'targetNotCharmer': false,
         },
         'options': {'mode': 'normal', 'critical': false},
@@ -630,13 +630,15 @@ void main() {
         isTrue,
       );
       await press(tester, '掷武器攻击');
-      await enter(tester, '攻击目标', '斥候');
       await press(tester, '掷攻击骰');
       expect(commands.calls.last.$1, 'sequence-strike');
       expect(commands.calls.last.$2['kind'], 'attack');
       expect(commands.calls.last.$2['index'], 1);
       expect(commands.calls.last.$2['weaponId'], 'quarterstaff');
-      expect(commands.calls.last.$2['context']['attackTarget']['target'], '斥候');
+      expect(
+        commands.calls.last.$2['context']['attackTarget']['target'],
+        '桌上目标',
+      );
       await press(tester, '第 1 击 ✓');
       expect(find.text('重击 · 17 点伤害'), findsOneWidget);
     },
@@ -709,8 +711,6 @@ void main() {
     expect(find.text('战斗魔法 · 附赠攻击'), findsOneWidget);
     expect(find.text('开始攻击动作'), findsNothing);
     await press(tester, '掷武器攻击');
-    await enter(tester, '攻击目标', '守卫');
-    await press(tester, '本次可以使用附赠动作');
     await press(tester, '掷攻击骰');
     expect(commands.calls.last.$1, 'sequence-strike');
     final fields = commands.calls.last.$2;

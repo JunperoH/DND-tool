@@ -50,10 +50,7 @@ class NativeSpellWard extends StatelessWidget {
   Future<void> _place(BuildContext context) async {
     final l = context.l;
     final fixed = ward['fixedLocation'] as String?;
-    var location = fixed ?? '',
-        ammunition = 'arrow',
-        exempt = '',
-        confirmed = false;
+    var location = fixed ?? '', ammunition = 'arrow', exempt = '';
     final label = _snare
         ? l(
             '已在触及的地面画出 5 尺半径的绳圈',
@@ -100,10 +97,7 @@ class NativeSpellWard extends StatelessWidget {
             limit: 4040,
           ),
         ],
-        settlementCheck(label, confirmed, (value) {
-          confirmed = value;
-          refresh();
-        }),
+        note(label),
       ],
       selection: () {
         final names = exempt
@@ -111,8 +105,7 @@ class NativeSpellWard extends StatelessWidget {
             .map((name) => name.trim())
             .where((name) => name.isNotEmpty)
             .toList();
-        if (!confirmed ||
-            location.isEmpty ||
+        if (location.isEmpty ||
             names.length > 40 ||
             names.any((name) => name.length > 100) ||
             names.map((name) => name.toLowerCase()).toSet().length !=
@@ -147,8 +140,7 @@ class NativeSpellWard extends StatelessWidget {
         size = 'medium',
         turn = '$firstTurn',
         bonus = '0',
-        mode = 'normal',
-        confirmed = false;
+        mode = 'normal';
     final choice = await settlementDialog(
       context,
       title: l('触发敏捷豁免', 'Trigger Dexterity save'),
@@ -166,11 +158,13 @@ class NativeSpellWard extends StatelessWidget {
             ),
           ),
         if (!escape)
-          settlementInput(l('触发目标', 'Triggering target'), (value) {
-            target = value.trim();
-            confirmed = false;
-            refresh();
-          }),
+          settlementInput(
+            l('触发目标名称（选填）', 'Triggering target name (optional)'),
+            (value) {
+              target = value.trim();
+              refresh();
+            },
+          ),
         if (step)
           selector(
             l('目标体型', 'Target size'),
@@ -182,7 +176,6 @@ class NativeSpellWard extends StatelessWidget {
             },
             (value) {
               if (value != null) size = value;
-              confirmed = false;
               refresh();
             },
           ),
@@ -191,7 +184,6 @@ class NativeSpellWard extends StatelessWidget {
             l('触发回合编号', 'Trigger turn number'),
             (value) {
               turn = value.trim();
-              confirmed = false;
               refresh();
             },
             initial: '$firstTurn',
@@ -220,18 +212,13 @@ class NativeSpellWard extends StatelessWidget {
           if (value != null) mode = value;
           refresh();
         }),
-        settlementCheck(rule, confirmed, (value) {
-          confirmed = value;
-          refresh();
-        }),
+        note(rule),
         if (_triggerIssue(kind, target, turn, language) case final String issue)
           note(issue, color: danger),
       ],
       selection: () {
         final modifier = int.tryParse(bonus), turnNumber = int.tryParse(turn);
-        if (!confirmed ||
-            (!escape && target.isEmpty) ||
-            modifier == null ||
+        if (modifier == null ||
             modifier < -100 ||
             modifier > 100 ||
             (!step && turnNumber == null) ||
@@ -242,7 +229,8 @@ class NativeSpellWard extends StatelessWidget {
           'mode': mode,
           'event': {
             'kind': kind,
-            if (!escape) 'target': target,
+            if (!escape)
+              'target': tableTargetName(target, language, number: turnNumber),
             if (!step) 'turn': turnNumber,
             if (step) ...{'size': size, 'steppedOnGround': true},
             if (escape) 'targetTurnEnded': true,
@@ -307,7 +295,7 @@ class NativeSpellWard extends StatelessWidget {
   Future<void> _check(BuildContext context, bool arcana) async {
     final language = context.language;
     final l = language.text;
-    var actor = '', bonus = '0', mode = 'normal', confirmed = false;
+    var actor = '', bonus = '0', mode = 'normal';
     final choice = await settlementDialog(
       context,
       title: arcana
@@ -330,7 +318,6 @@ class NativeSpellWard extends StatelessWidget {
           ),
         settlementInput(l('检定者', 'Creature making the check'), (value) {
           actor = value.trim();
-          confirmed = false;
           refresh();
         }),
         settlementInput(
@@ -351,27 +338,10 @@ class NativeSpellWard extends StatelessWidget {
           if (value != null) mode = value;
           refresh();
         }),
-        settlementCheck(
-          arcana
-              ? l(
-                  '检定者可触及受束缚生物并已花费动作',
-                  'The creature can reach the restrained target and spent its action',
-                )
-              : l(
-                  '检定者正在调查圈套位置',
-                  'The creature is investigating the location of the snare',
-                ),
-          confirmed,
-          (value) {
-            confirmed = value;
-            refresh();
-          },
-        ),
       ],
       selection: () {
         final modifier = int.tryParse(bonus);
-        if (!confirmed ||
-            actor.isEmpty ||
+        if (actor.isEmpty ||
             modifier == null ||
             modifier < -100 ||
             modifier > 100)

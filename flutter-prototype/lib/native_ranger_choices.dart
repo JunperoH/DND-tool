@@ -15,7 +15,7 @@ class FoeSlayerDraft {
   final Json options;
   final bool required;
   final DesktopLanguage language;
-  var source = 'none', confirmed = false;
+  var source = 'none';
   String? enemy;
 
   Map<String, Json> get _enemies => {
@@ -36,7 +36,7 @@ class FoeSlayerDraft {
       !required && source == 'none' || choice(target, marking) != null;
 
   Json? choice(String target, bool marking) {
-    if (!confirmed || target.isEmpty) return null;
+    if (target.isEmpty) return null;
     if (source == 'mark' && canMark(target, marking)) {
       return {'source': 'mark', 'beforeEffects': true};
     }
@@ -52,7 +52,6 @@ class FoeSlayerDraft {
 
   void clear() {
     source = 'none';
-    confirmed = false;
     enemy = null;
   }
 
@@ -87,7 +86,6 @@ class FoeSlayerDraft {
         },
         (value) {
           source = value ?? 'none';
-          confirmed = false;
           refresh();
         },
       ),
@@ -102,23 +100,6 @@ class FoeSlayerDraft {
           },
           (value) {
             enemy = value;
-            confirmed = false;
-            refresh();
-          },
-        ),
-      if (source != 'none')
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(
-            l(
-              '确认目标符合所选资格，且本次结果尚未应用',
-              'The target qualifies and the result has not been applied',
-            ),
-          ),
-          value: confirmed,
-          onChanged: (value) {
-            confirmed = value == true;
             refresh();
           },
         ),

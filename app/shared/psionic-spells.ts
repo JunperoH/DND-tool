@@ -1,4 +1,4 @@
-import {readCombatState} from './combat.js';
+import {inspectCombatState} from './combat.js';
 import {psionicAssignments} from './psionic-learning.js';
 import type {CharacterRecord} from './character-document.js';
 import {classLevel} from './combat-character.js';
@@ -8,7 +8,7 @@ import {psionicSpellTable} from './psionic-spell-table.js';
 export {psionicSpellTable,isPsionicReplacement} from './psionic-spell-table.js';
 export const hasPsionicSpells=(c:CharacterRecord)=>ownsSorcererOriginFeature(c,'aberrant-mind',1,PSIONIC_SPELLS);
 export const defaultPsionicSpells=(level:number)=>psionicSpellTable.filter(s=>s.at<=level);
-export const activePsionicSpells=(c:CharacterRecord)=>psionicAssignments(readCombatState(c.combat_state_json).classState.sorcerer.psionic).filter(s=>s.at<=classLevel(c,'sorcerer'));
+export const activePsionicSpells=(c:CharacterRecord)=>psionicAssignments(inspectCombatState(c.combat_state_json).classState.sorcerer.psionic).filter(s=>s.at<=classLevel(c,'sorcerer'));
 /** Derive feature grants from the persistent replacement history. */
 export function grantPsionicSpells(c:CharacterRecord){
  const active=hasPsionicSpells(c)?activePsionicSpells(c):[];

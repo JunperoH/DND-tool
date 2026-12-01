@@ -35,8 +35,8 @@ export function combatSlots(character: SlotState, spellLevel: number, combat = r
   return slots;
 }
 
-export function combatSpellMethods(character: CharacterRecord, spellId: string, level: number): CombatSlot[] {
- return [...(level>0&&hasPsionicSorcery(character,spellId)?[{id:'psionic:'+spellId,level,total:Math.floor(availableSorceryPoints(character)/level),remaining:Math.floor(availableSorceryPoints(character)/level),pact:false,psionicSorcery:true as const}]:[]),...(spellId==='darkness'&&hasShadowDarkness(character)?[{id:'shadow:darkness',level:2,total:Math.floor(availableSorceryPoints(character)/2),remaining:Math.floor(availableSorceryPoints(character)/2),pact:false,shadowDarkness:true as const}]:[]),...wizardCastOptions(character,spellId).map(option=>({id:`wizard:${option.mode}`,level:option.level,total:1,remaining:1,pact:false,wizardCasting:option.mode})),...combatSlots(character,level)];
+export function combatSpellMethods(character: CharacterRecord, spellId: string, level: number, combat = readCombatState(character.combat_state_json)): CombatSlot[] {
+ return [...(level>0&&hasPsionicSorcery(character,spellId)?[{id:'psionic:'+spellId,level,total:Math.floor(availableSorceryPoints(character)/level),remaining:Math.floor(availableSorceryPoints(character)/level),pact:false,psionicSorcery:true as const}]:[]),...(spellId==='darkness'&&hasShadowDarkness(character)?[{id:'shadow:darkness',level:2,total:Math.floor(availableSorceryPoints(character)/2),remaining:Math.floor(availableSorceryPoints(character)/2),pact:false,shadowDarkness:true as const}]:[]),...wizardCastOptions(character,spellId,combat).map(option=>({id:`wizard:${option.mode}`,level:option.level,total:1,remaining:1,pact:false,wizardCasting:option.mode})),...combatSlots(character,level,combat)];
 }
 export function combatSlotAvailability(slot: CombatSlot, zh: boolean) {
   if (slot.wizardCasting === 'mastery') return zh ? '不限次' : 'At will';

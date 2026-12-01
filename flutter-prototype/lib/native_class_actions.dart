@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_cleric_domains.dart';
 import 'native_favored_use.dart';
 import 'native_ranger_widgets.dart';
@@ -256,7 +257,7 @@ class NativeClassAction extends StatelessWidget {
             },
           )
         else ...[
-          settlementInput('目标名称', (value) {
+          settlementInput('目标名称（选填）', (value) {
             name = value.trim();
             touched = false;
             refresh();
@@ -274,8 +275,7 @@ class NativeClassAction extends StatelessWidget {
       ],
       selection: () {
         if (target == 'self' && effectId == null) return null;
-        if (target == 'other' && (!touched || name.isEmpty || spell.isEmpty))
-          return null;
+        if (target == 'other' && (!touched || spell.isEmpty)) return null;
         if (stillness) return {'effectId': effectId, 'actionAvailable': true};
         return {
           'target': target,
@@ -283,7 +283,7 @@ class NativeClassAction extends StatelessWidget {
           if (target == 'self')
             'effectId': effectId
           else ...{
-            'targetName': name,
+            'targetName': tableTargetName(name, context.language),
             'spellName': spell,
           },
         };
@@ -347,7 +347,7 @@ class NativeClassAction extends StatelessWidget {
       submit: '处理临时生命',
       fields: (refresh) => [
         note('邪术师等级＋魅力调整值，获得 $grant 临时生命。'),
-        settlementInput('被击倒的敌对生物', (value) {
+        settlementInput('被击倒的敌对生物名称（选填）', (value) {
           target = value.trim();
           confirmed = false;
           refresh();
@@ -366,9 +366,9 @@ class NativeClassAction extends StatelessWidget {
           },
         ),
       ],
-      selection: () => confirmed && target.isNotEmpty
+      selection: () => confirmed
           ? {
-              'target': target,
+              'target': tableTargetName(target, context.language),
               'reducedHostileCreatureToZero': true,
               'temporaryHp': choice,
             }
@@ -409,7 +409,7 @@ class NativeClassAction extends StatelessWidget {
   }
 
   Future<Json?> _layOnHands(BuildContext context, int available) {
-    var mode = 'heal-self', amount = '1', name = '', eligible = false;
+    var mode = 'heal-self', amount = '1', name = '';
     final chosen = <Object?>{};
     final curable = records(combat['curable']);
     return settlementDialog(
@@ -430,14 +430,12 @@ class NativeClassAction extends StatelessWidget {
           (value) {
             mode = value ?? 'heal-self';
             amount = mode == 'cure' ? '5' : '1';
-            eligible = false;
             refresh();
           },
         ),
         if (mode == 'heal-other' || mode == 'cure')
-          settlementInput('受益生物', (value) {
+          settlementInput('受益生物名称（选填）', (value) {
             name = value.trim();
-            eligible = false;
             refresh();
           }, initial: name),
         if (mode == 'cure-self') ...[
@@ -463,28 +461,22 @@ class NativeClassAction extends StatelessWidget {
             numeric: true,
             limit: 3,
           ),
-        settlementCheck('受益生物是不死生物与构装体以外的有效目标', eligible, (value) {
-          eligible = value;
-          refresh();
-        }),
       ],
       selection: () {
         final quantity = mode == 'cure-self'
             ? chosen.length * 5
             : int.tryParse(amount);
         final self = mode == 'heal-self' || mode == 'cure-self';
-        if (!eligible ||
-            quantity == null ||
+        if (quantity == null ||
             quantity <= 0 ||
             quantity > available ||
             quantity > 100 ||
-            mode == 'cure' && quantity % 5 != 0 ||
-            !self && name.isEmpty)
+            mode == 'cure' && quantity % 5 != 0)
           return null;
         return {
           'mode': mode,
           'amount': quantity,
-          'target': self ? '自身' : name,
+          'target': self ? '自身' : tableTargetName(name, context.language),
           'eligibleTarget': true,
           if (mode == 'cure-self') 'effectIds': chosen.toList(),
         };
@@ -507,8 +499,7 @@ class NativeClassAction extends StatelessWidget {
     ).where((row) => integer(row['remaining']) > 0).toList();
     var weapon = weapons.firstOrNull?['equipmentId'] as String?,
         slot = slots.firstOrNull?['id'] as String?;
-    var enemy = '',
-        mode = 'normal',
+    var mode = 'normal',
         confirmed = false,
         ally = false,
         critical = false,
@@ -542,10 +533,6 @@ class NativeClassAction extends StatelessWidget {
               refresh();
             },
           ),
-          settlementInput('命中目标', (value) {
-            enemy = value.trim();
-            refresh();
-          }),
           if (sneak) ...[
             selector('偷袭命中方式', mode, settlementModes, (value) {
               mode = value ?? 'normal';
@@ -593,12 +580,11 @@ class NativeClassAction extends StatelessWidget {
         final selected = slots.where((row) => row['id'] == slot).firstOrNull;
         if (!confirmed ||
             weapon == null ||
-            enemy.isEmpty ||
             sneak && (mode == 'disadvantage' || mode != 'advantage' && !ally) ||
             smite && selected == null)
           return null;
         return {
-          'target': enemy,
+          'target': tableTargetName('', context.language),
           'weaponId': weapon,
           'hit': true,
           if (sneak || smite) 'critical': critical,
@@ -869,6 +855,7 @@ class NativeClassAction extends StatelessWidget {
                             {},
                             {},
                             title: '徒手攻击',
+                            existingTargets: markedAttackTargets(view),
                           );
                           if (result != null && context.mounted)
                             await command('monk-strike', {

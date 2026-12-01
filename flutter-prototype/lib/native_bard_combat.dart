@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_bard_colleges.dart';
 import 'native_dancing_item.dart';
 import 'native_spell_settlement.dart';
@@ -267,19 +268,20 @@ class NativeBardCombat extends StatelessWidget {
       ...grants.map((row) => '${row['target']}'),
     }.map((name) => name.toLowerCase()).toSet();
     var target = '';
-    var eligible = false, mote = hasMote, orderItem = false;
+    var mote = hasMote, orderItem = false;
+    String recipient() => tableTargetName(
+      target,
+      context.language,
+      number: 1,
+      existing: existing,
+    );
     return settlementDialog(
       context,
       title: '给予诗人激励',
       submit: '消耗激励并授予骰子',
       fields: (refresh) => [
-        settlementInput('受激励的生物', (value) {
+        settlementInput('受激励的生物名称（选填）', (value) {
           target = value.trim();
-          eligible = false;
-          refresh();
-        }),
-        settlementCheck('目标在范围内，能听见我且是另一名生物', eligible, (value) {
-          eligible = value;
           refresh();
         }),
         if (hasMote)
@@ -297,12 +299,10 @@ class NativeBardCombat extends StatelessWidget {
         if (orderItem) ...order.fields(refresh),
       ],
       selection: () =>
-          eligible &&
-              target.isNotEmpty &&
-              !existing.contains(target.toLowerCase()) &&
+          !existing.contains(recipient().toLowerCase()) &&
               (!orderItem || order.payload != null)
           ? {
-              'target': target,
+              'target': recipient(),
               'eligibleTarget': true,
               'mote': mote,
               if (orderItem) 'dancingCommand': order.payload,
@@ -320,12 +320,14 @@ class NativeBardCombat extends StatelessWidget {
   }) {
     var name = '', eligible = false;
     final taken = exclude.map((name) => name.toLowerCase()).toSet();
+    String recipient() =>
+        tableTargetName(name, context.language, number: 1, existing: taken);
     return settlementDialog(
       context,
       title: title,
       submit: '结算',
       fields: (refresh) => [
-        settlementInput(label, (value) {
+        settlementInput('$label（选填）', (value) {
           name = value.trim();
           eligible = false;
           refresh();
@@ -335,9 +337,8 @@ class NativeBardCombat extends StatelessWidget {
           refresh();
         }),
       ],
-      selection: () =>
-          eligible && name.isNotEmpty && !taken.contains(name.toLowerCase())
-          ? {'target': name, 'eligibleTarget': true}
+      selection: () => eligible && !taken.contains(recipient().toLowerCase())
+          ? {'target': recipient(), 'eligibleTarget': true}
           : null,
     );
   }
@@ -391,7 +392,7 @@ class NativeBardCombat extends StatelessWidget {
       title: cutting ? '尖刻言辞' : '无匹技艺',
       submit: '掷激励骰',
       fields: (refresh) => [
-        settlementInput(cutting ? '受影响的生物' : '本次检定', (value) {
+        settlementInput(cutting ? '受影响的生物名称（选填）' : '本次检定', (value) {
           target = value.trim();
           refresh();
         }),
@@ -427,7 +428,7 @@ class NativeBardCombat extends StatelessWidget {
       selection: () {
         final base = int.tryParse(total);
         if (!confirmed ||
-            target.isEmpty ||
+            !cutting && target.isEmpty ||
             base == null ||
             base < -1000 ||
             base > 100000)
@@ -436,7 +437,7 @@ class NativeBardCombat extends StatelessWidget {
           'base': base,
           'timingConfirmed': true,
           if (cutting) ...{
-            'target': target,
+            'target': tableTargetName(target, context.language),
             'purpose': kind,
             'eligibleTarget': true,
           } else
@@ -485,7 +486,7 @@ class NativeBardCombat extends StatelessWidget {
           limit: 6,
         ),
         if (kind.startsWith('spell-') || mote && kind == 'attack')
-          settlementInput('本次效果的目标', (value) {
+          settlementInput('本次效果的目标名称（选填）', (value) {
             target = value.trim();
             refresh();
           }),
@@ -537,8 +538,7 @@ class NativeBardCombat extends StatelessWidget {
             base < -1000 ||
             base > 100000 ||
             kind == 'ac' && !reaction ||
-            kind.startsWith('spell-') && target.isEmpty ||
-            mote && kind == 'attack' && (!visible || target.isEmpty))
+            mote && kind == 'attack' && !visible)
           return null;
         return {
           'grantId': grant['id'],
@@ -546,14 +546,15 @@ class NativeBardCombat extends StatelessWidget {
           'base': base,
           'timingConfirmed': true,
           if (kind == 'ac') 'reactionAvailable': true,
-          if (kind.startsWith('spell-')) 'spellTarget': target,
+          if (kind.startsWith('spell-'))
+            'spellTarget': tableTargetName(target, context.language),
           if (mote && kind == 'check' && reroll) ...{
             'moteReroll': true,
             'moteKeep': keep,
           },
           if (mote && kind == 'attack')
             'moteAttack': {
-              'target': target,
+              'target': tableTargetName(target, context.language),
               'nearby': neighbors
                   .split(RegExp('[,，]'))
                   .map((value) => value.trim())

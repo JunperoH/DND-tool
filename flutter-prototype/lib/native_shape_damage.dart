@@ -15,7 +15,7 @@ typedef LoadNaturalDamage = Future<Json> Function(Json);
 
 class NaturalDamageDraft {
   String? target, smiteSlot, divineFeature, divineType, flourish, graveId;
-  String slashingTargets = '';
+  int slashingTargetCount = 0;
   bool undead = false,
       stun = false,
       psychic = false,
@@ -200,11 +200,10 @@ class _NativeShapeDamageState extends State<NativeShapeDamage> {
     };
   }
 
-  List<String> get _flourishTargets => draft.slashingTargets
-      .split(RegExp(r'[,，]'))
-      .map((label) => label.trim())
-      .where((label) => label.isNotEmpty)
-      .toList();
+  List<String> get _flourishTargets => tableTargetNames([
+    target,
+    ...List.filled(draft.slashingTargetCount, ''),
+  ], context.language).skip(1).toList();
 
   @override
   void didChangeDependencies() {
@@ -291,15 +290,6 @@ class _NativeShapeDamageState extends State<NativeShapeDamage> {
     super.dispose();
   }
 
-  bool get _flourishTargetReady {
-    final targets = _flourishTargets;
-    final keys = targets.map((label) => label.toLowerCase()).toSet();
-    return targets.length <= 20 &&
-        targets.every((label) => label.length <= 100) &&
-        keys.length == targets.length &&
-        !keys.contains(target.toLowerCase());
-  }
-
   bool get _flourishMovementReady =>
       combat['reactionUsed'] != true &&
       jsonMap(bard['combatStats'])['speed'] != 0;
@@ -316,7 +306,6 @@ class _NativeShapeDamageState extends State<NativeShapeDamage> {
         (draft.flourish == null ||
             flourishReady &&
                 (inspiration > 0 || draft.master) &&
-                (draft.flourish != 'slashing' || _flourishTargetReady) &&
                 (!draft.move || _flourishMovementReady)) &&
         (draft.favored?.ready ?? true) &&
         (creature || _classOptions().isEmpty);
@@ -473,7 +462,7 @@ class _NativeShapeDamageState extends State<NativeShapeDamage> {
                       ? null
                       : choice;
                   draft.master = false;
-                  draft.slashingTargets = '';
+                  draft.slashingTargetCount = 0;
                   draft.move = false;
                 })
               : null,
@@ -498,28 +487,16 @@ class _NativeShapeDamageState extends State<NativeShapeDamage> {
               draft.master,
               (value) => draft.master = value,
             ),
-          if (draft.flourish == 'slashing') ...[
-            TextFormField(
-              enabled: !widget.busy,
-              decoration: InputDecoration(
-                labelText: l(
-                  '其他可见且在自身 5 尺内的目标（逗号分隔）',
-                  'Other visible targets within 5 ft of you (comma separated)',
-                ),
-              ),
-              onChanged: (value) =>
-                  _change(() => draft.slashingTargets = value),
-              initialValue: draft.slashingTargets,
+          if (draft.flourish == 'slashing')
+            selector<int>(
+              l('5 尺内其他可见生物数量', 'Other visible creatures within 5 ft'),
+              draft.slashingTargetCount,
+              {for (var count = 0; count <= 20; count++) count: '$count'},
+              widget.busy
+                  ? null
+                  : (value) =>
+                        _change(() => draft.slashingTargetCount = value ?? 0),
             ),
-            if (!_flourishTargetReady)
-              note(
-                l(
-                  '最多输入 20 个不同的附近目标，排除本击主目标。每个名称最多 100 字。',
-                  'Enter up to 20 distinct nearby targets, excluding the primary target. Limit each name to 100 characters.',
-                ),
-                color: danger,
-              ),
-          ],
           if (draft.flourish == 'mobile')
             _check(
               l(

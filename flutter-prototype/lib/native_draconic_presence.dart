@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
 import 'theme.dart';
@@ -198,7 +199,7 @@ class _NativeDraconicPresenceState extends State<NativeDraconicPresence> {
       title: '龙族灵光 · 敌对目标',
       submit: '登记目标',
       fields: (refresh) => [
-        settlementInput('敌对生物名称', (value) {
+        settlementInput('敌对生物名称（选填）', (value) {
           name = value.trim();
           refresh();
         }),
@@ -208,11 +209,17 @@ class _NativeDraconicPresenceState extends State<NativeDraconicPresence> {
           note('该生物已有记录，请选择原目标。', color: danger),
       ],
       selection: () =>
-          name.isNotEmpty &&
-              targets.every(
-                (row) => '${row['name']}'.toLowerCase() != name.toLowerCase(),
-              )
-          ? {'name': name}
+          targets.every(
+            (row) => '${row['name']}'.toLowerCase() != name.toLowerCase(),
+          )
+          ? {
+              'name': tableTargetName(
+                name,
+                context.language,
+                number: 1,
+                existing: targets.map((row) => '${row['name']}'),
+              ),
+            }
           : null,
     );
     if (context.mounted && fields != null)

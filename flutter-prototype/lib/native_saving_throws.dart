@@ -171,82 +171,100 @@ class _SavingThrowRibbonState extends State<NativeSavingThrowRibbon> {
                 plan: widget.plan,
                 command: widget.command,
               );
-    return V4Panel(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
+    final title = Tooltip(
+      message: l(
+        '1–6 掷对应豁免，R 重掷上次快捷豁免',
+        '1–6 roll the corresponding save. R repeats the last quick save.',
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Tooltip(
-            message: l(
-              '1–6 掷对应豁免，R 重掷上次快捷豁免',
-              '1–6 roll the corresponding save. R repeats the last quick save.',
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const V4Icon(Icons.shield_outlined, color: brass, size: 13),
-                const SizedBox(width: 5),
-                V4Text(
-                  l('豁免', 'Saves'),
-                  color: brass,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+          const V4Icon(Icons.shield_outlined, color: brass, size: 13),
+          const SizedBox(width: 5),
+          V4Text(
+            l('豁免', 'Saves'),
+            color: brass,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final (index, entry) in abilities.entries.indexed)
-                if (options.containsKey(entry.key))
-                  _chip(
-                    index + 1,
-                    entry,
-                    jsonMap(options[entry.key]),
-                    showShortcut: width >= 768,
-                  ),
-            ],
-          ),
-          if (width < 640)
-            IconButton(
-              tooltip: advancedLabel,
-              style: IconButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(30, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.standard,
-              ),
-              onPressed: openAdvanced,
-              icon: const Icon(Icons.more_horiz, size: 16),
-            )
-          else
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 32),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 12),
-              ),
-              onPressed: openAdvanced,
-              icon: const Icon(Icons.more_horiz, size: 16),
-              label: Text(advancedLabel),
-            ),
-          if (latest.isNotEmpty)
-            Semantics(
-              liveRegion: true,
-              child: Tag(
-                '${ruleName(latest, language: context.language)} · ${latest['total']}',
-                color: arcane,
-              ),
-            ),
         ],
       ),
+    );
+    final rolls = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (index, entry) in abilities.entries.indexed)
+          if (options.containsKey(entry.key))
+            _chip(
+              index + 1,
+              entry,
+              jsonMap(options[entry.key]),
+              showShortcut: width >= 768,
+            ),
+      ],
+    );
+    final advanced = width < 640
+        ? IconButton(
+            tooltip: advancedLabel,
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(30, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
+            ),
+            onPressed: openAdvanced,
+            icon: const Icon(Icons.more_horiz, size: 16),
+          )
+        : TextButton.icon(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(fontSize: 12),
+            ),
+            onPressed: openAdvanced,
+            icon: const Icon(Icons.more_horiz, size: 16),
+            label: Text(advancedLabel),
+          );
+    final result = latest.isEmpty
+        ? null
+        : Semantics(
+            liveRegion: true,
+            child: Tag(
+              '${ruleName(latest, language: context.language)} · ${latest['total']}',
+              color: arcane,
+            ),
+          );
+    return V4Panel(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      child: width < 768
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Row(
+                  spacing: 6,
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [title, ?result],
+                      ),
+                    ),
+                    advanced,
+                  ],
+                ),
+                rolls,
+              ],
+            )
+          : Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [title, rolls, advanced, ?result],
+            ),
     );
   }
 

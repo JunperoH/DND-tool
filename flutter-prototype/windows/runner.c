@@ -18,6 +18,8 @@ static const wchar_t window_class[] = L"DndV4FlutterPrototype";
 enum { app_icon_id = 1, app_title_id = 101 };
 static FlutterDesktopViewControllerRef controller;
 static HWND content;
+static unsigned int file_dialog_depth;
+static bool close_after_file_dialog;
 
 static char* utf8(const wchar_t* text) {
   int bytes = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
@@ -67,6 +69,7 @@ static void open_dialog(FlutterDesktopMessengerRef messenger,
     .Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST |
              (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST),
   };
+  ++file_dialog_depth;
   BOOL accepted = save ? GetSaveFileNameW(&options) :
       (open || portrait) && GetOpenFileNameW(&options);
   DWORD error = (open || save || portrait) && !accepted ? CommDlgExtendedError() : 0;
@@ -77,6 +80,10 @@ static void open_dialog(FlutterDesktopMessengerRef messenger,
   FlutterDesktopMessengerSendResponse(messenger, request->response_handle,
       (const uint8_t*)response, response != NULL ? strlen(response) : 0);
   free(result);
+  if (--file_dialog_depth == 0 && close_after_file_dialog) {
+    close_after_file_dialog = false;
+    PostMessageW(window, WM_CLOSE, 0, 0);
+  }
 }
 
 static void resize_content(HWND window) {
@@ -87,6 +94,12 @@ static void resize_content(HWND window) {
 }
 
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+  // A file dialog can dispatch WM_CLOSE inside its own message loop. The
+  // messenger and Flutter controller must remain alive until its reply is sent.
+  if (message == WM_CLOSE && file_dialog_depth > 0) {
+    close_after_file_dialog = true;
+    return 0;
+  }
   LRESULT result;
   if (controller != NULL && FlutterDesktopViewControllerHandleTopLevelWindowProc(
           controller, window, message, wparam, lparam, &result)) return result;

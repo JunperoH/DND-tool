@@ -54,7 +54,6 @@ export function openSpellHealing(c:CharacterRecord,combat:CombatState,cast:Spell
  const ability=cast.glyphRelease?.caster.castingAbility ?? spellCastingSaveDC(c,cast.castingClass)?.castingAbility;
  if(!ability)throw new CharacterRuntimeError('Choose a healing spellcasting source');
  const sessions=combat.classState.sorcerer.healing;
- if(sessions.length>=40)throw new CharacterRuntimeError('Close older healing spell records first');
  const boundTarget = hitDice ? undefined : glyphCreature(cast);
  sessions.unshift({sharedDice:false,maxTargets:boundTarget ? 1 : definition.maxTargets,cast:structuredClone(cast),count:definition.count+cast.castLevel-definition.level,sides:definition.sides,bonus:cast.glyphRelease?.caster.modifier ?? combatAbilityModifier(c,ability),targets:(boundTarget ? [boundTarget] : cast.twinTargets??(definition.maxTargets>1?[]:[''])).map(name=>({name,roll:null}))});
 }

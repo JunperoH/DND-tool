@@ -16,4 +16,4 @@ export const spellGlyphRecordSchema = z.object({
     z.object({phase: z.literal('ended'), reason: z.enum(['moved', 'dispelled'])}),
   ]),
 });
-export const spellGlyphsSchema = z.array(spellGlyphRecordSchema).max(40).default([]);
+export const spellGlyphsSchema = z.array(spellGlyphRecordSchema).default([]);

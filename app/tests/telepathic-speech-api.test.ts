@@ -18,6 +18,12 @@ const connect={ability:'telepathic-speech',target:'Scout',feet:30,visibleCreatur
 const check={ability:'telepathic-speech-check',distanceMiles:5,distanceConfirmed:true,mutualLanguage:true,language:'Common'};
 async function turn(id:number){await act(id,{ability:'next-turn'});await act(id,{ability:'start-own-turn'});}
 try{
+ const tabletop=await create(3), basic={ability:'telepathic-speech',atTable:true};
+ const local=await act(tabletop,basic);
+ assert.equal(speech(local.after).target,null);assert.equal(speech(local.after).distanceMiles,null);
+ assert.equal(speech(local.after).remaining,180);assert.ok(combat(local.after).classState.attacks.bonusUsed);
+ await act(tabletop,basic,400);
+ const tabletopCopy=await (await req(`/characters/${tabletop}/copy`,'POST')).json();ids.push(tabletopCopy.id);assert.deepEqual(speech(tabletopCopy),speech(local.after));
  const id=await create(3);await act(id,{...connect,feet:31},400);await act(id,{...connect,visibleCreature:false},400);const first=await act(id,connect);assert.equal(speech(first.after).remaining,180);assert.ok(combat(first.after).classState.attacks.bonusUsed);assert.equal((await req(`/characters/${id}/actions`,'POST',first.command)).status,200);await act(id,connect,400);
  await act(id,{...check,language:''},400);await act(id,check);assert.equal(speech(await read(id)).distanceMiles,5);assert.equal(speech(await read(id)).ended,null);await act(id,{...check,distanceMiles:1});assert.equal(speech(await read(id)).remaining,180);
  await act(id,{ability:'telepathic-speech-time',seconds:179,elapsedInGame:true});assert.equal(speech(await read(id)).remaining,1);await act(id,{ability:'telepathic-speech-time',seconds:1,elapsedInGame:true});assert.equal(speech(await read(id)).ended,'expired');await act(id,check,400);

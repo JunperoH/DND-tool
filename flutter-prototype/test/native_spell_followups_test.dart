@@ -4,10 +4,38 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/character.dart';
 import '../lib/native_allied_healing.dart';
 import '../lib/native_cast_settlement.dart';
+import '../lib/native_sorcerer_utility.dart';
 import 'native_cleric_bard_test.dart' show Commands, enter, press, showPanel;
 import 'native_sorcerer_learning_test.dart' show pick;
 
 void main() {
+  testWidgets(
+    'Telepathic Speech records the bonus action without asking for a target',
+    (tester) async {
+      final commands = Commands();
+      await showPanel(
+        tester,
+        NativeSorcererUtility(
+          ability: 'telepathic-speech',
+          busy: false,
+          command: commands.run,
+          view: const {
+            'vitals': {'hp': 10},
+            'classActions': {
+              'ownTurn': true,
+              'sorcerer': {
+                'features': {'canSee': true, 'speechMiles': 3},
+              },
+            },
+          },
+        ),
+      );
+      await press(tester, '建立连接 · 附赠动作');
+      commands.check('telepathic-speech', {'atTable': true});
+      expect(find.byType(TextFormField), findsNothing);
+    },
+  );
+
   Future<void> open(
     WidgetTester tester,
     Commands commands,
@@ -76,12 +104,11 @@ void main() {
               find.widgetWithText(FilledButton, '掷力量检定 · DC 16'),
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
       await enter(tester, '协助者（目标自行挣脱时留空）', '盟友');
       await enter(tester, '力量检定加值', '3');
       await pick<String>(tester, '掷骰方式', '优势');
-      await press(tester, '确认目标受球体束缚，检定者符合条件并使用了动作');
       await press(tester, '掷力量检定 · DC 16');
       commands.check('spell-void-escape', {
         'castId': 'void',
@@ -140,7 +167,6 @@ void main() {
             .onPressed,
         isNull,
       );
-      await press(tester, '目标在本次法术范围内，并同意消耗所选未用生命骰');
       await press(tester, '掷生命骰治疗');
       commands.check('roll-wither-and-bloom-healing', {
         'castId': 'bloom',
@@ -152,9 +178,8 @@ void main() {
         },
       });
       await pick<bool>(tester, '治疗对象', '其他生物');
-      await enter(tester, '治疗目标', '维尔');
+      await enter(tester, '治疗目标名称（选填）', '维尔');
       await press(tester, 'd12');
-      await press(tester, '目标在本次法术范围内，并同意消耗所选未用生命骰');
       await press(tester, '掷生命骰治疗');
       commands.check('roll-wither-and-bloom-healing', {
         'castId': 'bloom',
@@ -425,20 +450,17 @@ void main() {
       await tester.tap(resistance);
       await tester.pumpAndSettle();
       expect(find.text('火焰 · 11 → 2'), findsOneWidget);
-      const confirm = '确认伤害属于本次豁免，输入方式符合目标规则';
-      await press(tester, confirm);
       await show(2);
       expect(find.text('伤害来源已更新，请重新选择当前结果。'), findsOneWidget);
       expect(find.text('保存目标伤害'), findsNothing);
       expect(commands.calls, isEmpty);
       await press(tester, '载入最新伤害');
       final record = find.widgetWithText(FilledButton, '保存目标伤害');
-      expect(tester.widget<FilledButton>(record).onPressed, isNull);
+      expect(tester.widget<FilledButton>(record).onPressed, isNotNull);
       expect(find.text('火焰 · 13 → 6'), findsOneWidget);
       await tester.ensureVisible(resistance);
       await tester.tap(resistance);
       await tester.pumpAndSettle();
-      await press(tester, confirm);
       await press(tester, '保存目标伤害');
       expect(find.byType(AlertDialog), findsNothing);
       commands.check('spell-save-damage', {
@@ -516,13 +538,11 @@ void main() {
     await press(tester, '添加伤害类型');
     await pick<String>(tester, '伤害类型 2', '火焰');
     await enter(tester, '伤害数值 2', '1');
-    await press(tester, '确认伤害属于本次豁免，输入方式符合目标规则');
     final submit = find.widgetWithText(FilledButton, '保存目标伤害');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.ensureVisible(find.byTooltip('移除伤害 2'));
     await tester.tap(find.byTooltip('移除伤害 2'));
     await tester.pumpAndSettle();
-    await press(tester, '确认伤害属于本次豁免，输入方式符合目标规则');
     await press(tester, '保存目标伤害');
     commands.check('spell-save-damage', {
       'castId': 'special',
@@ -596,7 +616,6 @@ void main() {
       await press(tester, '抗性');
       expect(find.text('火焰 · 6 → 0'), findsOneWidget);
       expect(find.text('添加伤害类型'), findsNothing);
-      await press(tester, '确认伤害属于本次豁免，输入方式符合目标规则');
       await press(tester, '保存目标伤害');
       commands.check('spell-save-damage', {
         'castId': 'prismatic',
@@ -640,10 +659,8 @@ void main() {
         },
       });
       await press(tester, '掷攻击骰');
-      await enter(tester, '攻击目标', '豺狼人守卫');
       await pick<String>(tester, '屠灭众敌的目标资格', '已选宿敌');
       await pick<String>(tester, '目标所属宿敌', '豺狼人');
-      await press(tester, '确认目标符合所选资格，且本次结果尚未应用');
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -654,7 +671,7 @@ void main() {
       commands.check('spell-roll-attack', {
         'castId': 'cast',
         'index': 0,
-        'target': '豺狼人守卫',
+        'target': '桌上目标',
         'mode': 'normal',
         'foeSlayer': {
           'source': 'enemy',
@@ -662,7 +679,7 @@ void main() {
           'enemy': {
             'type': 'humanoid',
             'race': '豺狼人',
-            'target': '豺狼人守卫',
+            'target': '桌上目标',
             'confirmed': true,
           },
         },
@@ -700,7 +717,6 @@ void main() {
       });
       await press(tester, '屠灭众敌 · 调整命中');
       await pick<String>(tester, '屠灭众敌的目标资格', '宿怨标记');
-      await press(tester, '确认目标符合所选资格，且本次结果尚未应用');
       await press(tester, '应用感知调整');
       commands.check('foe-slayer-after', {
         'rollId': 'hit',
@@ -753,7 +769,6 @@ void main() {
       await press(tester, '结束当前专注，改为维持宿怨');
       await press(tester, '确认是本人回合首次对该目标造成命中伤害');
       await pick<String>(tester, '屠灭众敌的目标资格', '宿怨标记');
-      await press(tester, '确认目标符合所选资格，且本次结果尚未应用');
       await tester.tap(confirmDamage);
       await tester.pumpAndSettle();
       commands.check('spell-roll-damage', {
@@ -801,9 +816,9 @@ void main() {
       await show(plan);
       await press(tester, '掷盟友治疗骰');
       await enter(tester, '施法并掷骰的盟友', '牧师');
-      await enter(tester, '治疗目标 1', '前卫');
+      await enter(tester, '治疗目标 1 名称（选填）', '前卫');
       await press(tester, '添加共享治疗目标');
-      await enter(tester, '治疗目标 2', '斥候');
+      await enter(tester, '治疗目标 2 名称（选填）', '斥候');
       await pick<int>(tester, '实际施法环级', '3 环');
       await enter(tester, '盟友施法调整值', '4');
       await press(tester, '掷骰盟友在本人 5 尺内');
@@ -919,7 +934,6 @@ void main() {
         'hexAbility': 'wis',
         'remainingSeconds': 3540,
       };
-      final sight = find.widgetWithText(CheckboxListTile, '目标是可见且在本次射程内的生物');
       final bind = find.widgetWithText(OutlinedButton, '补填本次目标');
       final transfer = find.widgetWithText(FilledButton, '转移标记');
       final end = find.widgetWithText(OutlinedButton, '结束标记');
@@ -930,12 +944,8 @@ void main() {
         'charmed': true,
       });
       expect(find.text('本次施法已支付，补填目标不再扣位。'), findsOneWidget);
-      await enter(tester, '标记目标', '守卫');
-      await tester.ensureVisible(sight);
-      await tester.tap(sight);
-      await tester.pumpAndSettle();
-      expect(tester.widget<OutlinedButton>(bind).onPressed, isNull);
-      await press(tester, '目标不是任何魅惑我的生物');
+      await enter(tester, '标记目标名称（选填）', '守卫');
+      expect(tester.widget<OutlinedButton>(bind).onPressed, isNotNull);
       await pick<String>(tester, '诅咒属性检定', '感知');
       await press(tester, '补填本次目标');
       commands.check('bind-target-mark', {
@@ -954,9 +964,8 @@ void main() {
         'mark': active,
       });
       final zero = find.widgetWithText(OutlinedButton, '记录目标归零');
-      expect(tester.widget<OutlinedButton>(zero).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(zero).onPressed, isNotNull);
       expect(find.text('专注剩余 59 分钟'), findsOneWidget);
-      await press(tester, '确认此目标实际降至 0 生命');
       await press(tester, '记录目标归零');
       commands.check('mark-target-down', {
         'castId': 'mark-cast',
@@ -970,10 +979,7 @@ void main() {
         'mark': {...active, 'state': 'down'},
       };
       await open(tester, commands, {...down, 'canTransferMark': false});
-      await enter(tester, '新标记目标', '哨兵');
-      await tester.ensureVisible(sight);
-      await tester.tap(sight);
-      await tester.pumpAndSettle();
+      await enter(tester, '新标记目标名称（选填）', '哨兵');
       expect(tester.widget<FilledButton>(transfer).onPressed, isNull);
       await open(tester, commands, {...down, 'canTransferMark': true});
       expect(find.text('哨兵'), findsOneWidget);
@@ -1236,7 +1242,7 @@ void main() {
   );
 
   testWidgets(
-    'Group healing rejects duplicate targets and defaults to one shared roll',
+    'Group healing rejects duplicate targets and can number unnamed targets',
     (tester) async {
       final commands = Commands();
       await open(tester, commands, const {
@@ -1250,10 +1256,9 @@ void main() {
           'targets': [],
         },
       });
-      const field = '治疗目标（最多 6 人）';
-      const eligible = '所有目标均符合法术的治疗条件';
+      const field = '治疗目标名称（选填）';
       final submit = find.widgetWithText(FilledButton, '确认治疗目标');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       expect(
         tester
             .widget<CheckboxListTile>(
@@ -1263,16 +1268,15 @@ void main() {
         isTrue,
       );
       await enter(tester, field, 'Ally，ally');
-      await press(tester, eligible);
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await enter(tester, field, '守卫，斥候\n观察员');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, eligible);
+      await enter(tester, field, '');
+      await pick<int>(tester, '治疗目标数量', '3');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       await press(tester, '确认治疗目标');
       expect(find.byType(AlertDialog), findsNothing);
       commands.check('choose-healing-targets', {
         'castId': 'healing-group',
-        'targets': ['守卫', '斥候', '观察员'],
+        'targets': ['桌上目标 1', '桌上目标 2', '桌上目标 3'],
         'sharedDice': true,
         'eligibleTargets': true,
       });
@@ -1322,7 +1326,43 @@ void main() {
   );
 
   testWidgets(
-    'Spell attacks preserve actual targeting and condition confirmations',
+    'Fire Bolt can roll immediately without target eligibility inputs',
+    (tester) async {
+      final commands = Commands();
+      await open(tester, commands, const {
+        'id': 'fire-bolt',
+        'name': '火焰箭',
+        'rolls': {
+          'profile': {'kind': 'attack', 'attackBonus': 6},
+          'instances': [
+            {'target': ''},
+          ],
+        },
+        'attackOptions': {},
+      });
+      await press(tester, '掷攻击骰');
+      final dialog = find.byType(AlertDialog);
+      expect(
+        find.descendant(of: dialog, matching: find.byType(CheckboxListTile)),
+        findsNothing,
+      );
+      final submit = find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(FilledButton, '掷攻击骰'),
+      );
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      commands.check('spell-roll-attack', {
+        'castId': 'fire-bolt',
+        'index': 0,
+        'target': '桌上目标',
+        'mode': 'normal',
+      });
+    },
+  );
+
+  testWidgets(
+    'Spell attacks skip eligibility confirmations and keep dice and damage choices',
     (tester) async {
       final commands = Commands();
       await open(tester, commands, const {
@@ -1343,25 +1383,23 @@ void main() {
         },
       });
       await press(tester, '掷攻击骰');
-      await enter(tester, '攻击目标', '木门');
-      await press(tester, '攻击目标是生物');
+      expect(find.text('攻击目标是生物'), findsNothing);
+      expect(find.text('此物件符合本法术的攻击目标条件'), findsNothing);
+      await pick<String>(tester, '目标种类', '物件 · 攻城伤害');
       final submit = find.descendant(
         of: find.byType(AlertDialog),
         matching: find.widgetWithText(FilledButton, '掷攻击骰'),
       );
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, '此物件符合本法术的攻击目标条件');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       await press(tester, '恐惧来源在视线内');
       await press(tester, '本次攻击无法获得隐形优势');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, '目标不是魅惑我的生物');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       commands.check('spell-roll-attack', {
         'castId': 'paid',
         'index': 0,
-        'target': '木门',
+        'target': '桌上目标',
         'mode': 'normal',
         'formTarget': {
           'creature': false,
@@ -1389,20 +1427,16 @@ void main() {
     expect(find.text('按目标记录豁免与伤害'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.textContaining('DC 18'), findsOneWidget);
-    await enter(tester, '目标 1', 'Guard');
+    await enter(tester, '目标 1 名称（选填）', 'Guard');
     await press(tester, '再加一个豁免目标');
-    await enter(tester, '目标 2', 'guard');
-    await press(tester, '所列目标在效果范围内，需要进行本次豁免');
-    await press(tester, '所列目标不违反我的魅惑限制');
+    await enter(tester, '目标 2 名称（选填）', 'guard');
     final submit = find.widgetWithText(FilledButton, '记录目标豁免');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-    await enter(tester, '目标 2', 'Scout');
-    await press(tester, '所列目标在效果范围内，需要进行本次豁免');
-    await press(tester, '所列目标不违反我的魅惑限制');
+    await enter(tester, '目标 2 名称（选填）', '');
     await press(tester, '记录目标豁免');
     commands.check('spell-roll-targets', {
       'castId': 'paid',
-      'targets': ['Guard', 'Scout'],
+      'targets': ['Guard', '桌上目标 2'],
       'eligibleTargets': true,
       'targetNotCharmer': true,
     });
@@ -1421,8 +1455,7 @@ void main() {
     await press(tester, '记录目标豁免');
     expect(find.text('按目标记录豁免与伤害'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
-    await enter(tester, '目标 1', 'Guard');
-    await press(tester, '所列目标在效果范围内，需要进行本次豁免');
+    await enter(tester, '目标 1 名称（选填）', 'Guard');
     final submit = find.widgetWithText(FilledButton, '记录目标豁免');
     await tester.tap(submit);
     await tester.pumpAndSettle();
@@ -1451,21 +1484,19 @@ void main() {
     });
     await press(tester, '添加其他受影响目标');
     expect(find.byType(AlertDialog), findsNothing);
-    await enter(tester, '新目标姓名', 'guard');
-    await press(tester, '目标符合本次法术条件，不追加超魔');
+    await enter(tester, '新目标姓名（选填）', 'guard');
     final submit = find.widgetWithText(OutlinedButton, '添加目标记录');
     expect(tester.widget<OutlinedButton>(submit).onPressed, isNull);
     expect(find.text('这个目标已在本次法术中。'), findsOneWidget);
-    await enter(tester, '新目标姓名', 'Scout');
-    expect(tester.widget<OutlinedButton>(submit).onPressed, isNull);
-    await press(tester, '目标符合本次法术条件，不追加超魔');
+    await enter(tester, '新目标姓名（选填）', 'Scout');
+    expect(tester.widget<OutlinedButton>(submit).onPressed, isNotNull);
     await press(tester, '添加目标记录');
     commands.check('spell-save-add-target', {
       'castId': 'paid',
       'name': 'Scout',
       'eligibleTarget': true,
     });
-    expect(tester.widget<OutlinedButton>(submit).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(submit).onPressed, isNotNull);
     expect(find.text('Scout'), findsNothing);
   });
 
@@ -1604,8 +1635,7 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.widgetWithText(FilledButton, '掷伤害'),
       );
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, '所选预设的触发条件和独立消耗均已核对');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       commands.check('spell-roll-damage', {
@@ -1700,8 +1730,7 @@ void main() {
       await press(tester, '元素亲和 · 火焰 +4');
       expect(find.textContaining('同时消耗 1 术法点'), findsNothing);
       final submit = find.widgetWithText(FilledButton, '结算本阶段');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, '本阶段已实际触发');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       await press(tester, '结算本阶段');
       commands.check('spell-stage-damage', {
         'castId': 'paid',
@@ -1757,7 +1786,6 @@ void main() {
       await enter(tester, '物件或建筑名称', '铁门');
       await tester.tap(find.text('抗性').first);
       await tester.pumpAndSettle();
-      await press(tester, '这个物件符合该法术的条件，并被本次效果波及');
       await press(tester, '记录物件伤害');
       commands.check('spell-object-damage', {
         'castId': 'shatter',
@@ -1852,7 +1880,7 @@ void main() {
         NativeCastSettlement(cast: cast, command: commands.run, busy: false),
       );
       await press(tester, '确认预设治疗已落实');
-      await enter(tester, '受治疗的生物', '斥候');
+      await enter(tester, '受治疗的生物名称（选填）', '斥候');
       await press(tester, '治疗结果已应用到该目标的角色卡');
       await press(tester, '登记治疗已应用');
       commands.check('spell-preset-healing-applied', {
