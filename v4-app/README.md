@@ -24,9 +24,10 @@ V4 复用 `app/` 的 Express API、规则引擎和原有角色库 `app/data/char
 
 ### 正式入口
 
-双击 Windows 桌面的「DND角色卡」，或在仓库根目录执行：
+在 Windows 上使用 Node.js 22.12 及以上的 22–24 版本和 pnpm `11.19.0`。在仓库根目录安装依赖并启动网页。
 
 ```powershell
+pnpm --dir app install --frozen-lockfile
 .\scripts\start-platform.ps1
 ```
 
@@ -41,9 +42,9 @@ V4 复用 `app/` 的 Express API、规则引擎和原有角色库 `app/data/char
 pnpm --dir v4-app build
 ```
 
-### Windows 便携应用
+### Flutter 版
 
-正式 Windows 便携应用使用 Flutter，可在 [v0.4 Release](https://github.com/JunperoH/DND-tool/releases/tag/v0.4) 下载。它与网页版共用规则逻辑，角色数据保存在 EXE 旁的 `Data-Flutter`。从网页版导出 `.dnd5e.json`，即可在便携应用导入。安装和构建方式见 [Flutter 便携应用说明](../flutter-prototype/README.md)。
+Windows 便携版和 Android APK 随同一版本发布，均可导入网页版导出的 `.dnd5e.json`。 [下载 Flutter 版](https://github.com/JunperoH/DND-tool/releases/latest) · [安装、构建与发布说明](../flutter-prototype/README.md)
 
 ### 网页封装脚本
 
