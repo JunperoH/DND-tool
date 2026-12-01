@@ -1,60 +1,101 @@
 # D&D 5e V4 · Flutter 独立版
 
-从 [v0.4 Release](https://github.com/JunperoH/DND-tool/releases/tag/v0.4) 下载 `DND5e-v0.4-Flutter-win-x64.exe`。双击打开角色列表，可创建角色、导入 V4 的 `.dnd5e.json` 或从列表载入内置演示。
+Flutter 独立版适用于 Windows x64 和 Android。两端在同一个 GitHub Release 发布，由同一源码提交构建，并共享规则引擎与角色存档格式。
 
-- 在角色页使用「编辑角色」或「升级」。向导包含 V4 的 11 个步骤，特性、专长、法术可按已选筛查。
-- 在「规则速查」按环位查找法术，按职业和子职查找特性，按类型和子类查找装备。
-- 角色向导在技能步骤列出重复熟练的来源。按规则可替换时，可以从尚未获得的技能或工具中选择。
-- 可在法术簿施法，在战斗页继续结算。魔法飞弹有目标分配面板，分阶段法术按触发事件结算。原生施法选项包括孪生目标、元素转化、标记、临时生命和仪式进度。
-- 法术簿分别管理普通、契约与临时法术位，并可从单个法术进入所属职业的准备清单。背包包含负重、货币收支、自定义物品、同调、充能和装备 AC 预览。
-- 可用 `Ctrl+N` 创建角色、`Ctrl+O` 导入和 `Ctrl+S` 导出。角色数据库及向导草稿保存在 EXE 旁的 `Data-Flutter`。
+[最新发布](https://github.com/JunperoH/DND-tool/releases/latest) · [v0.4.07 发布说明](https://github.com/JunperoH/DND-tool/releases/tag/v0.4.07)
 
-Flutter 负责窗口和控件。随包附带的规则进程通过标准输入输出与 Flutter 交换请求，调用网页版共用的存档、规则数据和战斗命令。运行时没有浏览器窗口或本地监听端口。
+| 平台 | v0.4.07 安装包 |
+| --- | --- |
+| Windows x64 | DND5e-v0.4.07-Flutter-win-x64.exe |
+| Android | DND5e-v0.4.07-Flutter-Android.apk |
 
-正六边形骰盘使用随包提供的 Dice Box Three.js，由 Windows WebView2 或 Android 系统 WebView 离线渲染。骰子之间和六条盘边均参与物理碰撞。应用先完成结算，再让骰子滚到实际骰面。关闭动画或渲染不可用时，直接显示结果。属性豁免、法术目标豁免和专注豁免采用同一桌规，保留骰面为天然 20 时自动成功，天然 1 时自动失败。攻击重击和死亡豁免按各自的规则结算。
+## 客户端功能与跨端使用
 
-## 施法验收
+从首页打开角色列表，可以创建角色、导入 V4 的角色存档或载入内置演示。
 
-`app/tests/spell-damage-coverage.test.ts` 逐条验证已安装规则库的施法和伤害结算。运行时设置 `DND_FLUTTER_SPELL_FIXTURE` 为可写的绝对文件路径，即可生成原生控件用例。用同一个环境变量运行 `flutter test test/native_spell_catalog_test.dart`，按单个法术显示每条用例的结果。
+- **建卡与升级**使用同一套 11 步向导。特性、专长和法术可按已选项筛选。技能步骤列出重复熟练的来源，并在规则允许时提供替换选项。
+- **规则速查**按环位检索法术，按职业和子职检索特性，按类型和子类检索装备。
+- **施法与战斗**可在法术簿发起施法，再到战斗页结算。战斗页提供「掷命中骰」、魔法飞弹目标分配和分阶段法术的结算入口。施法选项覆盖孪生目标、元素转化、标记、临时生命和仪式进度。法术簿分别管理普通、契约和临时法术位，可从单个法术进入所属职业的准备清单。
+- **背包与装备**支持负重、货币收支、自定义物品、同调、充能及装备 AC 预览。
 
-本次使用正式 2014 年版规则库逐条验证 504 个法术，其中 124 个分阶段法术覆盖 355 次阶段掷骰。验证范围包括基础施放、目标分配、命中、豁免、伤害及治疗。职业特性联动和持续效果由桌面接口和 Flutter 测试覆盖。
+Windows 端支持快捷键 `Ctrl+N` 创建角色、`Ctrl+O` 导入存档、`Ctrl+S` 导出角色，以及 `/` 或 `Ctrl+K` 打开规则速查。角色数据库、界面偏好和建卡草稿保存在 EXE 同目录的 `Data-Flutter` 中。升级时退出程序，在原目录替换 EXE。
 
-767 项 Flutter 测试全部通过。Windows 便携包在正常临时目录和临时目录拒绝写入两种条件下通过后台启动、角色存档导出和运行文件清理测试。文件版本和产品版本均为 `0.4.0`，窗口标题为「D&D 5e 角色管理器 v0.4」。
+Android APK 支持 Android 7.0 及以上的 `arm64-v8a` 设备和 `x86_64` 模拟器。手机采用底部导航，平板采用侧栏。角色页按档案、战斗、法术、背包和特性排序。点击生命摘要可调整 HP，资源与专注可在行动区上方展开或折叠。检定与战报在宽屏通过右侧栏查看，在窄屏通过战斗页顶栏打开。角色数据库、界面偏好和建卡草稿保存在应用私有目录。存档导入、导出与头像选择使用系统文件选择器。
 
-## 同步发布 Windows 和 Android
+Windows、Android 和 V4 网页版可通过 `.dnd5e.json` 交换角色存档。
 
-在 `pubspec.yaml` 递增补丁号和构建号。从同一份检出运行下方命令。
+## 运行架构与本地骰盘
+
+Flutter 负责窗口、控件与响应式布局。随包分发的规则进程通过标准输入输出与 Flutter 交换请求，复用 V4 网页版的存档格式、规则数据和战斗结算逻辑。运行时无需启动本地服务器。
+
+正六边形骰盘使用 Dice Box Three.js。Windows 通过系统的 WebView2 运行时离线渲染，Android 使用系统 WebView。骰子之间和六条盘边均参与物理碰撞。规则引擎先完成结算，动画再显示实际骰面。关闭投骰动画或 WebView 无法渲染时，界面直接显示掷骰结果。
+
+D20 的天然 20 和天然 1 会触发高亮。属性豁免、法术目标豁免和专注豁免采用本应用的桌规，以保留骰面的天然 20 判定大成功，天然 1 判定大失败。攻击和死亡豁免按各自的规则结算。
+
+## 同步发布 Windows 与 Android
+
+每次正式发布使用同一源码提交构建 Windows x64 便携 EXE 和 Android APK，并将两份安装包附到同一个 GitHub Release。发布标签指向构建这两份安装包时使用的提交。
+
+### 版本递增与同步构建
+
+更新 `flutter-prototype/pubspec.yaml` 中的补丁号与构建号，提交源码变更，再从该提交的检出目录执行以下命令。
 
 ```powershell
 & .\flutter-prototype\tools\build-release.ps1
 ```
 
-脚本构建两端后，将 APK 和 EXE 一起放到 `release/synced/vX.Y.ZZ/`。`-OutputDirectory` 可指定另一个输出根目录。依赖已缓存时，`-Offline` 让脚本使用本地 Flutter 依赖和 Node.js Mobile 文件。单平台命令可用于调试。每次发布时一起验证旧档、施法结算、投骰动画及显示设置，并检查手机底栏、平板侧栏和 Windows 窗口上的角色页导航。把同一版本目录下的两个包一同交付。
+脚本完成 Android 和 Windows 的构建后，将同一版本的 APK 和 EXE 一并移入 `release/synced/vX.Y.ZZ/`。用 `-OutputDirectory` 指定其他输出根目录。Flutter 依赖及构建归档已经缓存时，可以使用 `-Offline`。
 
-## 单独构建 Windows
+### 核验并发布 GitHub Release
 
-使用 Flutter 3.41.9、Zig 0.15.2、Go 1.23 或更新版本，以及 Python 3。在仓库根目录运行以下命令。脚本可用 `-FlutterSdk`、`-Zig`、`-VcRedistDirectory` 指定本机工具位置。在依赖已缓存的环境中可使用 `-Offline`。用 `-OutputFile` 和 `-BuildDirectory` 可把候选包及中间文件放入验收目录。
+1. 为目标版本创建 GitHub Release 草稿，选定实际用于构建的源码提交。
+2. 从同一版本输出目录上传 APK 和 EXE。
+3. 确认两个附件均已上传，文件名版本与发布标签一致，并将 GitHub 附件的 SHA-256 与本地产物逐一比对。核对 EXE 文件属性中的数字版本，以及 APK 的版本名称、构建号和签名。例如，`v0.4.07` 的数字版本是 `0.4.7`，APK 构建号为 `8`。
+4. 通过核验后，公开该 Release，使两个安装包同时可下载。
 
-Windows 骰盘使用系统已安装的 WebView2 运行时。构建脚本校验固定版本的 WebView2 SDK，已有归档时可通过 `-WebView2Package` 指定路径。
+### 维护 Android 签名
+
+Android 构建使用 `flutter-prototype/.android-signing` 中的本地调试密钥。维护者应妥善保存发布使用的密钥，在后续构建中沿用同一应用标识和签名证书。私钥材料应留在受控的构建环境中。
+
+覆盖安装要求设备上的旧版 APK 和新版使用相同的签名。无法覆盖安装时，用户应先从旧版导出角色存档，再卸载旧版、安装新版并导入角色。
+
+## 单独构建（仅用于调试）
+
+单平台构建脚本用于本机开发调试、问题复现或候选包验证。正式发布使用 `tools/build-release.ps1`。
+
+### 单独构建 Windows
+
+构建需要 Flutter 3.41.9、Zig 0.15.2、Go 1.23 或更新版本、Python 3，以及本机已安装的 x64 Visual C++ 可再发行库。
+
+在仓库根目录执行以下命令。
 
 ```powershell
 & .\flutter-prototype\tools\build-windows.ps1
 ```
 
-Flutter 编译 Dart 和资源，Zig 编译 Win32 窗口入口，Go 将 Flutter、现有 V4 规则模块和规则数据库打进单文件便携包。构建使用机器上已有的 x64 Visual C++ 可再发行库。便携包优先解包到系统临时目录。系统临时目录不可用时，解包到 EXE 旁 `Data-Flutter` 中独立的临时目录，程序关闭后清理。
+- `-FlutterSdk`、`-Zig`、`-VcRedistDirectory` 用于指定本机对应工具与运行库路径。
+- 依赖已缓存时可用 `-Offline`。
+- `-OutputFile`、`-BuildDirectory` 分别指定候选包路径和中间产物目录。
+- `-WebView2Package` 指定已下载的 WebView2 SDK 归档。脚本会校验归档的 SHA-256。
 
-发布时在 `pubspec.yaml` 递增补丁号和构建号。Windows 文件属性记录数字版本，例如 `0.4.1`。窗口标题、应用内版本和默认安装包文件名将补丁号显示为两位，例如 `v0.4.01`。便携启动器和窗口进程都使用 `windows/app.ico` 的多尺寸图标。
+构建管线由 Flutter 编译 Dart 与资源、Zig 编译 Win32 窗口入口、Go 将 Flutter 运行时、V4 规则模块与规则数据库打包为单文件便携 EXE。运行时优先解包至系统临时目录。该目录不可写时，程序改为解包至 EXE 同级 `Data-Flutter` 下的独立临时目录，程序关闭后自动清理。
 
-## Android 手机和平板
+在 `pubspec.yaml` 中递增补丁号与构建号后，Windows 文件属性记录点分数字版本（例如 `0.4.7`），窗口标题、应用内版本显示与默认安装包文件名将补丁号补零为两位（例如 `v0.4.07`）。便携启动器与窗口进程均使用 `windows/app.ico` 的多尺寸图标。
 
-APK 支持 Android 7.0 及以上的 arm64 设备和 x86_64 模拟器。手机使用底部导航，平板使用侧栏。角色页导航顺序为档案、战斗、法术、背包和特性。点击生命摘要可调整 HP，资源与专注位于行动区上方，可展开或折叠。检定与战报在宽屏使用右侧栏，在窄屏通过战斗页顶栏打开。存档导入、导出及头像选择通过 Android 系统文件选择器完成。
+### 单独构建 Android
 
-Android 使用与 Windows 版共用的规则服务，通过标准输入输出离线运行。角色库、偏好和向导草稿保存在 Android 应用私有目录，存档可以通过 `.dnd5e.json` 跨平台交换。
+在 Windows 上构建需准备 Flutter 3.41.9、JDK 17、Android SDK 36、NDK 29.0.14206865、Node.js 与 Python 3，且 `app` 目录已安装对应的 pnpm 依赖。
 
-在 Windows 上重新构建需 Flutter 3.41.9、JDK 17、Android SDK 36、NDK 29.0.14206865、Node.js 和 Python 3。`app` 需要已有的 pnpm 依赖。构建脚本校验运行时和许可文件的 SHA-256，并输出本地签名的安装包到 `release`。
+在仓库根目录执行以下命令。
 
 ```powershell
 & .\flutter-prototype\tools\build-android.ps1
 ```
 
-如已有 Node.js Mobile 24.22.1-0 的 Android lite 归档，可用 `-NodeArchive` 指定文件路径。脚本使用 `.android-signing` 中的本地调试密钥签署 release 构建，可以直接安装试用。
+脚本会校验运行时与许可文件的 SHA-256，并使用 `.android-signing` 中的本地调试密钥签署 release 构建，产物输出至 `release` 目录。如本机已有 Node.js Mobile `24.22.1-0` 的 Android lite 归档，可通过 `-NodeArchive` 指定其文件路径。
+
+## 验收方法
+
+- 运行 [施法与伤害覆盖测试](../app/tests/spell-damage-coverage.test.ts)，核对已安装规则库中的基础施放、目标分配、命中、豁免、伤害与治疗。若需验证 Flutter 界面的逐法术流程，先将 `DND_FLUTTER_SPELL_FIXTURE` 设为可写的绝对文件路径再运行覆盖测试。保持同一环境变量，在 Flutter 项目目录执行 `flutter test test/native_spell_catalog_test.dart`。
+- 分别在系统临时目录可写和拒绝写入的条件下，验证 Windows EXE 的启动、角色导出和退出后的临时文件清理。
+- 用同一版本的两个安装包检查旧档导入、施法结算、掷命中骰、骰盘动画和 WebView 回退、显示设置及手机、平板和 Windows 的角色页导航。
