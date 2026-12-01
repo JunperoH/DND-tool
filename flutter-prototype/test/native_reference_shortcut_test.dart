@@ -50,6 +50,140 @@ Future<void> _closeLookup(WidgetTester tester, String label) async {
 
 void main() {
   testWidgets(
+    'Android keeps character destinations and combat tools across window sizes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final worker = _ReferenceWorker(showCombatOverview: true);
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          NativeV4App(engine: Future.value(worker), mobile: true),
+        );
+        await rootBundle.loadString('assets/catalog.json');
+        await tester.pump();
+      });
+      await tester.pumpAndSettle();
+
+      final bottom = find.byType(NavigationBar);
+      final rail = find.byType(NavigationRail);
+      expect(tester.widget<NavigationBar>(bottom).destinations, hasLength(3));
+      await tester.tap(find.descendant(of: bottom, matching: find.text('角色')));
+      await tester.pumpAndSettle();
+      await press(tester, '打开角色');
+      const sheetLabels = ['档案', '战斗', '法术', '背包', '特性'];
+      final phoneNavigation = tester.widget<NavigationBar>(bottom);
+      expect(
+        phoneNavigation.destinations.cast<NavigationDestination>().map(
+          (destination) => destination.label,
+        ),
+        sheetLabels,
+      );
+      expect(phoneNavigation.selectedIndex, 1);
+      await tester.tap(
+        find.widgetWithIcon(NavigationDestination, Icons.person_outline),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationBar>(bottom).selectedIndex, 0);
+      expect(find.byType(Profile), findsOneWidget);
+      await tester.tap(
+        find.widgetWithIcon(NavigationDestination, Icons.bolt_outlined),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationBar>(bottom).selectedIndex, 1);
+
+      final resources = find.byKey(const ValueKey('mobile-combat-resources'));
+      expect(
+        tester.getTopLeft(resources).dy,
+        lessThan(tester.getTopLeft(find.text('行动与法术')).dy),
+      );
+      expect(find.text('专注追踪'), findsNothing);
+      await tester.tap(resources);
+      await tester.pumpAndSettle();
+      expect(find.text('专注追踪'), findsOneWidget);
+      expect(find.text('管理'), findsOneWidget);
+      await tester.tap(find.text('资源与专注'));
+      await tester.pumpAndSettle();
+      expect(find.text('专注追踪'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey('pending-concentration-badge')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('受伤后的专注豁免'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('mobile-health')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-amount')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-amount')), findsNothing);
+      expect(tester.widget<NavigationBar>(bottom).destinations, hasLength(5));
+
+      final tactics = find.byKey(const ValueKey('mobile-tactics'));
+      await tester.tap(tactics);
+      await tester.pumpAndSettle();
+      expect(find.text('检定与战报'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      final tabletNavigation = tester.widget<NavigationRail>(rail);
+      expect(
+        tabletNavigation.destinations.map(
+          (destination) => (destination.label as Text).data,
+        ),
+        sheetLabels,
+      );
+      expect(tabletNavigation.selectedIndex, 1);
+      final dock = find.byKey(const ValueKey('combat-tactical-dock'));
+      final report = find.descendant(of: dock, matching: find.text('战报'));
+      await tester.tap(report);
+      await tester.pumpAndSettle();
+      await tester.tap(tactics);
+      await tester.pumpAndSettle();
+      expect(find.text('检定与战报'), findsNothing);
+      expect(report.hitTestable(), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.ancestor(of: report, matching: find.byType(ChoiceChip)),
+            )
+            .selected,
+        isTrue,
+      );
+
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: bottom,
+          matching: find.byIcon(Icons.backpack_outlined),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationBar>(bottom).selectedIndex, 3);
+      for (final size in [
+        const Size(720, 1000),
+        const Size(1024, 640),
+        const Size(800, 360),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(tester.widget<NavigationRail>(rail).selectedIndex, 3);
+        expect(tester.takeException(), isNull, reason: 'Window size $size');
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, 1);
+    },
+  );
+
+  testWidgets(
     'V4 moves primary links to the bottom and restores a wizard draft',
     (tester) async {
       tester.view.devicePixelRatio = 1;

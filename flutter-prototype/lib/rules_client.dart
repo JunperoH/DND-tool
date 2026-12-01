@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'android_platform.dart';
 import 'character.dart';
 
 class RulesError implements Exception {
@@ -38,20 +39,34 @@ class RulesClient {
       Platform.environment['DND_FLUTTER_DATA_DIR'] ??
       '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}Data-Flutter';
 
-  static Future<RulesClient> start() async {
+  static Future<RulesClient> start({String? dataDirectory}) async {
     final launchedFrom = File(Platform.resolvedExecutable).parent.path;
-    final runtime =
-        Platform.environment['DND_FLUTTER_RULES_DIR'] ??
-        '$launchedFrom${Platform.pathSeparator}rules';
-    final data = defaultDataDirectory;
+    final String runtime;
+    final String executable;
+    String? temporary;
+    if (Platform.isAndroid) {
+      final paths = await androidPlatform.invokeMapMethod<String, String>(
+        'rules',
+      );
+      runtime = paths!['runtime']!;
+      executable = paths['executable']!;
+      temporary = paths['temporary'];
+    } else {
+      runtime =
+          Platform.environment['DND_FLUTTER_RULES_DIR'] ??
+          '$launchedFrom${Platform.pathSeparator}rules';
+      executable = '$runtime/node.exe';
+    }
+    final data = dataDirectory ?? defaultDataDirectory;
     await Directory(data).create(recursive: true);
-    final exe = File('$runtime/node.exe');
+    final exe = File(executable);
     if (!await exe.exists()) throw RulesError(500, '规则引擎文件缺失，请重新解压或运行便携 EXE。');
     final worker = await Process.start(
       exe.absolute.path,
       ['app/server/desktop.cjs'],
       workingDirectory: runtime,
       environment: {
+        if (temporary != null) 'TMPDIR': temporary,
         'CHARACTERS_DB_PATH': File('$data/characters.db').absolute.path,
         'DND5E_DB_PATH': File('$runtime/dnd5e.db').absolute.path,
         'NODE_OPTIONS': '',

@@ -76,7 +76,7 @@ typedef RunCommand = Future<bool> Function(String, Json);
 
 enum _CombatDock { resources, checks, activity }
 
-enum _WorkspaceMode { rules, use, cast, effects, rest, saves }
+enum _WorkspaceMode { rules, use, cast, effects, rest, saves, health, tactics }
 
 class _SpellDraft {
   String? source, metamagic;
@@ -105,6 +105,7 @@ class NativeCombat extends StatefulWidget {
     this.onInitiative,
     this.overviewStats,
     this.battleVisible = true,
+    this.mobile = false,
   });
   final RulesClient engine;
   final Json character;
@@ -120,13 +121,15 @@ class NativeCombat extends StatefulWidget {
   final Widget Function(Widget overview, Widget content, Json view)?
   sheetLayout;
   final bool busy, spellbook, battleVisible;
+  final bool mobile;
   final int restRequest;
   final ({int sequence, String skill})? checkRequest;
   @override
-  State<NativeCombat> createState() => _NativeCombatState();
+  State<NativeCombat> createState() => NativeCombatState();
 }
 
-class _NativeCombatState extends State<NativeCombat> {
+class NativeCombatState extends State<NativeCombat> {
+  final combatLayout = GlobalKey<NativeCombatLayoutState>();
   late Future<dynamic> combat = _load();
   String? castId;
   bool _compactCast = false;
@@ -140,12 +143,15 @@ class _NativeCombatState extends State<NativeCombat> {
   final _preparationAnchors = {'wizard': GlobalKey(), 'artificer': GlobalKey()};
   bool manageResources = false;
   bool replaceTempHp = false;
-  _CombatDock dock = _CombatDock.resources;
+  late _CombatDock dock = widget.mobile
+      ? _CombatDock.checks
+      : _CombatDock.resources;
   late (_WorkspaceMode, String)? workspace = widget.restRequest > 0
       ? (_WorkspaceMode.rest, '')
       : null;
   final pins = <String>[];
   final concentrationDock = GlobalKey();
+  final resourceSection = ExpansibleController();
   int hunterCheckRequest = 0;
   bool battleVisited = false;
   bool spellbookVisited = false;
@@ -177,6 +183,12 @@ class _NativeCombatState extends State<NativeCombat> {
     if (widget.checkRequest != null) _showChecksDock();
   }
 
+  @override
+  void dispose() {
+    resourceSection.dispose();
+    super.dispose();
+  }
+
   void _rememberTabs() {
     battleVisited = battleVisited || showingBattle;
     spellbookVisited = spellbookVisited || widget.spellbook;
@@ -199,7 +211,35 @@ class _NativeCombatState extends State<NativeCombat> {
 
   void _showChecksDock() {
     dock = _CombatDock.checks;
-    workspace = null;
+    workspace =
+        widget.mobile &&
+            combatLayout.currentState?.hasInlineTacticalDock != true
+        ? (_WorkspaceMode.tactics, '')
+        : null;
+    if (widget.mobile) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) combatLayout.currentState?.revealTacticalDock();
+      });
+    }
+  }
+
+  void _openTactics() {
+    final layout = combatLayout.currentState;
+    if (layout?.hasInlineTacticalDock == true) {
+      layout!.revealTacticalDock();
+      return;
+    }
+    setState(() => workspace = (_WorkspaceMode.tactics, ''));
+  }
+
+  bool dismissMobileOverlay() {
+    if (!showingBattle || workspace == null) return false;
+    if (workspace?.$1 == _WorkspaceMode.tactics &&
+        combatLayout.currentState?.hasInlineTacticalDock == true) {
+      return false;
+    }
+    _closeWorkspace();
+    return true;
   }
 
   void _openHunterCheck() {
@@ -207,6 +247,7 @@ class _NativeCombatState extends State<NativeCombat> {
       _showChecksDock();
       hunterCheckRequest++;
     });
+    if (widget.mobile) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = concentrationDock.currentContext;
       if (target != null) Scrollable.ensureVisible(target, alignment: .2);
@@ -305,9 +346,14 @@ class _NativeCombatState extends State<NativeCombat> {
     );
     final retainedShape =
         jsonMap(druid['shape']).isNotEmpty && shapeLimits['enabled'] == false;
+    final shortWindow =
+        widget.mobile && MediaQuery.sizeOf(context).height < 480;
     return Column(
       children: [
         NativeCombatLayout(
+          key: combatLayout,
+          mobile: widget.mobile,
+          tacticalWorkspace: workspace?.$1 == _WorkspaceMode.tactics,
           active: showingBattle,
           close: _closeWorkspace,
           workspace: _workspace(view, updating),
@@ -320,6 +366,10 @@ class _NativeCombatState extends State<NativeCombat> {
                 action: widget.action,
               ),
               ..._combatNotices(view, busy),
+              if (widget.mobile) ...[
+                _mobileResources(view, updating, compact: shortWindow),
+                SizedBox(height: shortWindow ? 6 : 10),
+              ],
               _actionList(view, busy),
               if (retainedShape) ...[
                 const SizedBox(height: 12),
@@ -427,20 +477,22 @@ class _NativeCombatState extends State<NativeCombat> {
 
   Widget _tacticalHeader(Json view, bool updating) {
     final tabs = {
-      _CombatDock.resources: (
-        Icons.account_balance_wallet_outlined,
-        l('资源池', 'Resources'),
-      ),
+      if (!widget.mobile)
+        _CombatDock.resources: (
+          Icons.account_balance_wallet_outlined,
+          l('资源池', 'Resources'),
+        ),
       _CombatDock.checks: (Icons.casino_outlined, l('检定', 'Checks')),
       _CombatDock.activity: (Icons.history, l('战报', 'Activity')),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KeyedSubtree(
-          key: concentrationDock,
-          child: _ongoingDock(view, updating),
-        ),
+        if (!widget.mobile)
+          KeyedSubtree(
+            key: concentrationDock,
+            child: _ongoingDock(view, updating),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Container(
@@ -500,17 +552,46 @@ class _NativeCombatState extends State<NativeCombat> {
     );
   }
 
+  Widget _resourceControls(Json view, bool updating) => NativeCombatResources(
+    character: widget.character,
+    view: view,
+    busy: widget.busy || updating,
+    managing: manageResources,
+    toggleManagement: () => setState(() => manageResources = !manageResources),
+    action: widget.action,
+    openAction: (row) => _openAction(row, _WorkspaceMode.use),
+  );
+
+  Widget _mobileResources(Json view, bool updating, {required bool compact}) {
+    final active = view['concentration']?.toString() ?? '';
+    return V4Panel(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        key: const ValueKey('mobile-combat-resources'),
+        controller: resourceSection,
+        maintainState: true,
+        minTileHeight: compact ? 48 : null,
+        leading: const Icon(Icons.account_balance_wallet_outlined),
+        title: Text(
+          l('资源与专注', 'Resources & concentration'),
+          key: concentrationDock,
+        ),
+        subtitle: active.isEmpty
+            ? null
+            : note(_concentrationOptions(view, active)[active]!, color: arcane),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ongoingDock(view, updating),
+          const SizedBox(height: 8),
+          _resourceControls(view, updating),
+        ],
+      ),
+    );
+  }
+
   Widget _tacticalContent(Json view, bool updating) => switch (dock) {
-    _CombatDock.resources => NativeCombatResources(
-      character: widget.character,
-      view: view,
-      busy: widget.busy || updating,
-      managing: manageResources,
-      toggleManagement: () =>
-          setState(() => manageResources = !manageResources),
-      action: widget.action,
-      openAction: (row) => _openAction(row, _WorkspaceMode.use),
-    ),
+    _CombatDock.resources => _resourceControls(view, updating),
     _CombatDock.checks => NativeChecks(
       key: ValueKey((widget.checkRequest, hunterCheckRequest)),
       view: view,
@@ -540,8 +621,7 @@ class _NativeCombatState extends State<NativeCombat> {
     ),
   };
 
-  Widget _ongoingDock(Json view, bool updating) {
-    final active = '${view['concentration'] ?? ''}';
+  Map<String, String> _concentrationOptions(Json view, String active) {
     final tracker = jsonMap(view['concentrationTracker']);
     final options = {
       '': l('未专注', 'Not concentrating'),
@@ -554,6 +634,13 @@ class _NativeCombatState extends State<NativeCombat> {
       ).where((row) => jsonMap(row['spell'])['spell_id'] == active).firstOrNull;
       options[active] = spell == null ? active : name(spell);
     }
+    return options;
+  }
+
+  Widget _ongoingDock(Json view, bool updating) {
+    final active = '${view['concentration'] ?? ''}';
+    final tracker = jsonMap(view['concentrationTracker']);
+    final options = _concentrationOptions(view, active);
     final effects = jsonMap(view['selfEffects']);
     final current = records(
       effects['records'],
@@ -780,6 +867,9 @@ class _NativeCombatState extends State<NativeCombat> {
   Widget _overview(Json view, bool updating) {
     final check = jsonMap(view['concentrationCheck']);
     final combatTab = showingBattle;
+    if (widget.mobile && widget.sheetLayout != null) {
+      return _mobileOverview(view, check);
+    }
     return Column(
       key: const ValueKey('combat-overview'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -809,6 +899,50 @@ class _NativeCombatState extends State<NativeCombat> {
               color: brass,
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _mobileOverview(Json view, Json check) {
+    final vitals = jsonMap(view['vitals']);
+    final hp = integer(vitals['hp'] ?? widget.character['current_hp']);
+    final maximum = integer(vitals['maxHp'] ?? widget.character['max_hp']);
+    final temporary = integer(vitals['tempHp'] ?? widget.character['temp_hp']);
+    final armor = vitals['armorClass'] ?? widget.overviewStats?.armor ?? '—';
+    final hpLabel = '$hp/$maximum' + (temporary > 0 ? ' +$temporary' : '');
+    final status = check['pending'] == true;
+    return Row(
+      key: const ValueKey('combat-overview'),
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            key: const ValueKey('mobile-health'),
+            style: _hudButtonStyle(hp <= maximum * .25 ? danger : brass),
+            onPressed: () {
+              widget.openCombat?.call();
+              setState(() => workspace = (_WorkspaceMode.health, ''));
+            },
+            icon: const Icon(Icons.favorite_border, size: 18),
+            label: Text('HP $hpLabel · AC $armor', maxLines: 2),
+          ),
+        ),
+        if (status)
+          IconButton(
+            key: const ValueKey('pending-concentration-badge'),
+            tooltip: l('专注豁免待结算', 'Concentration save pending'),
+            onPressed: _openConcentration,
+            icon: V4Icon(Icons.gpp_maybe_outlined, color: brass),
+          ),
+        if (showingBattle) ...[
+          const SizedBox(width: 6),
+          OutlinedButton.icon(
+            key: const ValueKey('mobile-tactics'),
+            style: _hudButtonStyle(),
+            onPressed: _openTactics,
+            icon: const Icon(Icons.history, size: 18),
+            label: Text(l('检定 · 战报', 'Checks & log'), maxLines: 2),
+          ),
+        ],
       ],
     );
   }
@@ -1004,8 +1138,10 @@ class _NativeCombatState extends State<NativeCombat> {
 
   ButtonStyle _hudButtonStyle([Color? tone]) => OutlinedButton.styleFrom(
     foregroundColor: tone == null ? null : context.v4Color(tone),
-    minimumSize: const Size(0, 32),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    minimumSize: widget.mobile ? const Size(48, 48) : const Size(0, 32),
+    tapTargetSize: widget.mobile
+        ? MaterialTapTargetSize.padded
+        : MaterialTapTargetSize.shrinkWrap,
     padding: const EdgeInsets.symmetric(horizontal: 8),
     textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
   );
@@ -1347,6 +1483,9 @@ class _NativeCombatState extends State<NativeCombat> {
 
   void _openConcentration() {
     widget.openCombat?.call();
+    if (widget.mobile) {
+      resourceSection.expand();
+    }
     _closeWorkspace();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = concentrationDock.currentContext;
@@ -1735,6 +1874,7 @@ class _NativeCombatState extends State<NativeCombat> {
     use: (row) => _openAction(row, _WorkspaceMode.use),
     favorite: (row) => _favorite(row, view),
     busy: busy,
+    mobile: widget.mobile,
     tools: _presetTools(view, busy),
   );
 
@@ -1743,9 +1883,45 @@ class _NativeCombatState extends State<NativeCombat> {
     if (intent == null) return null;
     final (mode, id) = intent;
     final busy = widget.busy || updating;
+    if (mode == _WorkspaceMode.health || mode == _WorkspaceMode.tactics) {
+      final health = mode == _WorkspaceMode.health;
+      return NativeCombatWorkspace(
+        key: ValueKey(intent),
+        mobile: widget.mobile,
+        title: health
+            ? l('生命与状态', 'Health & status')
+            : l('检定与战报', 'Checks & log'),
+        icon: health ? Icons.favorite_border : Icons.history,
+        close: _closeWorkspace,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (health) ...[
+              _health(view, updating: updating, adjustable: true),
+              NativeSavingThrowRibbon(
+                plan: jsonMap(view['savingThrows']),
+                command: widget.command,
+                busy: busy,
+                openAdvanced: _openSaves,
+                shortcutsEnabled: true,
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.hotel_outlined),
+                label: Text(l('短休 / 长休', 'Short / Long Rest')),
+                onPressed: busy ? null : _openRest,
+              ),
+            ] else ...[
+              _tacticalHeader(view, updating),
+              _tacticalContent(view, updating),
+            ],
+          ],
+        ),
+      );
+    }
     if (mode == _WorkspaceMode.rest) {
       return NativeCombatWorkspace(
         key: ValueKey(intent),
+        mobile: widget.mobile,
         title: l('休息与生命骰', 'Rest & hit dice'),
         icon: Icons.hotel_outlined,
         close: _closeWorkspace,
@@ -1755,6 +1931,7 @@ class _NativeCombatState extends State<NativeCombat> {
     if (mode == _WorkspaceMode.effects) {
       return NativeCombatWorkspace(
         key: ValueKey(intent),
+        mobile: widget.mobile,
         title: l('状态与进阶工具', 'Effects & combat tools'),
         icon: Icons.monitor_heart_outlined,
         close: _closeWorkspace,
@@ -1764,6 +1941,7 @@ class _NativeCombatState extends State<NativeCombat> {
     if (mode == _WorkspaceMode.saves) {
       return NativeCombatWorkspace(
         key: ValueKey(intent),
+        mobile: widget.mobile,
         title: l('高级豁免', 'Advanced save options'),
         icon: Icons.shield_outlined,
         close: _closeWorkspace,
@@ -1781,6 +1959,7 @@ class _NativeCombatState extends State<NativeCombat> {
       ).where((row) => row['id'] == id).firstOrNull;
       return NativeCombatWorkspace(
         key: ValueKey(intent),
+        mobile: widget.mobile,
         title: cast == null
             ? l('施法结算', 'Cast resolution')
             : l('${name(cast)} · 施法结算', '${name(cast)} · Resolve cast'),
@@ -1809,6 +1988,7 @@ class _NativeCombatState extends State<NativeCombat> {
     if (row == null) {
       return NativeCombatWorkspace(
         key: ValueKey(intent),
+        mobile: widget.mobile,
         title: l('行动与法术', 'Actions & spells'),
         icon: Icons.bolt_outlined,
         close: _closeWorkspace,
@@ -1821,6 +2001,7 @@ class _NativeCombatState extends State<NativeCombat> {
     final pinned = pins.contains(id);
     return NativeCombatWorkspace(
       key: ValueKey(id),
+      mobile: widget.mobile,
       title: name(row),
       icon: isSpell ? Icons.auto_awesome_outlined : Icons.menu_book_outlined,
       close: _closeWorkspace,
@@ -2633,6 +2814,7 @@ class _NativeCombatState extends State<NativeCombat> {
         preparations.isNotEmpty ||
         tracksRituals;
     final book = NativeSpellbook(
+      mobile: widget.mobile,
       spells: [
         for (final row in spells)
           {...row, 'castUnavailable': !actions.containsKey(row['id'])},
@@ -2801,18 +2983,19 @@ class _NativeCombatState extends State<NativeCombat> {
     });
   }
 
-  List<Widget> _presetTools(Json view, bool busy) {
+  List<CombatActionTool> _presetTools(Json view, bool busy) {
     final presets = records(view['presets']);
     return [
-      OutlinedButton.icon(
+      (
         onPressed: busy || presets.length >= 40 ? null : () => _editPreset(),
-        icon: const Icon(Icons.add, size: 15),
-        label: Text(l('新建预设', 'New preset')),
+        icon: Icons.add,
+        label: l('新建预设', 'New preset'),
       ),
       if (presets.isNotEmpty)
-        actionButton(
-          l('管理预设', 'Manage presets'),
-          busy ? null : () => _presets(view),
+        (
+          label: l('管理预设', 'Manage presets'),
+          icon: Icons.edit_outlined,
+          onPressed: busy ? null : () => _presets(view),
         ),
     ];
   }

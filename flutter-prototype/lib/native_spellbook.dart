@@ -29,10 +29,12 @@ class NativeSpellbook extends StatefulWidget {
     this.notice,
     this.openCasting,
     this.openPreparation,
+    this.mobile = false,
   });
 
   final List<Json> spells, resources;
   final bool busy;
+  final bool mobile;
   final void Function(Json, bool) adjust;
   final Widget Function(Json) detail;
   final Widget? management;
@@ -569,6 +571,9 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
         : '';
     final title = l('$prefix$level 环', '${prefix}L$level');
     final color = context.v4Color(pact ? violet : arcane);
+    final adjustmentStyle = widget.mobile
+        ? IconButton.styleFrom(minimumSize: const Size.square(48))
+        : null;
     return Container(
       key: ValueKey('spellbook-pool-${slot['id']}'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -582,7 +587,7 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(title),
-          if (total <= 20)
+          if (!widget.mobile && total <= 20)
             for (var index = 0; index < total; index++)
               Tooltip(
                 message: index < remaining
@@ -616,6 +621,7 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
           else ...[
             IconButton(
               tooltip: l('消耗 1 个法术位', 'Spend one slot'),
+              style: adjustmentStyle,
               icon: const Icon(Icons.remove),
               onPressed: widget.busy || remaining == 0
                   ? null
@@ -623,6 +629,7 @@ class _NativeSpellbookState extends State<NativeSpellbook> {
             ),
             IconButton(
               tooltip: l('返还 1 个法术位', 'Restore one slot'),
+              style: adjustmentStyle,
               icon: const Icon(Icons.add),
               onPressed: widget.busy || remaining == total
                   ? null

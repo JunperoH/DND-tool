@@ -157,6 +157,7 @@ class NativeList extends StatefulWidget {
     this.searchable = true,
     this.showSelectionFilter = true,
     this.scrollableDetail = false,
+    this.detailInDialog = false,
   });
   final String title;
   final List<Json> items;
@@ -168,7 +169,7 @@ class NativeList extends StatefulWidget {
   final String? Function(Json)? itemMeta, itemGroup;
   final VoidCallback? Function(Json)? toggleChoice;
   final Widget Function(Json)? detailAction;
-  final bool searchable, showSelectionFilter, scrollableDetail;
+  final bool searchable, showSelectionFilter, scrollableDetail, detailInDialog;
   @override
   State<NativeList> createState() => _NativeListState();
 }
@@ -177,6 +178,38 @@ class _NativeListState extends State<NativeList> {
   String? active;
   String search = '';
   bool onlySelected = false;
+
+  void _showDetail(Json item) {
+    final picked = widget.selectedOnly?.call(item) == true;
+    final toggle = widget.toggleChoice?.call(item);
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        title: Text(widget.itemBuilder(item)),
+        content: SizedBox(width: 440, child: widget.detail(item)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(dialog.l('关闭', 'Close')),
+          ),
+          if (toggle != null)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialog);
+                toggle();
+              },
+              child: Text(
+                picked
+                    ? dialog.l('取消选择', 'Deselect')
+                    : dialog.l('选择', 'Select'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +242,117 @@ class _NativeListState extends State<NativeList> {
                   .where((item) => widget.selectedOnly?.call(item) == true)
                   .firstOrNull) ??
         items.firstOrNull;
+    final list = V4Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PanelTitle(Icons.list_alt, widget.title),
+          const SizedBox(height: 12),
+          if (widget.searchable)
+            TextField(
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search, size: 18),
+                hintText: context.l('搜索', 'Search'),
+              ),
+              onChanged: (value) =>
+                  setState(() => search = value.trim().toLowerCase()),
+            ),
+          if (widget.showSelectionFilter && widget.selectedOnly != null)
+            FilterChip(
+              label: Text(context.l('仅已选', 'Selected only')),
+              selected: onlySelected,
+              onSelected: (value) => setState(() => onlySelected = value),
+            ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height:
+                (items.length * (widget.detailInDialog ? 52.0 : 47.0) +
+                        headings.length * 25)
+                    .clamp(52, 400),
+            child: items.isEmpty
+                ? Center(
+                    child: V4Text(
+                      context.l('没有匹配的条目', 'No matching entries'),
+                      color: muted,
+                    ),
+                  )
+                : ListView.builder(
+                    primary: false,
+                    itemCount: items.length,
+                    itemBuilder: (_, index) {
+                      final item = items[index];
+                      final selectedNow = widget.detailInDialog
+                          ? widget.selectedOnly?.call(item) == true
+                          : item['id'] == selected?['id'];
+                      final tile = Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: ListTile(
+                          dense: true,
+                          minTileHeight: widget.detailInDialog ? 48 : null,
+                          selected: selectedNow,
+                          selectedColor: context.v4Color(gold),
+                          selectedTileColor: context.v4Color(selection),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          tileColor: context.v4Color(recess),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                            side: BorderSide(
+                              color: context.v4Color(
+                                selectedNow ? frame : hairline,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            widget.itemBuilder(item),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: _itemTrailing(context, item),
+                          onTap: () {
+                            if (widget.detailInDialog) {
+                              _showDetail(item);
+                            } else {
+                              setState(() => active = item['id'] as String);
+                            }
+                            widget.onPick?.call(item);
+                          },
+                        ),
+                      );
+                      final group = headings[index];
+                      return group == null
+                          ? tile
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    9,
+                                    3,
+                                    9,
+                                    5,
+                                  ),
+                                  child: V4Text(
+                                    '$group (${counts[group]})',
+                                    color: muted,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                tile,
+                              ],
+                            );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+    if (widget.detailInDialog) return list;
     return TwoColumns(
       wideDetailHeight: widget.scrollableDetail
           ? (MediaQuery.sizeOf(context).height * .62).clamp(304.0, 608.0)
@@ -249,109 +393,7 @@ class _NativeListState extends State<NativeList> {
                       );
               },
             ),
-      left: V4Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PanelTitle(Icons.list_alt, widget.title),
-            const SizedBox(height: 12),
-            if (widget.searchable)
-              TextField(
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  hintText: context.l('搜索', 'Search'),
-                ),
-                onChanged: (value) =>
-                    setState(() => search = value.trim().toLowerCase()),
-              ),
-            if (widget.showSelectionFilter && widget.selectedOnly != null)
-              FilterChip(
-                label: Text(context.l('仅已选', 'Selected only')),
-                selected: onlySelected,
-                onSelected: (value) => setState(() => onlySelected = value),
-              ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: (items.length * 47.0 + headings.length * 25).clamp(
-                52,
-                400,
-              ),
-              child: items.isEmpty
-                  ? Center(
-                      child: V4Text(
-                        context.l('没有匹配的条目', 'No matching entries'),
-                        color: muted,
-                      ),
-                    )
-                  : ListView.builder(
-                      primary: false,
-                      itemCount: items.length,
-                      itemBuilder: (_, index) {
-                        final item = items[index];
-                        final selectedNow = item['id'] == selected?['id'];
-                        final tile = Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: ListTile(
-                            dense: true,
-                            selected: selectedNow,
-                            selectedColor: context.v4Color(gold),
-                            selectedTileColor: context.v4Color(selection),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            tileColor: context.v4Color(recess),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
-                              side: BorderSide(
-                                color: context.v4Color(
-                                  selectedNow ? frame : hairline,
-                                ),
-                              ),
-                            ),
-                            title: Text(
-                              widget.itemBuilder(item),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: _itemTrailing(context, item),
-                            onTap: () {
-                              setState(() => active = item['id'] as String);
-                              widget.onPick?.call(item);
-                            },
-                          ),
-                        );
-                        final group = headings[index];
-                        return group == null
-                            ? tile
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      9,
-                                      3,
-                                      9,
-                                      5,
-                                    ),
-                                    child: V4Text(
-                                      '$group (${counts[group]})',
-                                      color: muted,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  tile,
-                                ],
-                              );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
+      left: list,
       right: selected == null
           ? V4Panel(child: Text(context.l('请选择条目。', 'Select an entry.')))
           : widget.scrollableDetail
@@ -404,15 +446,19 @@ class _NativeListState extends State<NativeList> {
               onPressed: toggle == null
                   ? null
                   : () {
-                      setState(() => active = item['id'] as String);
+                      if (!widget.detailInDialog) {
+                        setState(() => active = item['id'] as String);
+                      }
                       toggle();
                     },
               color: context.v4Color(picked ? gold : brass),
               icon: Icon(picked ? Icons.check : Icons.add, size: 18),
               style: IconButton.styleFrom(
-                minimumSize: const Size(36, 36),
+                minimumSize: Size.square(widget.detailInDialog ? 48 : 36),
                 padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: widget.detailInDialog
+                    ? MaterialTapTargetSize.padded
+                    : MaterialTapTargetSize.shrinkWrap,
               ),
             ),
           ),

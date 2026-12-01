@@ -29,6 +29,7 @@ class NativeWizard extends StatefulWidget {
     this.character,
     this.advancing = false,
     this.initialStep,
+    this.mobile = false,
   });
   final RulesClient engine;
   final ValueChanged<Json> onSaved;
@@ -36,6 +37,7 @@ class NativeWizard extends StatefulWidget {
   final Json? character;
   final bool advancing;
   final int? initialStep;
+  final bool mobile;
   @override
   NativeWizardState createState() => NativeWizardState();
 }
@@ -469,8 +471,10 @@ class NativeWizardState extends State<NativeWizard> {
         children: [
           if (error != null) V4Panel(child: note(error!, color: danger)),
           content,
-          if (draft.isNotEmpty && step == steps.length - 1)
+          if (!widget.mobile && draft.isNotEmpty && step == steps.length - 1)
             _navigation(canProceed, issue),
+          if (widget.mobile && issue != null && draft.isNotEmpty)
+            Semantics(liveRegion: true, child: note(issue, color: brass)),
         ],
       );
       return Column(
@@ -486,16 +490,18 @@ class NativeWizardState extends State<NativeWizard> {
                   slivers: [
                     SliverToBoxAdapter(
                       child: _wizardInset(
-                        _wizardHeader(title),
+                        widget.mobile && constraints.maxWidth < 840
+                            ? _mobileWizardHeader(title, canProceed)
+                            : _wizardHeader(title),
                         top: 17,
                         bottom: 12,
                       ),
                     ),
-                    if (constraints.maxWidth >= 1024)
+                    if (constraints.maxWidth >= (widget.mobile ? 840 : 1024))
                       PinnedHeaderSliver(
                         child: _wizardInset(_stepTabs(canProceed)),
                       )
-                    else
+                    else if (!widget.mobile)
                       SliverToBoxAdapter(
                         child: _wizardInset(_stepPicker(canProceed)),
                       ),
@@ -507,11 +513,13 @@ class NativeWizardState extends State<NativeWizard> {
               ),
             ),
           ),
-          if (draft.isNotEmpty && step < steps.length - 1)
+          if (draft.isNotEmpty && (widget.mobile || step < steps.length - 1))
             Padding(
               key: const ValueKey('wizard-pinned-navigation'),
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
-              child: _workbenchWidth(_navigation(canProceed, issue)),
+              child: _workbenchWidth(
+                _navigation(canProceed, widget.mobile ? null : issue),
+              ),
             ),
         ],
       );
@@ -539,6 +547,76 @@ class NativeWizardState extends State<NativeWizard> {
       (index <= step || canProceed);
 
   String _stepName(int index) => l(steps[index].$1, steps[index].$2);
+
+  Widget _mobileWizardHeader(String title, bool canProceed) => V4Panel(
+    padding: const EdgeInsets.fromLTRB(8, 8, 12, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: editing
+                  ? l('返回角色卡', 'Back to character')
+                  : l('返回', 'Back'),
+              onPressed: saving ? null : leave,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(title, style: v4HeadingStyle(18), maxLines: 2),
+              ),
+            ),
+          ],
+        ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.list_alt_outlined),
+          onPressed: draft.isEmpty ? null : () => _showMobileSteps(canProceed),
+          label: Text('${step + 1}/${steps.length} · ${_stepName(step)}'),
+        ),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(value: (step + 1) / steps.length),
+        if (resumed || storedDraft || draftUnavailable || staleDraft)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _draftStatus(),
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _showMobileSteps(bool canProceed) async {
+    final index = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .8,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 12),
+          children: [
+            for (var i = 0; i < steps.length; i++)
+              ListTile(
+                selected: i == step,
+                enabled: _canOpenStep(i, canProceed),
+                leading: Icon(
+                  i < step
+                      ? Icons.check_circle_outline
+                      : i == step
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                ),
+                title: Text('${i + 1} · ${_stepName(i)}'),
+                onTap: () => Navigator.of(sheet).pop(i),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && index != null && index != step) _goto(index);
+  }
 
   Widget _stepPicker(bool canProceed) => V4Panel(
     key: const ValueKey('wizard-step-picker'),
@@ -2005,6 +2083,7 @@ class NativeWizardState extends State<NativeWizard> {
     String? Function(Json)? itemMeta,
     bool replaceSingle = false,
     bool busy = false,
+    bool detailInDialog = false,
   }) {
     final groupId = '${group['id']}';
     final picked = _picksFor(group);
@@ -2106,6 +2185,7 @@ class NativeWizardState extends State<NativeWizard> {
               toggleChoice: toggleFor,
               itemMeta: itemMeta,
               scrollableDetail: true,
+              detailInDialog: detailInDialog,
               detailAction: (row) {
                 final chosen = pickedIds.contains(row['id']);
                 return actionButton(
@@ -2985,6 +3065,7 @@ class NativeWizardState extends State<NativeWizard> {
                 group,
                 displayedOptions: choices,
                 busy: busy,
+                detailInDialog: widget.mobile,
                 replaceSingle: group['replaceableSpellGrant'] == true,
                 selectionBlocker: (row) => spellGroupBlocker(row, group),
                 itemMeta: (row) {
@@ -3018,6 +3099,7 @@ class NativeWizardState extends State<NativeWizard> {
                 known.contains(row['id']) || grants.contains(row['id']),
             toggleChoice: toggleFor,
             scrollableDetail: true,
+            detailInDialog: widget.mobile,
             detailAction: (row) {
               final picked = known.contains(row['id']);
               final granted = grants.contains(row['id']);
@@ -3119,47 +3201,55 @@ class NativeWizardState extends State<NativeWizard> {
     required String? blocked,
   }) => FutureBuilder(
     future: _loadSpellRule(row['id'] as String),
-    builder: (context, value) => ruleDetail(
-      value.hasData ? jsonMap(value.data) : row,
-      embedded: row['level'] != null || !value.hasData,
-      tags: [
-        if (row['level'] != null) Tag(ring(row['level']), color: arcane),
-        if (row['range'] != null) Tag('${row['range']}'),
-        if (row['school_id'] != null)
-          Tag(
-            l(
-              '${row['school_name_zh'] ?? row['school_id']}',
-              '${row['school_id']}',
-            ),
-          ),
-      ],
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (sourceBudgets.isNotEmpty && !granted) ...[
-            note(l('可选职业', 'Eligible classes')),
-            Wrap(
-              spacing: 6,
-              runSpacing: 5,
-              children: [
-                for (final source in sourceBudgets) Tag(source, color: brass),
-              ],
-            ),
-          ],
-          if (assigned != null)
-            note(l('当前计入 $assigned', 'Counts toward $assigned')),
-          if (picked && sourceBudgets.isEmpty)
-            note(
+    builder: (context, value) {
+      final spell = value.hasData ? {...row, ...jsonMap(value.data)} : row;
+      return ruleDetail(
+        spell,
+        embedded: true,
+        showEmptyDescription: value.connectionState == ConnectionState.done,
+        tags: [
+          if (spell['level'] != null) Tag(ring(spell['level']), color: arcane),
+          if (spell['school_id'] != null)
+            Tag(
               l(
-                '原选择已不符合当前职业或环位，仍可取消。',
-                'The previous selection no longer qualifies and can be removed.',
+                '${spell['school_name_zh'] ?? spell['school_id']}',
+                '${spell['school_name_en'] ?? spell['school_id']}',
               ),
-              color: danger,
             ),
-          if (blocked != null) note(blocked, color: brass),
+          if (spell['casting_time'] case final String time when widget.mobile)
+            Tag(time),
+          if (spell['range'] case final String range) Tag(range),
+          if (spell['duration'] case final String duration when widget.mobile)
+            Tag(duration),
         ],
-      ),
-    ),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (sourceBudgets.isNotEmpty && !granted) ...[
+              note(l('可选职业', 'Eligible classes')),
+              Wrap(
+                spacing: 6,
+                runSpacing: 5,
+                children: [
+                  for (final source in sourceBudgets) Tag(source, color: brass),
+                ],
+              ),
+            ],
+            if (assigned != null)
+              note(l('当前计入 $assigned', 'Counts toward $assigned')),
+            if (picked && sourceBudgets.isEmpty)
+              note(
+                l(
+                  '原选择已不符合当前职业或环位，仍可取消。',
+                  'The previous selection no longer qualifies and can be removed.',
+                ),
+                color: danger,
+              ),
+            if (blocked != null) note(blocked, color: brass),
+          ],
+        ),
+      );
+    },
   );
 
   Widget _equipment() {

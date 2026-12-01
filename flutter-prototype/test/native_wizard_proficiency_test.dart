@@ -1834,6 +1834,65 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Android previews a spell before the wizard applies a selection',
+    (tester) async {
+      final worker = _worker(tester, fixture)..selectionScenario = 'wizard';
+      tester.view.physicalSize = const Size(360, 840);
+      await _show(tester, worker, initialStep: 8, mobile: true);
+      final ordinary = find.byKey(const ValueKey('wizard-spells'));
+      final group = find.byKey(
+        const ValueKey('wizard-group-choice--race-trait--cantrip--0--1'),
+      );
+      final dialog = find.byType(AlertDialog);
+      final selected = find.byKey(const ValueKey('wizard-show-selected'));
+      await _tap(tester, selected);
+      await _tap(
+        tester,
+        find.descendant(
+          of: ordinary,
+          matching: find.widgetWithText(ListTile, '魔法飞弹'),
+        ),
+      );
+      expect(dialog, findsOneWidget);
+      expect(jsonList(worker.optionsDraft?['selectedSpells']), [
+        'magic-missile',
+      ]);
+      await _tap(
+        tester,
+        find.descendant(of: dialog, matching: find.text('关闭')),
+      );
+      expect(jsonList(worker.optionsDraft?['selectedSpells']), [
+        'magic-missile',
+      ]);
+
+      await _tap(tester, find.byKey(const ValueKey('wizard-show-all')));
+      final grant = find.descendant(
+        of: group,
+        matching: find.widgetWithText(ListTile, '光亮术'),
+      );
+      final list = _listScroll(group);
+      await tester.ensureVisible(list);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(grant, 170, scrollable: list);
+      await _tap(tester, grant);
+      expect(
+        find.descendant(of: dialog, matching: find.textContaining('你触碰')),
+        findsOneWidget,
+      );
+      await _tap(
+        tester,
+        find.descendant(
+          of: dialog,
+          matching: find.widgetWithText(FilledButton, '选择'),
+        ),
+      );
+      expect(dialog, findsNothing);
+      await _tap(tester, selected);
+      expect(find.text('显示 2 个已选法术'), findsOneWidget);
+    },
+  );
+
   testWidgets('advance searches selected class and granted spells together', (
     tester,
   ) async {
@@ -1917,6 +1976,7 @@ Future<void> _show(
   bool advancing = false,
   DesktopLanguage? language,
   int? initialStep,
+  bool mobile = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -1930,6 +1990,7 @@ Future<void> _show(
           character: character,
           advancing: advancing,
           initialStep: initialStep,
+          mobile: mobile,
           onSaved: onSaved ?? (_) {},
           onCancel: () {},
         ),

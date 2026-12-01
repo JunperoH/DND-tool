@@ -9,6 +9,7 @@ import 'character.dart';
 import 'desktop_language.dart';
 import 'desktop_preferences.dart';
 import 'native_combat.dart';
+import 'native_combat_workspace.dart';
 import 'native_features.dart';
 import 'native_home.dart';
 import 'native_initiative.dart';
@@ -27,9 +28,15 @@ import 'theme.dart';
 const _desktopVersion = String.fromEnvironment('DND_DESKTOP_VERSION');
 
 class NativeV4App extends StatefulWidget {
-  const NativeV4App({super.key, required this.engine, this.preferences});
+  const NativeV4App({
+    super.key,
+    required this.engine,
+    this.preferences,
+    this.mobile = false,
+  });
   final Future<RulesClient> engine;
   final DesktopPreferences? preferences;
+  final bool mobile;
   @override
   State<NativeV4App> createState() => _NativeV4AppState();
 }
@@ -105,6 +112,7 @@ class _NativeV4AppState extends State<NativeV4App> {
           engine: engine,
           catalog: catalog,
           preferences: widget.preferences,
+          mobile: widget.mobile,
           toggleTheme: _toggleTheme,
           toggleLanguage: _toggleLanguage,
         );
@@ -120,12 +128,14 @@ class _Workbench extends StatefulWidget {
     required this.engine,
     required this.catalog,
     required this.preferences,
+    required this.mobile,
     required this.toggleTheme,
     required this.toggleLanguage,
   });
   final RulesClient engine;
   final RulesCatalog catalog;
   final DesktopPreferences? preferences;
+  final bool mobile;
   final VoidCallback toggleTheme;
   final VoidCallback toggleLanguage;
   @override
@@ -141,6 +151,7 @@ class _WorkbenchState extends State<_Workbench> {
   bool advancing = false;
   int? wizardStep;
   var wizardKey = GlobalKey<NativeWizardState>();
+  var combatKey = GlobalKey<NativeCombatState>();
   _Page wizardReturn = _Page.roster;
   int tab = 0;
   int restRequest = 0;
@@ -220,6 +231,9 @@ class _WorkbenchState extends State<_Workbench> {
   void _open(Json value, {int initialTab = 0}) {
     if (!mounted) return;
     setState(() {
+      if (character?['id'] != value['id']) {
+        combatKey = GlobalKey<NativeCombatState>();
+      }
       character = value;
       tab = initialTab;
       restRequest = 0;
@@ -376,6 +390,10 @@ class _WorkbenchState extends State<_Workbench> {
 
   void _lookup() {
     if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (widget.mobile) {
+      _mobileLookup();
+      return;
+    }
     showDialog<void>(
       context: context,
       builder: (dialog) {
@@ -427,6 +445,72 @@ class _WorkbenchState extends State<_Workbench> {
     );
   }
 
+  void _mobileLookup() {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width < 600) {
+      showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: context.v4Color(panel),
+        builder: (sheet) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheet).bottom,
+          ),
+          child: FractionallySizedBox(
+            heightFactor: .90,
+            child: _mobileLookupPanel(sheet),
+          ),
+        ),
+      );
+    } else {
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: l('关闭速查', 'Close lookup'),
+        pageBuilder: (dialog, _, _) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(dialog).bottom,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SizedBox(
+                width: 420,
+                height: double.infinity,
+                child: _mobileLookupPanel(dialog),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _mobileLookupPanel(BuildContext dialog) => Material(
+    color: context.v4Color(panel),
+    child: Column(
+      children: [
+        ListTile(
+          title: Text(l('规则速查', 'Rules lookup'), style: v4HeadingStyle(18)),
+          trailing: IconButton(
+            tooltip: l('关闭速查', 'Close lookup'),
+            onPressed: () => Navigator.of(dialog).pop(),
+            icon: const Icon(Icons.close),
+          ),
+        ),
+        Expanded(
+          child: NativeReference(
+            engine: widget.engine,
+            quick: true,
+            autofocus: false,
+          ),
+        ),
+      ],
+    ),
+  );
+
   KeyEventResult _lookupShortcut(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent ||
         page != _Page.sheet ||
@@ -476,48 +560,223 @@ class _WorkbenchState extends State<_Workbench> {
     child: Focus(
       autofocus: true,
       onKeyEvent: _lookupShortcut,
-      child: Scaffold(
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              final compact = bounds.maxWidth < 768;
-              final showNavigation = page != _Page.sheet;
-              return Column(
-                children: [
-                  if (showNavigation) _topBar(compact),
-                  Expanded(
-                    child: Stack(
+      child: widget.mobile
+          ? _mobileShell()
+          : Scaffold(
+              body: SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    final compact = bounds.maxWidth < 768;
+                    final showNavigation = page != _Page.sheet;
+                    return Column(
                       children: [
-                        const Positioned.fill(child: V4WorkbenchBackdrop()),
-                        Positioned.fill(
-                          key: const ValueKey('workbench-content'),
-                          child: _currentPage(),
+                        if (showNavigation) _topBar(compact),
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              const Positioned.fill(
+                                child: V4WorkbenchBackdrop(),
+                              ),
+                              Positioned.fill(
+                                key: const ValueKey('workbench-content'),
+                                child: _currentPage(),
+                              ),
+                            ],
+                          ),
                         ),
+                        if (showNavigation && compact)
+                          DecoratedBox(
+                            key: const ValueKey('workbench-bottom-navigation'),
+                            decoration: BoxDecoration(
+                              color: context.v4Color(recess),
+                              border: Border(
+                                top: BorderSide(
+                                  color: context.v4Color(hairline),
+                                ),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
+                              child: _primaryNavigation(stacked: true),
+                            ),
+                          ),
                       ],
-                    ),
+                    );
+                  },
+                ),
+              ),
+            ),
+    ),
+  );
+
+  Widget _mobileShell() => PopScope(
+    canPop: page == _Page.home && !busy,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop || busy) return;
+      if (page == _Page.sheet &&
+          combatKey.currentState?.dismissMobileOverlay() == true)
+        return;
+      switch (page) {
+        case _Page.wizard:
+          _navigate(() => _goto(wizardReturn));
+        case _Page.sheet:
+          _goto(_Page.roster);
+        case _Page.roster:
+        case _Page.reference:
+          _goto(_Page.home);
+        case _Page.home:
+          break;
+      }
+    },
+    child: Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+            final wizard = page == _Page.wizard;
+            final sheet = page == _Page.sheet;
+            final lowHeight = bounds.maxHeight < 480;
+            final rail =
+                bounds.maxWidth >= 600 ||
+                (bounds.maxWidth >= 480 && lowHeight && !keyboard);
+            final destinations = sheet
+                ? [
+                    (1, l('档案', 'Profile'), Icons.person_outline),
+                    (0, l('战斗', 'Combat'), Icons.bolt_outlined),
+                    (2, l('法术', 'Spells'), Icons.auto_awesome_outlined),
+                    (3, l('背包', 'Pack'), Icons.backpack_outlined),
+                    (4, l('特性', 'Features'), Icons.fact_check_outlined),
+                  ]
+                : [
+                    (0, l('首页', 'Home'), Icons.explore_outlined),
+                    (1, l('角色', 'Characters'), Icons.article_outlined),
+                    (2, l('速查', 'Rules'), Icons.menu_book_outlined),
+                  ];
+            final selected = sheet
+                ? destinations.indexWhere(
+                    (destination) => destination.$1 == tab,
+                  )
+                : switch (page) {
+                    _Page.roster => 1,
+                    _Page.reference => 2,
+                    _ => 0,
+                  };
+            final ValueChanged<int>? select = busy
+                ? null
+                : sheet
+                ? (index) => _selectTab(destinations[index].$1)
+                : (index) {
+                    _showPage(
+                      [_Page.home, _Page.roster, _Page.reference][index],
+                    );
+                  };
+            return Row(
+              children: [
+                if (rail && !wizard)
+                  NavigationRail(
+                    key: const ValueKey('android-navigation-rail'),
+                    backgroundColor: context.v4Color(recess),
+                    selectedIndex: selected,
+                    onDestinationSelected: select,
+                    scrollable: true,
+                    minWidth: 72,
+                    groupAlignment: -1,
+                    labelType: lowHeight
+                        ? NavigationRailLabelType.selected
+                        : NavigationRailLabelType.all,
+                    destinations: [
+                      for (final (_, label, icon) in destinations)
+                        NavigationRailDestination(
+                          icon: Tooltip(message: label, child: Icon(icon)),
+                          label: Text(label, maxLines: 1),
+                        ),
+                    ],
                   ),
-                  if (showNavigation && compact)
-                    DecoratedBox(
-                      key: const ValueKey('workbench-bottom-navigation'),
-                      decoration: BoxDecoration(
-                        color: context.v4Color(recess),
-                        border: Border(
-                          top: BorderSide(color: context.v4Color(hairline)),
+                Expanded(
+                  key: const ValueKey('android-workbench'),
+                  child: Column(
+                    children: [
+                      if (!wizard && !sheet) _mobileTopBar(),
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            const V4WorkbenchBackdrop(),
+                            _currentPage(),
+                          ],
                         ),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
-                        child: _primaryNavigation(stacked: true),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
+                      if (!rail && !wizard && !keyboard)
+                        NavigationBar(
+                          key: const ValueKey('android-bottom-navigation'),
+                          height: 64,
+                          backgroundColor: context.v4Color(recess),
+                          selectedIndex: selected,
+                          onDestinationSelected: select,
+                          labelBehavior:
+                              MediaQuery.textScalerOf(context).scale(12) > 16
+                              ? NavigationDestinationLabelBehavior
+                                    .onlyShowSelected
+                              : NavigationDestinationLabelBehavior.alwaysShow,
+                          destinations: [
+                            for (final (_, label, icon) in destinations)
+                              NavigationDestination(
+                                icon: Icon(icon),
+                                label: label,
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     ),
   );
+
+  Widget _mobileTopBar() => Material(
+    color: context.v4Color(recess),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Expanded(child: _brand()),
+          IconButton(
+            tooltip: l('创建角色', 'Create character'),
+            onPressed: busy ? null : _createFromNavigation,
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+          ),
+          IconButton(
+            tooltip: l('导入存档', 'Import save'),
+            onPressed: busy ? null : () => _navigate(_import),
+            icon: const Icon(Icons.file_upload_outlined),
+          ),
+          PopupMenuButton<String>(
+            tooltip: l('显示设置', 'Display settings'),
+            onSelected: _mobilePreference,
+            itemBuilder: (_) => _mobilePreferenceItems(),
+            icon: const Icon(Icons.more_vert),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  List<PopupMenuEntry<String>> _mobilePreferenceItems() => [
+    PopupMenuItem(value: 'theme', child: Text(l('切换深浅主题', 'Switch theme'))),
+    PopupMenuItem(
+      value: 'language',
+      child: Text(l('Switch to English', '切换为中文')),
+    ),
+  ];
+
+  void _mobilePreference(String action) {
+    if (action == 'theme') widget.toggleTheme();
+    if (action == 'language') widget.toggleLanguage();
+  }
 
   Widget _topBar(bool compact) => DecoratedBox(
     key: const ValueKey('workbench-topbar'),
@@ -693,50 +952,64 @@ class _WorkbenchState extends State<_Workbench> {
     );
   }
 
-  Widget _pageScroll(Widget content, {Widget? header}) => Scrollbar(
-    controller: scroll,
-    child: CustomScrollView(
-      key: const ValueKey('workbench-page-scroll'),
-      controller: scroll,
-      slivers: [
-        if (header != null) PinnedHeaderSliver(child: header),
-        SliverPadding(
-          padding: header == null
-              ? EdgeInsets.symmetric(
-                  horizontal: MediaQuery.sizeOf(context).width < 640 ? 16 : 24,
-                  vertical: 24,
-                )
-              : EdgeInsets.symmetric(
-                  horizontal: (MediaQuery.sizeOf(context).width * .02).clamp(
-                    10.4,
-                    24.0,
-                  ),
-                ).copyWith(top: 14, bottom: 72),
-          sliver: SliverToBoxAdapter(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: header == null ? 1370 : 1424,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (busy) const LinearProgressIndicator(minHeight: 2),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: V4Panel(child: note(error!, color: danger)),
-                      ),
-                    content,
-                  ],
-                ),
+  Widget _pageScroll(Widget content, {Widget? header}) {
+    final screen = MediaQuery.sizeOf(context);
+    final mobileSheet = widget.mobile && header != null;
+    final padding = header == null
+        ? EdgeInsets.symmetric(
+            horizontal: screen.width < 640 ? 16 : 24,
+            vertical: 24,
+          )
+        : EdgeInsets.symmetric(
+            horizontal: (screen.width * .02).clamp(10.4, 24.0),
+          ).copyWith(
+            top: mobileSheet && screen.height < 480 ? 4 : 14,
+            bottom: mobileSheet ? 14 : 72,
+          );
+    final body = Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: header == null ? 1370 : 1424),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (busy) const LinearProgressIndicator(minHeight: 2),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: V4Panel(child: note(error!, color: danger)),
               ),
-            ),
-          ),
+            content,
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+    return Scrollbar(
+      controller: scroll,
+      child: CustomScrollView(
+        key: const ValueKey('workbench-page-scroll'),
+        controller: scroll,
+        slivers: [
+          if (header != null) PinnedHeaderSliver(child: header),
+          SliverPadding(
+            padding: padding,
+            sliver: mobileSheet
+                ? SliverLayoutBuilder(
+                    builder: (context, constraints) => SliverToBoxAdapter(
+                      child: CombatViewport(
+                        height:
+                            constraints.viewportMainAxisExtent -
+                            constraints.precedingScrollExtent -
+                            padding.bottom,
+                        child: body,
+                      ),
+                    ),
+                  )
+                : SliverToBoxAdapter(child: body),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _currentPage() => switch (page) {
     _Page.home => _pageScroll(
@@ -756,6 +1029,7 @@ class _WorkbenchState extends State<_Workbench> {
     _Page.wizard => NativeWizard(
       key: wizardKey,
       engine: widget.engine,
+      mobile: widget.mobile,
       character: character,
       advancing: advancing,
       initialStep: wizardStep,
@@ -1018,20 +1292,21 @@ class _WorkbenchState extends State<_Workbench> {
       onTab: _selectTab,
       back: busy ? null : () => _goto(_Page.roster),
       overview: overview,
+      mobile: widget.mobile,
       utilities: ({required compact, required showShortcut}) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!compact)
+          if (!compact && !widget.mobile)
             IconButton(
               onPressed: busy ? null : () => _goto(_Page.home),
               tooltip: l('首页', 'Home'),
               icon: const Icon(Icons.home_outlined, size: 19),
             ),
-          if (compact)
+          if (compact || widget.mobile)
             IconButton(
               key: const ValueKey('sheet-rule-lookup'),
               onPressed: busy ? null : _lookup,
-              style: _sheetIconStyle,
+              style: widget.mobile ? null : _sheetIconStyle,
               tooltip: l('规则速查（快捷键 /）', 'Rules lookup (press /)'),
               icon: const V4Icon(
                 Icons.menu_book_outlined,
@@ -1081,11 +1356,13 @@ class _WorkbenchState extends State<_Workbench> {
                 ),
               ),
             ),
-          _themeButton(compact: compact),
-          _languageButton(compact: compact),
+          if (!widget.mobile) ...[
+            _themeButton(compact: compact),
+            _languageButton(compact: compact),
+          ],
           PopupMenuButton<String>(
             enabled: !busy,
-            style: compact ? _sheetIconStyle : null,
+            style: compact && !widget.mobile ? _sheetIconStyle : null,
             tooltip: l('角色管理菜单', 'Manage character'),
             icon: const Icon(Icons.more_horiz, size: 20),
             itemBuilder: (_) => [
@@ -1114,6 +1391,10 @@ class _WorkbenchState extends State<_Workbench> {
                 value: 'export',
                 child: Text(l('导出存档', 'Export save')),
               ),
+              if (widget.mobile) ...[
+                const PopupMenuDivider(),
+                ..._mobilePreferenceItems(),
+              ],
               const PopupMenuDivider(),
               PopupMenuItem(
                 value: 'delete',
@@ -1137,6 +1418,9 @@ class _WorkbenchState extends State<_Workbench> {
                   _export();
                 case 'delete':
                   _remove(row);
+                case 'theme':
+                case 'language':
+                  _mobilePreference(action);
               }
             },
           ),
@@ -1156,7 +1440,8 @@ class _WorkbenchState extends State<_Workbench> {
   Widget _characterSheet(Json row) {
     final model = _profile(row);
     return NativeCombat(
-      key: ValueKey(row['id']),
+      key: widget.mobile ? combatKey : ValueKey(row['id']),
+      mobile: widget.mobile,
       engine: widget.engine,
       character: row,
       action: _action,

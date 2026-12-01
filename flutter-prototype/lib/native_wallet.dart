@@ -96,9 +96,13 @@ class _NativeWalletState extends State<NativeWallet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 6,
             children: [
-              Expanded(
+              IntrinsicWidth(
                 child: PanelTitle(
                   Icons.monetization_on_outlined,
                   l('货币', 'Currency'),

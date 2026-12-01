@@ -4,6 +4,10 @@ import { randomUUID } from 'node:crypto';
 
 /** One writer for a character file, including servers launched on different ports. */
 export function acquireCharacterFile(path: string): () => void {
+  // The Android worker holds an OS lock for its lifetime, including app death.
+  if (process.platform === 'android' && process.env.DND_ANDROID_CHARACTER_LOCK === 'flock') {
+    return () => {};
+  }
   const canonical = join(realpathSync(dirname(path)), basename(path));
   const lock = `${canonical}.lock`;
   const token = randomUUID();

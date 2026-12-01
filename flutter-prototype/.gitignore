@@ -1,4 +1,5 @@
 /.dart_tool/
+/.android-signing/
 /build/
 /windows/flutter/ephemeral/
 /assets/catalog.json

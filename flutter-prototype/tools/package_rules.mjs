@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const app = join(root, 'app');
 const output = resolve(process.argv[2]);
+const android = process.argv[3] === '--android';
 const node = resolve(process.env.DND_PACKAGING_NODE ??
   'E:/Claudework/.shared-tools/nodejs/22.12.0/node-v22.12.0-win-x64/node.exe');
 const fromApp = createRequire(join(app, 'package.json'));
@@ -22,8 +23,10 @@ const { metafile } = await build({
   banner: { js: "const desktopEntryUrl = require('node:url').pathToFileURL(__filename).href;" },
 });
 await Promise.all([
-  copyFile(node, join(output, 'node.exe')),
-  copyFile(join(dirname(node), 'LICENSE'), join(licenses, 'Node.js.txt')),
+  ...(android ? [] : [
+    copyFile(node, join(output, 'node.exe')),
+    copyFile(join(dirname(node), 'LICENSE'), join(licenses, 'Node.js.txt')),
+  ]),
   copyFile(join(root, 'data', 'generated', 'dnd5e.db'), join(output, 'dnd5e.db')),
   copyFile(join(app, 'schema', 'characters_schema.sql'), join(schema, 'characters_schema.sql')),
   copyFile(join(dirname(fromApp.resolve('sql.js')), 'sql-wasm.wasm'), join(server, 'sql-wasm.wasm')),

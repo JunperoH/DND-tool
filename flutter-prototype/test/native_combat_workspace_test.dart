@@ -30,6 +30,7 @@ Future<_WorkspaceWorker> show(
   WidgetTester tester,
   double width, {
   bool longList = false,
+  bool mobile = false,
   bool longDock = false,
   bool retainedShape = false,
   bool legacyArmor = false,
@@ -84,6 +85,7 @@ Future<_WorkspaceWorker> show(
             builder: (context, refresh) {
               Widget combat(bool battleVisible) => NativeCombat(
                 engine: worker,
+                mobile: mobile,
                 character: character,
                 action: (command) async {
                   worker.cast = command;
@@ -134,6 +136,41 @@ Future<_WorkspaceWorker> show(
 }
 
 void main() {
+  testWidgets('Android landscape keeps the focused cast field above the IME', (
+    tester,
+  ) async {
+    await show(tester, 800, height: 360, markingSpell: true, mobile: true);
+    await tap(tester, key('use-spell:hex'));
+    final target = inside(pane, find.widgetWithText(TextFormField, '标记目标'));
+    await tester.enterText(target, '山丘巨人');
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pane).bottom, lessThanOrEqualTo(160));
+    expect(target.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(target).dy, lessThan(160));
+    expect(find.text('山丘巨人'), findsOneWidget);
+
+    tester.view.padding = const FakeViewPadding(top: 38);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 304);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(
+      find.descendant(of: target, matching: find.byType(EditableText)),
+    );
+    final render = editable.renderEditable;
+    final caret = render.getLocalRectForCaret(
+      editable.widget.controller.selection.extent,
+    );
+    final line = render.localToGlobal(caret.center).dy;
+    expect(line, inInclusiveRange(38.0, 56.0));
+
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.text('山丘巨人'), findsOneWidget);
+  });
+
   final shapePath = Platform.environment['DND_FLUTTER_SHAPE_ACTION_FIXTURE'];
   testWidgets(
     'V4 finds the current Wild Shape in both languages and each eligible action category',

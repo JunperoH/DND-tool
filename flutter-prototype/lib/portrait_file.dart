@@ -20,6 +20,13 @@ Future<String> readPortrait(
   } finally {
     await file.close();
   }
+  return readPortraitBytes(bytes, language: language);
+}
+
+Future<String> readPortraitBytes(
+  Uint8List bytes, {
+  DesktopLanguage language = DesktopLanguage.chinese,
+}) async {
   if (bytes.length > _fileLimit)
     throw FormatException(
       language.text(

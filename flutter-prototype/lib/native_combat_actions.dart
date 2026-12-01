@@ -68,6 +68,12 @@ bool canOpenCombatAction(Json row) =>
     row['classAbility'] != null ||
     jsonMap(row['preset']).isNotEmpty;
 
+typedef CombatActionTool = ({
+  String label,
+  IconData icon,
+  VoidCallback? onPressed,
+});
+
 class NativeCombatActions extends StatefulWidget {
   const NativeCombatActions({
     super.key,
@@ -79,6 +85,7 @@ class NativeCombatActions extends StatefulWidget {
     required this.use,
     required this.favorite,
     required this.busy,
+    this.mobile = false,
     this.tools = const [],
   });
 
@@ -87,8 +94,8 @@ class NativeCombatActions extends StatefulWidget {
   final Map<String, String> slots;
   final void Function(String, String) setSlot;
   final ValueChanged<Json> inspect, use, favorite;
-  final bool busy;
-  final List<Widget> tools;
+  final bool busy, mobile;
+  final List<CombatActionTool> tools;
 
   @override
   State<NativeCombatActions> createState() => _NativeCombatActionsState();
@@ -100,9 +107,12 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
   String filter = defaultFilter;
   String searchFilter = 'all';
   final search = TextEditingController();
+  final searchFocus = FocusNode();
+  bool searchOpen = false;
 
   @override
   void dispose() {
+    searchFocus.dispose();
     search.dispose();
     super.dispose();
   }
@@ -115,6 +125,17 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
   void _clearSearch() {
     search.clear();
     _search('');
+  }
+
+  void _toggleSearch() {
+    if (searchOpen || query.isNotEmpty) {
+      searchFocus.unfocus();
+      _clearSearch();
+      setState(() => searchOpen = false);
+    } else {
+      setState(() => searchOpen = true);
+      searchFocus.requestFocus();
+    }
   }
 
   @override
@@ -225,78 +246,98 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
             .toList();
       }
     }
-    return V4Panel(
-      padding: const EdgeInsets.all(13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _toolbar(context),
-          const Divider(height: 13),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Wrap(
-              spacing: 5,
-              runSpacing: 5,
-              children: [
-                for (final entry in _filters.entries)
-                  ChoiceChip(
-                    key: ValueKey('combat-filter-${entry.key}'),
-                    label: Text(
-                      '${l(entry.value.$1, entry.value.$2)} ${entry.key == 'suggested' ? suggestions.length : results.where((row) => matchesFilter(row, entry.key)).length}',
-                    ),
-                    selected: entry.key == active,
-                    onSelected: (_) => setState(() {
-                      if (searching) {
-                        searchFilter = entry.key;
-                      } else {
-                        filter = entry.key;
-                      }
-                    }),
-                  ),
-              ],
-            ),
-          ),
-          if (shown.isEmpty) _emptyState(context, searching, active),
-          for (final group in groups.entries)
-            if (group.value.isNotEmpty) ...[
-              if (group.key.isNotEmpty)
+    final filters = {
+      for (final entry in _filters.entries)
+        entry.key:
+            '${l(entry.value.$1, entry.value.$2)} ${entry.key == 'suggested' ? suggestions.length : results.where((row) => matchesFilter(row, entry.key)).length}',
+    };
+    void selectFilter(String value) => setState(() {
+      if (searching) {
+        searchFilter = value;
+      } else {
+        filter = value;
+      }
+    });
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final compact =
+            widget.mobile &&
+            (bounds.maxWidth < 560 || MediaQuery.sizeOf(context).height < 480);
+        return V4Panel(
+          padding: compact
+              ? const EdgeInsets.fromLTRB(10, 4, 10, 10)
+              : const EdgeInsets.all(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _toolbar(
+                context,
+                compact: compact,
+                filters: filters,
+                active: active,
+                selectFilter: selectFilter,
+              ),
+              Divider(height: compact ? 7 : 13),
+              if (!compact)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 6, 2, 4),
-                  child: Row(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
                     children: [
-                      V4Icon(
-                        Icons.circle,
-                        size: 6,
-                        color: _actionAccent(group.value.first),
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: V4Text(
-                          language.isEnglish
-                              ? group.key.toUpperCase()
-                              : group.key,
-                          color: muted,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: .6,
-                          ),
+                      for (final entry in filters.entries)
+                        ChoiceChip(
+                          key: ValueKey('combat-filter-${entry.key}'),
+                          label: Text(entry.value),
+                          selected: entry.key == active,
+                          onSelected: (_) => selectFilter(entry.key),
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      V4Text(
-                        '(${group.value.length})',
-                        color: muted,
-                        style: v4NumericStyle(11),
-                      ),
                     ],
                   ),
                 ),
-              for (final row in group.value)
-                _card(context, row, favorites.contains(row['id'])),
+              if (shown.isEmpty) _emptyState(context, searching, active),
+              for (final group in groups.entries)
+                if (group.value.isNotEmpty) ...[
+                  if (group.key.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 6, 2, 4),
+                      child: Row(
+                        children: [
+                          V4Icon(
+                            Icons.circle,
+                            size: 6,
+                            color: _actionAccent(group.value.first),
+                          ),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: V4Text(
+                              language.isEnglish
+                                  ? group.key.toUpperCase()
+                                  : group.key,
+                              color: muted,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: .6,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          V4Text(
+                            '(${group.value.length})',
+                            color: muted,
+                            style: v4NumericStyle(11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  for (final row in group.value)
+                    _card(context, row, favorites.contains(row['id'])),
+                ],
             ],
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -330,7 +371,13 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     );
   }
 
-  Widget _toolbar(BuildContext context) {
+  Widget _toolbar(
+    BuildContext context, {
+    required bool compact,
+    required Map<String, String> filters,
+    required String active,
+    required ValueChanged<String> selectFilter,
+  }) {
     final l = context.l;
     final title = PanelTitle(
       Icons.bolt_outlined,
@@ -338,6 +385,7 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
     );
     final input = TextField(
       controller: search,
+      focusNode: searchFocus,
       decoration: InputDecoration(
         prefixIcon: const Icon(Icons.search, size: 17),
         hintText: l(
@@ -354,7 +402,80 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
       ),
       onChanged: _search,
     );
-    final tools = Wrap(spacing: 6, runSpacing: 6, children: widget.tools);
+    if (compact) {
+      final showSearch = searchOpen || query.isNotEmpty;
+      final touchStyle = IconButton.styleFrom(
+        minimumSize: const Size.square(48),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          Row(
+            children: [
+              Expanded(child: title),
+              IconButton(
+                style: touchStyle,
+                tooltip: showSearch
+                    ? l('关闭搜索', 'Close search')
+                    : l('搜索行动与法术', 'Search actions & spells'),
+                icon: Icon(showSearch ? Icons.close : Icons.search),
+                onPressed: _toggleSearch,
+              ),
+              PopupMenuButton<String>(
+                style: touchStyle,
+                tooltip: l(
+                  '筛选行动 · ${filters[active]}',
+                  'Filter actions · ${filters[active]}',
+                ),
+                icon: Icon(
+                  Icons.filter_list,
+                  color: active == defaultFilter ? null : context.v4Color(gold),
+                ),
+                initialValue: active,
+                onSelected: selectFilter,
+                itemBuilder: (context) => [
+                  for (final entry in filters.entries)
+                    CheckedPopupMenuItem(
+                      key: ValueKey('combat-filter-${entry.key}'),
+                      value: entry.key,
+                      checked: entry.key == active,
+                      child: Text(entry.value),
+                    ),
+                ],
+              ),
+              if (widget.tools.isNotEmpty)
+                PopupMenuButton<int>(
+                  style: touchStyle,
+                  tooltip: l('行动预设', 'Action presets'),
+                  onSelected: (index) => widget.tools[index].onPressed?.call(),
+                  itemBuilder: (context) => [
+                    for (final (index, tool) in widget.tools.indexed)
+                      PopupMenuItem(
+                        value: index,
+                        enabled: tool.onPressed != null,
+                        child: Text(tool.label),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          if (showSearch) input,
+        ],
+      );
+    }
+    final tools = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final tool in widget.tools)
+          OutlinedButton.icon(
+            onPressed: tool.onPressed,
+            icon: Icon(tool.icon, size: 15),
+            label: Text(tool.label),
+          ),
+      ],
+    );
     final english = context.language.isEnglish;
     final scaler = MediaQuery.textScalerOf(context);
     final titleWidth = scaler.scale(english ? 169 : 142);
@@ -559,8 +680,8 @@ class _NativeCombatActionsState extends State<NativeCombatActions> {
                 ? l('取消收藏 $name', 'Unfavorite $name')
                 : l('收藏 $name', 'Favorite $name'),
             style: IconButton.styleFrom(
-              fixedSize: const Size.square(34),
-              minimumSize: const Size.square(34),
+              fixedSize: Size.square(widget.mobile ? 48 : 34),
+              minimumSize: Size.square(widget.mobile ? 48 : 34),
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),

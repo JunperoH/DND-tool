@@ -30,3 +30,17 @@ Flutter 负责窗口和控件。随包附带的规则进程通过标准输入输
 Flutter 编译 Dart 和资源，Zig 编译 Win32 窗口入口，Go 将 Flutter、现有 V4 规则模块和规则数据库打进单文件便携包。构建使用机器上已有的 x64 Visual C++ 可再发行库。便携包优先解包到系统临时目录。系统临时目录不可用时，解包到 EXE 旁 `Data-Flutter` 中独立的临时目录，程序关闭后清理。
 
 Windows 文件版本、产品版本与窗口标题由 `pubspec.yaml` 的应用版本生成。便携启动器和窗口进程都使用 `windows/app.ico` 的多尺寸图标。
+
+## Android 手机和平板
+
+APK 支持 Android 7.0 及以上的 arm64 设备和 x86_64 模拟器。手机使用底部导航，平板使用侧栏。角色页导航顺序为档案、战斗、法术、背包和特性。点击生命摘要可调整 HP，资源与专注位于行动区上方，可展开或折叠。检定与战报在宽屏使用右侧栏，在窄屏通过战斗页顶栏打开。存档导入、导出及头像选择通过 Android 系统文件选择器完成。
+
+Android 使用与 Windows 版共用的规则服务，通过标准输入输出离线运行。角色库、偏好和向导草稿保存在 Android 应用私有目录，存档可以通过 `.dnd5e.json` 跨平台交换。
+
+在 Windows 上重新构建需 Flutter 3.41.9、JDK 17、Android SDK 36、NDK 29.0.14206865、Node.js 和 Python 3。`app` 需要已有的 pnpm 依赖。构建脚本校验运行时和许可文件的 SHA-256，并输出本地签名的安装包到 `release`。
+
+```powershell
+& .\flutter-prototype\tools\build-android.ps1
+```
+
+如已有 Node.js Mobile 24.22.1-0 的 Android lite 归档，可用 `-NodeArchive` 指定文件路径。脚本使用 `.android-signing` 中的本地调试密钥签署 release 构建，可以直接安装试用。

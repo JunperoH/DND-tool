@@ -8,9 +8,15 @@ import 'rules_client.dart';
 import 'theme.dart';
 
 class NativeReference extends StatefulWidget {
-  const NativeReference({super.key, required this.engine, this.quick = false});
+  const NativeReference({
+    super.key,
+    required this.engine,
+    this.quick = false,
+    this.autofocus = true,
+  });
   final RulesClient engine;
   final bool quick;
+  final bool autofocus;
   @override
   State<NativeReference> createState() => _NativeReferenceState();
 }
@@ -128,7 +134,7 @@ class _NativeReferenceState extends State<NativeReference> {
           const SizedBox(height: 10),
         ],
         TextField(
-          autofocus: widget.quick,
+          autofocus: widget.quick && widget.autofocus,
           controller: search,
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search, size: 18),

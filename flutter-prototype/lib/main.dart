@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'android_platform.dart';
 import 'native_app.dart';
 import 'rules_client.dart';
 import 'native_smoke.dart';
@@ -18,10 +19,25 @@ Future<void> main(List<String> args) async {
       exit(1);
     }
   }
+  String? dataDirectory;
+  late final Future<RulesClient> engine;
+  try {
+    dataDirectory = Platform.isAndroid
+        ? await androidPlatform.invokeMethod<String>('dataDirectory')
+        : RulesClient.defaultDataDirectory;
+    if (dataDirectory == null)
+      throw StateError('Android data directory unavailable');
+    engine = RulesClient.start(dataDirectory: dataDirectory);
+  } catch (error, stack) {
+    engine = Future.error(error, stack);
+  }
   runApp(
     NativeV4App(
-      engine: RulesClient.start(),
-      preferences: DesktopPreferences(RulesClient.defaultDataDirectory),
+      engine: engine,
+      mobile: Platform.isAndroid,
+      preferences: dataDirectory == null
+          ? null
+          : DesktopPreferences(dataDirectory),
     ),
   );
 }

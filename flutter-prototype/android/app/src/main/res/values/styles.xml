@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">D&amp;D 5e 角色管理器</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#171511</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

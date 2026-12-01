@@ -16,6 +16,7 @@ class NativeSheetHeader extends StatelessWidget {
     required this.back,
     required this.utilities,
     required this.overview,
+    this.mobile = false,
   });
 
   final Character character;
@@ -27,6 +28,7 @@ class NativeSheetHeader extends StatelessWidget {
   final Widget Function({required bool compact, required bool showShortcut})
   utilities;
   final Widget overview;
+  final bool mobile;
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +166,7 @@ class NativeSheetHeader extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, size) {
                   final width = size.maxWidth + 30;
-                  final inline = width >= 1024;
+                  final inline = !mobile && width >= 1024;
                   final actions = utilities(
                     compact: width < 640,
                     showShortcut: width >= 1280,
@@ -207,7 +209,7 @@ class NativeSheetHeader extends StatelessWidget {
                           actions,
                         ],
                       ),
-                      if (!inline)
+                      if (!inline && !mobile)
                         DecoratedBox(
                           decoration: BoxDecoration(
                             border: Border(

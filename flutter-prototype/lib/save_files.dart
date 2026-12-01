@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'android_platform.dart';
 import 'character.dart';
 import 'desktop_language.dart';
 import 'portrait_file.dart';
@@ -15,6 +16,10 @@ class SaveFiles {
   );
 
   Future<Character?> open() async {
+    if (Platform.isAndroid) {
+      final bytes = await androidPlatform.invokeMethod<Uint8List>('open');
+      return bytes == null ? null : Character.parse(utf8.decode(bytes));
+    }
     final path = await _pick('open');
     if (path == null) return null;
     return Character.parse(await File(path).readAsString());
@@ -24,6 +29,12 @@ class SaveFiles {
     final name = character.name
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
         .trim();
+    if (Platform.isAndroid) {
+      return _saveAndroid(
+        '$name.dnd5e.json',
+        character.exportJson(DateTime.now()),
+      );
+    }
     final path = await _pick('save\n$name.dnd5e.json');
     if (path == null) return null;
     await write(character, path);
@@ -37,6 +48,10 @@ class SaveFiles {
   Future<Json?> openDocument({
     DesktopLanguage language = DesktopLanguage.chinese,
   }) async {
+    if (Platform.isAndroid) {
+      final bytes = await androidPlatform.invokeMethod<Uint8List>('open');
+      return bytes == null ? null : jsonMap(utf8.decode(bytes));
+    }
     final path = await _pick('open', language: language);
     if (path == null) return null;
     return jsonMap(await File(path).readAsString());
@@ -45,6 +60,12 @@ class SaveFiles {
   Future<String?> openPortrait({
     DesktopLanguage language = DesktopLanguage.chinese,
   }) async {
+    if (Platform.isAndroid) {
+      final bytes = await androidPlatform.invokeMethod<Uint8List>('portrait');
+      return bytes == null
+          ? null
+          : readPortraitBytes(bytes, language: language);
+    }
     final path = await _pick('portrait', language: language);
     if (path == null) return null;
     return readPortrait(path, language: language);
@@ -56,14 +77,19 @@ class SaveFiles {
     DesktopLanguage language = DesktopLanguage.chinese,
   }) async {
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+    final contents = const JsonEncoder.withIndent('  ').convert(document);
+    if (Platform.isAndroid) return _saveAndroid('$safe.dnd5e.json', contents);
     final path = await _pick('save\n$safe.dnd5e.json', language: language);
     if (path == null) return null;
-    await File(path).writeAsString(
-      const JsonEncoder.withIndent('  ').convert(document),
-      flush: true,
-    );
+    await File(path).writeAsString(contents, flush: true);
     return path;
   }
+
+  static Future<String?> _saveAndroid(String name, String contents) =>
+      androidPlatform.invokeMethod<String>('save', {
+        'name': name,
+        'contents': Uint8List.fromList(utf8.encode(contents)),
+      });
 
   static Future<String?> _pick(
     String command, {
