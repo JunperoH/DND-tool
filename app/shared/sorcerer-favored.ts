@@ -6,6 +6,7 @@ import type { CharacterRecord } from './character-document.js';
 import type { CombatState, RollRecord } from './combat.js';
 import { applyCharacterRuntimeAction, CharacterRuntimeError, type CharacterRuntimeState } from './character-runtime.js';
 import { ownsSorcererOriginFeature } from './sorcerer-origin.js';
+import { naturalSaveOutcome, savePassed } from './d20-outcome.js';
 
 export const FAVORED_BY_GODS = 'divine-soul--favored-by-the-gods--lvl1';
 export const FAVORED_BY_GODS_RESOURCE = `rule:sorcerer:${FAVORED_BY_GODS}`;
@@ -15,8 +16,9 @@ export const ownsFavoredByGods = (character:CharacterRecord) => ownsSorcererOrig
 
 export function favoredSaveSource(record: RollRecord) {
   const window = record.geniusSaveWindow;
+  if (record.tableNaturalSave && naturalSaveOutcome(record.rows[0]?.dice ?? [], record.mode, record.d20Minimum)) return;
   return record.purpose === 'save' && window?.open && !record.favoredByGods &&
-    (window.dc === null || record.total < window.dc) ? window : undefined;
+    (window.dc === null || !savePassed(record, window.dc)) ? window : undefined;
 }
 
 export function resolveFavoredSave(character:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:z.input<typeof favoredSaveSelectionSchema>,requestId:string,die:(sides:number)=>number) {

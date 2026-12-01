@@ -205,7 +205,7 @@ void main() {
       );
       expect(find.text('Record consumed materials'), findsNothing);
       await press(tester, 'Record target outcome');
-      await enter(tester, 'Target or affected area', 'Stone lion');
+      expect(find.text('Target or affected area (optional)'), findsOneWidget);
       await enter(tester, 'Effect outcome', 'Warns visitors');
       await press(
         tester,
@@ -214,7 +214,7 @@ void main() {
       await press(tester, 'Save outcome');
       commands.check('record-artificer-ritual-effect', {
         'ritualId': ids['artId'],
-        'target': 'Stone lion',
+        'target': 'Table target',
         'effect': 'Warns visitors',
         'appliedOnTarget': true,
       });

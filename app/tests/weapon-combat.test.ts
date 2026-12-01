@@ -4,6 +4,8 @@ import initSqlJs from 'sql.js';
 import { loadCharacterRecord } from '../server/character-store.js';
 import { createTrackedCharacterRecord as createCharacterRecord } from './tracked-fixture.js';
 import { queryOne } from '../server/db.js';
+import { describeActionRoll } from '../server/action-dice.js';
+import { savePassed } from '../shared/d20-outcome.js';
 import { classCombatCommandSchema, resolveClassCombat, type ClassCombatSelection, type CombatRules } from '../shared/class-combat.js';
 import { combatStateSchema, emptyCombatState, readCombatState } from '../shared/combat.js';
 import type { CharacterRuntimeState } from '../shared/character-runtime.js';
@@ -48,6 +50,42 @@ function fixture(classes: Array<{ class_id: string; level: number }>, features: 
     },
   };
 }
+
+for (const [level, feature, threshold] of [
+  [3, 'improved-critical', 19],
+  [15, 'superior-critical', 18],
+] as const) {
+  const champion = fixture([{ class_id: 'fighter', level }], [feature]);
+  const roll: ClassCombatSelection = { ability: 'weapon-roll', weaponId: 'rapier', kind: 'attack',
+    options: { mode: 'disadvantage' }, rolls: [20, threshold] };
+  const critical = champion.resolve(roll).combat.history[0];
+  assert.equal(critical.critical, true);
+  assert.equal(describeActionRoll(critical)?.face, threshold);
+  assert.equal(describeActionRoll(critical)?.kind, 'critical-hit');
+  const damage: ClassCombatSelection = { ability: 'weapon-roll', weaponId: 'rapier', kind: 'damage',
+    attackId: critical.id, hit: true, options: {} };
+  assert.throws(() => champion.resolve(damage), /critical hit/);
+  assert.equal(champion.resolve({...damage, options: {critical: true}}).combat.history[0].rows[0].dice.length, 2);
+
+  const discarded = champion.resolve({...roll, rolls: [20, threshold - 1]}).combat.history[0];
+  assert.equal(discarded.critical, false);
+  assert.equal(describeActionRoll(discarded), undefined);
+  const miss = champion.resolve({...roll, rolls: [20, 1]}).combat.history[0];
+  assert.equal(describeActionRoll(miss)?.kind, 'automatic-miss');
+}
+
+const saving = fixture([{ class_id: 'fighter', level: 3 }], []);
+const difficultSave = saving.resolve({ability: 'roll-saving-throw', save: 'wis', dc: 50,
+  saveMode: 'advantage', rolls: [20, 1]}).combat.history[0];
+assert.ok(difficultSave.total < 50);
+assert.equal(savePassed(difficultSave, 50), true);
+assert.equal(describeActionRoll(difficultSave)?.kind, 'save-success');
+const easySave = saving.resolve({ability: 'roll-saving-throw', save: 'con', dc: 2,
+  saveMode: 'disadvantage', rolls: [20, 1]}).combat.history[0];
+assert.ok(easySave.total >= 2);
+assert.equal(savePassed(easySave, 2), false);
+assert.equal(describeActionRoll(easySave)?.kind, 'save-failure');
+
 const combination = fixture([{ class_id: 'barbarian', level: 9 }, { class_id: 'rogue', level: 5 }, { class_id: 'paladin', level: 2 }, { class_id: 'wizard', level: 4 }],
   ['rage', 'reckless-attack', 'brutal-critical-1-die', 'sneak-attack', 'divine-smite']);
 combination.resolve({ ability: 'cast-spell', spellId: 'hex', pool: 'regular', slotLevel: 1 });

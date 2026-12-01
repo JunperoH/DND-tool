@@ -658,13 +658,13 @@ void main() {
           ],
         },
       });
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       await pick<String>(tester, '屠灭众敌的目标资格', '已选宿敌');
       await pick<String>(tester, '目标所属宿敌', '豺狼人');
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.widgetWithText(FilledButton, '掷攻击骰'),
+          matching: find.widgetWithText(FilledButton, '掷命中骰'),
         ),
       );
       await tester.pumpAndSettle();
@@ -1340,7 +1340,7 @@ void main() {
         },
         'attackOptions': {},
       });
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       final dialog = find.byType(AlertDialog);
       expect(
         find.descendant(of: dialog, matching: find.byType(CheckboxListTile)),
@@ -1348,7 +1348,7 @@ void main() {
       );
       final submit = find.descendant(
         of: dialog,
-        matching: find.widgetWithText(FilledButton, '掷攻击骰'),
+        matching: find.widgetWithText(FilledButton, '掷命中骰'),
       );
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -1382,13 +1382,13 @@ void main() {
           'minimum': 10,
         },
       });
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       expect(find.text('攻击目标是生物'), findsNothing);
       expect(find.text('此物件符合本法术的攻击目标条件'), findsNothing);
       await pick<String>(tester, '目标种类', '物件 · 攻城伤害');
       final submit = find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, '掷攻击骰'),
+        matching: find.widgetWithText(FilledButton, '掷命中骰'),
       );
       expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       await press(tester, '恐惧来源在视线内');
@@ -1521,7 +1521,7 @@ void main() {
           ],
         },
       });
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       expect(find.text('本次掷 2d20，取低值。'), findsOneWidget);
       const restore = '恢复平衡 · 能看见自己，消耗反应与 1 次使用（剩余 2）';
       await press(tester, restore);
@@ -1532,7 +1532,7 @@ void main() {
       );
       final submit = find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, '掷攻击骰'),
+        matching: find.widgetWithText(FilledButton, '掷命中骰'),
       );
       await tester.tap(mode);
       await tester.pumpAndSettle();

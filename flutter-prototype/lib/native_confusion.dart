@@ -370,7 +370,7 @@ class NativeConfusion extends StatelessWidget {
     final data = await settlementDialog(
       context,
       title: '$target · 困惑术指定攻击',
-      submit: attack ? '掷攻击骰' : '掷伤害',
+      submit: attack ? '掷命中骰' : '掷伤害',
       fields: (refresh) => [
         if (attack) ...[
           selector('近战武器', weapon, weapons, (value) {

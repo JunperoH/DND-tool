@@ -1064,7 +1064,7 @@ class NativeCastSettlement extends StatelessWidget {
               if (hit.isEmpty &&
                   (weapon.isEmpty || weaponAttack['ready'] == true))
                 actionButton(
-                  l('掷攻击骰', 'Roll attack'),
+                  l('掷命中骰', 'Roll attack'),
                   busy ||
                           jsonMap(cast['rolls'])['glyphEffectEnded'] == true ||
                           (!weaponGlyph &&

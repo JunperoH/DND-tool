@@ -12,9 +12,14 @@ import { cannotAct } from './conditions.js';
 import { classLevel, combatAbilityModifier, hasCombatFeature, parseCombatJson } from './combat-character.js';
 import { geniusIssue } from './artificer-genius.js';
 import { ownSaveRoll, savingThrowMode } from './saving-throws.js';
+import { naturalSaveOutcome } from './d20-outcome.js';
 import { spendMindSharpener, wornMindSharpeners } from './mind-sharpener.js';
 const schema = z.discriminatedUnion('ability', concentrationCheckSelections);
 type Check = CombatState['classState']['concentrationChecks'][number];
+function concentrationOutcome(result: NonNullable<Check['result']>, dc: number) {
+  const natural = result.tableNaturalSave ? naturalSaveOutcome(result.dice, result.mode, result.d20Minimum) : null;
+  return natural ?? (result.total >= dc ? 'passed' : 'failed');
+}
 export const pendingConcentrationCheck = (combat: CombatState) => combat.classState.concentrationChecks.find(check => ['unrolled', 'decision'].includes(check.status));
 export const isConcentrationSelection = (selection: {ability: string}): selection is z.input<typeof schema> => concentrationCheckSelections.some(entry => entry.shape.ability.value === selection.ability);
 
@@ -52,7 +57,7 @@ function saveHistory(combat: CombatState, check: Check, requestId: string, adjus
   const rows: RollRecord['rows'] = [{name: '专注体质豁免', nameEn: 'Concentration CON save', dice: [...result.dice], bonus, total: chosen + bonus, damageType: ''}];
   if (result.favoredByGods) rows.push({name:'众神眷恩',nameEn:'Favored by the Gods',dice:result.favoredByGods.dice,bonus:0,total:result.favoredByGods.bonus,damageType:''});
   if (result.genius) rows.push({name: '灵光一闪', nameEn: 'Flash of Genius', dice: [], bonus: result.genius.bonus, total: result.genius.bonus, damageType: ''});
-  const record: RollRecord = {d20Minimum:result.d20Minimum,restoreBalanceId:result.restoreBalanceId,id: requestId, sourceActionId: check.sourceId, adjustmentOf, favoredByGods:result.favoredByGods?{...result.favoredByGods,dc:check.dc,outcome:result.total>=check.dc?'passed':'failed'}:undefined, genius: structuredClone(result.genius),
+  const record: RollRecord = {tableNaturalSave:result.mindSharpener ? undefined : result.tableNaturalSave,d20Minimum:result.d20Minimum,restoreBalanceId:result.restoreBalanceId,id: requestId, sourceActionId: check.sourceId, adjustmentOf, favoredByGods:result.favoredByGods?{...result.favoredByGods,dc:check.dc,outcome:concentrationOutcome(result,check.dc)}:undefined, genius: structuredClone(result.genius),
     name: reroll ? `专注豁免（${reroll.ability === 'indomitable' ? '不屈' : '金刚魂'}重掷，消耗 1）` : '专注豁免', nameEn: reroll ? `Concentration save (${reroll.ability === 'indomitable' ? 'Indomitable' : 'Diamond Soul'} reroll, spent 1)` : 'Concentration save', at: new Date().toISOString(), kind: 'damage', purpose: 'save',
     mode: result.mode, critical: false, manual: result.manual,
     formula: `${result.d20Minimum?'max('+result.d20Minimum+', ':''}${result.mode === 'normal' ? '1d20' : result.mode === 'advantage' ? '2d20kh1' : '2d20kl1'}${result.d20Minimum?')':''} ${result.bonus < 0 ? '-' : '+'} ${Math.abs(result.bonus)}`, total: result.total, rows};
@@ -69,7 +74,7 @@ function addGenius(c: CharacterRecord, combat: CombatState, check: Check) {
   if (result.genius) throw new CharacterRuntimeError('Flash of Genius was already used on this save');
   const bonus = combatAbilityModifier(c, 'int'), baseTotal = result.total;
   result.bonus += bonus; result.total += bonus;
-  result.genius = {subject: 'self', target: c.name, bonus, baseTotal, dc: check.dc, outcome: result.total >= check.dc ? 'passed' : 'failed'};
+  result.genius = {subject: 'self', target: c.name, bonus, baseTotal, dc: check.dc, outcome: concentrationOutcome(result, check.dc)};
   combat.classState.artificer.geniusUsed++; combat.classState.reactionUsed = true;
 }
 export const concentrationRerollResource = (method: 'indomitable' | 'diamond-soul') => method === 'indomitable' ? 'rule:fighter:indomitable' : 'rule:monk:ki';
@@ -94,7 +99,7 @@ export function resolveConcentrationCheck(c: CharacterRecord, combat: CombatStat
     if (check.status !== 'unrolled') throw new CharacterRuntimeError('This concentration save was already rolled');
     if(selection.restoreBalance&&selection.genius)throw new CharacterRuntimeError('Restore Balance and Flash of Genius each require your reaction');
     const rolled = ownSaveRoll(c, combat, 'con', {restoreBalance:selection.restoreBalance,saveMode: selection.mode, additionalAdvantage: concentrationAdvantage(c, check), rolls: selection.rolls}, requestId, die, '专注豁免', 'Concentration save',runtime);
-    check.result = {d20Minimum:rolled.d20Minimum,restoreBalanceId:rolled.restoreBalanceId,id: requestId, dice: rolled.rows[0].dice, bonus: rolled.rows[0].bonus, total: rolled.total, manual: rolled.manual, mode: rolled.mode,
+    check.result = {tableNaturalSave:true,d20Minimum:rolled.d20Minimum,restoreBalanceId:rolled.restoreBalanceId,id: requestId, dice: rolled.rows[0].dice, bonus: rolled.rows[0].bonus, total: rolled.total, manual: rolled.manual, mode: rolled.mode,
       mindSharpenerEligibleIds: wornMindSharpeners(c, combat).map(item => item.id)};
     if (selection.genius) addGenius(c, combat, check);
   } else {
@@ -108,7 +113,7 @@ export function resolveConcentrationCheck(c: CharacterRecord, combat: CombatStat
       const bonus=dice[0]+dice[1];
       check.result.favoredByGods={originalId:check.result.id,dice,bonus};
       check.result.bonus+=bonus;check.result.total+=bonus;check.result.manual ||= !!selection.rolls;
-      if(check.result.genius){check.result.genius.baseTotal=check.result.total-check.result.genius.bonus;check.result.genius.outcome=check.result.total>=check.dc?'passed':'failed';}
+      if(check.result.genius){check.result.genius.baseTotal=check.result.total-check.result.genius.bonus;check.result.genius.outcome=concentrationOutcome(check.result,check.dc);}
     } else if (selection.ability === 'mind-sharpener') {
       check.result.mindSharpener = spendMindSharpener(c, combat, check, selection.infusionId);
     } else if (selection.ability === 'reroll-concentration-save') {
@@ -119,14 +124,14 @@ export function resolveConcentrationCheck(c: CharacterRecord, combat: CombatStat
       if (index >= result.dice.length || !Number.isInteger(raw) || raw < 1 || raw > 20) throw new CharacterRuntimeError('Choose an original die and enter a valid d20 result');
       runtime = applyCharacterRuntimeAction(runtime, {type: 'useFeatureResource', resourceId: concentrationRerollResource(selection.method), amount: 1});
       check.rerolls.push({id: requestId, ability: selection.method, dieIndex: index, oldDie: result.dice[index], newDie: raw});
-      result.dice[index] = raw; result.manual = selection.roll !== undefined;
+      result.dice[index] = raw; result.manual = selection.roll !== undefined; result.tableNaturalSave = true;
       result.mindSharpenerEligibleIds = wornMindSharpeners(c, combat).map(item => item.id);
       result.total = Math.max(result.d20Minimum??1,result.mode === 'disadvantage' ? Math.min(...result.dice) : Math.max(...result.dice)) + result.bonus;
-      if (result.genius) { result.genius.baseTotal = result.total - result.genius.bonus; result.genius.outcome = result.total >= check.dc ? 'passed' : 'failed'; }
+      if (result.genius) { result.genius.baseTotal = result.total - result.genius.bonus; result.genius.outcome = concentrationOutcome(result, check.dc); }
     } else addGenius(c, combat, check);
     check.result.id = requestId;
   }
-  const passed = !!check.result!.mindSharpener || check.result!.total >= check.dc;
+  const passed = !!check.result!.mindSharpener || concentrationOutcome(check.result!, check.dc) === 'passed';
   const canReroll = (['indomitable', 'diamond-soul'] as const).some(method => !concentrationRerollIssue(c, combat, check, method, runtime?.featureResources));
   const favoredResource=runtime?.featureResources[FAVORED_BY_GODS_RESOURCE];
   const canFavor=ownsFavoredByGods(c)&&!check.result!.favoredByGods&&!!favoredResource&&favoredResource.used<favoredResource.max;

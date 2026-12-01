@@ -61,10 +61,6 @@ void main() {
       'Chosen Favored Enemy',
     );
     await pick<String>(tester, 'Matching Favored Enemy', 'Dragon');
-    await press(
-      tester,
-      'The target qualifies and the result has not been applied',
-    );
   }
 
   testWidgets(
@@ -76,17 +72,21 @@ void main() {
         tester,
         NativeWeaponStrike(
           row: rapier(stage),
-          view: view(stage),
+          view: {
+            ...view(stage),
+            'attackTargets': ['Dragon', 'Another dragon'],
+          },
           command: commands.run,
           busy: false,
         ),
       );
       await press(tester, 'Roll weapon attack');
-      await enter(tester, 'Attack target', 'Dragon');
+      expect(find.widgetWithText(TextFormField, 'Attack target'), findsNothing);
+      await pick<String>(tester, 'Choose a tracked target', 'Dragon');
       await chooseDragon(tester);
-      await enter(tester, 'Attack target', 'Another dragon');
+      await pick<String>(tester, 'Choose a tracked target', 'Another dragon');
       expect(find.text('Keep this turn’s use'), findsOneWidget);
-      await enter(tester, 'Attack target', 'Dragon');
+      await pick<String>(tester, 'Choose a tracked target', 'Dragon');
       await chooseDragon(tester);
       await press(tester, 'Roll attack');
       final (name, payload) = commands.calls.single;

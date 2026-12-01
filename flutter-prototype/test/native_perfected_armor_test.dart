@@ -98,7 +98,7 @@ void main() {
       ]);
       await press(tester, '掷武器攻击');
       expect(find.text('本击目标 · 食人魔'), findsOneWidget);
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       final attack = commands.calls.last.$2;
       expect(commands.calls.last.$1, 'guardian-strike');
       expect(attack['kind'], 'attack');
@@ -170,7 +170,7 @@ void main() {
       expect(find.text('2d20 · 取高'), findsOneWidget);
       await enter(tester, '攻击者', '斥候');
       await press(tester, '这是对发光目标的下一次攻击，尚未登记');
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       commands.check('glimmer-external-attack', {
         'effectId': 'glimmer',
         'modifier': 0,

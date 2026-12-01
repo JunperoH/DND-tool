@@ -97,22 +97,19 @@ void main() {
         ],
       },
     }, commands);
-    const eligible = 'First entry within 30 feet this turn';
+    const target = 'Triggering target name (optional)';
     const roll = 'Roll Dexterity save';
     await press(tester, 'First entry within 30 feet');
-    await enter(tester, 'Triggering target', 'SCOUT');
-    await press(tester, eligible);
+    await enter(tester, target, 'SCOUT');
     expect(canSubmit(tester, roll), isFalse);
     expect(
       find.text('Cordon of Arrows ignores its caster and exempt creatures.'),
       findsOneWidget,
     );
-    await enter(tester, 'Triggering target', 'Ward keeper');
-    await press(tester, eligible);
+    await enter(tester, target, 'Ward keeper');
     expect(canSubmit(tester, roll), isFalse);
-    await enter(tester, 'Triggering target', 'bandit');
+    await enter(tester, target, 'bandit');
     await enter(tester, 'Trigger turn number', '3');
-    await press(tester, eligible);
     expect(canSubmit(tester, roll), isFalse);
     expect(
       find.textContaining('duplicate or belongs to an earlier turn'),
@@ -122,9 +119,8 @@ void main() {
 
     await press(tester, 'Cancel');
     await press(tester, 'End turn within 30 feet');
-    await enter(tester, 'Triggering target', 'Bandit');
+    await enter(tester, target, 'Bandit');
     await enter(tester, 'Trigger turn number', '3');
-    await press(tester, 'Target ends its turn within 30 feet');
     expect(canSubmit(tester, roll), isTrue);
     await submit(tester, roll);
     commands.check('spell-ward-trigger', {
@@ -198,41 +194,31 @@ void main() {
   );
 
   testWidgets(
-    'Blade of Disaster discards old target distance confirmations after moving',
+    'Blade of Disaster numbers targets and still validates the move distance',
     (tester) async {
       final commands = Commands();
       final current = cast('blade-of-disaster', 'weapon-bonus');
       await show(tester, current, commands);
       const use = 'Use bonus action';
-      const destination = 'The destination is visible and unoccupied';
-      const first = 'Attack 1 target is within 5 feet of the weapon';
-      const second = 'Attack 2 target is within 5 feet of the weapon';
       await press(tester, 'Bonus action · move and attack');
-      await enter(tester, 'Move distance (0–30 feet)', '20');
-      await enter(tester, 'Destination', 'East bridge');
-      await press(tester, destination);
+      await enter(tester, 'Move distance (0–30 feet)', '31');
       await pick<String>(tester, 'Number of attacks', '2');
-      await enter(tester, 'Attack 1 target', 'Bandit');
-      await press(tester, first);
-      await enter(tester, 'Attack 2 target', 'Loose chest');
       await pick<String>(tester, 'Attack 2 target type', 'Loose object');
-      await press(tester, second);
-      expect(canSubmit(tester, use), isTrue);
-
       await enter(tester, 'Destination', 'West bridge');
       expect(canSubmit(tester, use), isFalse);
-      await press(tester, destination);
-      expect(canSubmit(tester, use), isFalse);
-      await press(tester, first);
-      expect(canSubmit(tester, use), isFalse);
-      await press(tester, second);
+      await enter(tester, 'Move distance (0–30 feet)', '20');
+      expect(canSubmit(tester, use), isTrue);
       await submit(tester, use);
       commands.check('spell-weapon-bonus', {
         'castId': current['id'],
         'move': {'feet': 20, 'location': 'West bridge', 'eligible': true},
         'targets': [
-          {'name': 'Bandit', 'kind': 'creature', 'withinFiveFeet': true},
-          {'name': 'Loose chest', 'kind': 'object', 'withinFiveFeet': true},
+          {
+            'name': 'Table target 1',
+            'kind': 'creature',
+            'withinFiveFeet': true,
+          },
+          {'name': 'Table target 2', 'kind': 'object', 'withinFiveFeet': true},
         ],
       });
     },

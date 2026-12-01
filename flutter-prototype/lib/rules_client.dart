@@ -8,6 +8,22 @@ import 'character.dart';
 
 typedef RolledDie = ({int sides, int value});
 
+typedef RollHighlight = ({
+  int face,
+  String kind,
+  String name,
+  String nameEn,
+  bool negative,
+});
+
+class DiceBatch {
+  const DiceBatch(this.dice, {this.highlight, this.animate = true});
+
+  final List<RolledDie> dice;
+  final RollHighlight? highlight;
+  final bool animate;
+}
+
 class RulesError implements Exception {
   RulesError(this.status, this.message);
   final int status;
@@ -30,7 +46,7 @@ class RulesClient {
     _worker.exitCode.then((code) => _failed('规则引擎已退出（$code）\n$_diagnostic'));
   }
   final Process _worker;
-  final void Function(List<RolledDie>)? _onDice;
+  final void Function(DiceBatch)? _onDice;
   final String dataDirectory;
   final _ready = Completer<void>();
   final _waiting = <int, Completer<dynamic>>{};
@@ -45,7 +61,7 @@ class RulesClient {
 
   static Future<RulesClient> start({
     String? dataDirectory,
-    void Function(List<RolledDie>)? onDice,
+    void Function(DiceBatch)? onDice,
   }) async {
     final launchedFrom = File(Platform.resolvedExecutable).parent.path;
     final String runtime;
@@ -102,7 +118,25 @@ class RulesClient {
     final body = message['body'];
     if (status >= 200 && status < 300) {
       call.complete(body);
-      if (_onDice != null && message['dice'] is List) {
+      if (_onDice != null) {
+        final highlight = switch (message['rollHighlight']) {
+          {
+            'face': final int face,
+            'kind': final String kind,
+            'name': final String name,
+            'nameEn': final String nameEn,
+            'negative': final bool negative,
+          }
+              when face >= 1 && face <= 20 =>
+            (
+              face: face,
+              kind: kind,
+              name: name,
+              nameEn: nameEn,
+              negative: negative,
+            ),
+          _ => null,
+        };
         final dice = <RolledDie>[];
         for (final entry in jsonList(message['dice'])) {
           if (entry case {
@@ -112,7 +146,11 @@ class RulesClient {
             dice.add((sides: sides, value: value));
           }
         }
-        if (dice.isNotEmpty) _onDice(dice);
+        if (dice.isNotEmpty || highlight != null) {
+          _onDice(
+            DiceBatch(dice, highlight: highlight, animate: dice.isNotEmpty),
+          );
+        }
       }
     } else {
       final details = body is Json ? body['details'] : null;

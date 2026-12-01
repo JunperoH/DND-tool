@@ -2,7 +2,7 @@ name: dnd_v4_prototype
 description: Standalone Flutter prototype for the D&D V4 character console.
 publish_to: none
 # Increment patch and build for each release. Packages display the patch with two digits.
-version: 0.4.5+6
+version: 0.4.7+8
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:

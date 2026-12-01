@@ -2,7 +2,8 @@ param(
     [string]$FlutterSdk = 'E:\Claudework\.shared-tools\flutter\3.41.9-source',
     [string]$AndroidSdk = $env:ANDROID_HOME,
     [string]$NodeArchive,
-    [string]$OutputFile
+    [string]$OutputFile,
+    [switch]$Offline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +43,7 @@ $nodeHash = '87ac319660b9dbff1c3a878d5dec2e15560a42f04d7660c8ddaf87c24627ac82'
 if (!$NodeArchive) {
     $NodeArchive = Join-Path $stage $nodeFile
     if (!(Test-Path -LiteralPath $NodeArchive)) {
+        if ($Offline) { throw 'Provide the cached Node.js Mobile archive with -NodeArchive.' }
         $download = "$NodeArchive.partial"
         Invoke-Checked curl.exe @('--fail', '--location', '--retry', '2', '--connect-timeout', '20',
             '--max-time', '180', '--output', $download,
@@ -60,6 +62,7 @@ $node = Join-Path $stage "node-$nodeVersion"
 Expand-Archive -LiteralPath $NodeArchive -DestinationPath $node -Force
 $nodeLicense = Join-Path $stage 'Node.js-24.22.1-LICENSE.txt'
 if (!(Test-Path -LiteralPath $nodeLicense)) {
+    if ($Offline) { throw "The cached Node.js license is missing at $nodeLicense." }
     Invoke-Checked curl.exe @('--fail', '--location', '--connect-timeout', '20',
         '--max-time', '60', '--output', $nodeLicense,
         'https://raw.githubusercontent.com/nodejs/node/v24.22.1/LICENSE')
@@ -76,6 +79,7 @@ Push-Location -LiteralPath $prototype
 try {
     Invoke-Checked python @('tools/prepare_assets.py')
     Invoke-Checked node @('tools/package_rules.mjs', $runtime, '--android')
+    Invoke-Checked node @('tools/package_dice.mjs', (Join-Path $assets 'dnd-dice'))
     Copy-Item -LiteralPath 'windows/app-icon.png' -Destination (Join-Path $drawable 'dnd_launcher.png') -Force
 
     foreach ($abi in @('arm64-v8a', 'x86_64')) {
@@ -99,7 +103,14 @@ try {
         Pop-Location
     }
     [IO.File]::WriteAllText((Join-Path $assets 'dnd-rules.version'), (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant())
-    Invoke-Checked $flutter @('--suppress-analytics', 'build', 'apk', '--release', '--target-platform', 'android-arm64,android-x64', "--dart-define=$($appVersion.Define)")
+    $buildArguments = @('--suppress-analytics', 'build', 'apk', '--release',
+        '--target-platform', 'android-arm64,android-x64', "--dart-define=$($appVersion.Define)",
+        "--build-name=$($appVersion.Number)", "--build-number=$($appVersion.BuildNumber)")
+    if ($Offline) {
+        Invoke-Checked $flutter @('--suppress-analytics', 'pub', 'get', '--offline')
+        $buildArguments += '--no-pub'
+    }
+    Invoke-Checked $flutter $buildArguments
 } finally {
     Pop-Location
 }

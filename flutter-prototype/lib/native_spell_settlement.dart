@@ -200,7 +200,7 @@ Future<Json?> spellAttackChoice(
   return settlementDialog(
     context,
     title: title ?? l('法术攻击', 'Spell attack'),
-    submit: l('掷攻击骰', 'Roll attack'),
+    submit: l('掷命中骰', 'Roll attack'),
     fields: (refresh) => [
       if (fixedTarget)
         note(l('攻击目标 · $target', 'Attack target · $target'))

@@ -149,8 +149,12 @@ history.resolve(save(history));
 for (let i = 0; i < 45; i++) { apply(history); history.resolve(save(history, 0, { rolls: [1], bonus: 0 })); }
 apply(history); history.resolve(save(history, 0, { rolls: [1], bonus: 20 }));
 assert.equal(session(history).targets[0].saves.length, 40); assert.equal(session(history).targets[0].savesMade, 47);
-assert.equal(result(history).metamagic, null); assert.equal(result(history).result, 'passed');
+assert.equal(result(history).metamagic, null); assert.equal(result(history).result, 'failed');
 assert.equal(session(history).targets[0].saves.some((entry) => entry.metamagic === 'heightened'), false);
+assert.ok(result(history).total! >= session(history).profile.dc, 'a kept natural 1 fails despite the modifier');
+apply(history); history.resolve(save(history, 0, { rolls: [20], bonus: -20 }));
+assert.ok(result(history).total! < session(history).profile.dc);
+assert.equal(result(history).result, 'passed', 'a kept natural 20 succeeds despite the modifier');
 apply(history); assert.throws(() => history.resolve(save(history, 0, {rolls: [1]})), /already ended/);
 
 // Actual spell source sets DC, independent of the sorcerer's Charisma target budget.

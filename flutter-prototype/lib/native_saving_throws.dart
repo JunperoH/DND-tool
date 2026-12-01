@@ -859,9 +859,32 @@ class NativeSavingThrowResult extends StatelessWidget {
     final l = context.l;
     final geniusPlan = jsonMap(jsonMap(view['classActions'])['genius']);
     final dice = jsonList(records(save['rows']).firstOrNull?['dice']);
+    final faces = dice.whereType<int>();
+    final face = faces.isEmpty
+        ? null
+        : faces.reduce(
+            (a, b) => save['mode'] == 'disadvantage'
+                ? (a < b ? a : b)
+                : (a > b ? a : b),
+          );
+    final naturalSuccess = save['tableNaturalSave'] == true && face == 20;
+    final naturalFailure =
+        save['tableNaturalSave'] == true &&
+        face == 1 &&
+        integer(save['d20Minimum'], 1) == 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (naturalSuccess)
+          note(
+            l('天然 20 · 豁免大成功', 'Natural 20 · Critical save success'),
+            color: gold,
+          ),
+        if (naturalFailure)
+          note(
+            l('天然 1 · 豁免大失败', 'Natural 1 · Critical save failure'),
+            color: danger,
+          ),
         note(
           '$name · ${formula == null ? save['total'] : '$formula = ${save['total']}'}',
           color: showDice ? arcane : muted,

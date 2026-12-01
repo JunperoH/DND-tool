@@ -61,7 +61,7 @@ void main() {
       await press(tester, '我可以看见攻击者（用于闪避）');
       expect(find.text('2d20 · 取低'), findsOneWidget);
       expect(find.text('秩序恍惚使攻击者的优势失效，劣势仍然生效。'), findsOneWidget);
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       commands.check('trance-incoming', previews.last);
       expect(previews.last, {
         'attacker': '野蛮人',

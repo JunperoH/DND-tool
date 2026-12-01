@@ -231,12 +231,14 @@ export function resolveWeaponRoll(character: CharacterRecord, current: Character
     const source = selection.presetId ? `preset:${selection.presetId}` : `weapon:${weapon.id}`;
     if (selection.kind !== 'damage' || boundAttackId || selection.options.offhand || !attack || attack.sourceActionId !== source || isSequenceWeaponAttack(combat, attack) || combat.history.some(record => record.weaponDamageOf === attack.id)) throw new CharacterRuntimeError('Choose an unresolved standalone attack from this weapon');
     const natural = attackNatural(attack);
-    if (!selection.hit || natural === 1 || (natural === 20 && !selection.options.critical)) throw new CharacterRuntimeError('Confirm the recorded hit; natural 1 misses and natural 20 is critical');
+    if (!selection.hit || natural === 1 || ((attack.critical || natural === 20) && !selection.options.critical)) throw new CharacterRuntimeError('Resolve the recorded miss or critical hit before continuing');
   }
   if (plan.form.active && !plan.form.target.target) throw new CharacterRuntimeError('Identify the target for this form attack');
   if (cannotAct(character, combat)) throw new CharacterRuntimeError('Incapacitated characters cannot attack');
   if (activeConditions(character, combat).has('charmed') && !selection.context.targetNotCharmer) throw new CharacterRuntimeError('Confirm this attack does not target a creature charming you');
   const damage = selection.kind === 'damage';
+  const minimumCritical = hasCombatFeature(character, 'fighter', 15, 'superior-critical') ? 18
+    : hasCombatFeature(character, 'fighter', 3, 'improved-critical') ? 19 : 20;
   if (plan.armorWeapon) {
     if (!plan.markAttack.target) throw new CharacterRuntimeError('Identify the actual armor weapon target');
     if ((!damage || !plan.attackId) && weapon.id === THUNDER_GAUNTLETS && !selection.armorWeapon?.handFree) throw new CharacterRuntimeError('Confirm the attacking gauntlet holds nothing');
@@ -256,7 +258,9 @@ export function resolveWeaponRoll(character: CharacterRecord, current: Character
     if (prior && (!damage || prior.damageId || prior.weaponId !== weapon.id || prior.otherWeaponId !== offhand.otherWeaponId || selection.offhandAttackId !== prior.attackId)) throw new CharacterRuntimeError('The two-weapon bonus attack was already used or changed');
     if (!prior && selection.offhandAttackId) throw new CharacterRuntimeError('This bonus attack has expired');
     if (damage && (!selection.hit || prior?.natural === 1)) throw new CharacterRuntimeError('Confirm this bonus attack hit; a natural 1 misses');
-    if (damage && prior?.natural === 20 && !selection.options.critical) throw new CharacterRuntimeError('A natural 20 is a critical hit');
+    const priorRoll = prior?.attackId && combat.history.find(record => record.id === prior.attackId);
+    if (damage && (prior?.natural === 20 || (priorRoll && priorRoll.critical)) && !selection.options.critical)
+      throw new CharacterRuntimeError('The recorded attack is a critical hit');
   }
   if (damage && (selection.foeSlayer || selection.favoredFoe || parts.some(part => part.id.startsWith('mark:') || part.id === GLIMMER_PART)) && !selection.hit) throw new CharacterRuntimeError('Confirm a hit before adding mark damage');
   let runtime = current;
@@ -305,6 +309,7 @@ export function resolveWeaponRoll(character: CharacterRecord, current: Character
     ...(plan.magicalUnarmed || plan.markAttack.weaponInfusion?.infusionId ? { magicalAttack: true } : {}),
     foeSlayer: plan.foeSlayer, markAttack: plan.markAttack, ...(damage && selection.attackId ? { weaponDamageOf: selection.attackId } : {}), ...(plan.markAttack.target ? { target: plan.markAttack.target } : {}),
     mode, critical: damage && selection.options.critical, manual: Boolean(manual)||!!selection.rolls||selection.restoreBalance?.roll!==undefined, rows, formula, total: rows.reduce((sum, row) => sum + row.total, 0) };
+  if (!damage) record.critical = (attackNatural(record) ?? 0) >= minimumCritical;
   if (plan.form.active) { record.name = `${record.name} · ${plan.form.target.target}`.slice(0, 180); record.nameEn = `${record.nameEn} · ${plan.form.target.target}`.slice(0, 180); }
   if (damage && plan.form.siege) {
     for (const row of record.rows) row.total *= 2;

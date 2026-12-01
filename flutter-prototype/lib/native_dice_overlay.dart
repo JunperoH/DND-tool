@@ -1,17 +1,30 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'desktop_language.dart';
-import 'native_dice_roll.dart';
+import 'dice_surface.dart';
 import 'rules_client.dart';
 import 'theme.dart';
 
 void showNativeDice(BuildContext context, int sides, List<int> values) {
-  context.findAncestorStateOfType<_NativeDiceOverlayState>()?._showDice([
-    for (final value in values) (sides: sides, value: value),
-  ]);
+  final face = values.singleOrNull;
+  context.findAncestorStateOfType<_NativeDiceOverlayState>()?._show(
+    DiceBatch(
+      [for (final value in values) (sides: sides, value: value)],
+      highlight: sides == 20 && (face == 20 || face == 1)
+          ? (
+              face: face!,
+              kind: 'natural',
+              name: '',
+              nameEn: '',
+              negative: face == 1,
+            )
+          : null,
+    ),
+  );
 }
 
 class NativeDiceOverlay extends StatefulWidget {
@@ -19,11 +32,13 @@ class NativeDiceOverlay extends StatefulWidget {
     super.key,
     required this.rolls,
     required this.child,
+    this.surface,
     this.animationEnabled = true,
   });
 
-  final ValueListenable<List<RolledDie>> rolls;
+  final ValueListenable<DiceBatch> rolls;
   final Widget child;
+  final DiceSurface? surface;
   final bool animationEnabled;
 
   @override
@@ -31,264 +46,285 @@ class NativeDiceOverlay extends StatefulWidget {
 }
 
 class _NativeDiceOverlayState extends State<NativeDiceOverlay>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _tumble;
-  NativeDiceRollPainter? _painter;
-  List<RolledDie> _dice = const [];
-  Timer? _dismiss;
-  bool _showTray = false;
+    with WidgetsBindingObserver {
+  DiceBatch? _batch;
+  Rect? _tray;
+  Size? _screenAtRoll;
+  double? _scaleAtRoll;
   bool _rolling = false;
+  Timer? _dismiss;
+  int _generation = 0;
 
-  AnimationController _animation() => _tumble ??=
-      AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 680),
-      )..addStatusListener((status) {
-        if (status == AnimationStatus.completed && _rolling)
-          setState(_showResult);
-      });
+  bool get _motion =>
+      widget.animationEnabled && !MediaQuery.disableAnimationsOf(context);
+
+  void _onRoll() => _show(widget.rolls.value);
 
   @override
   void initState() {
     super.initState();
-    widget.rolls.addListener(_show);
+    WidgetsBinding.instance.addObserver(this);
+    widget.rolls.addListener(_onRoll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_motion) {
+      widget.surface?.warm();
+    } else {
+      _useResultOnly();
+    }
   }
 
   @override
   void didUpdateWidget(covariant NativeDiceOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.rolls != widget.rolls) {
-      oldWidget.rolls.removeListener(_show);
-      widget.rolls.addListener(_show);
+      oldWidget.rolls.removeListener(_onRoll);
+      widget.rolls.addListener(_onRoll);
     }
-    if (oldWidget.animationEnabled && !widget.animationEnabled) _hideTray();
+    if (oldWidget.surface != widget.surface) oldWidget.surface?.hide();
+    if (_motion) {
+      widget.surface?.warm();
+    } else {
+      _useResultOnly();
+    }
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) _hideTray();
-  }
-
-  void _hideTray() {
-    _showTray = false;
-    final wasRolling = _rolling;
-    _stopRolling();
-    if (wasRolling) _showResult();
-  }
-
-  void _show() => _showDice(widget.rolls.value);
-
-  void _showDice(List<RolledDie> dice) {
-    if (dice.isEmpty) return;
-    final animate =
-        widget.animationEnabled && !MediaQuery.disableAnimationsOf(context);
-    _dismiss?.cancel();
-    _stopRolling();
-    setState(() {
-      _dice = dice;
-      _showTray = animate;
-      _rolling = animate;
-      if (animate) {
-        final animation = _animation();
-        _painter = NativeDiceRollPainter(animation, dice, [
-          context.v4Color(gold),
-          context.v4Color(arcane),
-          context.v4Color(violet),
-          context.v4Color(success),
-          context.v4Color(warning),
-        ]);
-        animation.forward(from: 0);
-      } else {
-        _showResult();
+  void didChangeMetrics() {
+    if (_tray == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _tray != null &&
+          (_screenAtRoll != MediaQuery.sizeOf(context) ||
+              _scaleAtRoll != MediaQuery.devicePixelRatioOf(context))) {
+        setState(_useResultOnly);
       }
     });
   }
 
-  void _stopRolling() {
-    _tumble?.stop();
-    _painter?.dispose();
-    _painter = null;
-    _rolling = false;
+  void _useResultOnly() {
+    if (_tray == null) return;
+    _generation++;
+    _tray = null;
+    widget.surface?.hide();
+    _reveal();
   }
 
-  void _showResult() {
-    _rolling = false;
-    _dismiss = Timer(const Duration(milliseconds: 2300), () {
+  void _show(DiceBatch batch) {
+    if (batch.dice.isEmpty && batch.highlight == null) return;
+    final generation = ++_generation;
+    final surface = widget.surface;
+    final screen = MediaQuery.sizeOf(context);
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    final roll =
+        _motion &&
+        batch.animate &&
+        surface != null &&
+        screen.width >= 200 &&
+        screen.height >= 210;
+    _dismiss?.cancel();
+    setState(() {
+      _batch = batch;
+      _rolling = roll;
+      _tray = roll ? _bounds(screen) : null;
+      _screenAtRoll = screen;
+      _scaleAtRoll = scale;
+    });
+    if (!roll) {
+      surface?.hide();
+      _reveal();
+      return;
+    }
+    unawaited(() async {
+      final finished = await surface.play(_tray!, scale, batch);
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _stopRolling();
-        _dice = const [];
+        if (!finished) {
+          _tray = null;
+          surface.hide();
+        }
+        _reveal();
+      });
+    }());
+  }
+
+  Rect _bounds(Size screen) {
+    const hexRatio = .8660254037844386;
+    final maxHeight = math.min(screen.height * .52, 350.0);
+    final width = math.min(
+      math.min(screen.width - 32, 530.0),
+      maxHeight / hexRatio,
+    );
+    final height = width * hexRatio;
+    return Rect.fromLTWH(
+      (screen.width - width) / 2,
+      math.max(12, (screen.height - height - 126) * .42),
+      width,
+      height,
+    );
+  }
+
+  void _reveal() {
+    _rolling = false;
+    _dismiss?.cancel();
+    final hold = _batch?.highlight == null ? 2300 : 3400;
+    _dismiss = Timer(Duration(milliseconds: hold), () {
+      widget.surface?.hide();
+      setState(() {
+        _batch = null;
+        _tray = null;
       });
     });
   }
 
   @override
   void dispose() {
-    widget.rolls.removeListener(_show);
+    WidgetsBinding.instance.removeObserver(this);
+    widget.rolls.removeListener(_onRoll);
     _dismiss?.cancel();
-    _stopRolling();
-    _tumble?.dispose();
+    widget.surface?.hide();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      widget.child,
-      if (_dice.isNotEmpty)
-        Positioned.fill(
-          child: IgnorePointer(
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final tray = nativeDiceTrayBounds(bounds.biggest);
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (_showTray)
-                      Positioned.fromRect(
-                        rect: tray,
-                        child: RepaintBoundary(child: _tray(context)),
-                      ),
-                    if (_painter case final painter?)
-                      RepaintBoundary(
-                        child: CustomPaint(
-                          key: const ValueKey('dice-canvas'),
-                          painter: painter,
-                          willChange: _rolling,
-                        ),
-                      ),
-                    if (!_rolling)
-                      if (_showTray)
-                        Positioned.fromRect(
-                          rect: Rect.fromLTRB(
-                            tray.left + tray.width * .195,
-                            tray.top + tray.height * .64,
-                            tray.right - tray.width * .195,
-                            tray.bottom - tray.height * .10,
-                          ),
-                          child: Align(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: SizedBox(
-                                width: tray.width * .61,
-                                child: _result(context, inTray: true),
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        Align(
-                          alignment: nativeDiceAlignment,
-                          child: _result(context),
-                        ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-    ],
-  );
-
-  Widget _tray(BuildContext context) => CustomPaint(
-    key: const ValueKey('dice-tray'),
-    painter: NativeDiceTrayPainter(
-      surface: context.v4Color(recess).withValues(alpha: .74),
-      felt: context.v4Color(raised).withValues(alpha: .16),
-      rim: context.v4Color(brass).withValues(alpha: .78),
-    ),
-  );
-
-  Widget _result(BuildContext context, {bool inTray = false}) {
-    final title = context.l('掷骰结果', 'Dice results');
-    final shown = _dice.take(12);
-    final remaining = _dice.length - shown.length;
-    final label = Text(
-      title,
-      style: TextStyle(
-        fontWeight: FontWeight.w700,
-        color: context.v4Color(brass),
-      ),
-    );
-    final badges = Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
-      runSpacing: 6,
+  Widget build(BuildContext context) {
+    final batch = _batch;
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        if (inTray) label,
-        for (final die in shown)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.v4Color(recess),
-              border: Border.all(color: context.v4Color(frame)),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 7,
-                vertical: inTray ? 2 : 4,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  V4Text(
-                    'd${die.sides}',
-                    color: muted,
-                    style: v4NumericStyle(11),
-                  ),
-                  V4Text(
-                    '${die.value}',
-                    color: gold,
-                    style: v4NumericStyle(
-                      inTray ? 17 : 23,
-                      weight: FontWeight.w800,
+        widget.child,
+        if (batch != null && !_rolling)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: _tray == null
+                  ? Align(
+                      alignment: const Alignment(0, -.12),
+                      child: _result(context, batch),
+                    )
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: _tray!.bottom + 6),
+                        child: _result(context, batch),
+                      ),
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
-        if (remaining > 0)
-          V4Text('+$remaining', color: muted, style: v4NumericStyle(12)),
       ],
     );
-    return Semantics(
-      key: const ValueKey('dice-result'),
-      liveRegion: true,
-      label:
-          '$title · ${shown.map((die) => 'd${die.sides} ${die.value}').join(', ')}'
-          '${remaining == 0 ? '' : ', +$remaining'}',
-      excludeSemantics: true,
-      child: inTray
-          ? Material(type: MaterialType.transparency, child: badges)
-          : Padding(
-              padding: const EdgeInsets.all(16),
-              child: Material(
-                elevation: 8,
-                color: context.v4Color(panel),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: context.v4Color(brass)),
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 492),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [label, badges],
-                    ),
-                  ),
+  }
+
+  Widget _result(BuildContext context, DiceBatch batch) {
+    final highlight = batch.highlight;
+    final l = context.l;
+    final title = switch (highlight?.kind) {
+      'critical-hit' => l('重击', 'Critical hit'),
+      'automatic-miss' => l('大失败 · 自动未命中', 'Critical miss · Automatic miss'),
+      'save-success' => l('豁免大成功', 'Critical save success'),
+      'save-failure' => l('豁免大失败', 'Critical save failure'),
+      'death-success' => l('死亡豁免 · 恢复 1 HP', 'Death save · Regain 1 HP'),
+      'death-failure' => l('死亡豁免 · 计两次失败', 'Death save · Two failures'),
+      'natural' => l('天然 ${highlight!.face}', 'Natural ${highlight!.face}'),
+      _ => l('掷骰结果', 'Dice results'),
+    };
+    final name = highlight == null
+        ? ''
+        : (context.language.isEnglish ? highlight.nameEn : highlight.name);
+    final color = highlight?.negative == true ? danger : brass;
+    final accent = context.v4Color(color);
+    final shown = batch.dice.take(highlight == null ? 12 : 5);
+    final remaining = batch.dice.length - shown.length;
+    final description = highlight == null
+        ? shown.map((die) => 'd${die.sides} ${die.value}').join(', ')
+        : [if (name.isNotEmpty) name, 'd20 ${highlight.face}'].join(' · ');
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Material(
+        elevation: 8,
+        color: context.v4Color(panel),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: accent, width: highlight == null ? 1 : 2),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: highlight == null ? 15 : 21,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-            ),
+              if (highlight != null)
+                Text(
+                  description,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              else
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 6,
+                  runSpacing: 3,
+                  children: [
+                    for (final die in shown)
+                      V4Text(
+                        'd${die.sides} ${die.value}',
+                        color: gold,
+                        style: v4NumericStyle(15, weight: FontWeight.w700),
+                      ),
+                    if (remaining > 0)
+                      V4Text(
+                        '+$remaining',
+                        color: muted,
+                        style: v4NumericStyle(12),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Semantics(
+        key: const ValueKey('dice-result'),
+        liveRegion: true,
+        label: '$title · $description',
+        excludeSemantics: true,
+        child: highlight != null && _motion
+            ? TweenAnimationBuilder<double>(
+                key: ValueKey(_generation),
+                tween: Tween(begin: 1.0, end: 0.0),
+                duration: const Duration(milliseconds: 650),
+                curve: Curves.easeOutCubic,
+                builder: (context, pulse, child) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(alpha: pulse * .68),
+                        blurRadius: 28 * pulse,
+                      ),
+                    ],
+                  ),
+                  child: child,
+                ),
+                child: content,
+              )
+            : content,
+      ),
     );
   }
 }

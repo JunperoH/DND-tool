@@ -13,6 +13,7 @@
 #include <wchar.h>
 
 #include "flutter_windows.h"
+#include "dice_surface.h"
 
 static const wchar_t window_class[] = L"DndV4FlutterPrototype";
 enum { app_icon_id = 1, app_title_id = 101 };
@@ -108,6 +109,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_SIZE:
       resize_content(window);
       return 0;
+    case WM_MOVE:
+      dice_surface_moved();
+      return 0;
     case WM_SETFOCUS:
       if (content != NULL) SetFocus(content);
       return 0;
@@ -132,6 +136,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
         FlutterDesktopViewControllerRef closing = controller;
         controller = NULL;
         content = NULL;
+        dice_surface_close();
         FlutterDesktopViewControllerDestroy(closing);
       }
       DestroyWindow(window);
@@ -215,6 +220,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
   resize_content(window);
   FlutterDesktopMessengerSetCallback(FlutterDesktopEngineGetMessenger(engine),
       "dnd.prototype.files", open_dialog, window);
+  dice_surface_attach(window, FlutterDesktopEngineGetMessenger(engine));
   FlutterDesktopEngineSetNextFrameCallback(engine, show_window, window);
   FlutterDesktopViewControllerForceRedraw(controller);
 

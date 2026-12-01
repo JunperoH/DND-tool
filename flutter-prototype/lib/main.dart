@@ -8,6 +8,7 @@ import 'native_app.dart';
 import 'rules_client.dart';
 import 'native_smoke.dart';
 import 'desktop_preferences.dart';
+import 'dice_surface.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,7 +22,7 @@ Future<void> main(List<String> args) async {
     }
   }
   String? dataDirectory;
-  final dice = ValueNotifier<List<RolledDie>>(const []);
+  final dice = ValueNotifier<DiceBatch>(const DiceBatch([]));
   late final Future<RulesClient> engine;
   try {
     dataDirectory = Platform.isAndroid
@@ -46,6 +47,9 @@ Future<void> main(List<String> args) async {
     NativeV4App(
       engine: engine,
       dice: dice,
+      diceSurface: Platform.isWindows || Platform.isAndroid
+          ? DiceSurface()
+          : null,
       mobile: Platform.isAndroid,
       preferences: dataDirectory == null
           ? null

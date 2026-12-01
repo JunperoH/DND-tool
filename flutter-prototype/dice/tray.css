@@ -1,0 +1,31 @@
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; pointer-events: none; }
+#tray {
+  --hexagon: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  position: absolute;
+  inset: 0;
+  clip-path: var(--hexagon);
+  background: linear-gradient(150deg, #e7c28a, #8b6744 25%, #39251b 58%, #bf8f5c 100%);
+  visibility: hidden;
+}
+#tray.visible { visibility: visible; }
+#tray::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: var(--hexagon);
+  transform: scale(.95);
+  background: radial-gradient(ellipse at 47% 40%, #2b342b, #121813 77%);
+}
+#dice { position: absolute; inset: 0; }
+canvas { display: block; }
+#tray.impact::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 32%, var(--impact) 115%);
+  animation: impact 760ms ease-out both;
+}
+#tray.positive { --impact: #ffd272; }
+#tray.negative { --impact: #ff6e69; }
+@keyframes impact { 0% { opacity: .95; } 100% { opacity: .22; } }
+@media (prefers-reduced-motion: reduce) { #tray.impact::after { animation: none; opacity: .55; } }

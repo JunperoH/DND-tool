@@ -60,7 +60,8 @@ void main() {
       await press(tester, '恐慌来源在视线内');
       await pick<String>(tester, '宿敌检定', '追踪 · 兽人');
       final submit = find.widgetWithText(FilledButton, '掷检定');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(jsonMap(requests.last['favoredEnemy'])['target'], '桌上目标');
       await enter(tester, '本次宿敌目标名称（选填）', '兽人斥候');
       expect(
         find.text('本次投掷 · 1d20 ${signed(integer(plan['bonus']))}'),
@@ -236,7 +237,7 @@ void main() {
   );
 
   testWidgets(
-    'a named dragon is required and an old preview cannot replace the latest edit',
+    'a dragon name is optional and an old preview cannot replace the latest edit',
     (tester) async {
       final draconic = scenario('dragon');
       final checks = jsonMap(draconic['view']);
@@ -296,7 +297,8 @@ void main() {
       expect(calls.single['skill'], 'persuasion');
       await press(tester, '本次魅力检定正在与龙互动');
       final submit = find.widgetWithText(FilledButton, '掷检定');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(jsonMap(calls.last['dragonInteraction'])['target'], '桌上目标');
       await enter(tester, '互动的龙名称（选填）', '青铜龙');
       expect(find.text('龙族先祖 · 熟练贡献 +3'), findsOneWidget);
       oldPlan.complete({

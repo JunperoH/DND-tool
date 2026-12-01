@@ -114,6 +114,7 @@ import { FAVORED_FOE } from './ranger-feature-choice.js';
 import { isTargetMarkSelection, targetMarkSelectionSchemas, resolveTargetMark, reconcileTargetMark, type TargetMarkCommand } from './target-marks.js';
 import { setConcentration } from './concentration.js';
 import { savingThrowSchema, saveRerollShape, ownSaveRoll, rerollOwnSave } from './saving-throws.js';
+import { naturalSaveOutcome, savePassed } from './d20-outcome.js';
 import { projectDruidCharacter } from './druid-view.js';
 import {originalPolymorphCharacter} from './polymorph-view-state.js';
 import {polymorphActionIssue} from './polymorph-actions.js';
@@ -711,10 +712,16 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     const names = { str: '力量', dex: '敏捷', con: '体质', int: '智力', wis: '感知', cha: '魅力' };
     eventName = `${names[selection.save]}豁免`; eventNameEn = `${selection.save.toUpperCase()} saving throw`;
     const result = ownSaveRoll(character, combat, selection.save, selection, command.requestId, die, eventName, eventNameEn, runtime);
+    const natural = naturalSaveOutcome(result.rows[0].dice, result.mode, result.d20Minimum);
     result.geniusSaveWindow = {save: selection.save, dc: selection.dc ?? null, open: true};
     combat.history = [result, ...combat.history].slice(0, 20);
-    summary = `${selection.context ? `${selection.context}；` : ''}${eventName} ${result.total}${selection.dc ? ` / DC ${selection.dc}：${result.total >= selection.dc ? '成功' : '失败'}` : ''}`;
-    summaryEn = `${selection.context ? `${selection.context}; ` : ''}${eventNameEn} ${result.total}${selection.dc ? ` / DC ${selection.dc}: ${result.total >= selection.dc ? 'passed' : 'failed'}` : ''}`;
+    const verdict = natural ? natural === 'passed' ? '天然 20 · 大成功' : '天然 1 · 大失败'
+      : selection.dc ? savePassed(result, selection.dc) ? '成功' : '失败' : '';
+    const verdictEn = natural ? natural === 'passed' ? 'Natural 20 · Critical success' : 'Natural 1 · Critical failure'
+      : selection.dc ? savePassed(result, selection.dc) ? 'passed' : 'failed' : '';
+    const dc = selection.dc ? ` / DC ${selection.dc}` : '';
+    summary = `${selection.context ? `${selection.context}；` : ''}${eventName} ${result.total}${dc}${verdict ? `：${verdict}` : ''}`;
+    summaryEn = `${selection.context ? `${selection.context}; ` : ''}${eventNameEn} ${result.total}${dc}${verdictEn ? `: ${verdictEn}` : ''}`;
   } else if (isDruidSelection(selection)) {
     const result = resolveDruid(character, runtime, combat, selection, command.requestId, die, rules?.form, inventorySource, rules?.equipment);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;

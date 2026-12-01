@@ -9,6 +9,14 @@ const nativeSheetMaxWidth = 1424.0;
 
 double nativeSheetInset(double width) => (width * .02).clamp(10.4, 24.0);
 
+const nativeSheetTabs = [
+  (1, '档案', 'Profile', Icons.person_outline, null),
+  (0, '战斗', 'Combat', Icons.bolt_outlined, null),
+  (2, '法术', 'Spells', Icons.auto_awesome_outlined, 'spells'),
+  (3, '背包', 'Inventory', Icons.backpack_outlined, 'inventory'),
+  (4, '特性', 'Features', Icons.menu_book_outlined, 'features'),
+];
+
 class NativeSheetHeader extends StatelessWidget {
   const NativeSheetHeader({
     super.key,
@@ -39,28 +47,6 @@ class NativeSheetHeader extends StatelessWidget {
     final l = context.l;
     final language = context.language;
     final classLabel = characterClassLabel(character, catalog, language);
-    final tabs = [
-      (1, l('档案', 'Profile'), Icons.person_outline, null),
-      (0, l('战斗', 'Combat'), Icons.bolt_outlined, null),
-      (
-        2,
-        l('法术', 'Spells'),
-        Icons.auto_awesome_outlined,
-        jsonList(record['spells']).length,
-      ),
-      (
-        3,
-        l('背包', 'Inventory'),
-        Icons.backpack_outlined,
-        jsonList(record['inventory']).length,
-      ),
-      (
-        4,
-        l('特性', 'Features'),
-        Icons.menu_book_outlined,
-        jsonList(record['features']).length,
-      ),
-    ];
     final identity = Row(
       children: [
         IconButton(
@@ -106,7 +92,8 @@ class NativeSheetHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 4,
       children: [
-        for (final (index, label, icon, count) in tabs)
+        for (final (index, chinese, english, icon, countField)
+            in nativeSheetTabs)
           ChoiceChip(
             key: ValueKey('sheet-tab-$index'),
             selected: tab == index,
@@ -133,8 +120,8 @@ class NativeSheetHeader extends StatelessWidget {
             label: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label),
-                if (count != null) ...[
+                Text(l(chinese, english)),
+                if (countField != null) ...[
                   const SizedBox(width: 5),
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -147,7 +134,7 @@ class NativeSheetHeader extends StatelessWidget {
                         vertical: 1,
                       ),
                       child: V4Text(
-                        '$count',
+                        '${jsonList(record[countField]).length}',
                         color: tab == index ? gold : muted,
                         style: v4NumericStyle(10),
                       ),

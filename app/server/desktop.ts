@@ -6,7 +6,7 @@ import { apiRouter } from './api-router.js';
 import { initDatabases, closeDatabases } from './db.js';
 import { dispatchDesktopCall } from './desktop-transport.js';
 import { desktopRouter } from './desktop-routes.js';
-import { actionDice, type ActionDie } from './action-dice.js';
+import { actionDice, actionHighlight } from './action-dice.js';
 
 const requestSchema = z.object({
   id: z.number().int().nonnegative(),
@@ -44,9 +44,14 @@ async function main() {
         const input: unknown = JSON.parse(line);
         const call = requestSchema.parse(input);
         id = call.id;
-        const dice: ActionDie[] = [];
-        const response = await actionDice.run(dice, () => dispatchDesktopCall(app, call));
-        await write({ id, ...response, ...(response.status < 300 && dice.length ? { dice } : {}) });
+        const roll = { dice: [] };
+        const response = await actionDice.run(roll, () => dispatchDesktopCall(app, call));
+        if (response.status < 300) {
+          const rollHighlight = actionHighlight(roll);
+          await write({ id, ...response, dice: roll.dice.length ? roll.dice : undefined, rollHighlight });
+        } else {
+          await write({ id, ...response });
+        }
       } catch (error) {
         await write({ id, status: 400, body: { error: error instanceof Error ? error.message : String(error) } });
       }

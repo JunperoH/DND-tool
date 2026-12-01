@@ -61,9 +61,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final worker = _ReferenceWorker(showCombatOverview: true);
+      final preference = _MemoryPreference();
+      final rolls = ValueNotifier(const DiceBatch([]));
+      addTearDown(rolls.dispose);
       await tester.runAsync(() async {
         await tester.pumpWidget(
-          NativeV4App(engine: Future.value(worker), mobile: true),
+          NativeV4App(
+            engine: Future.value(worker),
+            mobile: true,
+            preferences: preference,
+            dice: rolls,
+          ),
         );
         await rootBundle.loadString('assets/catalog.json');
         await tester.pump();
@@ -72,10 +80,38 @@ void main() {
 
       final bottom = find.byType(NavigationBar);
       final rail = find.byType(NavigationRail);
+      final result = find.byKey(const ValueKey('dice-result'));
+      rolls.value = const DiceBatch([(sides: 20, value: 17)]);
+      await tester.pump();
+      expect(result, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2400));
+
+      await tester.tap(find.byTooltip('显示设置'));
+      await tester.pumpAndSettle();
+      final diceOption = find.widgetWithText(
+        CheckedPopupMenuItem<String>,
+        '骰子滚动动画',
+      );
+      await tester.tap(diceOption);
+      await tester.pumpAndSettle();
+      expect(preference.diceAnimation, isFalse);
+      rolls.value = const DiceBatch([(sides: 20, value: 19)]);
+      await tester.pump();
+      expect(result, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2400));
+
       expect(tester.widget<NavigationBar>(bottom).destinations, hasLength(3));
       await tester.tap(find.descendant(of: bottom, matching: find.text('角色')));
       await tester.pumpAndSettle();
       await press(tester, '打开角色');
+      await tester.tap(find.byTooltip('角色管理菜单'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckedPopupMenuItem<String>>(diceOption).checked,
+        isFalse,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       const sheetLabels = ['档案', '战斗', '法术', '背包', '特性'];
       final phoneNavigation = tester.widget<NavigationBar>(bottom);
       expect(

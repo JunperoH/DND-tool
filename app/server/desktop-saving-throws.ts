@@ -2,6 +2,7 @@ import { CHECK_ABILITIES } from '../shared/ability-check-state.js';
 import type { CharacterRecord } from '../shared/character-document.js';
 import { combatSaveBreakdown } from '../shared/combat-character.js';
 import type { CombatState } from '../shared/combat.js';
+import { savePassed } from '../shared/d20-outcome.js';
 import { automaticallyFailsSave } from '../shared/conditions.js';
 import { hasPsychicDefenses } from '../shared/psychic-defenses.js';
 import { saveModifierLimit, savingThrowMode } from '../shared/saving-throws.js';
@@ -28,7 +29,7 @@ export function desktopSavingThrows(character: CharacterRecord, combat: CombatSt
   const rerolls = combat.history.flatMap(record => {
     const window = record.geniusSaveWindow;
     if (!window?.open || record.purpose !== 'save' || record.target ||
-        (window.dc !== null && record.total >= window.dc) ||
+        (window.dc !== null && savePassed(record, window.dc)) ||
         record.rows[0]?.dice.length !== (record.mode === 'normal' ? 1 : 2)) return [];
     return [{id: record.id, save: window.save, name: record.name, nameEn: record.nameEn, dice: record.rows[0].dice,
       total: record.total, mode: record.mode, bonus: record.rows[0].bonus,

@@ -86,7 +86,7 @@ class NativeMirrorImage extends StatelessWidget {
     final choice = await settlementDialog(
       context,
       title: '结算镜影转移',
-      submit: '掷攻击骰并结算镜影',
+      submit: '掷命中骰并结算镜影',
       fields: (refresh) => [
         settlementInput('本次攻击的场景名称或编号', (value) {
           key = value.trim();

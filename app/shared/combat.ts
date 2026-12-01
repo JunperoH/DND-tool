@@ -72,6 +72,7 @@ export const rollRecordSchema = z.object({
   externalSaveAdjustments:z.array(bendLuckSaveEvidence).max(40).optional(),
   incomingAttack:incomingAttackEvidence.optional(),
   d20Minimum:z.number().int().min(1).max(20).optional(),
+  tableNaturalSave: z.literal(true).optional(),
   restoreBalanceId:z.string().uuid().optional(), psychicDefense:z.enum(['charmed','frightened']).optional(),
   favoredByGods: z.object({originalId:z.string().uuid(),dice:z.array(z.number().int().min(1).max(4)).length(2),bonus:z.number().int().min(2).max(8),dc:z.number().int().nullable(),outcome:z.enum(['pending','passed','failed'])}).optional(),
   spellDomain: z.object({castId: z.string().uuid(), index: z.number().int().min(0).max(39), damageId: z.string().uuid()}).optional(),

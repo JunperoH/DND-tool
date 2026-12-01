@@ -98,7 +98,7 @@ import { reconcileFeatureResources } from '../shared/character-resources.js';
 import { resolveClassCombat, ClassCombatConflictError } from '../shared/class-combat.js';
 import { emptyMonkCombatState, readCombatState, combatStateSchema } from '../shared/combat.js';
 import { randomUUID } from 'node:crypto';
-import { rollActionDie } from './action-dice.js';
+import { recordActionRoll, rollActionDie } from './action-dice.js';
 import { equipmentSlot } from '../shared/equipment-slot.js';
 import type { SpellData } from '../src/engine/types.js';
 import { isExpansionRuleSource } from '../src/lib/source-labels.js';
@@ -754,6 +754,8 @@ export function applyCharacterAction(
           spell: (id) => queryOne(getDnd5eDb(), 'SELECT * FROM spells WHERE id = ?', [id]) as unknown as SpellData | null,
           spellClasses: (id) => queryAll(getDnd5eDb(), 'SELECT class_id FROM spell_classes WHERE spell_id = ?', [id]).map((row) => String(row.class_id)) });
       if (result.replay) { db.run('COMMIT'); return; }
+      const rollRecord = result.combat.history.find(roll => roll.id === action.requestId);
+      if (rollRecord) recordActionRoll(rollRecord, action.selection.ability);
       if(doorSelection&&doorCaster){
         const casterCombat=readCombatState(doorCaster.combat_state_json),receipt=casterCombat.classState.spellCasts.find(c=>c.id===doorSelection.castId)!.dimensionDoor!;
         const arrival=result.combat.classState.dimensionDoorArrivals!.find(r=>r.resolution.id===action.requestId)!;

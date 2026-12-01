@@ -471,7 +471,7 @@ Future<void> _check(
       expect(commands.single.$1, 'manual-effect');
       expect(commands.single.$2, {'effect': 'new-turn'});
     case 'weapon-place':
-      expect(getButton('掷攻击骰'), findsNothing);
+      expect(getButton('掷命中骰'), findsNothing);
       await tap(getButton('登记出现位置'));
       await enter(field('出现位置'), 'East stair');
       await tap(getButton('确认出现位置', dialog));
@@ -960,7 +960,7 @@ Future<void> _check(
       expect(commands, isEmpty);
     case 'mirror-defense':
       await tap(getButton('结算针对本卡的攻击'));
-      final submit = getButton('掷攻击骰并结算镜影', dialog);
+      final submit = getButton('掷命中骰并结算镜影', dialog);
       expect(
         tester.widget<FilledButton>(submit).onPressed,
         isNull,
@@ -987,11 +987,11 @@ Future<void> _check(
         reason: why,
       );
     case 'attack':
-      await tap(getButton('掷攻击骰', damageRow));
+      await tap(getButton('掷命中骰', damageRow));
       if (cast['weapon'] != null) {
         expect(find.text('攻击目标 · Target'), findsOneWidget);
       }
-      await tap(getButton('掷攻击骰', dialog));
+      await tap(getButton('掷命中骰', dialog));
       emitted('spell-roll-attack', {
         'index': index,
         'target': cast['weapon'] == null ? '桌上目标' : 'Target',

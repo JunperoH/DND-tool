@@ -166,6 +166,10 @@ class NativeWeaponStrike extends StatelessWidget {
     final natural = formHit.isEmpty
         ? _natural(attack)
         : formHit['natural'] as int?;
+    final critical =
+        natural == 20 ||
+        attack['critical'] == true ||
+        (bound && strike['outcome'] == 'critical');
     final adjustment =
         records(
           clericDomains(view)['war'],
@@ -209,7 +213,15 @@ class NativeWeaponStrike extends StatelessWidget {
             command: command,
             busy: busy,
           ),
-          if (natural != 1 && natural != 20)
+          if (critical)
+            note(
+              l(
+                '天然 ${natural ?? 20} · 重击',
+                'Natural ${natural ?? 20} · Critical hit',
+              ),
+              color: gold,
+            ),
+          if (natural != 1 && !critical)
             actionButton(
               l('命中伤害', 'Hit damage'),
               canAct ? () => _damage(context, attack, 'hit') : null,
@@ -219,10 +231,10 @@ class NativeWeaponStrike extends StatelessWidget {
             actionButton(
               l('重击伤害', 'Critical damage'),
               canAct ? () => _damage(context, attack, 'critical') : null,
-              primary: natural == 20,
+              primary: critical,
             ),
           if (natural == 1) note(l('自然 1 · 未命中', 'Natural 1 · Miss')),
-          if ((bound || formHit.isNotEmpty) && natural != 20)
+          if ((bound || formHit.isNotEmpty) && !critical)
             actionButton(
               l('登记未命中', 'Record miss'),
               canAct ? () => _damage(context, attack, 'miss') : null,
@@ -304,7 +316,7 @@ class NativeWeaponStrike extends StatelessWidget {
     final data = await settlementDialog(
       context,
       title: '${ruleName(row, language: language)} · ${l('攻击', 'Attack')}',
-      submit: l('掷攻击骰', 'Roll attack'),
+      submit: l('掷命中骰', 'Roll attack'),
       fields: (refresh) => [
         if (guardian != null)
           note(l('本击目标 · $target', 'Target · $target'))

@@ -11,6 +11,8 @@
 
 Flutter 负责窗口和控件。随包附带的规则进程通过标准输入输出与 Flutter 交换请求，调用网页版共用的存档、规则数据和战斗命令。运行时没有浏览器窗口或本地监听端口。
 
+正六边形骰盘使用随包提供的 Dice Box Three.js，由 Windows WebView2 或 Android 系统 WebView 离线渲染。骰子之间和六条盘边均参与物理碰撞。应用先完成结算，再让骰子滚到实际骰面。关闭动画或渲染不可用时，直接显示结果。属性豁免、法术目标豁免和专注豁免采用同一桌规，保留骰面为天然 20 时自动成功，天然 1 时自动失败。攻击重击和死亡豁免按各自的规则结算。
+
 ## 施法验收
 
 `app/tests/spell-damage-coverage.test.ts` 逐条验证已安装规则库的施法和伤害结算。运行时设置 `DND_FLUTTER_SPELL_FIXTURE` 为可写的绝对文件路径，即可生成原生控件用例。用同一个环境变量运行 `flutter test test/native_spell_catalog_test.dart`，按单个法术显示每条用例的结果。
@@ -19,9 +21,21 @@ Flutter 负责窗口和控件。随包附带的规则进程通过标准输入输
 
 767 项 Flutter 测试全部通过。Windows 便携包在正常临时目录和临时目录拒绝写入两种条件下通过后台启动、角色存档导出和运行文件清理测试。文件版本和产品版本均为 `0.4.0`，窗口标题为「D&D 5e 角色管理器 v0.4」。
 
-## 重新构建
+## 同步发布 Windows 和 Android
+
+在 `pubspec.yaml` 递增补丁号和构建号。从同一份检出运行下方命令。
+
+```powershell
+& .\flutter-prototype\tools\build-release.ps1
+```
+
+脚本构建两端后，将 APK 和 EXE 一起放到 `release/synced/vX.Y.ZZ/`。`-OutputDirectory` 可指定另一个输出根目录。依赖已缓存时，`-Offline` 让脚本使用本地 Flutter 依赖和 Node.js Mobile 文件。单平台命令可用于调试。每次发布时一起验证旧档、施法结算、投骰动画及显示设置，并检查手机底栏、平板侧栏和 Windows 窗口上的角色页导航。把同一版本目录下的两个包一同交付。
+
+## 单独构建 Windows
 
 使用 Flutter 3.41.9、Zig 0.15.2、Go 1.23 或更新版本，以及 Python 3。在仓库根目录运行以下命令。脚本可用 `-FlutterSdk`、`-Zig`、`-VcRedistDirectory` 指定本机工具位置。在依赖已缓存的环境中可使用 `-Offline`。用 `-OutputFile` 和 `-BuildDirectory` 可把候选包及中间文件放入验收目录。
+
+Windows 骰盘使用系统已安装的 WebView2 运行时。构建脚本校验固定版本的 WebView2 SDK，已有归档时可通过 `-WebView2Package` 指定路径。
 
 ```powershell
 & .\flutter-prototype\tools\build-windows.ps1

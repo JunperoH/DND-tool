@@ -33,10 +33,12 @@ public final class MainActivity extends FlutterActivity {
     private MethodChannel.Result fileResult;
     private byte[] writing;
     private int readLimit;
+    private DiceSurface diceSurface;
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        diceSurface = new DiceSurface(this, engine.getDartExecutor().getBinaryMessenger());
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL)
             .setMethodCallHandler((call, result) -> {
                 switch (call.method) {
@@ -213,6 +215,7 @@ public final class MainActivity extends FlutterActivity {
 
     @Override
     protected void onDestroy() {
+        if (diceSurface != null) diceSurface.close();
         storage.shutdown();
         super.onDestroy();
     }

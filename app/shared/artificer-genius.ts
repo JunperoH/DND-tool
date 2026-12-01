@@ -79,7 +79,7 @@ export function resolveGenius(c: CharacterRecord, runtime: CharacterRuntimeState
   result.rows.push({ name: '灵光一闪', nameEn: 'Flash of Genius', damageType: '', dice: [], bonus, total: bonus });
   result.genius = { subject: roll.ability === 'external-check-or-save' ? 'other' : 'self',
     target: roll.ability === 'external-check-or-save' ? roll.target : c.name, bonus, baseTotal,
-    dc: roll.dc ?? null, outcome: roll.dc === undefined ? 'pending' : result.total >= roll.dc ? 'passed' : 'failed' };
+    dc: roll.dc ?? null, outcome: roll.dc === undefined ? 'pending' : savePassed(result, roll.dc) ? 'passed' : 'failed' };
   if (roll.ability === 'roll-ability-check') combat.classState.abilityChecks.find(entry => entry.id === requestId)!.genius = structuredClone(result.genius);
   combat.classState.artificer.geniusUsed++;
   combat.classState.reactionUsed = true;
@@ -139,7 +139,7 @@ export function resolveGeniusAfter(c: CharacterRecord, combat: CombatState, inpu
       geniusSaveWindow: {...original.geniusSaveWindow, open: true},
       name: '灵光一闪', nameEn: 'Flash of Genius', at: new Date().toISOString(), total,
       formula: `${original.formula} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)}`,
-      genius: {subject: 'self', target, bonus, baseTotal, dc, outcome: dc === null ? 'pending' : total >= dc ? 'passed' : 'failed'},
+      genius: {subject: 'self', target, bonus, baseTotal, dc, outcome: dc === null ? 'pending' : savePassed({...original, total}, dc) ? 'passed' : 'failed'},
       rows: [...original.rows, {name: '灵光一闪', nameEn: 'Flash of Genius', damageType: '', dice: [], bonus, total: bonus}]};
     combat.history = [adjusted, ...combat.history].slice(0, 20);
   }
@@ -148,3 +148,4 @@ export function resolveGeniusAfter(c: CharacterRecord, combat: CombatState, inpu
   return {summary: `${target}：${baseTotal} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)} = ${total}；灵光一闪已消耗反应与 1 次，原结果保留`,
     summaryEn: `${target}: ${baseTotal} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)} = ${total}; spent reaction and 1 Flash of Genius use, original result retained`};
 }
+import { savePassed } from './d20-outcome.js';

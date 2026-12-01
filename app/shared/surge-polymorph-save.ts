@@ -33,7 +33,7 @@ export function polymorphSaveActionIssue(combat:CombatState,s:ClassCombatSelecti
 export function resolvePolymorphSave(combat:CombatState,s:{castId:string;rollId:string},runtime:CharacterRuntimeState,formRule?: (id:string)=>WildShapeForm|null){
  const pending=pendingPolymorphSave(combat),roll=currentPolymorphSave(combat);
  if(!pending||pending.cast.id!==s.castId||!roll||roll.id!==s.rollId||roll.purpose!=='save'||roll.target)throw new CharacterRuntimeError('Choose the current pending Polymorph saving throw');
- const failed=roll.total<pending.dc;
+ const failed=!savePassed(roll,pending.dc);
  if(failed){
   const goat=formRule?.('goat');if(!goat)throw new CharacterRuntimeError('The sheep base rules are unavailable');
   const form=surgeSheepForm(goat);runtime=polymorphRuntime(assumePolymorphLife(runtime,form,pending.cast.id));
@@ -47,3 +47,4 @@ export function resolvePolymorphSave(combat:CombatState,s:{castId:string;rollId:
  for(const record of combat.history)if(record.geniusSaveWindow)record.geniusSaveWindow.open=false;
  return {runtime,name:'浪涌变形术豁免',nameEn:'Surge Polymorph save',summary:`豁免 ${roll.total} / DC ${pending.dc}：${failed?'变为绵羊，持续一小时':'成功，未变形'}`,summaryEn:`Save ${roll.total} / DC ${pending.dc}: ${failed?'sheep form for one hour':'succeeded; no transformation'}`};
 }
+import {savePassed} from './d20-outcome.js';

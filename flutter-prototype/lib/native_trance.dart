@@ -212,7 +212,7 @@ class NativeTrance extends StatelessWidget {
     final result = await settlementDialog(
       context,
       title: '对本人的攻击',
-      submit: '掷攻击骰',
+      submit: '掷命中骰',
       fields: (refresh) => [
         settlementInput('攻击者', (value) {
           attacker = value.trim();

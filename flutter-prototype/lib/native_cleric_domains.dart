@@ -140,7 +140,7 @@ class NativeClericDomains extends StatelessWidget {
         channelReady && (!blessing || status['reactionUsed'] != true);
     return [
       if (attack.isEmpty)
-        note('先掷攻击骰，在桌上判定命中前使用。')
+        note('先掷命中骰，在桌上判定命中前使用。')
       else
         note('当前攻击 ${attack['total']}${_natural(attack['natural'])}'),
       Wrap(

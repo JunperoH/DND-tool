@@ -179,7 +179,8 @@ export function resolveAttackAction(character: CharacterRecord, current: Charact
       const plan = planWeaponRoll(character, combat, weapon, input, equipment, undefined, strike.attackId);
       if (activeConditions(character, combat).has('charmed') && !plan.selection.context.targetNotCharmer) fail('Confirm this attack does not target a creature charming you');
       if (strike.attackId && (strike.attackAbility !== plan.attackAbility || strike.delivery !== plan.delivery || strike.grip !== plan.grip)) fail('Keep the original attack ability, delivery and grip');
-      if (strike.natural === 20 && (selection.kind === 'miss' || (selection.kind === 'damage' && !selection.options.critical))) fail('A natural 20 is a critical hit');
+      if ((strike.outcome === 'critical' || strike.natural === 20) &&
+          (selection.kind === 'miss' || (selection.kind === 'damage' && !selection.options.critical))) fail('The recorded attack is a critical hit');
       if (selection.kind === 'damage' && (!selection.hit || strike.natural === 1)) fail('Confirm the attack hit; a natural 1 misses');
       if (selection.kind === 'miss') {
         strike.damageId = requestId; strike.outcome = 'miss';
@@ -196,7 +197,7 @@ export function resolveAttackAction(character: CharacterRecord, current: Charact
         if (selection.kind === 'attack') {
           strike.attackId = requestId; strike.markAttack = result.record.markAttack;
           strike.natural = attackNatural(result.record);
-          strike.outcome = strike.natural === 20 ? 'critical' : strike.natural === 1 ? 'miss' : 'pending';
+          strike.outcome = result.record.critical ? 'critical' : strike.natural === 1 ? 'miss' : 'pending';
         } else { strike.damageId = requestId; strike.outcome = selection.options.critical ? 'critical' : 'hit'; }
         summary = `${selection.kind === 'attack' ? '命中' : '伤害'}：${result.record.total}${result.bard.summary ? '；' + result.bard.summary : ''}${result.stun ? '；' + result.stun.summary : ''}`;
         summaryEn = `${selection.kind === 'attack' ? 'Attack' : 'Damage'}: ${result.record.total}${result.bard.summaryEn ? '; ' + result.bard.summaryEn : ''}${result.stun ? '; ' + result.stun.summaryEn : ''}`;

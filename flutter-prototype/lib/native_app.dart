@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'character.dart';
 import 'desktop_language.dart';
 import 'desktop_preferences.dart';
+import 'dice_surface.dart';
 import 'native_combat.dart';
 import 'native_combat_workspace.dart';
 import 'native_dice_overlay.dart';
@@ -34,11 +35,13 @@ class NativeV4App extends StatefulWidget {
     super.key,
     required this.engine,
     this.dice,
+    this.diceSurface,
     this.preferences,
     this.mobile = false,
   });
   final Future<RulesClient> engine;
-  final ValueListenable<List<RolledDie>>? dice;
+  final ValueListenable<DiceBatch>? dice;
+  final DiceSurface? diceSurface;
   final DesktopPreferences? preferences;
   final bool mobile;
   @override
@@ -100,6 +103,7 @@ class _NativeV4AppState extends State<NativeV4App> {
         ? null
         : (context, child) => NativeDiceOverlay(
             rolls: widget.dice!,
+            surface: widget.diceSurface,
             animationEnabled: diceAnimation,
             child: child!,
           ),
@@ -664,11 +668,13 @@ class _WorkbenchState extends State<_Workbench> {
                 (bounds.maxWidth >= 480 && lowHeight && !keyboard);
             final destinations = sheet
                 ? [
-                    (1, l('档案', 'Profile'), Icons.person_outline),
-                    (0, l('战斗', 'Combat'), Icons.bolt_outlined),
-                    (2, l('法术', 'Spells'), Icons.auto_awesome_outlined),
-                    (3, l('背包', 'Pack'), Icons.backpack_outlined),
-                    (4, l('特性', 'Features'), Icons.fact_check_outlined),
+                    for (final (index, chinese, english, icon, field)
+                        in nativeSheetTabs)
+                      (
+                        index,
+                        l(chinese, field == 'inventory' ? 'Pack' : english),
+                        icon,
+                      ),
                   ]
                 : [
                     (0, l('首页', 'Home'), Icons.explore_outlined),

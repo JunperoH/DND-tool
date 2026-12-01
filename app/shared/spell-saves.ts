@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { CharacterRuntimeState } from './character-runtime.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 import type { CombatState, RollRecord } from './combat.js';
+import { naturalSaveOutcome } from './d20-outcome.js';
 import { setConcentration } from './concentration.js';
 import type { CharacterRecord } from './character-document.js';
 import type { SpellData } from '../src/engine/types.js';
@@ -214,10 +215,11 @@ export function resolveSpellSaves(character:CharacterRecord,current: CharacterRu
         save.dice = selection.rolls ?? Array.from({ length: count }, () => die(20));
         if (save.dice.some((value) => !Number.isInteger(value) || value < 1 || value > 20)) fail('Invalid d20 result');
         save.bonus = selection.bonus; save.total = (required.mode === 'disadvantage' ? Math.min(...save.dice) : Math.max(...save.dice)) + save.bonus;
-        save.result = save.total >= session.profile.dc ? 'passed' : 'failed'; save.manual = !!selection.rolls;
+        save.result = naturalSaveOutcome(save.dice, required.mode) ?? (save.total >= session.profile.dc ? 'passed' : 'failed');
+        save.manual = !!selection.rolls;
         const record: RollRecord = { id: requestId, sourceActionId: `spell:${session.cast.spellId}`, spellLevel: session.cast.castLevel,
           name: `${session.cast.name} · ${target.name}`, nameEn: `${session.cast.nameEn} · ${target.name}`, at: save.at, kind: 'damage', purpose: 'save',
-          mode: required.mode, critical: false, manual: save.manual, formula: `${count}d20 ${save.bonus >= 0 ? '+' : '−'} ${Math.abs(save.bonus)}`, total: save.total,
+          mode: required.mode, tableNaturalSave: true, critical: false, manual: save.manual, formula: `${count}d20 ${save.bonus >= 0 ? '+' : '−'} ${Math.abs(save.bonus)}`, total: save.total,
           rows: [{ name: '目标豁免', nameEn: 'Target save', damageType: '', dice: save.dice, bonus: save.bonus, total: save.total }] };
         combat.history = [record, ...combat.history].slice(0, 20);
       } else {

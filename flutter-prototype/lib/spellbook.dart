@@ -449,7 +449,7 @@ class Battle extends StatelessWidget {
         ),
         const SizedBox(height: 9),
         if (cast.naturalAttack == null)
-          _action('掷攻击骰', () => combat.rollAttack(cast))
+          _action('掷命中骰', () => combat.rollAttack(cast))
         else ...[
           Text(
             'd20 ${cast.naturalAttack} ${signed(cast.attackBonus)} = ${cast.naturalAttack! + cast.attackBonus}',

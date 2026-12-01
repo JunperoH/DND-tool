@@ -164,7 +164,7 @@ class NativeGlimmer extends StatelessWidget {
     final data = await settlementDialog(
       context,
       title: incoming ? '发光目标 · 攻击我' : '微光 · 队友的下一次攻击',
-      submit: '掷攻击骰',
+      submit: '掷命中骰',
       fields: (refresh) {
         final mode = modes
             .where((row) => row['id'] == other)

@@ -134,7 +134,7 @@ void main() {
       expect(find.widgetWithText(TextFormField, '攻击目标名称（选填）'), findsNothing);
       await pick<String>(tester, '攻击距离类型', '投掷');
       await pick<String>(tester, '武器属性', '敏捷');
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       commands.check('weapon-roll', {
         'weaponId': 'dagger',
         'kind': 'attack',
@@ -379,11 +379,11 @@ void main() {
       await pick<String>(tester, '接住的投掷武器／弹药来源', '长弓弹药');
       await press(tester, '掷武器攻击');
       await enter(tester, '目标距离（尺）', '61');
-      final send = find.widgetWithText(FilledButton, '掷攻击骰');
+      final send = find.widgetWithText(FilledButton, '掷命中骰');
       expect(tester.widget<FilledButton>(send).onPressed, isNull);
       await enter(tester, '目标距离（尺）', '35');
       expect(find.text('回掷射程 20／60 尺。这次攻击会计入长射程劣势。'), findsOneWidget);
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       commands.check('return-missile', {
         'missileId': 'caught',
         'weaponId': 'longbow',
@@ -630,7 +630,7 @@ void main() {
         isTrue,
       );
       await press(tester, '掷武器攻击');
-      await press(tester, '掷攻击骰');
+      await press(tester, '掷命中骰');
       expect(commands.calls.last.$1, 'sequence-strike');
       expect(commands.calls.last.$2['kind'], 'attack');
       expect(commands.calls.last.$2['index'], 1);
@@ -711,7 +711,7 @@ void main() {
     expect(find.text('战斗魔法 · 附赠攻击'), findsOneWidget);
     expect(find.text('开始攻击动作'), findsNothing);
     await press(tester, '掷武器攻击');
-    await press(tester, '掷攻击骰');
+    await press(tester, '掷命中骰');
     expect(commands.calls.last.$1, 'sequence-strike');
     final fields = commands.calls.last.$2;
     expect(fields['sequenceId'], 'cast');
