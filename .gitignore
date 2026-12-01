@@ -19,8 +19,6 @@ __pycache__/
 # Node dependencies and build output
 app/node_modules/
 app/dist/
-v4-app/node_modules/
-v4-app/dist/
 /release/
 
 # Local runtime data
