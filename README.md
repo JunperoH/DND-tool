@@ -19,7 +19,12 @@ DND面团助手是面向 **D&D 5e（2014 版规则）** 玩家开发的离线跑
 
 ## 界面预览
 
-点击缩略图查看 v0.4.08 的原尺寸截图。
+点击缩略图查看原尺寸。部分截图来自 v0.4.08。
+
+| Windows · 首页 | Windows · 创建角色 | Android 平板 · 3D 骰盘 |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/windows-home.jpg"><img src="docs/screenshots/windows-home.jpg" height="136" alt="Windows 首页的创建角色入口与最近使用的角色"></a> | <a href="docs/screenshots/windows-wizard.jpg"><img src="docs/screenshots/windows-wizard.jpg" height="136" alt="Windows 创建角色向导的步骤导航与种族选择"></a> | <a href="docs/screenshots/android-dice.jpg"><img src="docs/screenshots/android-dice.jpg" height="136" alt="Android 平板战斗工作台上的六边形 3D 骰盘与 d20 结果"></a> |
+| 创建新角色，或继续使用已有角色 | 按步骤建卡，选择种族与子种族 | 在战斗工作台掷骰并查看结果 |
 
 | Android · 建卡向导 | Windows · 战斗工作台 | Windows · 规则速查 |
 | :---: | :---: | :---: |
