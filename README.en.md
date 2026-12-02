@@ -19,7 +19,12 @@ An offline companion for players using the **2014 D&D 5e rules**. Build and leve
 
 ## Screenshots
 
-Select a thumbnail to open the full-size screenshot from v0.4.08.
+Select a thumbnail to view the full-size image. Some screenshots are from v0.4.08.
+
+| Windows · Home | Windows · Create a character | Android tablet · 3D dice tray |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/windows-home.jpg"><img src="docs/screenshots/windows-home.jpg" height="136" alt="Windows home screen with the Create character button and recently used characters"></a> | <a href="docs/screenshots/windows-wizard.jpg"><img src="docs/screenshots/windows-wizard.jpg" height="136" alt="Windows character wizard showing the step navigation and race selection"></a> | <a href="docs/screenshots/android-dice.jpg"><img src="docs/screenshots/android-dice.jpg" height="136" alt="Hexagonal 3D dice tray and d20 result on the Android tablet combat workspace"></a> |
+| Create a character or resume an existing one | Follow the steps and choose a race and subrace | Roll and read the result in the combat workspace |
 
 | Android · Character wizard | Windows · Combat workspace | Windows · Rules lookup |
 | :---: | :---: | :---: |
