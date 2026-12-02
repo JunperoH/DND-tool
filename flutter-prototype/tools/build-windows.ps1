@@ -36,12 +36,12 @@ function Invoke-Checked($Tool, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Tool exited with code $LASTEXITCODE" }
 }
 
-function Build-AppResources($Output, $OriginalFilename, $Description) {
+function Build-AppResources($Output, $OriginalFilename, [string]$DescriptionSuffix = '') {
     $template = Get-Content -LiteralPath (Join-Path $prototype 'windows/app.rc.in') -Raw -Encoding UTF8
     $script = $template.Replace('@DISPLAY_VERSION@', $versionLabel)
     $script = $script.Replace('@WINDOWS_VERSION@', $appVersion.Windows)
     $script = $script.Replace('@VERSION@', $version).Replace('@FILENAME@', $OriginalFilename)
-    $script = $script.Replace('@FILE_DESCRIPTION@', $Description)
+    $script = $script.Replace('@FILE_DESCRIPTION_SUFFIX@', $DescriptionSuffix)
     $resourceName = [IO.Path]::GetFileNameWithoutExtension($OriginalFilename)
     $source = Join-Path $resourceDirectory "$resourceName.rc"
     [IO.File]::WriteAllText($source, $script, [Text.UTF8Encoding]::new($false))
@@ -113,7 +113,7 @@ try {
     Copy-Item -LiteralPath 'windows/app.ico' -Destination $resourceDirectory -Force
     $runner = Join-Path $staging 'DndV4Flutter.exe'
     $runnerResources = Join-Path $resourceDirectory 'runner.obj'
-    Build-AppResources $runnerResources 'DndV4Flutter.exe' 'D&D 5e Character Manager'
+    Build-AppResources $runnerResources 'DndV4Flutter.exe'
     $runnerObject = Join-Path $build 'runner-code.obj'
     $diceObject = Join-Path $build 'dice-surface.obj'
     Invoke-Checked $Zig @('cc', '-target', 'x86_64-windows-gnu', '-O2', '-Wall', '-Wextra',
@@ -128,7 +128,7 @@ try {
     $launcher = (New-Item -Force -ItemType Directory -Path "$build\launcher").FullName
     Copy-Item -LiteralPath 'windows/portable.go' -Destination "$launcher\main.go" -Force
     [IO.File]::WriteAllText("$launcher\go.mod", "module dnd5e-portable`n`ngo 1.23`n")
-    Build-AppResources (Join-Path $launcher 'rsrc_windows_amd64.syso') $portableName 'D&D 5e Character Manager Portable'
+    Build-AppResources (Join-Path $launcher 'rsrc_windows_amd64.syso') $portableName ' Portable'
     Invoke-Checked python @('tools/package_runtime.py', $staging, "$launcher\payload.zip")
     New-Item -Force -ItemType Directory -Path (Split-Path $exe -Parent) | Out-Null
     Push-Location -LiteralPath $launcher

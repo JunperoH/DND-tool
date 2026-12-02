@@ -1101,7 +1101,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _launch(tester, worker, preference);
-      expect(find.text('D&D 5e Character Sheets'), findsOneWidget);
+      expect(find.text('DND面团助手'), findsOneWidget);
       await tester.tap(find.byTooltip('切换为中文'));
       await tester.pumpAndSettle();
       expect(preference.language, DesktopLanguage.chinese);
@@ -1122,7 +1122,7 @@ void main() {
       final sheet = find.byKey(const ValueKey('sheet-sticky-header'));
       final target = sheet.evaluate().isNotEmpty
           ? sheet
-          : find.text('D&D 5e 角色卡', findRichText: true);
+          : find.text('DND面团助手', findRichText: true);
       return Theme.of(tester.element(target));
     }
 
