@@ -9,6 +9,8 @@ import {
 import { CHARACTER_OVERRIDE_KEYS } from './character-action.js';
 import { MAX_SPELL_SAVE_DC_BONUS } from './magic-equipment.js';
 
+export const MAX_CHARACTER_NAME_LENGTH = 200;
+
 const jsonString = z.string().refine((value) => {
   try {
     JSON.parse(value);
@@ -164,9 +166,9 @@ export const characterInventoryDocumentSchema = z.object({
 });
 
 const characterPayloadShape = {
-  name: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(MAX_CHARACTER_NAME_LENGTH).optional(),
   portrait_data_url: portraitDataUrl.nullable().optional(),
-  player_name: z.string().max(200).nullable().optional(),
+  player_name: z.string().max(MAX_CHARACTER_NAME_LENGTH).nullable().optional(),
   rule_version: z.string().min(1).optional(),
   race_id: z.string().min(1).nullable().optional(),
   subrace_id: z.string().min(1).nullable().optional(),

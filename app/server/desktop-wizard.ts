@@ -6,6 +6,7 @@ import { adeptReplacementPreview } from '../shared/adept-advancement.js';
 import { ADEPT_CHOICE, hasMetamagicAdept } from '../shared/metamagic-points.js';
 import { divineAffinityOwner } from '../shared/sorcerer-origin.js';
 import type { CharacterRecord } from '../shared/character-document.js';
+import { MAX_CHARACTER_NAME_LENGTH } from '../shared/character-schema.js';
 import { SqlRuleDataProvider } from './character-derivation.js';
 import { resolveChoiceOptions } from './choice-resolver.js';
 import { attachRuleRelations, attachRuleRelationsToAll } from './rule-relations.js';
@@ -707,7 +708,14 @@ export async function prepareDesktopBuild(draft: NativeEquipmentDraft, id?: numb
   const copy: Copy = (zh, en) => isZh ? zh : en;
   const existing = id === undefined ? undefined : loadCharacterRecord(getCharactersDb(), id);
   if (id !== undefined && !existing) throw new Error(copy('找不到角色', 'Character not found.'));
-  if (!draft.characterName.trim()) throw new Error(copy('请输入角色姓名', 'Enter a character name.'));
+  const characterName = draft.characterName.trim();
+  if (!characterName) throw new Error(copy('请输入角色姓名', 'Enter a character name.'));
+  if (characterName.length > MAX_CHARACTER_NAME_LENGTH) {
+    throw new Error(copy('角色姓名过长，请缩短后保存。', 'The character name is too long. Shorten it before saving.'));
+  }
+  if (draft.playerName.trim().length > MAX_CHARACTER_NAME_LENGTH) {
+    throw new Error(copy('玩家姓名过长，请缩短后保存。', 'The player name is too long. Shorten it before saving.'));
+  }
   if (!draft.raceId || !draft.backgroundId || !draft.classes.length || draft.classes.reduce((sum, it) => sum + it.level, 0) > 20) {
     throw new Error(copy('请检查种族、职业、背景和角色等级', 'Check the race, classes, background, and character level.'));
   }
@@ -747,6 +755,11 @@ async function assembleDesktopBuild(draft: NativeEquipmentDraft, rules: WizardRu
     if (normalized?.length) featureChoices[key] = normalized;
     else delete featureChoices[key];
   }
+  // Existing Flutter drafts can use null for optional class references.
+  const classes = draft.classes.map(cls => cls.subclassId === null ? {...cls, subclassId:undefined} : cls);
+  for (const [id, picks] of Object.entries(featureChoices)) {
+    featureChoices[id] = picks.map(pick => pick.classId === null ? {...pick, classId:undefined} : pick);
+  }
   const skills = rules.skillProficiencies;
   const choices = Object.values(featureChoices).flat();
   const grants = choices.filter(row => row.optionType === 'spell').map(row => row.id);
@@ -765,7 +778,7 @@ async function assembleDesktopBuild(draft: NativeEquipmentDraft, rules: WizardRu
   if (spending > startingBudgetCp) requireChoice(issue('自由选购花费超过 100 金币。', 'Equipment purchases exceed the 100 GP budget.'));
   const currency = existing ? { gold: existing.gold, silver: existing.silver, copper: existing.copper }
     : copperToCurrency(draft.equipmentMode === 'free' ? Math.max(0, startingBudgetCp - spending) : 0);
-  const snapshot = { ...draft, featureChoices, selectedSpells: chosenSpells, skillProficiencies: skills, inventory, characterName: draft.characterName.trim(), ...currency };
+  const snapshot = { ...draft, classes, featureChoices, selectedSpells: chosenSpells, skillProficiencies: skills, inventory, characterName: draft.characterName.trim(), ...currency };
   const unique = (values: string[]) => [...new Set(values)];
   const featState = wizardFeatState({...draft, featureChoices}, rules);
   const {classMap, scores: actualScores, featIds: feats} = featState;
@@ -781,7 +794,7 @@ async function assembleDesktopBuild(draft: NativeEquipmentDraft, rules: WizardRu
   const input: CharacterInput = {
     name: snapshot.characterName, playerName: draft.playerName || undefined,
     raceId: draft.raceId, subraceId: draft.subraceId || undefined, backgroundId: draft.backgroundId,
-    customBackground: fixedBackground, classes: draft.classes, baseAbilityScores: draft.baseAbilityScores,
+    customBackground: fixedBackground, classes, baseAbilityScores: draft.baseAbilityScores,
     abilityScoresAreFinal: draft.abilityScoresAreFinal, racialAbilityBonuses,
     levelChoices: draft.levelChoices,
     selectedFeatIds: feats,

@@ -1879,10 +1879,13 @@ class NativeWizardState extends State<NativeWizard> {
                         row['id'] as String: subclassLabel(row),
                     },
                     (value) {
-                      classes[index] = {
-                        ...cls,
-                        'subclassId': value == '' ? null : value,
-                      };
+                      final next = {...cls};
+                      if (value == null || value.isEmpty) {
+                        next.remove('subclassId');
+                      } else {
+                        next['subclassId'] = value;
+                      }
+                      classes[index] = next;
                       change('classes', classes);
                     },
                   ),
@@ -2064,7 +2067,7 @@ class NativeWizardState extends State<NativeWizard> {
           'ownerType': group['owner_type'],
           'ownerId': group['owner_id'],
           'optionType': option['option_type'],
-          'classId': group['classId'],
+          if (group['classId'] case final String classId) 'classId': classId,
           'level': integer(group['level']),
           'name_en': option['name_en'] ?? '${option['option_id']}',
           'name_zh': option['name_zh'],

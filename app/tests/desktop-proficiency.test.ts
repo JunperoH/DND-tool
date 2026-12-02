@@ -172,6 +172,43 @@ try {
   assert.equal(weapon.attackBonus, 5);
   assert.equal(weapon.damageDice, '1d4');
   assert.equal(weapon.damageBonus, 3);
+  const ancestryChoice = Object.entries(preparedForReview.featureChoices)
+    .find(([, picks]) => picks.some(pick => pick.ownerType === 'race'));
+  assert.ok(ancestryChoice);
+  const [ancestryChoiceId, ancestryPicks] = ancestryChoice;
+  const nativeAncestryChoices = {...preparedForReview.featureChoices,
+    [ancestryChoiceId]:ancestryPicks.map(pick => ({...pick, classId:null}))};
+  const recoveredDrafts = [];
+  for (const savedDraft of [
+    {...preparedForReview, featureChoices:nativeAncestryChoices},
+    {...preparedForReview, classes:preparedForReview.classes.map(cls => ({...cls, subclassId:null}))},
+  ]) {
+    const nativeOptions = await call('POST', '/desktop/wizard/options?review=1', savedDraft);
+    assert.equal(nativeOptions.status, 200, JSON.stringify(nativeOptions.body));
+    assert.deepEqual(nativeOptions.body.stepIssues, {});
+    const nativePayload = await call('POST', '/desktop/wizard/payload', {draft:savedDraft});
+    assert.equal(nativePayload.status, 200, JSON.stringify(nativePayload.body));
+    recoveredDrafts.push(await call('POST', '/characters', nativePayload.body));
+  }
+  assert.deepEqual(recoveredDrafts.map(reply => reply.status), [201, 201], JSON.stringify(
+    recoveredDrafts.filter(reply => reply.status !== 201).map(reply => reply.body)));
+  const expectedSnapshot = JSON.parse(freePayload.body.input_json) as WizardSnapshot;
+  for (const nativeSave of recoveredDrafts) {
+    const savedSnapshot = JSON.parse(nativeSave.body.input_json) as WizardSnapshot;
+    assert.deepEqual(savedSnapshot.classes, expectedSnapshot.classes);
+    assert.deepEqual(savedSnapshot.featureChoices[ancestryChoiceId], expectedSnapshot.featureChoices[ancestryChoiceId]);
+  }
+  const longName = '👨‍👩‍👧‍👦'.repeat(19);
+  for (const [field, message] of [
+    ['characterName', 'The character name is too long. Shorten it before saving.'],
+    ['playerName', 'The player name is too long. Shorten it before saving.'],
+  ] as const) {
+    const invalidName = await call('POST', '/desktop/wizard/payload', {
+      draft: {...preparedForReview, [field]:longName}, language:'en',
+    });
+    assert.equal(invalidName.status, 400, field);
+    assert.equal(invalidName.body.error, message);
+  }
   const unresolvedReviewDraft = {...preparedForReview, classes:[{classId:'wizard',level:1}], selectedSpells:[]};
   const unresolvedReview = await call('POST','/desktop/wizard/options?review=1', unresolvedReviewDraft);
   assert.equal(unresolvedReview.status, 200, JSON.stringify(unresolvedReview.body));
