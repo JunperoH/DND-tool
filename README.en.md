@@ -1,4 +1,4 @@
-# DND面团助手
+# DND Dough Companion
 
 [简体中文](README.md)
 
