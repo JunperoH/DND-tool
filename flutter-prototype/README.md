@@ -1,4 +1,4 @@
-# Flutter 正式版
+# DND面团助手 · Flutter 客户端
 
 Windows x64 便携版与 Android 版使用同一套规则引擎，可离线运行。两端可通过 `.dnd5e.json` 交换角色存档。 [下载最新版本](https://github.com/JunperoH/DND-tool/releases/latest)
 

@@ -4,7 +4,7 @@ LANGUAGE 0, 0
 
 STRINGTABLE
 BEGIN
-  101 "D&D 5e 角色管理器 @DISPLAY_VERSION@"
+  101 "DND面团助手 @DISPLAY_VERSION@"
 END
 
 1 VERSIONINFO
@@ -20,10 +20,10 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "@FILE_DESCRIPTION@"
+      VALUE "FileDescription", "DND面团助手@FILE_DESCRIPTION_SUFFIX@"
       VALUE "FileVersion", "@VERSION@"
       VALUE "OriginalFilename", "@FILENAME@"
-      VALUE "ProductName", "D&D 5e Character Manager"
+      VALUE "ProductName", "DND面团助手"
       VALUE "ProductVersion", "@VERSION@"
     END
   END

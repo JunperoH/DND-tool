@@ -28,7 +28,7 @@ func main() {
 		if len(os.Args) > 1 && os.Args[1] == "--smoke-export" {
 			fmt.Fprintln(os.Stderr, err)
 		} else {
-			title, _ := syscall.UTF16PtrFromString("D&D 5e 角色管理器 " + versionLabel)
+			title, _ := syscall.UTF16PtrFromString("DND面团助手 " + versionLabel)
 			description := "无法启动便携版。"
 			var exited *exec.ExitError
 			if errors.As(err, &exited) {

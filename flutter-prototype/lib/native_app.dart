@@ -28,6 +28,7 @@ import 'rules_client.dart';
 import 'save_files.dart';
 import 'theme.dart';
 
+const _appName = 'DND面团助手';
 const _desktopVersion = String.fromEnvironment('DND_DESKTOP_VERSION');
 
 class NativeV4App extends StatefulWidget {
@@ -85,9 +86,7 @@ class _NativeV4AppState extends State<NativeV4App> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title:
-        '${language.text('D&D 5e 角色管理器', 'D&D 5e Character Manager')}'
-        '${_desktopVersion.isEmpty ? '' : ' $_desktopVersion'}',
+    title: _desktopVersion.isEmpty ? _appName : '$_appName $_desktopVersion',
     locale: language.locale,
     supportedLocales: DesktopLanguage.supportedLocales,
     localizationsDelegates: const [
@@ -891,7 +890,7 @@ class _WorkbenchState extends State<_Workbench> {
           const SizedBox(width: 9),
           Flexible(
             child: Text(
-              l('D&D 5e 角色卡', 'D&D 5e Character Sheets'),
+              _appName,
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
               style: v4HeadingStyle(16),

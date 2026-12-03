@@ -158,7 +158,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
   (void)command_line;
   (void)show;
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-  wchar_t title[128] = L"D&D 5e 角色管理器";
+  wchar_t title[128] = L"DND面团助手";
   LoadStringW(instance, app_title_id, title, ARRAYSIZE(title));
   HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
   int argc = 0;
