@@ -157,12 +157,11 @@ void main() {
       await display(record);
       await press(tester, '登记实际闪电伤害');
       await enter(tester, '减免后的实际闪电伤害', '5');
-      await press(tester, '已在目标卡应用上述伤害');
+      expect(find.text('已在目标卡应用上述伤害'), findsNothing);
       await press(tester, '保存实际伤害');
       commands.check('glimmer-actual-damage', {
         'effectId': 'glimmer',
         'actualLightning': 5,
-        'appliedInScene': true,
       });
       const glowing = {...record, 'actualLightning': 5, 'active': true};
       await display(glowing);
@@ -199,13 +198,8 @@ void main() {
         ...glowing,
         'claim': {...claim, 'damageId': 'damage', 'bonus': 8},
       });
-      await press(tester, '伤害已应用到目标卡');
-      await press(tester, '登记');
-      commands.check('glimmer-bonus-applied', {
-        'effectId': 'glimmer',
-        'damageId': 'damage',
-        'appliedOnTargetSheet': true,
-      });
+      expect(find.textContaining('闪电附伤 8'), findsOneWidget);
+      expect(find.text('伤害已应用到目标卡'), findsNothing);
     },
   );
 }

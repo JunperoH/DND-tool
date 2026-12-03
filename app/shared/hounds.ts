@@ -13,7 +13,7 @@ const schema=z.discriminatedUnion('ability',houndSelections);
 export type HoundSelection=z.input<typeof schema>;
 export const isHoundSelection=(s:{ability:string}):s is HoundSelection=>houndSelections.some(v=>v.shape.ability.value===s.ability);
 function fail(s:string):never{throw new CharacterRuntimeError(s);}
-export function resolveHound(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:HoundSelection,requestId:string,die:(s:number)=>number){
+export function resolveHound(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:HoundSelection,requestId:string,die:(s:number)=>number,tabletop=false){
  const s=schema.parse(input),hounds=combat.classState.sorcerer.hounds??=[];
  const rolls=(count:number,sides:number,manual?:number[])=>{const dice=manual??Array.from({length:count},()=>die(sides));if(dice.length!==count||dice.some(n=>!Number.isInteger(n)||n<1||n>sides))fail('Enter the required raw dice');return dice;};
  const result=(summary:string,summaryEn:string,runtime=current)=>({runtime,name:'凶兆猎犬',nameEn:'Hound of Ill Omen',summary,summaryEn});
@@ -21,7 +21,7 @@ export function resolveHound(c:CharacterRecord,current:CharacterRuntimeState,com
   if(!hasHound(c)||!combat.classState.ownTurn||cannotAct(c,combat)||current.currentHp<=0||sorceryBonusUsed(combat))fail('Hound summoning requires Shadow Magic level 6 and an available bonus action on your turn');
   if(activeConditions(c,combat).has('charmed')&&!s.targetNotCharmer)fail('Confirm the designated target is not your charmer');
   if(hounds.filter(h=>!h.ended).length>=20)fail('Resolve existing hounds before summoning another');
-  const retained=hounds.filter(h=>!h.ended||h.attacks.some(a=>!a.applied));if(retained.length>=40)fail('Resolve pending hound records before summoning another');
+  const retained=hounds.filter(h=>!h.ended||h.attacks.some(a=>!a.applied&&(!tabletop||!a.save)));if(retained.length>=40)fail('Resolve pending hound records before summoning another');
   const runtime=applyCharacterRuntimeAction(current,{type:'useFeatureResource',resourceId:SORCERY_POINTS,amount:3});
   const initiative=rolls(1,20,s.initiative?[s.initiative]:undefined)[0]+2;
   combat.classState.sorcerer.hounds=[...retained,...(retained.length<39?hounds.filter(h=>!retained.includes(h)).slice(-(39-retained.length)):[]),{id:requestId,target:s.target,at:new Date().toISOString(),remaining:300,hp:37,temp:Math.floor(classLevel(c,'sorcerer')/2),initiative,ended:null,turn:0,active:false,actionUsed:false,reactionUsed:false,movement:50,distance:30,conditions:[],attacks:[]}];
@@ -49,12 +49,14 @@ export function resolveHound(c:CharacterRecord,current:CharacterRuntimeState,com
  }
  if(s.ability==='hound-attack'){
   if(unable||h.distance>5|| (s.reaction?(h.reactionUsed||!s.provokes):(!h.active||h.actionUsed)))fail('Bite needs an eligible action or target-only opportunity attack within 5 ft');
-  if(h.attacks.filter(a=>!a.applied).length>=40)fail('Apply pending hound attacks first');
+  const pending=h.attacks.filter(a=>!a.applied&&(!tabletop||!a.save));
+  if(pending.length>=40)fail('Resolve pending hound saves first');
   const advantage=s.advantage||s.packTactics,dis=s.disadvantage||h.conditions.some(c=>['blinded','poisoned','frightened','prone','restrained'].includes(c));const mode=advantage===dis?'normal':advantage?'advantage':'disadvantage';
   const dice=rolls(mode==='normal'?1:2,20,s.rolls),kept=mode==='disadvantage'?Math.min(...dice):Math.max(...dice),total=kept+5,outcome=kept===1?'miss':kept===20?'critical':total>=s.ac?'hit':'miss';
   const damageDice=outcome==='miss'?[]:rolls(outcome==='critical'?4:2,6,s.damageRolls);if(outcome==='miss'&&s.damageRolls)fail('A missed Bite does not roll damage');
   const base=outcome==='miss'?0:damageDice.reduce((a,b)=>a+b,3),damage=s.immune?0:Math.floor(base/(s.resistant?2:1))*(s.vulnerable?2:1);
-  h.attacks=[...h.attacks.filter(a=>!a.applied),...(h.attacks.filter(a=>!a.applied).length<39?h.attacks.filter(a=>a.applied).slice(-(39-h.attacks.filter(a=>!a.applied).length)):[]),{id:requestId,at:new Date().toISOString(),turn:h.turn,reaction:s.reaction,dice,mode,total,ac:s.ac,outcome,damageDice,damage,save:null,applied:outcome==='miss'}];
+  const archived=pending.length<39?h.attacks.filter(a=>!pending.includes(a)).slice(-(39-pending.length)):[];
+  h.attacks=[...pending,...archived,{id:requestId,at:new Date().toISOString(),turn:h.turn,reaction:s.reaction,dice,mode,total,ac:s.ac,outcome,damageDice,damage,save:null,applied:outcome==='miss'}];
   if(s.reaction)h.reactionUsed=true;else h.actionUsed=true;
   return result(`猎犬啮咬${h.target}：命中${total}，${outcome}，穿刺伤害${damage}${outcome==='miss'?'':'；待DC13力量豁免'}`,`Hound bites ${h.target}: attack ${total}, ${outcome}, ${damage} piercing${outcome==='miss'?'':'; DC 13 STR save pending'}`);
  }

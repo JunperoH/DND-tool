@@ -406,6 +406,8 @@ class NativeSpellGlyph extends StatelessWidget {
                           runes,
                           spell['targeting'] == 'area',
                           placement,
+                          anonymousSaves:
+                              runes || record['storedAreaSave'] != false,
                         );
                         if (choice != null && context.mounted)
                           await send('spell-glyph-trigger', choice);
@@ -508,12 +510,15 @@ Future<Json?> _triggerGlyph(
   String condition,
   bool runes,
   bool storedArea,
-  bool placement,
-) {
+  bool placement, {
+  required bool anonymousSaves,
+}) {
   final language = context.language;
   final l = language.text;
   final area = !placement && (runes || storedArea);
+  final countOnly = area && anonymousSaves;
   var target = '', inside = true;
+  var count = '1';
   final others = <String>[];
   return settlementDialog(
     context,
@@ -524,12 +529,25 @@ Future<Json?> _triggerGlyph(
         l('触发条件 · $condition', 'Trigger condition · $condition'),
         color: brass,
       ),
-      settlementInput(l('触发生物名称（选填）', 'Triggering creature name (optional)'), (
-        value,
-      ) {
-        target = value.trim();
-        refresh();
-      }),
+      if (countOnly)
+        settlementInput(
+          l('受影响生物数量', 'Number of affected creatures'),
+          (value) {
+            count = value.trim();
+            refresh();
+          },
+          initial: count,
+          numeric: true,
+          limit: 2,
+        )
+      else
+        settlementInput(
+          l('触发生物名称（选填）', 'Triggering creature name (optional)'),
+          (value) {
+            target = value.trim();
+            refresh();
+          },
+        ),
       if (placement)
         note(
           l(
@@ -537,7 +555,7 @@ Future<Json?> _triggerGlyph(
             'After triggering, record the nearest legal location to the triggering creature.',
           ),
         ),
-      if (area) ...[
+      if (area && !countOnly) ...[
         note(
           runes
               ? l(
@@ -582,6 +600,18 @@ Future<Json?> _triggerGlyph(
       ],
     ],
     selection: () {
+      if (countOnly) {
+        final total = int.tryParse(count);
+        if (total == null || total < 0 || total > 40) return null;
+        return {
+          'target': l('触发生物', 'Triggering creature'),
+          'affected': [
+            for (var index = 1; index <= total; index++)
+              tableTargetName('', language, number: index),
+          ],
+          'triggerOccurred': true,
+        };
+      }
       final trigger = tableTargetName(target, language, number: 1);
       final affected = [
         if (!placement && (!area || inside)) trigger,

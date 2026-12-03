@@ -10,7 +10,7 @@ import {SORCERY_POINTS} from './sorcerer-combat.js';
 import {cavalcadeSchema,type CavalcadeSelection} from './clockwork-cavalcade-state.js';
 export const CLOCKWORK_CAVALCADE='clockwork-soul--clockwork-cavalcade--lvl18';
 const unique=(names:string[])=>new Set(names.map(s=>s.toLocaleLowerCase())).size===names.length;
-export function resolveCavalcade(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:CavalcadeSelection,id:string){
+export function resolveCavalcade(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:CavalcadeSelection,id:string,tabletop=false){
  const s=cavalcadeSchema.parse(input);let runtime=current;
  const state=combat.classState.sorcerer.cavalcade??={used:false,records:[]};
  if(s.ability==='cavalcade-applied'){
@@ -39,7 +39,7 @@ export function resolveCavalcade(c:CharacterRecord,current:CharacterRuntimeState
    if(!selected.ongoing||selected.level!<2||(effect.level!==undefined&&selected.level!==effect.level))throw new CharacterRuntimeError('Use the actual cast level of each ongoing Mirror Image');
   }
  }else if(s.selfSpells.length)throw new CharacterRuntimeError('Self spell levels require selecting yourself for spell removal');
- const pending=state.records.filter(r=>r.targets.some(t=>!t.applied)||r.objects.some(o=>!o.applied));
+ const pending=tabletop?[]:state.records.filter(r=>r.targets.some(t=>!t.applied)||r.objects.some(o=>!o.applied));
  if(pending.length>=40)throw new CharacterRuntimeError('Finish pending Cavalcade receipts first');
  const points=state.used?7:0;
  if(points)runtime=applyCharacterRuntimeAction(runtime,{type:'useFeatureResource',resourceId:SORCERY_POINTS,amount:points});

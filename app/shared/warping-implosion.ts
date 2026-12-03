@@ -9,20 +9,20 @@ import {spellCastingSaveDC} from './spell-save-rules.js';
 import {SORCERY_POINTS} from './sorcerer-combat.js';
 import {implosionSchema,type ImplosionSelection} from './warping-implosion-state.js';
 export const WARPING_IMPLOSION='aberrant-mind--warping-implosion--lvl18';
-export function resolveImplosion(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:ImplosionSelection,id:string,die:(n:number)=>number){
+export function resolveImplosion(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:ImplosionSelection,id:string,die:(n:number)=>number,tabletop=false){
  const s=implosionSchema.parse(input),state=combat.classState.sorcerer.implosion??={used:false,records:[]};let runtime=current;let summary:string,summaryEn:string;
  if(s.ability==='warping-implosion'){
   if(!ownsSorcererOriginFeature(c,'aberrant-mind',18,WARPING_IMPLOSION)||(!combat.classState.ownTurn&&!s.wildActionId)||cannotAct(c,combat)||current.currentHp<=0)throw new CharacterRuntimeError('Warping Implosion requires Aberrant Mind level 18, your turn and ability to act');
   if(activeConditions(c,combat).has('charmed')&&s.targets.length&&!s.targetNotCharmer)throw new CharacterRuntimeError('Confirm none of the affected creatures is charming you');
   if(new Set(s.targets.map(t=>t.toLowerCase())).size!==s.targets.length)throw new CharacterRuntimeError('List each creature once');
   if(!actionSourceAvailable(combat,s))throw new CharacterRuntimeError('An available action is required');
-  const pending=state.records.filter(r=>r.targets.some(t=>!t.applied));if(pending.length>=40)throw new CharacterRuntimeError('Resolve pending implosion records first');
+  const pending=state.records.filter(r=>r.targets.some(t=>tabletop?!t.save:!t.applied));if(pending.length>=40)throw new CharacterRuntimeError('Resolve pending implosion records first');
   if(state.used&&!s.spendPoints)throw new CharacterRuntimeError('Further uses cost 5 sorcery points until a long rest');
   if(!state.used&&s.spendPoints)throw new CharacterRuntimeError('Use the available long-rest use first');
   const points=state.used?5:0;if(points)runtime=applyCharacterRuntimeAction(current,{type:'useFeatureResource',resourceId:SORCERY_POINTS,amount:points});
   const dice=s.rolls??[die(10),die(10),die(10)],base=dice.reduce((a,b)=>a+b,0),dc=spellCastingSaveDC(c,'sorcerer')!.dc;
   const plane=recordLocalTeleport(combat,s.to,id,s.destinationPlane);
-  state.used=true;state.records=[{plane,id,at:new Date().toISOString(),from:s.from,to:s.to,feet:s.feet,points,dice,base,dc,targets:s.targets.map(name=>({name,applied:false,save:null}))},...pending,...state.records.filter(r=>r.targets.every(t=>t.applied))].slice(0,40);
+  state.used=true;state.records=[{plane,id,at:new Date().toISOString(),from:s.from,to:s.to,feet:s.feet,points,dice,base,dc,targets:s.targets.map(name=>({name,applied:false,save:null}))},...pending,...state.records.filter(r=>!pending.includes(r))].slice(0,40);
   spendActionSource(combat,s,id);
   summary=`动作：从${s.from}传送${s.feet}尺至${s.to}；原处30尺内所有生物力量豁免DC ${dc}，3d10=${base}力场伤害；${points?`${points}术法点`:'使用长休次数'}`;summaryEn=`Action: teleport ${s.feet} ft from ${s.from} to ${s.to}; all creatures within 30 ft of origin make Strength DC ${dc}, 3d10=${base} force damage; ${points?`${points} SP`:'long-rest use'}`;
  }else{

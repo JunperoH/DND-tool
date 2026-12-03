@@ -58,7 +58,7 @@ run({ability: 'start-attack-action', actionAvailable: true}); const sequenceId =
 assert.equal(combat.classState.attacks.action!.strikes.length, 2);
 run({...roll(TG, 'attack'), ability: 'sequence-strike', source: 'action', sequenceId, index: 0}, () => 20);
 assert.equal(combat.history[0].markAttack!.armorWeapon!.modifier, 4);
-assert.throws(() => run({...roll(TG, 'damage'), ability: 'sequence-strike', source: 'action', sequenceId, index: 0, hit: true}), /natural 20/);
+assert.throws(() => run({...roll(TG, 'damage'), ability: 'sequence-strike', source: 'action', sequenceId, index: 0, hit: true}), /recorded attack is a critical hit/);
 run({...roll(TG, 'damage'), ability: 'sequence-strike', source: 'action', sequenceId, index: 0, hit: true, options: {critical: true}}, () => 3);
 assert.equal(combat.history[0].total, 10); assert.deepEqual(combat.history[0].rows[0].dice, [3, 3]);
 let effect = combat.classState.artificer.arcaneArmor.thunder[0]; assert.equal(effect.target, 'Ogre'); assert.ok(effect.active);

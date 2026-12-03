@@ -16,8 +16,6 @@ import 'native_spell_faithful_hound.dart';
 import 'native_spell_weapon.dart';
 import 'native_spell_receipts.dart';
 import 'native_spell_result_actions.dart';
-import 'native_spell_save_damage.dart';
-import 'native_spell_save_targets.dart';
 import 'native_spell_void_escape.dart';
 import 'native_spell_reality_break.dart';
 import 'native_spell_nathair.dart';
@@ -114,13 +112,9 @@ class NativeCastSettlement extends StatelessWidget {
     final instances = records(rolls['instances']);
     final saveTargets = records(saves['targets']);
     final lateSave = jsonMap(cast['lateSaveProfile']);
+    final nextTableSave = jsonMap(cast['nextTableSave']);
     final missileCount = integer(cast['missileCount']);
     final affinityUsed = jsonMap(rolls['affinityUsed']);
-    final damage = <SpellSaveDamageSource>[
-      for (final (index, instance) in instances.indexed)
-        if (instance['damage'] case final Json roll)
-          if (roll['id'] is String) (index: index, roll: roll),
-    ];
 
     return V4Panel(
       child: Column(
@@ -227,27 +221,16 @@ class NativeCastSettlement extends StatelessWidget {
               if (saves['nathair'] == null ||
                   target['issue'] != 'nathair-pulse-needed' ||
                   records(target['saves']).isNotEmpty)
-                _targetSave(
-                  jsonMap(saves['profile']),
-                  target,
-                  index,
-                  damage,
-                  cast['prismaticSpray'] == true ||
-                      cast['spellId'] == 'reality-break' ||
-                      cast['symbol'] != null ||
-                      stages.isNotEmpty ||
-                      (profile.isNotEmpty && profile['kind'] != 'manual'),
-                ),
-            if (saves['canAddTarget'] == true)
-              NativeAdditionalSpellSaveTarget(
-                key: const ValueKey('spell-save-add-target'),
-                existing: saveTargets.map((target) => '${target['name']}'),
-                busy: busy,
-                command: _send,
-                language: language,
-              ),
+                _targetSave(jsonMap(saves['profile']), target, index),
             const Divider(),
           ],
+          if (cast['spellId'] == 'mind-sliver')
+            note(
+              l(
+                '智力豁免失败时受到精神伤害，并在你的下回合结束前从下一次豁免中减去 1d4。',
+                'On a failed Intelligence save, the creature takes psychic damage and subtracts 1d4 from its next saving throw before the end of your next turn.',
+              ),
+            ),
           if (missileCount > 0)
             MissileSettlement(
               cast: cast,
@@ -307,17 +290,18 @@ class NativeCastSettlement extends StatelessWidget {
                       }),
               ),
           ],
-          if (lateSave.isNotEmpty && saves.isEmpty)
-            NativeSpellRollTargets(
-              cast: cast,
-              profile: lateSave,
-              busy: busy,
-              command: _send,
-              language: language,
-              compact: compact,
+          if (lateSave.isNotEmpty)
+            note(
+              l(
+                '${abilityName('${lateSave['ability']}', language)}豁免 · DC ${lateSave['dc']}',
+                '${abilityName('${lateSave['ability']}', language)} saving throw · DC ${lateSave['dc']}',
+              ),
+              color: arcane,
             ),
+          if (nextTableSave.isNotEmpty)
+            _nextTableSave(nextTableSave, saveTargets),
           if (healing.isNotEmpty) _healing(healing),
-          if (twin.isNotEmpty) _twin(context, twin),
+          if (twin.isNotEmpty) _twin(twin),
           if (cast['canResumeDamage'] == true)
             actionButton(
               l('补建已施放的伤害结算', 'Restore damage tracking for this cast'),
@@ -623,13 +607,50 @@ class NativeCastSettlement extends StatelessWidget {
     ],
   );
 
-  Widget _targetSave(
-    Json profile,
-    Json target,
-    int index,
-    List<SpellSaveDamageSource> damage,
-    bool inAppDamage,
-  ) {
+  Widget _nextTableSave(Json next, List<Json> existing) {
+    final index = integer(next['index']);
+    final profile = jsonMap(next['profile']);
+    final twins = jsonList(cast['twinTargets']);
+    final name = profile['selfOnly'] == true
+        ? '${cast['casterName']}'
+        : twins.isNotEmpty
+        ? '${twins.first}'
+        : tableTargetName(
+            '',
+            language,
+            existing: existing.map((target) => '${target['name']}'),
+          );
+    return ExpansionTile(
+      key: ValueKey((cast['id'], 'next-table-save', index)),
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: Text(
+        index == 0
+            ? l('代掷或结算豁免', 'Resolve a saving throw')
+            : l('结算另一生物的豁免', 'Resolve another creature’s save'),
+      ),
+      children: [
+        NativeTargetSave(
+          target: next,
+          profile: profile,
+          number: 1,
+          compact: false,
+          symbol: cast['symbol'] != null,
+          surgeDisadvantage: cast['surgeSaveId'] != null,
+          busy: busy,
+          language: language,
+          onResolve: (fields) => _send('spell-target-save', {
+            'index': index,
+            'tableTarget': name,
+            'targetNotCharmer': cast['charmed'] == true,
+            ...fields,
+          }),
+        ),
+      ],
+    );
+  }
+
+  Widget _targetSave(Json profile, Json target, int index) {
     final saves = records(target['saves']);
     final latest = saves.lastOrNull;
     final earlier = saves.length > 1
@@ -666,8 +687,8 @@ class NativeCastSettlement extends StatelessWidget {
       ),
       'area-ended' => l('区域效果已结束。', 'The area effect has ended.'),
       'previous-pending' => l(
-        '先处理上一次豁免的伤害或效果。',
-        'Resolve the previous save’s damage or effect first.',
+        '先掷出上一次豁免对应的阶段伤害。',
+        'Roll the phase damage for the previous save first.',
       ),
       _ => null,
     };
@@ -706,8 +727,8 @@ class NativeCastSettlement extends StatelessWidget {
                   _send(ability, {'index': index, ...fields}),
             ),
           for (final save in earlier.where((save) => save['applied'] != true))
-            _saveReceipt(save, index, damage, inAppDamage),
-          if (latest != null) _saveReceipt(latest, index, damage, inAppDamage),
+            _saveReceipt(save),
+          if (latest != null) _saveReceipt(latest),
           if (canSave)
             NativeTargetSave(
               key: ValueKey((cast['id'], index, target['name'], next)),
@@ -741,40 +762,16 @@ class NativeCastSettlement extends StatelessWidget {
               tilePadding: EdgeInsets.zero,
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               title: Text(l('先前豁免记录', 'Earlier saves')),
-              children: [
-                for (final save in completed)
-                  _saveReceipt(save, index, damage, inAppDamage),
-              ],
+              children: [for (final save in completed) _saveReceipt(save)],
             ),
         ],
       ),
     );
   }
 
-  Widget _saveReceipt(
-    Json save,
-    int index,
-    List<SpellSaveDamageSource> damage,
-    bool inAppDamage,
-  ) {
+  Widget _saveReceipt(Json save) {
     final rule = jsonMap(save['damageRule']);
-    final finalOnly =
-        rule['requiresFinal'] == true ||
-        save['result'] == 'passed' && rule['success'] == 'other';
-    final avoidsDamage =
-        save['result'] == 'passed' && rule['success'] == 'none' && !finalOnly;
-    final fields = {'index': index, 'saveId': save['id']};
-    final sourceIds = jsonList(save['damageSources']);
-    final sources = damage
-        .where((source) => sourceIds.contains(source.roll['id']))
-        .toList();
     final receipt = jsonMap(save['damage']);
-    final pendingDamage =
-        rule.isNotEmpty &&
-        !avoidsDamage &&
-        save['damage'] == null &&
-        save['applied'] != true &&
-        save['result'] != 'immune';
     final result = {
       'failed': l('失败', 'Failed'),
       'immune': l('免疫', 'Immune'),
@@ -784,18 +781,6 @@ class NativeCastSettlement extends StatelessWidget {
     final direction = jsonMap(trigger['direction']);
     final count = jsonMap(trigger['count']);
     final rays = jsonMap(trigger['rays']);
-    final rayDamagePending = rays['hasDamage'] == true && pendingDamage;
-    final symbolDamagePending = save['symbolEvent'] != null && pendingDamage;
-    final runeDamagePending = cast['glyphRuneType'] != null && pendingDamage;
-    final riftDamagePending = save['trigger'] == 'break-rift' && pendingDamage;
-    final requiresSource =
-        save['damageSourceRequired'] == true ||
-        rayDamagePending ||
-        symbolDamagePending ||
-        runeDamagePending ||
-        riftDamagePending;
-    final manualAllowed =
-        !requiresSource && (!inAppDamage || finalOnly || sources.isNotEmpty);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -879,42 +864,17 @@ class NativeCastSettlement extends StatelessWidget {
         ],
         if (save['note'] case final String text)
           if (text.isNotEmpty) note(text),
-        if (avoidsDamage && save['damage'] == null)
-          note(
-            l('本次豁免成功，目标免受伤害。', 'The target succeeded and takes no damage.'),
-          ),
-        if (pendingDamage)
-          NativeSpellSaveDamage(
-            key: ValueKey((cast['id'], index, save['id'], 'damage')),
-            save: save,
-            sources: sources,
-            manualAllowed: manualAllowed,
-            finalOnly: finalOnly,
-            autoSelect:
-                jsonMap(jsonMap(cast['rolls'])['profile'])['kind'] == 'save',
-            conversion: jsonMap(cast['damageConversion']),
-            busy: busy,
-            language: language,
-            onRecord: (choice) =>
-                _send('spell-save-damage', {...fields, ...choice}),
-          ),
-        if (save['applied'] == true)
-          note(l('已在目标卡处理。', 'Applied on the target sheet.'), color: success)
-        else
-          NativeSpellSaveApplied(
-            key: ValueKey((cast['id'], index, save['id'], 'applied')),
-            blocked:
-                rayDamagePending ||
-                symbolDamagePending ||
-                runeDamagePending ||
-                riftDamagePending,
-            busy: busy,
-            language: language,
-            onApply: (text) => _send('spell-save-applied', {
-              ...fields,
-              if (text.isNotEmpty) 'note': text,
-            }),
-          ),
+        if (receipt.isEmpty &&
+            save['result'] == 'passed' &&
+            rule['requiresFinal'] != true)
+          if (rule['success'] == 'none')
+            note(
+              l('本次豁免成功，目标免受伤害。', 'The target succeeded and takes no damage.'),
+            )
+          else if (rule['success'] == 'half')
+            note(
+              l('本次豁免成功，伤害减半。', 'The target succeeded and takes half damage.'),
+            ),
       ],
     );
   }
@@ -1079,6 +1039,7 @@ class NativeCastSettlement extends StatelessWidget {
                             context,
                             row,
                             profile,
+                            allowPhysicalDice: true,
                             fixedTarget:
                                 cast['twinTargets'] != null ||
                                 cast['glyphAttackTarget'] != null ||
@@ -1152,11 +1113,12 @@ class NativeCastSettlement extends StatelessWidget {
                             }
                           },
                   ),
-                if (cast['canSeek'] == true)
+                if (cast['canSeek'] == true ||
+                    cast['seekingNeedsPoints'] == true)
                   for (final (dieIndex, face) in jsonList(hit['dice']).indexed)
                     actionButton(
                       l('追踪法术 · 重掷 $face', 'Seeking Spell · Reroll $face'),
-                      busy
+                      busy || cast['seekingNeedsPoints'] == true
                           ? null
                           : () => _send('spell-seek', {
                               'index': index,
@@ -1164,6 +1126,13 @@ class NativeCastSettlement extends StatelessWidget {
                               'dieIndex': dieIndex,
                             }),
                     ),
+                if (cast['seekingNeedsPoints'] == true)
+                  note(
+                    l(
+                      '术法点不足。追踪法术需要 2 点术法点。',
+                      'Seeking Spell requires 2 sorcery points.',
+                    ),
+                  ),
               ],
               if (outcome == 'hit' || outcome == 'critical')
                 actionButton(
@@ -1205,27 +1174,28 @@ class NativeCastSettlement extends StatelessWidget {
                   'After resolving Constitution saves for targets in the sphere, roll Symbol of Death damage here.',
                 ),
               )
-            else if (kind == 'manual')
-              actionButton(
-                l('登记桌上伤害', 'Record tabletop damage'),
-                busy
-                    ? null
-                    : () => _settle(
-                        context,
-                        'spell-manual-damage',
-                        fields,
-                        spellDamageAmounts(
+            else if (kind == 'manual') ...[
+              if (records(jsonMap(cast['preset'])['parts']).isNotEmpty)
+                actionButton(
+                  l('结算预设骰组', 'Resolve preset dice'),
+                  busy
+                      ? null
+                      : () => _settle(
                           context,
-                          maximized: cast['surgeDamageId'] != null,
-                          preset: records(jsonMap(cast['preset'])['parts']),
-                          convertedFrom:
-                              jsonMap(cast['damageConversion'])['from']
-                                  as String?,
-                          affinity: jsonMap(cast['affinity']),
+                          'spell-manual-damage',
+                          fields,
+                          spellDamageAmounts(
+                            context,
+                            maximized: cast['surgeDamageId'] != null,
+                            preset: records(jsonMap(cast['preset'])['parts']),
+                            convertedFrom:
+                                jsonMap(cast['damageConversion'])['from']
+                                    as String?,
+                            affinity: jsonMap(cast['affinity']),
+                          ),
                         ),
-                      ),
-              )
-            else
+                ),
+            ] else
               actionButton(
                 l('掷伤害', 'Roll damage'),
                 busy ? null : roll,
@@ -1325,7 +1295,6 @@ class NativeCastSettlement extends StatelessWidget {
     final stage = jsonMap(damage['stage']);
     final temporaryHp = stage['result'] == 'temporary-hp';
     final graveResult = jsonMap(damage['grave']);
-    final boundGrave = graves.any((row) => row['status'] == 'hit');
     final choices = jsonList(cast['chaosChoices']);
     final pending = index < choices.length
         ? jsonList(choices[index])
@@ -1450,27 +1419,19 @@ class NativeCastSettlement extends StatelessWidget {
           ),
         ] else if (!temporaryHp &&
             damage['applied'] != true &&
-            records(damage['parts']).isNotEmpty) ...[
-          if (damage['locked'] != true && graves.isNotEmpty)
-            NativeSpellGrave(
-              key: ValueKey((cast['id'], index, hit['id'], damage['id'])),
-              instance: index,
-              attack: hit,
-              damage: damage,
-              curses: graves,
-              command: _send,
-              busy: busy,
-              language: language,
-            ),
-          if (stage['prismatic'] != true &&
-              stage['symbolEvent'] == null &&
-              jsonMap(stage['save'])['trigger'] != 'break-rift' &&
-              (!boundGrave || graveResult.isNotEmpty))
-            actionButton(
-              l('已应用伤害', 'Mark damage applied'),
-              busy ? null : () => _send('spell-roll-applied', fields),
-            ),
-        ],
+            damage['locked'] != true &&
+            records(damage['parts']).isNotEmpty &&
+            graves.isNotEmpty)
+          NativeSpellGrave(
+            key: ValueKey((cast['id'], index, hit['id'], damage['id'])),
+            instance: index,
+            attack: hit,
+            damage: damage,
+            curses: graves,
+            command: _send,
+            busy: busy,
+            language: language,
+          ),
       ],
     );
   }
@@ -1504,12 +1465,7 @@ class NativeCastSettlement extends StatelessWidget {
             ),
           ),
         if (healing['sharedDice'] == true)
-          note(
-            l(
-              '目标共用第一组治疗骰。应用任一目标的治疗后，整组骰点锁定。',
-              'The targets share the first healing roll. Applying it to any target locks those dice.',
-            ),
-          ),
+          note(l('所有目标共用一组治疗骰。', 'All targets share one healing roll.')),
         if (integer(healing['maxTargets']) > 1 && targets.isEmpty)
           NativeSpellHealingTargets(
             key: ValueKey((cast['id'], 'healing-targets')),
@@ -1637,11 +1593,9 @@ class NativeCastSettlement extends StatelessWidget {
                   : l('已在目标卡恢复生命。', 'Healing applied on the target sheet.'),
               color: success,
             )
-          else
+          else if (self)
             actionButton(
-              self
-                  ? l('恢复自己的生命', 'Restore my hit points')
-                  : l('应用治疗', 'Confirm healing on the target sheet'),
+              l('恢复自己的生命', 'Restore my hit points'),
               busy
                   ? null
                   : () => _send('apply-spell-healing', {
@@ -1655,7 +1609,7 @@ class NativeCastSettlement extends StatelessWidget {
     );
   }
 
-  Widget _twin(BuildContext context, Json twin) => Column(
+  Widget _twin(Json twin) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const Divider(),
@@ -1664,21 +1618,13 @@ class NativeCastSettlement extends StatelessWidget {
         l('孪生法术目标', 'Twinned Spell targets'),
         color: arcane,
       ),
-      for (final (index, target) in records(twin['targets']).indexed)
+      for (final target in records(twin['targets']))
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('${target['name']}'),
-          subtitle: Text('${target['note'] ?? ''}'),
-          trailing: target['applied'] == true
-              ? const V4Icon(Icons.check, color: success)
-              : actionButton(
-                  l('记录目标效果', 'Record target effect'),
-                  busy
-                      ? null
-                      : () => _settle(context, 'spell-twin-effect', {
-                          'index': index,
-                        }, twinEffect(context, target)),
-                ),
+          subtitle: target['note'] is String && target['note'] != ''
+              ? Text(target['note'] as String)
+              : null,
         ),
     ],
   );

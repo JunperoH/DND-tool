@@ -81,6 +81,7 @@ void send(const std::string& message) {
 }
 
 HRESULT failed() {
+  if (!messenger) return S_OK;
   unavailable = true;
   ready = false;
   if (controller) controller->put_IsVisible(FALSE);
@@ -122,6 +123,7 @@ HRESULT createView(HRESULT status, ICoreWebView2CompositionController* created) 
   });
   auto messages = handler<ICoreWebView2WebMessageReceivedEventHandler, ICoreWebView2*,
       ICoreWebView2WebMessageReceivedEventArgs*>([](auto*, auto* args) {
+    if (!messenger) return S_OK;
     LPWSTR message = nullptr;
     if (SUCCEEDED(args->TryGetWebMessageAsString(&message)) && message) {
       const std::wstring value(message);
@@ -219,9 +221,12 @@ void dice_surface_moved(void) {
 }
 
 void dice_surface_close(void) {
+  if (messenger) FlutterDesktopMessengerSetCallback(messenger, channel, nullptr, nullptr);
   messenger = nullptr;
   ready = false;
   if (composition) composition->put_RootVisualTarget(nullptr);
+  if (target) target->SetRoot(nullptr);
+  if (device) device->Commit();
   if (controller) controller->Close();
   web.Reset();
   controller.Reset();

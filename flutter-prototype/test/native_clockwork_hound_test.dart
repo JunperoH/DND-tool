@@ -132,20 +132,9 @@ void main() {
         ],
       });
       expect(find.text('保留 · 高阶防护（7环）'), findsOneWidget);
-      await press(tester, '目标卡已处理');
-      commands.check('cavalcade-applied', {
-        'id': 'record',
-        'kind': 'target',
-        'index': 0,
-        'appliedInScene': true,
-      });
-      await press(tester, '物件已修复');
-      commands.check('cavalcade-applied', {
-        'id': 'record',
-        'kind': 'object',
-        'index': 0,
-        'appliedInScene': true,
-      });
+      expect(find.text('桥栏 · 可修复'), findsOneWidget);
+      expect(find.text('目标卡已处理'), findsNothing);
+      expect(find.text('物件已修复'), findsNothing);
     },
   );
 
@@ -273,12 +262,8 @@ void main() {
           },
         ],
       });
-      await press(tester, '伤害和倒地结果已应用');
-      commands.check('hound-applied', {
-        'id': 'pet',
-        'attackId': 'bite',
-        'appliedOnTarget': true,
-      });
+      expect(find.textContaining('失败，目标倒地'), findsOneWidget);
+      expect(find.text('伤害和倒地结果已应用'), findsNothing);
     },
   );
 

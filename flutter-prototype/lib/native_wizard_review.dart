@@ -215,7 +215,7 @@ class NativeWizardReview extends StatelessWidget {
             children: [
               TextFormField(
                 initialValue: '${draft['characterName'] ?? ''}',
-                maxLength: 100,
+                maxLength: 200,
                 decoration: InputDecoration(
                   labelText: l('角色姓名', 'Character name'),
                 ),
@@ -223,7 +223,7 @@ class NativeWizardReview extends StatelessWidget {
               ),
               TextFormField(
                 initialValue: '${draft['playerName'] ?? ''}',
-                maxLength: 100,
+                maxLength: 200,
                 decoration: InputDecoration(
                   labelText: l('玩家姓名', 'Player name'),
                 ),

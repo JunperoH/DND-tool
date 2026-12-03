@@ -56,7 +56,12 @@ try{
  const beforeEdit=await read(id), forgedCast=combat(beforeEdit), protectedSession=forgedCast.classState.spellRolls.find(session=>session.cast.id===fireCast.id)!;protectedSession.cast.pool='regular';protectedSession.cast.castLevel=9;protectedSession.cast.wizardCasting=undefined;protectedSession.instances[0].damage!.total=999;
  const protectedResult=await put(id,{combat_state_json:JSON.stringify(forgedCast)});assert.deepEqual(combat(protectedResult).classState.spellRolls.find(session=>session.cast.id===fireCast.id),combat(beforeEdit).classState.spellRolls.find(session=>session.cast.id===fireCast.id));
  const beforeDense=await read(id),dense=combat(beforeDense),template=dense.classState.spellRolls.find(session=>session.cast.id===fireCast.id)!;dense.classState.spellRolls=Array.from({length:40},()=>{const entry=structuredClone(template);entry.cast.id=crypto.randomUUID();entry.cast.wizardCasting=undefined;return entry;});
- const invalidMerge=await req(`/characters/${id}`,'PUT',{combat_state_json:JSON.stringify(dense)},beforeDense.revision);await assertHttpStatus(invalidMerge, 400);assert.equal((await read(id)).revision,beforeDense.revision);assert.equal((await read(id)).combat_state_json,beforeDense.combat_state_json);
+ const merged=await put(id,{combat_state_json:JSON.stringify(dense)});
+ const mergedSessions=combat(merged).classState.spellRolls;
+ const savedSessions=combat(beforeDense).classState.spellRolls.filter(session=>session.cast.wizardCasting);
+ assert.equal(mergedSessions.length,dense.classState.spellRolls.length+savedSessions.length);
+ for(const savedSession of savedSessions)assert.deepEqual(mergedSessions.find(session=>session.cast.id===savedSession.cast.id),savedSession);
+ assert.equal(merged.spell_slots_used_json,beforeDense.spell_slots_used_json);
  const replayBefore=await read(id);assert.equal((await req(`/characters/${id}/actions`,'POST',fire.command)).status,200);assert.equal((await read(id)).revision,replayBefore.revision);
  const frozen=state(await read(id));const fake=combat(await read(id));fake.classState.wizardSpells.signatureUsed=[];fake.classState.wizardSpells.signature=null;await put(id,{combat_state_json:JSON.stringify(fake)});assert.deepEqual(state(await read(id)),frozen);
  await put(id,{_features:[]});await action(id,cast('fireball','signature',3),400);await put(id,{_features:[{feature_id:'signature-spell',name:'Signature Spells'}]});await action(id,cast('fireball','signature',3),400);

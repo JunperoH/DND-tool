@@ -118,13 +118,14 @@ import { naturalSaveOutcome, savePassed } from './d20-outcome.js';
 import { projectDruidCharacter } from './druid-view.js';
 import {originalPolymorphCharacter} from './polymorph-view-state.js';
 import {polymorphActionIssue} from './polymorph-actions.js';
-import { druidSelectionSchemas, druidProfiles, druidFeatureMatches, druidFollowups, isDruidSelection, resolveDruid } from './druid-combat.js';
+import { completeTabletopFormResults, druidSelectionSchemas, druidProfiles, druidFeatureMatches, druidFollowups, isDruidSelection, resolveDruid } from './druid-combat.js';
 import { reconcileDruidLife, syncDruidRuntime } from './druid-runtime.js';
 import { advanceWildShapeLife } from './character-runtime.js';
 import type { WildShapeForm } from './wild-shape-forms.js';
 import { MAGICAL_GUIDANCE, closeAbilityCheckWindows, checkFollowups, checkSelectionSchemas, isCheckBookkeeping, isCheckSelection, resolveAbilityCheck } from './ability-checks.js';
-import { spellRollFollowups, spellRollSelectionSchemas, isSpellRollSelection, resolveSpellRolls } from './spell-rolls.js';
-import { spellSaveFollowups, spellSaveSelectionSchemas, isSpellSaveSelection, resolveSpellSaves } from './spell-saves.js';
+import { spellRollFollowups, spellRollSelectionSchemas, isSpellRollSelection, resolveSpellRolls, retireOldSpellRoll } from './spell-rolls.js';
+import { completeTabletopSpellResults, spellSaveFollowups, spellSaveSelectionSchemas, isSpellSaveSelection, resolveSpellSaves } from './spell-saves.js';
+import { tableSaveTargetLimit } from './spell-save-repeat.js';
 import { resolveSpellCast, spellCastSelectionSchema } from './spell-casting.js';
 import { isSpellGlyphSelection, resolveSpellGlyph, spellGlyphSelections, spellGlyphFollowups } from './spell-glyph.js';
 import { isSpellSummonSelection, resolveSpellSummon, spellSummonSelections, spellSummonFollowups } from './spell-summons.js';
@@ -229,6 +230,7 @@ export const classCombatSelectionSchema = z.discriminatedUnion('ability', [
 ]);
 export const classCombatCommandSchema = z.object({
   type: z.literal('resolveClassAction'), requestId: z.string().uuid(), expectedRevision: z.number().int().min(1),
+  tabletopResults: z.literal(true).optional(),
   selection: classCombatSelectionSchema,
 });
 export type ClassCombatCommand = z.input<typeof classCombatCommandSchema>;
@@ -329,6 +331,8 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   character = { ...projectDruidCharacter(character, rules?.equipment), current_hp: runtime.currentHp, life_status: runtime.lifeStatus };
   const selection = classCombatSelectionSchema.parse(command.selection);
   const key = selection.ability;
+  if (command.tabletopResults && ['cast-spell', 'resume-spell-rolls', 'finish-wizard-ritual', 'finish-artificer-ritual'].includes(key))
+    retireOldSpellRoll(combat, true);
   const pendingSaveIssue=polymorphSaveActionIssue(combat,selection);if(pendingSaveIssue)throw new CharacterRuntimeError(pendingSaveIssue);
   const polymorphIssue=polymorphActionIssue(combat,selection);if(polymorphIssue)throw new CharacterRuntimeError(polymorphIssue);
   closeSurgeWindow(combat,selection);
@@ -433,12 +437,18 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     summary = `确认你将敌对生物 ${selection.target} 降至 0 HP；黑暗祝福可获 ${r.amount} 临时生命；${selection.temporaryHp === 'replace' ? '替换' : '保留原值'} ${r.previous} → ${runtime.tempHp}；不恢复实际生命，无需动作或次数`;
     summaryEn = `Confirmed you reduced hostile creature ${selection.target} to 0 HP; Blessing offers ${r.amount} temporary HP; ${selection.temporaryHp === 'replace' ? 'replace' : 'keep existing'} ${r.previous} → ${runtime.tempHp}; no actual healing, action or limited use`;
   } else if (selection.ability === 'custom-preset-attack') {
+    if (command.tabletopResults) {
+      for (const attack of combat.classState.customAttacks ?? []) {
+        if (attack.damage) attack.damage.applied = true;
+      }
+    }
     const r = resolveCustomAttack(character, combat, selection, command.requestId, die); eventName = r.name; eventNameEn = r.name;
     summary = `${r.target}：自定义攻击命中${r.total}；按预设分类记录${({action:'动作',bonus:'附赠动作',reaction:'反应',other:'无需动作'})[r.category]}，待确认命中结果`;
     summaryEn = `${r.target}: custom attack total ${r.total}; recorded ${r.category} cost from the preset; confirm the outcome`;
   } else if (selection.ability === 'custom-preset-result') {
     const result = resolveCustomAttackResult(character, runtime, combat, selection, command.requestId, die);
     const r = result.record; runtime = result.runtime; eventName = r.name; eventNameEn = r.name;
+    if (command.tabletopResults && r.damage) r.damage.applied = true;
     summary = `${r.target}：${r.outcome === 'miss' ? '未命中' : r.outcome === 'critical' ? '暴击' : '命中'}；伤害${r.damage!.total}，治疗${r.damage!.healing}分开记录，不重复消耗动作`;
     summaryEn = `${r.target}: ${r.outcome}; damage ${r.damage!.total}, healing ${r.damage!.healing} recorded separately; no additional action cost`;
   } else if (selection.ability === 'custom-preset-applied') {
@@ -696,7 +706,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     const result=resolveFavoredDeath(character,runtime,combat,selection,command.requestId,die);
     runtime=result.runtime;eventName=result.name;eventNameEn=result.nameEn;summary=result.summary;summaryEn=result.summaryEn;
   } else if (isAlliedHealing(selection)) {
-    const result=resolveAlliedHealing(character,runtime,combat,selection,command.requestId,die);
+    const result=resolveAlliedHealing(character,runtime,combat,selection,command.requestId,die,command.tabletopResults);
     runtime=result.runtime;eventName=result.name;eventNameEn=result.nameEn;summary=result.summary;summaryEn=result.summaryEn;
   } else if (isHealingSelection(selection)) {
     const result=resolveSpellHealing(character,runtime,combat,selection,command.requestId,die);
@@ -723,13 +733,17 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     summary = `${selection.context ? `${selection.context}；` : ''}${eventName} ${result.total}${dc}${verdict ? `：${verdict}` : ''}`;
     summaryEn = `${selection.context ? `${selection.context}; ` : ''}${eventNameEn} ${result.total}${dc}${verdictEn ? `: ${verdictEn}` : ''}`;
   } else if (isDruidSelection(selection)) {
+    if (command.tabletopResults) completeTabletopFormResults(combat);
     const result = resolveDruid(character, runtime, combat, selection, command.requestId, die, rules?.form, inventorySource, rules?.equipment);
+    if (command.tabletopResults) completeTabletopFormResults(combat);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isCheckSelection(selection)) {
     const result = resolveAbilityCheck(character, runtime, combat, selection, command.requestId, die);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isSpellRollSelection(selection)) {
-    const result = resolveSpellRolls(character, runtime, combat, selection, command.requestId, die, rules);
+    if (command.tabletopResults) completeTabletopSpellResults(combat, selection.castId);
+    const result = resolveSpellRolls(character, runtime, combat, selection, command.requestId, die, rules, command.tabletopResults);
+    if (command.tabletopResults) completeTabletopSpellResults(combat, selection.castId);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isSpellGlyphSelection(selection)) {
     const result = resolveSpellGlyph(character, runtime, combat, selection, command.requestId, die, rules);
@@ -738,19 +752,45 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     const result = resolveSpellSummon(character, runtime, combat, selection, command.requestId, die);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isSpellWardSelection(selection)) {
+    if (command.tabletopResults && selection.ability !== 'spell-ward-apply') completeTabletopSpellResults(combat, selection.castId);
     const result = resolveSpellWard(character, runtime, combat, selection, command.requestId, die);
+    if (command.tabletopResults) completeTabletopSpellResults(combat, selection.castId);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isSpellFaithfulHoundSelection(selection)) {
-    const result = resolveSpellFaithfulHound(character, runtime, combat, selection, command.requestId, die);
+    const result = resolveSpellFaithfulHound(character, runtime, combat, selection, command.requestId, die, command.tabletopResults);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isSpellSaveSelection(selection)) {
+    if (command.tabletopResults) completeTabletopSpellResults(combat, selection.castId);
+    if (selection.ability === 'spell-target-save' && selection.tableTarget) {
+      const session = combat.classState.spellSaves.find(row => row.cast.id === selection.castId);
+      if (!command.tabletopResults || selection.index !== (session?.targets.length ?? 0) || selection.number !== 1)
+        throw new CharacterRuntimeError('Refresh the current saving throw before rolling for another creature');
+      if (session) {
+        if (selection.index >= tableSaveTargetLimit(session.cast))
+          throw new CharacterRuntimeError('This casting has no additional saving throw targets');
+        resolveSpellSaves(character, runtime, combat, {
+          ability: 'spell-save-add-target', castId: selection.castId,
+          name: selection.tableTarget, eligibleTarget: true,
+        }, command.requestId, die);
+      } else {
+        const cast = combat.classState.spellRolls.find(row => row.cast.id === selection.castId)?.cast;
+        const targets = cast?.twinTargets ?? [selection.tableTarget];
+        if (targets[0] !== selection.tableTarget)
+          throw new CharacterRuntimeError('Use the original Twinned Spell target');
+        resolveSpellRolls(character, runtime, combat, {
+          ability: 'spell-roll-targets', castId: selection.castId, targets,
+          eligibleTargets: true, targetNotCharmer: selection.targetNotCharmer,
+        }, command.requestId, die, rules, true);
+      }
+    }
     const result = resolveSpellSaves(character,runtime, combat, selection, command.requestId, die);
+    if (command.tabletopResults) completeTabletopSpellResults(combat, selection.castId);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isDomainSelection(selection)) {
     const result = resolveDomain(character, runtime, combat, selection, command.requestId, die, rules);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isClericSelection(selection)) {
-    const result = resolveCleric(character, runtime, combat, selection, command.requestId, die);
+    const result = resolveCleric(character, runtime, combat, selection, command.requestId, die, command.tabletopResults);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isAttackSelection(selection)) {
     const result = resolveAttackAction(character, runtime, combat, selection, command.requestId, die, rules?.equipment);
@@ -771,15 +811,15 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     const result = resolveBardCombat(character, runtime, combat, selection, command.requestId, die);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if(isBalanceSelection(selection)){
-   const r=resolveBalance(character,runtime,combat,selection,command.requestId,die);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
+   const r=resolveBalance(character,runtime,combat,selection,command.requestId,die,command.tabletopResults);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
   } else if(selection.ability==='bastion-of-law'){
    runtime=createBastion(character,runtime,combat,selection,command.requestId);eventName='律法壁垒';eventNameEn='Bastion of Law';summary=`动作：消耗${selection.points}术法点，为${selection.name}建立${selection.points}d8护盾，替换原护盾`;summaryEn=`Action: spend ${selection.points} sorcery points to ward ${selection.name} with ${selection.points}d8, replacing the previous ward`;
   } else if(selection.ability==='bastion-external'){
    const total=spendBastion(combat,selection,'other',command.requestId,die);eventName='律法壁垒';eventNameEn='Bastion of Law';summary=`${combat.classState.sorcerer.bastion!.name}护盾消耗${selection.count}d8，减伤${total}；在目标角色卡抗性前应用`;summaryEn=`${combat.classState.sorcerer.bastion!.name}: expend ${selection.count}d8 to reduce damage by ${total}; apply before resistance on the target sheet`;
   } else if(isImplosionSelection(selection)){
-   const r=resolveImplosion(character,runtime,combat,selection,command.requestId,die);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
+   const r=resolveImplosion(character,runtime,combat,selection,command.requestId,die,command.tabletopResults);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
   } else if(isCavalcade(selection)){
-   const r=resolveCavalcade(character,runtime,combat,selection,command.requestId);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
+   const r=resolveCavalcade(character,runtime,combat,selection,command.requestId,command.tabletopResults);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
   } else if(selection.ability==='trance-incoming'){
    const r=rollIncomingAttack(character,combat,selection,command.requestId,die);eventName=r.name;eventNameEn=r.nameEn!;summary=`${selection.attacker}攻击本人：${r.total}；${r.formula}。确认命中后在受伤入口结算伤害`;summaryEn=`${selection.attacker} attacks you: ${r.total}; ${r.formula}. After confirming a hit, resolve damage in Damage received`;
   } else if(selection.ability==='trance-time'){
@@ -809,7 +849,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
   } else if(selection.ability==='hound-time'){
     advanceCombatTime(combat,selection.seconds);runtime=advanceWildShapeLife(runtime,selection.seconds);eventName='凶兆猎犬计时';eventNameEn='Hound time';summary=`经过${selection.seconds}游戏秒`;summaryEn=`Elapsed ${selection.seconds} game seconds`;
   } else if(isHoundSelection(selection)){
-    const r=resolveHound(character,runtime,combat,selection,command.requestId,die);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
+    const r=resolveHound(character,runtime,combat,selection,command.requestId,die,command.tabletopResults);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
   } else if(selection.ability==='shadow-darkness-time'){
     if(!combat.classState.sorcerer.shadowDarkness)throw new CharacterRuntimeError('No active Eyes of the Dark casting');
     advanceCombatTime(combat,selection.seconds);runtime=advanceWildShapeLife(runtime,selection.seconds);eventName='幽暗之瞳计时';eventNameEn='Eyes of the Dark time';summary=`经过${selection.seconds}游戏秒`;summaryEn=`Elapsed ${selection.seconds} game seconds`;
@@ -820,13 +860,13 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     if(!combat.classState.sorcerer.surge?.reincarnation?.windows.length&&!combat.classState.polymorph&&!combat.classState.sorcerer.surge?.glows?.length&&!combat.classState.sorcerer.surge?.veils?.length&&!combat.classState.sorcerer.surge?.flights?.length&&!combat.classState.sorcerer.surge?.aerial?.length&&!combat.classState.sorcerer.surge?.creatures?.length&&!combat.classState.sorcerer.surge?.areas?.length&&!combat.classState.sorcerer.surge?.fireTouch&&!combat.classState.sorcerer.surge?.alcohol&&!combat.classState.sorcerer.surge?.appearance&&!combat.classState.sorcerer.surge?.manifestations&&!combat.classState.sorcerer.surge?.seeInvisible&&!combat.classState.sorcerer.surge?.mirror&&!combat.classState.sorcerer.surge?.piercing?.length&&!combat.classState.sorcerer.surge?.poison?.length&&!combat.classState.sorcerer.surge?.teleport&&!combat.classState.sorcerer.surge?.regeneration&&!combat.classState.sorcerer.surge?.resistance&&!combat.classState.sorcerer.surge?.shield&&!combat.classState.sorcerer.surge?.mute&&!combat.classState.sorcerer.surge?.bonusCasting&&!combat.classState.sorcerer.surge?.eye&&!combat.classState.sorcerer.surge?.nextSave&&!combat.classState.sorcerer.surge?.nextDamage&&!combat.classState.sorcerer.surge?.growth&&!combat.classState.sorcerer.surge?.invisibility&&!combat.classState.sorcerer.surge?.recurring)throw new CharacterRuntimeError('No ongoing surge record');
     advanceCombatTime(combat,selection.seconds);runtime=advanceWildShapeLife(runtime,selection.seconds);eventName='狂野浪涌计时';eventNameEn='Wild Surge time';summary=`经过${selection.seconds}游戏秒`;summaryEn=`Elapsed ${selection.seconds} game seconds`;
   } else if(isSurgeSelection(selection)){
-    const r=resolveSurge(character,combat,selection,command.requestId,die,runtime,rules);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
+    const r=resolveSurge(character,combat,selection,command.requestId,die,runtime,rules,command.tabletopResults);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
   } else if(selection.ability==='tides-of-chaos'){
     const r=armTides(character,combat,selection.kind);eventName='混乱之潮';eventNameEn='Tides of Chaos';summary=r.summary;summaryEn=r.summaryEn;
   } else if (isBendLuckSelection(selection)) {
-    const r=resolveBendLuck(character,runtime,combat,selection,command.requestId,die);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
+    const r=resolveBendLuck(character,runtime,combat,selection,command.requestId,die,command.tabletopResults);runtime=r.runtime;eventName=r.name;eventNameEn=r.nameEn;summary=r.summary;summaryEn=r.summaryEn;
   } else if (isFurySelection(selection)) {
-    const result=resolveStormFury(character,runtime,combat,selection,command.requestId,die);eventName=result.name;eventNameEn=result.nameEn;summary=result.summary;summaryEn=result.summaryEn;
+    const result=resolveStormFury(character,runtime,combat,selection,command.requestId,die,command.tabletopResults);eventName=result.name;eventNameEn=result.nameEn;summary=result.summary;summaryEn=result.summaryEn;
   } else if (selection.ability==='tempestuous-after-cast') {
     const result=finishTempestuousMagic(character,combat,selection.castId,{timing:'after',feet:selection.feet,route:selection.route,movementAvailable:true});
     eventName=result.name;eventNameEn=result.nameEn;summary=result.summary;summaryEn=result.summaryEn;
@@ -837,7 +877,7 @@ export function resolveClassCombat(character: CharacterRecord, current: Characte
     const result = resolveSorcerer(character, runtime, combat, selection);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isClericBattleSelection(selection)) {
-    const result = resolveClericBattle(character, runtime, combat, selection, command.requestId, die, rules?.equipment);
+    const result = resolveClericBattle(character, runtime, combat, selection, command.requestId, die, rules?.equipment, command.tabletopResults);
     runtime = result.runtime; eventName = result.name; eventNameEn = result.nameEn; summary = result.summary; summaryEn = result.summaryEn;
   } else if (isConditionSelection(selection)) {
     const result = resolveConditionCombat(character, runtime, combat, selection, command.requestId);

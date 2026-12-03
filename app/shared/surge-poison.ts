@@ -5,9 +5,10 @@ const candidate=z.object({name:z.string().trim().min(1).max(60),feet:z.number().
 export const surgePoisonChoice=z.object({candidates:z.array(candidate).min(1).max(100),allCreaturesInRange:z.literal(true),targetRoll:z.number().int().min(1).max(100).optional(),hoursRoll:z.number().int().min(1).max(4).optional()});
 export const surgePoisonRecords=z.array(z.object({id:z.string().uuid(),sourceId:z.string().uuid(),candidates:z.array(candidate).min(1).max(100),targetRoll:z.number().int().min(1).max(100),hours:z.number().int().min(1).max(4),seconds:z.number().int().min(0).max(14400),applied:z.boolean(),immune:z.boolean().default(false)})).max(40);
 export const surgePoisonSelections=[z.object({ability:z.literal('wild-surge-poison-applied'),id:z.string().uuid(),immune:z.boolean(),appliedOnTarget:z.literal(true)})] as const;
-export function createSurgePoison(combat:CombatState,input:z.input<typeof surgePoisonChoice>,sourceId:string,id:string,die:(n:number)=>number){
+export function createSurgePoison(combat:CombatState,input:z.input<typeof surgePoisonChoice>,sourceId:string,id:string,die:(n:number)=>number,tabletop=false){
  const choice=surgePoisonChoice.parse(input),state=combat.classState.sorcerer.surge??={records:[]};
- const active=(state.poison??[]).filter(r=>!r.applied||r.seconds>0);
+ const history=state.poison??[];
+ const active=history.filter(r=>r.seconds>0||!tabletop&&!r.applied);
  if(active.length>=40)throw new CharacterRuntimeError('Resolve existing surge poison records first');
  if(choice.candidates.filter(t=>t.self).length!==1||choice.candidates.some(t=>t.self&&t.feet!==0))throw new CharacterRuntimeError('Include yourself exactly once at zero feet');
  if(new Set(choice.candidates.map(t=>t.name.toLowerCase())).size!==choice.candidates.length)throw new CharacterRuntimeError('List each creature only once');
@@ -18,7 +19,7 @@ export function createSurgePoison(combat:CombatState,input:z.input<typeof surgeP
  if(!target||!Number.isInteger(hours)||hours<1||hours>4)throw new CharacterRuntimeError('Invalid random poison dice');
  const record={id,sourceId,candidates:choice.candidates,targetRoll,hours,seconds:hours*3600,applied:target.self,immune:false};
  if(target.self)combat.selfEffects.push({id,surgeSourceId:sourceId,name:'浪涌中毒',nameEn:'Surge poison',kind:'poison',fromSpell:false,conditions:['poisoned'],expiry:null});
- state.poison=[record,...active,...(state.poison??[]).filter(r=>r.applied&&r.seconds===0)].slice(0,40);
+ state.poison=[record,...active,...history.filter(r=>!active.includes(r))].slice(0,40);
  return {summary:`浪涌中毒：随机${targetRoll}/${choice.candidates.length}，${target.name}，1d4=${hours}小时`,summaryEn:`Surge poison: random ${targetRoll}/${choice.candidates.length}, ${target.name}, 1d4=${hours} hour(s)`};
 }
 export function applySurgePoison(combat:CombatState,input:z.input<typeof surgePoisonSelections[0]>){

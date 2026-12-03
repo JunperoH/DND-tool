@@ -17,10 +17,12 @@
 
 static const wchar_t window_class[] = L"DndV4FlutterPrototype";
 enum { app_icon_id = 1, app_title_id = 101 };
+enum { close_ready_message = WM_APP + 1 };
 static FlutterDesktopViewControllerRef controller;
 static HWND content;
 static unsigned int file_dialog_depth;
-static bool close_after_file_dialog;
+static UINT deferred_close_message;
+static bool ending;
 
 static char* utf8(const wchar_t* text) {
   int bytes = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
@@ -81,9 +83,10 @@ static void open_dialog(FlutterDesktopMessengerRef messenger,
   FlutterDesktopMessengerSendResponse(messenger, request->response_handle,
       (const uint8_t*)response, response != NULL ? strlen(response) : 0);
   free(result);
-  if (--file_dialog_depth == 0 && close_after_file_dialog) {
-    close_after_file_dialog = false;
-    PostMessageW(window, WM_CLOSE, 0, 0);
+  if (--file_dialog_depth == 0 && deferred_close_message != 0) {
+    UINT message = deferred_close_message;
+    deferred_close_message = 0;
+    PostMessageW(window, message, 0, 0);
   }
 }
 
@@ -94,11 +97,35 @@ static void resize_content(HWND window) {
   }
 }
 
+static void close_reply(const uint8_t* reply, size_t size, void* window) {
+  (void)reply;
+  (void)size;
+  PostMessageW(window, close_ready_message, 0, 0);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   // A file dialog can dispatch WM_CLOSE inside its own message loop. The
   // messenger and Flutter controller must remain alive until its reply is sent.
-  if (message == WM_CLOSE && file_dialog_depth > 0) {
-    close_after_file_dialog = true;
+  if (message == WM_CLOSE) {
+    if (ending) return 0;
+    if (file_dialog_depth > 0) {
+      deferred_close_message = WM_CLOSE;
+      return 0;
+    }
+    ending = true;
+    // Flutter finishes the import/export (including work after the dialog)
+    // and closes its worker before the native message loop shuts down.
+    static const uint8_t request[] = "close";
+    if (controller == NULL || !FlutterDesktopMessengerSendWithReply(
+            FlutterDesktopEngineGetMessenger(FlutterDesktopViewControllerGetEngine(controller)),
+            "dnd.prototype.lifecycle", request, sizeof(request) - 1, close_reply, window)) {
+      PostMessageW(window, close_ready_message, 0, 0);
+    }
+    return 0;
+  }
+  if (message == close_ready_message && ending) {
+    if (file_dialog_depth > 0) deferred_close_message = close_ready_message;
+    else PostQuitMessage(0);
     return 0;
   }
   LRESULT result;
@@ -131,16 +158,6 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_FONTCHANGE:
       if (controller != NULL) FlutterDesktopEngineReloadSystemFonts(FlutterDesktopViewControllerGetEngine(controller));
       break;
-    case WM_CLOSE:
-      if (controller != NULL) {
-        FlutterDesktopViewControllerRef closing = controller;
-        controller = NULL;
-        content = NULL;
-        dice_surface_close();
-        FlutterDesktopViewControllerDestroy(closing);
-      }
-      DestroyWindow(window);
-      return 0;
     case WM_DESTROY:
       PostQuitMessage(0);
       return 0;
@@ -158,7 +175,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
   (void)command_line;
   (void)show;
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-  wchar_t title[128] = L"D&D 5e 角色管理器";
+  wchar_t title[128] = L"DND面团助手";
   LoadStringW(instance, app_title_id, title, ARRAYSIZE(title));
   HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
   int argc = 0;
@@ -231,6 +248,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     DispatchMessageW(&message);
   }
   exit_code = received == 0 ? (int)message.wParam : 1;
+  ending = true;
+  FlutterDesktopViewControllerRef closing = controller;
+  controller = NULL;
+  content = NULL;
+  dice_surface_close();
+  FlutterDesktopViewControllerDestroy(closing);
+  if (IsWindow(window)) DestroyWindow(window);
   if (SUCCEEDED(com)) CoUninitialize();
   return exit_code;
 

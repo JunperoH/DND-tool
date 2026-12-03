@@ -140,7 +140,6 @@ class _ShapeTargetState extends State<_ShapeTarget> {
   bool get busy => widget.busy || _sending;
   bool get web => effect['kind'] == 'web';
   bool get grapple => effect['kind'] == 'grapple';
-  bool get applied => effect['applied'] == true;
 
   @override
   void dispose() {
@@ -209,7 +208,6 @@ class _ShapeTargetState extends State<_ShapeTarget> {
     final bonusAvailable =
         sameTurn &&
         bonus['eligible'] == true &&
-        applied &&
         status != 'ended' &&
         (widget.controls['active'] == true || paid);
     return V4Panel(
@@ -237,13 +235,6 @@ class _ShapeTargetState extends State<_ShapeTarget> {
           if (status == 'pending') ..._saveFields(context, bonus.isNotEmpty),
           if (status == 'pending-hit') ..._webHitFields(context),
           if (check.isNotEmpty) _checkResult(context, check),
-          if (!pending)
-            actionButton(
-              applied
-                  ? l('目标状态已同步', 'Target record updated')
-                  : l('同步目标状态', 'Confirm target record updated'),
-              busy || applied ? null : () => _send('wild-shape-target-apply'),
-            ),
           if (bonus.isNotEmpty)
             _bonusSection(
               context,
@@ -535,13 +526,6 @@ class _ShapeTargetState extends State<_ShapeTarget> {
       return note(
         l('附赠攻击机会已过期或形态已结束。', 'The bonus attack expired or the form ended.'),
       );
-    if (!applied)
-      return note(
-        l(
-          '同步目标状态后可结算附赠攻击。',
-          'Confirm the target’s state to settle the bonus attack.',
-        ),
-      );
     if (!available)
       return note(
         l('当前形态无法进行附赠攻击。', 'The current form cannot make the bonus attack.'),
@@ -710,7 +694,7 @@ class _ShapeVenom extends StatefulWidget {
 class _ShapeVenomState extends State<_ShapeVenom> {
   final _flags = FormDamageFlags();
   String? _outcome;
-  var _zero = false, _sending = false, _failed = false, _discard = false;
+  var _sending = false, _failed = false, _discard = false;
 
   Json get rider => widget.rider;
   bool get busy => widget.busy || _sending;
@@ -796,21 +780,14 @@ class _ShapeVenomState extends State<_ShapeVenom> {
             ),
             ..._rollDetails(context, widget.history, result['rollId']),
             if (canZero && !applied)
-              settlementCheck(
+              actionButton(
                 l('此次毒伤使目标降至 0 生命', 'This poison reduced the target to 0 HP'),
-                _zero,
-                busy ? null : (value) => setState(() => _zero = value),
+                busy
+                    ? null
+                    : () => _send('wild-shape-venom-applied', {
+                        'reducedToZero': true,
+                      }),
               ),
-            actionButton(
-              applied
-                  ? l('毒伤已落实', 'Target damage applied')
-                  : l('确认已落实毒伤', 'Confirm damage on the target'),
-              busy || applied
-                  ? null
-                  : () => _send('wild-shape-venom-applied', {
-                      if (canZero) 'reducedToZero': _zero,
-                    }),
-            ),
             if (rider['reducedToZero'] == true)
               note(
                 l(
@@ -819,10 +796,10 @@ class _ShapeVenomState extends State<_ShapeVenom> {
                 ),
               ),
           ],
-          if (_discard && !applied) ...[
+          if (_discard && result.isEmpty) ...[
             note(
               l(
-                '此毒素仍待结算或落实。关闭会移除这条记录。',
+                '此毒素仍待结算。关闭会移除这条记录。',
                 'This venom is still pending. Closing will remove this record.',
               ),
             ),
@@ -848,7 +825,7 @@ class _ShapeVenomState extends State<_ShapeVenom> {
               busy
                   ? null
                   : () {
-                      if (applied) {
+                      if (result.isNotEmpty) {
                         _send('close-wild-shape-venom');
                       } else {
                         setState(() => _discard = true);

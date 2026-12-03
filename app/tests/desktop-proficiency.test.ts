@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { ADEPT_CHOICE } from '../shared/metamagic-points.js';
-import type { FeatureChoice, WizardSnapshot } from '../src/stores/character-creation.js';
+import type { FeatureChoice, WizardSnapshot } from '../src/lib/wizard-snapshot.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'dnd5e-desktop-proficiency-'));
 const worker = spawn(process.execPath, ['--import', './tests/node-user-shim.mjs', '--import', 'tsx', './server/desktop.ts'], {
@@ -137,6 +137,39 @@ try {
   const packagePayload = await call('POST','/desktop/wizard/payload',{draft:packageDraft});
   assert.equal(packagePayload.status, 200, JSON.stringify(packagePayload.body));
   assert.ok(packagePayload.body._inventory.some((row: {equipment_id: string}) => row.equipment_id === 'rapier'));
+  assert.equal(packagePayload.body.gold, 15, 'the Criminal background equipment package includes its purse');
+  const combinedName = '👩‍💻'.repeat(41);
+  const namedPayload = await call('POST', '/desktop/wizard/payload', {draft:{...packageDraft, characterName: combinedName, playerName: combinedName}});
+  assert.equal(namedPayload.status, 200, JSON.stringify(namedPayload.body));
+  assert.equal(namedPayload.body.name, combinedName);
+  assert.equal(namedPayload.body.player_name, combinedName);
+
+  const limitName = '👩‍💻'.repeat(200);
+  const limitRecord = await call('POST', '/characters', {...namedPayload.body, name: limitName});
+  assert.equal(limitRecord.status, 201);
+  const copied = await call('POST', `/characters/${limitRecord.body.id}/copy`, {});
+  assert.equal(copied.status, 201);
+  assert.equal(copied.body.name, '👩‍💻'.repeat(196) + '（副本）');
+  assert.equal(JSON.parse(copied.body.input_json).characterName, copied.body.name);
+  const exportedCopy = await call('GET', `/characters/${copied.body.id}/export`);
+  assert.equal((await call('POST', '/characters/import', exportedCopy.body)).status, 201);
+  const legacyCopy = {...exportedCopy.body, character:{...exportedCopy.body.character, name: limitName + '（副本）'}};
+  const restoredCopy = await call('POST', '/characters/import', legacyCopy);
+  assert.equal(restoredCopy.status, 201);
+  assert.equal(restoredCopy.body.name, copied.body.name);
+
+  const portrait = `data:image/png;base64,${'A'.repeat(1_100_000)}`;
+  const notes = '笔'.repeat(375_000);
+  const copyRoute = `/characters/${copied.body.id}`;
+  assert.equal((await call('PUT', copyRoute, {portrait_data_url: portrait})).status, 200);
+  assert.equal((await call('PUT', copyRoute, {notes})).status, 200);
+  const fullExport = await call('GET', `${copyRoute}/export`);
+  assert.equal(fullExport.status, 200);
+  assert.ok(Buffer.byteLength(JSON.stringify(fullExport.body)) > 2 * 1024 * 1024);
+  const fullCopy = await call('POST', '/characters/import', fullExport.body);
+  assert.equal(fullCopy.status, 201);
+  assert.equal(fullCopy.body.notes, notes);
+  assert.equal(fullCopy.body.portrait_data_url, portrait);
   const manualLoadout = {...packageDraft, inventory:[
     {equipmentId:'leather-armor',quantity:1,isEquipped:false},
     {equipmentId:'rapier',quantity:1,isEquipped:true},
@@ -155,6 +188,7 @@ try {
   assert.deepEqual(packageReview.body.stepIssues, {});
   sameCombatValues(packageReview.body.review, packagePayload.body);
   assert.equal(packageReview.body.review.equipmentCount, packagePayload.body._inventory.length);
+  assert.deepEqual(packageReview.body.review.currency, {gold:15,silver:0,copper:0});
   assert.ok(packageReview.body.review.computed.weaponAttacks.some((row: {equipmentId:string}) => row.equipmentId === 'rapier'));
   const preparedForReview: WizardSnapshot = {...draft, inventory:[
     {equipmentId:'leather-armor',quantity:1,isEquipped:true},
@@ -198,7 +232,7 @@ try {
     assert.deepEqual(savedSnapshot.classes, expectedSnapshot.classes);
     assert.deepEqual(savedSnapshot.featureChoices[ancestryChoiceId], expectedSnapshot.featureChoices[ancestryChoiceId]);
   }
-  const longName = '👨‍👩‍👧‍👦'.repeat(19);
+  const longName = '👨‍👩‍👧‍👦'.repeat(201);
   for (const [field, message] of [
     ['characterName', 'The character name is too long. Shorten it before saving.'],
     ['playerName', 'The player name is too long. Shorten it before saving.'],
@@ -264,6 +298,27 @@ try {
   const advancedRecord = await call('PUT', `/characters/${id}`, advancement.body, editing.body.buildRevision);
   assert.equal(advancedRecord.status, 200, JSON.stringify(advancedRecord.body));
   assert.equal(advancedRecord.body.level, 2);
+
+  const largeExport = await call('GET', `/characters/${id}/export`);
+  assert.equal(largeExport.status, 200);
+  const largeNotes = 'Campaign history.\n'.repeat(125_000);
+  largeExport.body.character.notes = largeNotes;
+  const largeImport = await call('POST', '/characters/import', largeExport.body);
+  assert.equal(largeImport.status, 201);
+  assert.ok(largeImport.body.notes === largeNotes);
+  const importedId = largeImport.body.id;
+  const largeEdit = await call('GET', `/desktop/wizard/${importedId}`);
+  assert.equal(largeEdit.status, 200);
+  const renamed = await call('POST', '/desktop/wizard/payload', {
+    id: importedId, draft: {...largeEdit.body.draft, characterName: 'Large character renamed'},
+  });
+  assert.equal(renamed.status, 200);
+  assert.ok(Buffer.byteLength(JSON.stringify(renamed.body)) > 2 * 1024 * 1024);
+  const largeUpdated = await call('PUT', `/characters/${importedId}`, renamed.body, largeEdit.body.buildRevision);
+  assert.equal(largeUpdated.status, 200, largeUpdated.body.error);
+  assert.equal(largeUpdated.body.name, 'Large character renamed');
+  assert.ok(largeUpdated.body.notes === largeNotes);
+
   const review = await call('GET', `/desktop/wizard/${id}`);
   const afterLevel = await call('POST',`/desktop/wizard/options?id=${id}`,review.body.draft);
   assert.equal(review.body.draft.featureChoices[skill.choiceId][0].id, 'athletics');

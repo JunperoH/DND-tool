@@ -53,6 +53,9 @@ class _NativeRestState extends State<NativeRest> {
       unallocated || recoveryPlan['unallocated'] == true;
   bool get mayLongRest => plan['life'] == 'alive' && !needsAllocation;
   int get budget => integer(plan['budget']);
+  String l(String zh, String en) => context.l(zh, en);
+  String _poolName(Json row) =>
+      '${(context.language.isEnglish ? row['nameEn'] : null) ?? row['name']}';
 
   Map<String, int> _defaultRecovery() {
     var capacity = budget;
@@ -81,16 +84,21 @@ class _NativeRestState extends State<NativeRest> {
         ..clear()
         ..addAll(_defaultRecovery());
     }
+    final previousArcane = jsonMap(oldWidget.plan['arcane']);
+    final currentArcane = jsonMap(plan['arcane']);
     if (preview == _RestKind.short &&
-        jsonEncode(oldWidget.plan['slots']) != jsonEncode(plan['slots'])) {
+        (previousArcane['day'] != currentArcane['day'] ||
+            previousArcane['budget'] != currentArcane['budget'] ||
+            previousArcane['available'] != currentArcane['available'] ||
+            jsonEncode(oldWidget.plan['slots']) != jsonEncode(plan['slots']))) {
       arcane = false;
       draft = ArcaneRecoveryDraft(
         recoverableArcaneSlots(plan['slots']),
-        integer(jsonMap(plan['arcane'])['budget']),
+        integer(currentArcane['budget']),
       );
     }
     if (jsonMap(plan['song'])['eligible'] != true) song = false;
-    if (jsonMap(plan['arcane'])['available'] != true) arcane = false;
+    if (currentArcane['available'] != true) arcane = false;
   }
 
   void _preview(_RestKind kind) => setState(() {
@@ -153,8 +161,14 @@ class _NativeRestState extends State<NativeRest> {
     setState(() {
       finished = null;
       hitDieReceipt = roll is int
-          ? '生命骰 d$die 掷出 $roll，体质调整 ${signed(con)}，治疗 ${max(0, roll + con)}'
-          : '生命骰 d$die · 治疗 ${action['healing']}';
+          ? l(
+              '生命骰 d$die 掷出 $roll，体质调整 ${signed(con)}，治疗 ${max(0, roll + con)}',
+              'Hit Die d$die rolled $roll with CON ${signed(con)} and healed ${max(0, roll + con)} HP',
+            )
+          : l(
+              '生命骰 d$die · 治疗 ${action['healing']}',
+              'Hit Die d$die · ${action['healing']} HP healed',
+            );
     });
   }
 
@@ -190,17 +204,21 @@ class _NativeRestState extends State<NativeRest> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.showHeading)
-          const PanelTitle(Icons.hotel_outlined, '休息与生命骰', color: brass),
+          PanelTitle(
+            Icons.hotel_outlined,
+            l('休息与生命骰', 'Rest and Hit Dice'),
+            color: brass,
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             actionButton(
-              '短休',
+              l('短休', 'Short rest'),
               locked || dead ? null : () => _preview(_RestKind.short),
             ),
             actionButton(
-              '长休',
+              l('长休', 'Long rest'),
               locked || !mayLongRest
                   ? null
                   : widget.tracked
@@ -214,12 +232,22 @@ class _NativeRestState extends State<NativeRest> {
           note(receipt, color: success),
         if (finished != null) _receipt(beforeRest!),
         if (recoveryPlan['unallocated'] == true && !unallocated)
-          note('本体旧档的生命骰尚未分配。恢复原形并完成分配后可结算长休。', color: danger),
+          note(
+            l(
+              '本体旧档的生命骰尚未分配。恢复原形并完成分配后可结算长休。',
+              'Revert to your normal form and assign its legacy Hit Dice before taking a long rest.',
+            ),
+            color: danger,
+          ),
         ExpansionTile(
           key: ValueKey(unallocated),
           initiallyExpanded: unallocated,
           tilePadding: EdgeInsets.zero,
-          title: Text(unallocated ? '分配旧档生命骰' : '生命骰与休息选项'),
+          title: Text(
+            unallocated
+                ? l('分配旧档生命骰', 'Assign legacy Hit Dice')
+                : l('生命骰与休息选项', 'Hit Dice and rest options'),
+          ),
           childrenPadding: const EdgeInsets.only(bottom: 8),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -229,7 +257,7 @@ class _NativeRestState extends State<NativeRest> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: actionButton(
-                  '调整生命骰恢复',
+                  l('调整生命骰恢复', 'Adjust Hit Dice recovery'),
                   locked || !mayLongRest
                       ? null
                       : () => _preview(_RestKind.long),
@@ -254,21 +282,31 @@ class _NativeRestState extends State<NativeRest> {
     final legacy = integer(plan['legacyDie']);
     final canSpend = !locked && !dead && !unallocated;
     return [
-      note('体质调整 ${signed(integer(plan['con']))}'),
+      note(
+        l(
+          '体质调整 ${signed(integer(plan['con']))}',
+          'CON modifier ${signed(integer(plan['con']))}',
+        ),
+      ),
       for (final row in pools)
         ListTile(
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: Text(
-            '${row['name']} · d${row['die']} · ${max(0, integer(row['total']) - integer(row['used']))} / ${row['total']}',
+            '${_poolName(row)} · d${row['die']} · ${max(0, integer(row['total']) - integer(row['used']))} / ${row['total']}',
           ),
           subtitle:
               row['inactive'] == true ||
                   integer(row['used']) > integer(row['total'])
-              ? Text('已用 ${row['used']} 枚，保留该职业的历史消耗。')
+              ? Text(
+                  l(
+                    '已用 ${row['used']} 枚，保留该职业的历史消耗。',
+                    '${row['used']} spent Hit Dice are retained for this class.',
+                  ),
+                )
               : null,
           trailing: actionButton(
-            '掷生命骰',
+            l('掷生命骰', 'Roll Hit Die'),
             !canSpend ||
                     row['inactive'] == true ||
                     integer(row['used']) >= integer(row['total'])
@@ -280,14 +318,24 @@ class _NativeRestState extends State<NativeRest> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           dense: true,
-          title: Text('生命骰 ${current['remaining']} / ${current['total']}'),
+          title: Text(
+            l(
+              '生命骰 ${current['remaining']} / ${current['total']}',
+              'Hit Dice ${current['remaining']} / ${current['total']}',
+            ),
+          ),
           subtitle: legacy == 0
-              ? const Text('此档案缺少职业生命骰数据。')
+              ? Text(
+                  l(
+                    '此档案缺少职业生命骰数据。',
+                    'Class Hit Dice are unavailable for this character.',
+                  ),
+                )
               : Text('d$legacy'),
           trailing: legacy == 0
               ? null
               : actionButton(
-                  '掷生命骰',
+                  l('掷生命骰', 'Roll Hit Die'),
                   canSpend && integer(current['remaining']) > 0
                       ? () => _hitDie(legacy, null)
                       : null,
@@ -307,10 +355,15 @@ class _NativeRestState extends State<NativeRest> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        note('保留已有的职业消耗记录，并把旧档已消耗的生命骰补齐至 $required 枚。已分配 $allocated 枚。'),
+        note(
+          l(
+            '保留已有的职业消耗记录，并把旧档已消耗的生命骰补齐至 $required 枚。已分配 $allocated 枚。',
+            'Assign all $required spent Hit Dice and keep existing class spending. Assigned $allocated.',
+          ),
+        ),
         for (final row in pools)
           _quantity(
-            '${row['name']} d${row['die']}',
+            '${_poolName(row)} d${row['die']}',
             used[row['id']]!,
             min: integer(row['used']),
             max: min(20, used[row['id']]! + required - allocated),
@@ -318,7 +371,7 @@ class _NativeRestState extends State<NativeRest> {
                 setState(() => allocation['${row['id']}'] = value),
           ),
         actionButton(
-          '保存分配',
+          l('保存分配', 'Save assignment'),
           locked || allocated != required
               ? null
               : () async {
@@ -346,18 +399,36 @@ class _NativeRestState extends State<NativeRest> {
     return [
       PanelTitle(
         long ? Icons.dark_mode_outlined : Icons.wb_sunny_outlined,
-        long ? '长休恢复预览' : '短休恢复预览',
+        long
+            ? l('长休恢复预览', 'Long rest preview')
+            : l('短休恢复预览', 'Short rest preview'),
         color: brass,
       ),
-      note(long ? '恢复生命、普通法术位和契约位，结束专注并清除临时生命。' : '恢复契约位和短休资源。先掷生命骰，再结算本次休息。'),
+      note(
+        long
+            ? l(
+                '恢复生命、普通法术位和契约位，结束专注并清除临时生命。',
+                'Restore HP and spell slots, end concentration and clear temporary HP.',
+              )
+            : l(
+                '恢复契约位和短休资源。先掷生命骰，再结算本次休息。',
+                'Restore pact slots and short-rest resources. Roll Hit Dice before applying the rest.',
+              ),
+      ),
       if (!long && arcanePlan.isNotEmpty) ...[
         if (arcanePlan['available'] == true && draft!.slots.isNotEmpty)
-          settlementCheck('本次短休使用奥术回想', arcane, (value) {
-            if (!locked) setState(() => arcane = value);
-          })
+          settlementCheck(
+            l('本次短休使用奥术回想', 'Use Arcane Recovery during this short rest'),
+            arcane,
+            (value) {
+              if (!locked) setState(() => arcane = value);
+            },
+          )
         else
           note(
-            arcanePlan['available'] == true ? '当前没有可恢复的法术位。' : '当前无法使用奥术回想。',
+            arcanePlan['available'] == true
+                ? l('当前没有可恢复的法术位。', 'No spell slots can be recovered.')
+                : l('当前无法使用奥术回想。', 'Arcane Recovery is unavailable.'),
           ),
         if (arcane)
           ...draft!.fields(
@@ -368,32 +439,97 @@ class _NativeRestState extends State<NativeRest> {
       ],
       if (!long && songPlan.isNotEmpty)
         if (songPlan['eligible'] == true)
-          settlementCheck('我完成并听见休憩曲，额外恢复 1d${songPlan['die']}', song, (value) {
-            if (!locked) setState(() => song = value);
-          })
+          settlementCheck(
+            l(
+              '我完成并听见休憩曲，额外恢复 1d${songPlan['die']}',
+              'Use Song of Rest to regain 1d${songPlan['die']} extra HP',
+            ),
+            song,
+            (value) {
+              if (!locked) setState(() => song = value);
+            },
+          )
         else
-          note('休憩曲 · 需要先用生命骰恢复生命，且能够表演并听见。'),
+          note(
+            l(
+              '休憩曲 · 需要先用生命骰恢复生命，且能够表演并听见。',
+              'Song of Rest requires healing from Hit Dice and the ability to perform and hear the song.',
+            ),
+          ),
       if (plan['defensiveField'] case final int uses)
-        note(long ? '防护场恢复至 $uses 次。' : '防护场次数在长休恢复。'),
-      if (plan['signature'] == true) note('恢复两个招牌法术各自一次免位施放。'),
+        note(
+          long
+              ? l('防护场恢复至 $uses 次。', 'Restore $uses Defensive Field uses.')
+              : l(
+                  '防护场次数在长休恢复。',
+                  'Defensive Field uses recover on a long rest.',
+                ),
+        ),
+      if (plan['signature'] == true)
+        note(
+          l(
+            '恢复两个招牌法术各自一次免位施放。',
+            'Restore one free cast for each Signature Spell.',
+          ),
+        ),
       if (!long && integer(plan['sorceryRecovery']) > 0)
-        note('术法恢复 · 恢复 ${plan['sorceryRecovery']} 术法点。'),
+        note(
+          l(
+            '术法恢复 · 恢复 ${plan['sorceryRecovery']} 术法点。',
+            'Sorcerous Restoration restores ${plan['sorceryRecovery']} sorcery points.',
+          ),
+        ),
       if (slots.any((slot) => slot['created'] == true))
-        note(long ? '临时创造的法术位在长休后消失。' : '短休保留临时创造的法术位。'),
-      for (final row in resources) note('${ruleName(row)} · 恢复 ${row['used']}'),
+        note(
+          long
+              ? l(
+                  '临时创造的法术位在长休后消失。',
+                  'Created spell slots expire after a long rest.',
+                )
+              : l(
+                  '短休保留临时创造的法术位。',
+                  'Created spell slots carry over after a short rest.',
+                ),
+        ),
+      for (final row in resources)
+        note(
+          l(
+            '${ruleName(row, language: context.language)} · 恢复 ${row['used']}',
+            '${ruleName(row, language: context.language)} · recover ${row['used']}',
+          ),
+        ),
       if (long) ...[
         if (plan['form'] case final String form)
           note(switch (form) {
-            'remains' => '长休后仍处于荒野形态，恢复该形态的生命和生命骰。',
-            'underlying' => '变形术在长休中结束，恢复其下方荒野形态的生命和生命骰。',
-            _ => '形态在长休中结束，恢复本体的生命和生命骰。',
+            'remains' => l(
+              '长休后仍处于荒野形态，恢复该形态的生命和生命骰。',
+              'Wild Shape continues. Restore its HP and Hit Dice.',
+            ),
+            'underlying' => l(
+              '变形术在长休中结束，恢复其下方荒野形态的生命和生命骰。',
+              'Polymorph ends. Restore the underlying Wild Shape’s HP and Hit Dice.',
+            ),
+            _ => l(
+              '形态在长休中结束，恢复本体的生命和生命骰。',
+              'The form ends. Restore your normal form’s HP and Hit Dice.',
+            ),
           }),
-        note('恢复生命骰 · 已选 $chosen / $budget 枚。'),
+        note(
+          l(
+            '恢复生命骰 · 已选 $chosen / $budget 枚。',
+            'Recover Hit Dice · $chosen / $budget selected.',
+          ),
+        ),
         if (records(recoveryPlan['pools']).isEmpty)
-          note('聚合骰池恢复 ${min(budget, integer(recoveryPlan['used']))} 枚。'),
+          note(
+            l(
+              '聚合骰池恢复 ${min(budget, integer(recoveryPlan['used']))} 枚。',
+              'Recover ${min(budget, integer(recoveryPlan['used']))} Hit Dice from the combined pool.',
+            ),
+          ),
         for (final row in records(recoveryPlan['pools']))
           _quantity(
-            '${row['name']} d${row['die']}',
+            '${_poolName(row)} d${row['die']}',
             recovery[row['id']] ?? 0,
             min: 0,
             max: min(
@@ -408,7 +544,7 @@ class _NativeRestState extends State<NativeRest> {
         spacing: 8,
         children: [
           actionButton(
-            '休息已完成，应用恢复',
+            l('休息已完成，应用恢复', 'Complete rest and apply recovery'),
             locked ||
                     dead ||
                     (long && !mayLongRest) ||
@@ -422,7 +558,7 @@ class _NativeRestState extends State<NativeRest> {
             primary: true,
           ),
           actionButton(
-            '取消',
+            l('取消', 'Cancel'),
             locked ? null : () => setState(() => preview = null),
           ),
         ],
@@ -440,13 +576,13 @@ class _NativeRestState extends State<NativeRest> {
     children: [
       Expanded(child: Text(label)),
       IconButton(
-        tooltip: '减少 $label',
+        tooltip: l('减少 $label', 'Decrease $label'),
         onPressed: locked || value <= min ? null : () => onChange(value - 1),
         icon: const Icon(Icons.remove),
       ),
       Text('$value'),
       IconButton(
-        tooltip: '增加 $label',
+        tooltip: l('增加 $label', 'Increase $label'),
         onPressed: locked || value >= max ? null : () => onChange(value + 1),
         icon: const Icon(Icons.add),
       ),
@@ -463,13 +599,13 @@ class _NativeRestState extends State<NativeRest> {
         latest['id'] != jsonMap(before['latestSong'])['id'];
     final rows = <(String, Object?, Object?)>[
       (
-        '生命',
+        l('生命', 'Hit points'),
         '${before['hp']} / ${before['maxHp']}',
         '${plan['hp']} / ${plan['maxHp']}',
       ),
-      ('临时生命', before['tempHp'], plan['tempHp']),
+      (l('临时生命', 'Temporary HP'), before['tempHp'], plan['tempHp']),
       (
-        '剩余生命骰',
+        l('剩余生命骰', 'Remaining Hit Dice'),
         jsonMap(before['current'])['remaining'],
         jsonMap(plan['current'])['remaining'],
       ),
@@ -478,9 +614,11 @@ class _NativeRestState extends State<NativeRest> {
     for (final row in records(before['slots'])) {
       final next = newSlots[row['id']];
       rows.add((
-        '${row['label']} · ${circle(row['level'])}',
+        '${(context.language.isEnglish ? row['labelEn'] : null) ?? row['label']} · ${circle(row['level'], language: context.language)}',
         '${row['remaining']} / ${row['total']}',
-        next == null ? '已结束' : '${next['remaining']} / ${next['total']}',
+        next == null
+            ? l('已结束', 'Expired')
+            : '${next['remaining']} / ${next['total']}',
       ));
     }
     final newResources = {
@@ -490,7 +628,7 @@ class _NativeRestState extends State<NativeRest> {
       final next = newResources[row['id']];
       if (next != null)
         rows.add((
-          ruleName(row),
+          ruleName(row, language: context.language),
           integer(row['max']) - integer(row['used']),
           integer(next['max']) - integer(next['used']),
         ));
@@ -504,15 +642,25 @@ class _NativeRestState extends State<NativeRest> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          note(long ? '长休已完成' : '短休已完成', color: success),
+          note(
+            long
+                ? l('长休已完成', 'Long rest completed')
+                : l('短休已完成', 'Short rest completed'),
+            color: success,
+          ),
           for (final (name, old, next) in rows)
             if (old != next) note('$name · $old → $next'),
           if (before['focus'] != null && before['focus'] != plan['focus'])
-            note('专注已结束。'),
-          if (ended > 0) note('结束了 $ended 项持续效果。'),
-          if (songChanged) note('${latest['summary']}', color: success),
+            note(l('专注已结束。', 'Concentration ended.')),
+          if (ended > 0)
+            note(l('结束了 $ended 项持续效果。', '$ended ongoing effects ended.')),
+          if (songChanged)
+            note(
+              '${(context.language.isEnglish ? latest['summaryEn'] : null) ?? latest['summary']}',
+              color: success,
+            ),
           if (long && widget.prepare != null)
-            actionButton('准备法术', widget.prepare),
+            actionButton(l('准备法术', 'Prepare spells'), widget.prepare),
         ],
       ),
     );

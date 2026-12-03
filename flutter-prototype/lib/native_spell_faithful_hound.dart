@@ -123,70 +123,6 @@ class NativeSpellFaithfulHound extends StatelessWidget {
     );
   }
 
-  Future<Json?> _apply(BuildContext context, Json bite, Json damage) {
-    var resistant = false,
-        vulnerable = false,
-        immune = false,
-        confirmed = false,
-        reduction = '0';
-    int? reduced() {
-      final value = int.tryParse(reduction);
-      if (value == null || value < 0 || value > 128) return null;
-      final base = (integer(damage['total']) - value).clamp(0, 64);
-      return immune ? 0 : (resistant ? base ~/ 2 : base) * (vulnerable ? 2 : 1);
-    }
-
-    return settlementDialog(
-      context,
-      title: '登记实际穿刺伤害',
-      submit: '确认落实伤害',
-      fields: (refresh) => [
-        note('${bite['target']} · 基础穿刺伤害 ${damage['total']}', color: arcane),
-        settlementCheck('抗性', resistant, (value) {
-          resistant = value;
-          confirmed = false;
-          refresh();
-        }),
-        settlementCheck('易伤', vulnerable, (value) {
-          vulnerable = value;
-          confirmed = false;
-          refresh();
-        }),
-        settlementCheck('免疫', immune, (value) {
-          immune = value;
-          confirmed = false;
-          refresh();
-        }),
-        settlementInput(
-          '抗性前额外减伤',
-          (value) {
-            reduction = value.trim();
-            confirmed = false;
-            refresh();
-          },
-          initial: '0',
-          numeric: true,
-        ),
-        if (reduced() != null) note('实际穿刺伤害 · ${reduced()}', color: brass),
-        settlementCheck('已在目标卡落实实际伤害', confirmed, (value) {
-          confirmed = value;
-          refresh();
-        }),
-      ],
-      selection: () => !confirmed || reduced() == null
-          ? null
-          : {
-              'attackId': bite['id'],
-              'damageId': damage['id'],
-              'appliedOnTarget': true,
-              'resistant': resistant,
-              'vulnerable': vulnerable,
-              'immune': immune,
-              'reduction': int.parse(reduction),
-            },
-    );
-  }
-
   Future<Json?> _motion(BuildContext context, {required bool distance}) {
     final label = distance ? '施法者移动后距忠犬多少尺' : '经过秒数';
     var text = distance ? '' : '6', confirmed = false;
@@ -449,18 +385,6 @@ class NativeSpellFaithfulHound extends StatelessWidget {
             if (damage.isNotEmpty)
               note(
                 '穿刺伤害 · ${jsonList(damage['dice']).join(' + ')} = ${damage['total']}',
-              ),
-            if (damage.isNotEmpty && applied.isEmpty)
-              actionButton(
-                '登记实际穿刺伤害',
-                busy
-                    ? null
-                    : () => _settle(
-                        context,
-                        'applied',
-                        _apply(context, bite, damage),
-                      ),
-                primary: true,
               ),
             if (applied.isNotEmpty)
               note('实际伤害已登记 · ${applied['total']}', color: brass),

@@ -14,11 +14,11 @@ const r=await req('/characters','POST',{name:'Favored concentration acceptance',
 const favor=(r:{combat_state_json:string},rolls=[4,4])=>({ability:'favored-concentration-save',checkId:check(r).id,resultId:check(r).result!.id,stillResolving:true,rolls});
 try{
  for(const genius of [false,true]){
- const id=await create(genius),before=await read(id);const damage=await act(id,{ability:'receive-damage',amount:1});const failed=await act(id,{ability:'roll-concentration-save',checkId:check(damage).id,rolls:[1],genius});assert.equal(check(failed).status,'decision');
+ const id=await create(genius),before=await read(id);const damage=await act(id,{ability:'receive-damage',amount:1});const failed=await act(id,{ability:'roll-concentration-save',checkId:check(damage).id,rolls:[2],genius});assert.equal(check(failed).status,'decision');
  const passed=await act(id,favor(failed));assert.equal(check(passed).status,'passed');assert.equal(combat(passed).concentration,'bless');assert.equal(combat(passed).concentrationCastId,combat(before).concentrationCastId);assert.equal(passed.current_hp,before.current_hp-1);
- assert.deepEqual(check(passed).result!.dice,[1]);assert.equal(check(passed).result!.total,check(failed).result!.total+8);assert.equal(JSON.parse(passed.feature_resources_json)[FAVORED_BY_GODS_RESOURCE].used,1);
+ assert.deepEqual(check(passed).result!.dice,[2]);assert.equal(check(passed).result!.total,check(failed).result!.total+8);assert.equal(JSON.parse(passed.feature_resources_json)[FAVORED_BY_GODS_RESOURCE].used,1);
  assert.deepEqual(combat(passed).history[0].rows.find(row=>row.name==='众神眷恩')?.dice,[4,4]);await act(id,favor(failed),400);
- const next=await act(id,{ability:'receive-damage',amount:1});const nextFailed=await act(id,{ability:'roll-concentration-save',checkId:check(next).id,rolls:[1]});await act(id,favor(nextFailed),400);
+ const next=await act(id,{ability:'receive-damage',amount:1});const nextFailed=await act(id,{ability:'roll-concentration-save',checkId:check(next).id,rolls:[2]});await act(id,favor(nextFailed),400);
  await act(id,{ability:'end-concentration-check',checkId:check(nextFailed).id,endConcentration:true});assert.equal(combat(await read(id)).concentration,'');
  }
  const id=await create();const damage=await act(id,{ability:'receive-damage',amount:30});const failed=await act(id,{ability:'roll-concentration-save',checkId:check(damage).id,rolls:[1]});const stillFailed=await act(id,favor(failed,[1,1]));assert.equal(check(stillFailed).status,'decision');assert.equal(combat(stillFailed).concentration,'bless');await act(id,favor(stillFailed),400);

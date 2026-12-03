@@ -6,7 +6,8 @@ import { adeptReplacementPreview } from '../shared/adept-advancement.js';
 import { ADEPT_CHOICE, hasMetamagicAdept } from '../shared/metamagic-points.js';
 import { divineAffinityOwner } from '../shared/sorcerer-origin.js';
 import type { CharacterRecord } from '../shared/character-document.js';
-import { MAX_CHARACTER_NAME_LENGTH } from '../shared/character-schema.js';
+import { restoredCharacterName, validCharacterNameLength } from '../shared/character-name.js';
+import { startingBackgroundCopper } from './background-starting-coins.js';
 import { SqlRuleDataProvider } from './character-derivation.js';
 import { resolveChoiceOptions } from './choice-resolver.js';
 import { attachRuleRelations, attachRuleRelationsToAll } from './rule-relations.js';
@@ -27,7 +28,7 @@ import { savedWizardSpellSources, wizardSpellSource } from '../src/lib/wizard-sp
 import { isManagedSorcererSpellOwner, sorcererBonusSpells, withoutManagedSorcererSpellChoices } from '../src/lib/sorcerer-bonus-spells.js';
 import { hitPointValidation } from '../src/lib/wizard-hit-points.js';
 import type { ClassSummary, FeatSummary, FeatureSummary, RaceSummary, RuleChoiceSummary } from '../src/lib/api.js';
-import type { FeatureChoice, WizardSnapshot } from '../src/stores/character-creation.js';
+import type { FeatureChoice, WizardSnapshot } from '../src/lib/wizard-snapshot.js';
 import { abilityImprovementOpportunities, deriveActiveFeatureIds, grantedClassFeatures, isActiveFeatureChoice, isFeatureStepChoice, isOptionalChoice, optionMinimumLevel } from '../src/lib/feature-choice-groups.js';
 import { RACE_CHOICE_OWNER_TYPES } from '../src/lib/race-choice-groups.js';
 import { characterArmorProficiencies, checkFeatPrerequisites, computeFeatAwareAbilityScores, hasClassSpellcastingCapability } from '../src/lib/feat-prerequisites.js';
@@ -100,6 +101,7 @@ export async function restoreDesktopWizard(id: number) {
   const character = loadCharacterRecord(getCharactersDb(), id);
   if (!character) throw new Error('找不到角色');
   const draft = restoreCharacterDocument(character);
+  draft.characterName = restoredCharacterName(draft.characterName);
   const bonus = sorcererBonusSpells(draft.classes, readCombatState(character.combat_state_json).classState.sorcerer);
   const darkness = character.spells.find(spell => spell.spell_id === 'darkness');
   const giftedDarkness = grantsDraftDarkness(draft) && (darkness?.casting_origin === 'feature' ||
@@ -288,17 +290,20 @@ type Copy = (zh: string, en: string) => string;
 type StepIssue = { zh: string; en: string };
 const issue = (zh: string, en: string): StepIssue => ({zh, en});
 
-function spellBudgetIssue(spells: string[], casters: ReturnType<typeof spellChoices>, cantrip: boolean, retained: Record<string, string>): StepIssue | undefined {
+function assignSpellBudget(spells: string[], casters: ReturnType<typeof spellChoices>, cantrip: boolean, retained: Record<string, string>): {
+  problem?: StepIssue;
+  sources?: Map<string, string>;
+} {
   const slots = casters.flatMap(caster => {
     const eligible = new Set(caster.spells.filter(row => (row.level === 0) === cantrip).map(row => String(row.id)));
     return Array.from({length: cantrip ? caster.cantrips : caster.known}, () => ({classId: caster.classId, eligible}));
   });
   const zh = cantrip ? '戏法' : '已知/准备法术';
   const en = cantrip ? 'cantrips' : 'known or prepared spells';
-  if (spells.length !== slots.length) return issue(
+  if (spells.length !== slots.length) return {problem: issue(
     `请选择 ${slots.length} 个${zh}，当前选择 ${spells.length} 个。`,
     `Choose ${slots.length} ${en}. You selected ${spells.length}.`,
-  );
+  )};
   const preserved = new Map(spells.flatMap(spell => slots.some(slot => slot.classId === retained[spell] && slot.eligible.has(spell))
     ? [[spell, retained[spell]] as const] : []));
   const assigned = new Map<number, string>();
@@ -311,10 +316,11 @@ function spellBudgetIssue(spells: string[], casters: ReturnType<typeof spellChoi
     assigned.set(index, spell);
     return true;
   });
-  if (!spells.every(spell => place(spell, new Set()))) return issue(
+  if (!spells.every(spell => place(spell, new Set()))) return {problem: issue(
     `部分${zh}超出对应职业名额，请检查已选项。`,
     `Some ${en} exceed the allowance for their class. Review your selections.`,
-  );
+  )};
+  return {sources: new Map([...assigned].map(([index, spell]) => [spell, slots[index].classId]))};
 }
 
 function spellSelection(draft: WizardSnapshot, rules: ReturnType<typeof buildChoices>, existing?: CharacterRecord | null) {
@@ -331,12 +337,14 @@ function spellSelection(draft: WizardSnapshot, rules: ReturnType<typeof buildCho
   const grants = new Set(Object.values(draft.featureChoices).flat().filter(pick => pick.optionType === 'spell').map(pick => pick.id));
   const invalid = chosen.filter(id => !eligible.has(id) && !grants.has(id));
   const regular = chosen.filter(id => eligible.has(id));
+  const cantrips = assignSpellBudget(regular.filter(id => levels.get(id) === 0), rules.casters, true, retained);
+  const leveled = assignSpellBudget(regular.filter(id => levels.get(id) !== 0), rules.casters, false, retained);
   const problem = invalid.length ? issue(
     `部分法术超出职业或环位限制：${invalid.join('、')}`,
     `These spells exceed class or spell-level restrictions: ${invalid.join(', ')}.`,
-  ) : spellBudgetIssue(regular.filter(id => levels.get(id) === 0), rules.casters, true, retained)
-    ?? spellBudgetIssue(regular.filter(id => levels.get(id) !== 0), rules.casters, false, retained);
-  return {eligible, chosen, retained, problem};
+  ) : cantrips.problem ?? leveled.problem;
+  const assigned = new Map([...(cantrips.sources ?? []), ...(leveled.sources ?? [])]);
+  return {eligible, chosen, retained, assigned, problem};
 }
 
 function wizardClassIssue(draft: WizardSnapshot, rules: ReturnType<typeof buildChoices>): StepIssue | undefined {
@@ -580,7 +588,7 @@ export function desktopWizardOptions(draft: NativeAbilityDraft, existing?: Chara
     8: incompleteChoice(normalized, rules.groups, 8) ?? selection.problem,
     9: existing ? undefined : wizardEquipmentIssue(draft, rules),
   };
-  return {...rules, stepIssues, retainedSpellSources: selection.retained, adeptPreview, spellChoiceChanges,
+  return {...rules, stepIssues, retainedSpellSources: selection.retained, assignedSpellSources: Object.fromEntries(selection.assigned), adeptPreview, spellChoiceChanges,
     inactiveCompanionChoices: inactiveCompanionChoices(draft, rules),
     featPrerequisites: {scores: feats.scores, blockers: feats.blockers, racialBlockers: feats.racialBlockers} };
 }
@@ -710,10 +718,10 @@ export async function prepareDesktopBuild(draft: NativeEquipmentDraft, id?: numb
   if (id !== undefined && !existing) throw new Error(copy('找不到角色', 'Character not found.'));
   const characterName = draft.characterName.trim();
   if (!characterName) throw new Error(copy('请输入角色姓名', 'Enter a character name.'));
-  if (characterName.length > MAX_CHARACTER_NAME_LENGTH) {
+  if (!validCharacterNameLength(characterName)) {
     throw new Error(copy('角色姓名过长，请缩短后保存。', 'The character name is too long. Shorten it before saving.'));
   }
-  if (draft.playerName.trim().length > MAX_CHARACTER_NAME_LENGTH) {
+  if (!validCharacterNameLength(draft.playerName.trim())) {
     throw new Error(copy('玩家姓名过长，请缩短后保存。', 'The player name is too long. Shorten it before saving.'));
   }
   if (!draft.raceId || !draft.backgroundId || !draft.classes.length || draft.classes.reduce((sum, it) => sum + it.level, 0) > 20) {
@@ -763,7 +771,7 @@ async function assembleDesktopBuild(draft: NativeEquipmentDraft, rules: WizardRu
   const skills = rules.skillProficiencies;
   const choices = Object.values(featureChoices).flat();
   const grants = choices.filter(row => row.optionType === 'spell').map(row => row.id);
-  const {eligible, chosen: chosenSpells, retained, problem: spellError} = spellSelection({...draft, featureChoices}, rules, existing);
+  const {eligible, chosen: chosenSpells, retained, assigned, problem: spellError} = spellSelection({...draft, featureChoices}, rules, existing);
   requireChoice(spellError);
   const selectedSpells = [...new Set([...chosenSpells, ...grants])];
   const racialAbilityBonuses = racialBonuses(draft, rules.race);
@@ -777,7 +785,8 @@ async function assembleDesktopBuild(draft: NativeEquipmentDraft, rules: WizardRu
     item.quantity * (await provider.getEquipment(item.equipmentId)).cost_cp))).reduce((sum, amount) => sum + amount, 0) : 0;
   if (spending > startingBudgetCp) requireChoice(issue('自由选购花费超过 100 金币。', 'Equipment purchases exceed the 100 GP budget.'));
   const currency = existing ? { gold: existing.gold, silver: existing.silver, copper: existing.copper }
-    : copperToCurrency(draft.equipmentMode === 'free' ? Math.max(0, startingBudgetCp - spending) : 0);
+    : copperToCurrency(draft.equipmentMode === 'free' ? Math.max(0, startingBudgetCp - spending)
+      : startingBackgroundCopper(draft.backgroundId === 'custom' ? fixedBackground?.equipmentBackgroundId : draft.backgroundId));
   const snapshot = { ...draft, classes, featureChoices, selectedSpells: chosenSpells, skillProficiencies: skills, inventory, characterName: draft.characterName.trim(), ...currency };
   const unique = (values: string[]) => [...new Set(values)];
   const featState = wizardFeatState({...draft, featureChoices}, rules);
@@ -811,7 +820,7 @@ async function assembleDesktopBuild(draft: NativeEquipmentDraft, rules: WizardRu
   };
   const computed = await buildCharacter(input, provider);
   const spellcastingSources = new Map(selectedSpells.flatMap(id => {
-    const source = wizardSpellSource(eligible.get(id) ?? [], retained[id]);
+    const source = assigned.get(id) ?? wizardSpellSource(eligible.get(id) ?? [], retained[id]);
     return source ? [[id, source] as const] : [];
   }));
   return {snapshot, computed, selectedSpells, spellcastingSources};

@@ -8,14 +8,14 @@ export const surgeLightningSelections=[z.object({ability:z.literal('wild-surge-l
 export const surgeLightningRecords=z.array(z.object({id:z.string().uuid(),sourceId:z.string().uuid(),at:z.string().datetime(),rolls:z.array(z.number().int().min(1).max(10)).max(4),base:z.number().int().min(0).max(40),targets:z.array(target.extend({...modifiers,mode:z.enum(['calculated','final']).default('calculated'),adjustmentNote:z.string().max(300).default(''),finalDamage:z.number().int().min(0).max(100000).nullable(),applied:z.boolean()})).max(3)})).max(40);
 type State=NonNullable<CombatState['classState']['sorcerer']['surge']>;
 export function surgeLightningDamage(base:number,flags:{resistant?:boolean;vulnerable?:boolean;immune?:boolean}){return flags.immune?0:Math.floor(base/(flags.resistant?2:1))*(flags.vulnerable?2:1);}
-export function createSurgeLightning(state:State,input:z.input<typeof surgeLightningChoice>,sourceId:string,id:string,die:(n:number)=>number){
- const choice=surgeLightningChoice.parse(input),records=state.lightning??[],pending=records.filter(r=>r.targets.some(t=>!t.applied));
+export function createSurgeLightning(state:State,input:z.input<typeof surgeLightningChoice>,sourceId:string,id:string,die:(n:number)=>number,tabletop=false){
+ const choice=surgeLightningChoice.parse(input),records=state.lightning??[],pending=tabletop?[]:records.filter(r=>r.targets.some(t=>!t.applied));
  if(pending.length>=40)throw new CharacterRuntimeError('Resolve pending surge lightning targets first');
  if(new Set(choice.targets.map(t=>t.name.toLowerCase())).size!==choice.targets.length)throw new CharacterRuntimeError('Choose each creature only once');
  if(!choice.targets.length&&choice.rolls)throw new CharacterRuntimeError('No damage dice are needed with no chosen targets');
  const rolls=choice.targets.length?choice.rolls??Array.from({length:4},()=>die(10)):[],base=rolls.reduce((n,v)=>n+v,0);
- state.lightning=[{id,sourceId,at:new Date().toISOString(),rolls,base,targets:choice.targets.map(t=>({...t,resistant:false,vulnerable:false,immune:false,mode:'calculated' as const,adjustmentNote:'',finalDamage:null,applied:false}))},...pending,...records.filter(r=>r.targets.every(t=>t.applied))].slice(0,40);
- return {summary:choice.targets.length?`浪涌闪电：4d10=${rolls.join('+')}=${base}，${choice.targets.length}个目标待处理`:'浪涌闪电：未选择目标',summaryEn:choice.targets.length?`Surge lightning: 4d10=${rolls.join('+')}=${base}; ${choice.targets.length} target(s) to resolve`:'Surge lightning: no targets chosen'};
+ state.lightning=[{id,sourceId,at:new Date().toISOString(),rolls,base,targets:choice.targets.map(t=>({...t,resistant:false,vulnerable:false,immune:false,mode:'calculated' as const,adjustmentNote:'',finalDamage:null,applied:false}))},...pending,...records.filter(r=>!pending.includes(r))].slice(0,40);
+ return {summary:choice.targets.length?`浪涌闪电：4d10=${rolls.join('+')}=${base}，${choice.targets.length}个目标`:'浪涌闪电：未选择目标',summaryEn:choice.targets.length?`Surge lightning: 4d10=${rolls.join('+')}=${base}; ${choice.targets.length} target(s)`:'Surge lightning: no targets chosen'};
 }
 export function applySurgeLightning(state:State,input:z.input<typeof surgeLightningSelections[0]>){
  const s=surgeLightningSelections[0].parse(input),record=state.lightning?.find(r=>r.id===s.id),t=record?.targets[s.index];

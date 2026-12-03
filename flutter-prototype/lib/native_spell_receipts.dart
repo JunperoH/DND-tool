@@ -123,10 +123,6 @@ class NativeSpellDamageExtras extends StatelessWidget {
                   ],
                 }),
               ),
-            actionButton(
-              l('确认预设治疗已落实', 'Confirm preset healing applied'),
-              busy ? null : () => _applyHealing(context),
-            ),
           ],
         ],
         if (objects.isNotEmpty || canDamageObject) ...[
@@ -137,11 +133,13 @@ class NativeSpellDamageExtras extends StatelessWidget {
             color: arcane,
           ),
           if (canDamageObject)
-            actionButton(
-              l('结算物件伤害', 'Resolve object damage'),
-              busy ? null : () => _objectDamage(context, objects),
-              primary: true,
-            ),
+            for (final entry in _damageByType().entries)
+              note(
+                l(
+                  "${damageName(entry.key, language)} · ${entry.value} × 2 = ${entry.value * 2} 点减免前伤害",
+                  "${damageName(entry.key, language)} · ${entry.value} × 2 = ${entry.value * 2} damage before reductions",
+                ),
+              ),
           for (final object in objects) ...[
             note(
               l(
@@ -154,159 +152,19 @@ class NativeSpellDamageExtras extends StatelessWidget {
               note(
                 '${damageNames[group['type']] ?? group['type']} · ${group['base']} → ${group['total']}',
               ),
-            if (object['applied'] == true)
-              note(l('该物件的伤害已落实。', 'Damage to this object was applied.'))
-            else
-              actionButton(
-                l(
-                  '确认已扣除 ${object['target']} 的生命',
-                  'Confirm damage applied to ${object['target']}',
-                ),
-                busy
-                    ? null
-                    : () => command('spell-object-applied', {
-                        'castId': cast['id'],
-                        'index': index,
-                        'objectId': object['id'],
-                      }),
-              ),
           ],
         ],
       ],
     );
   }
 
-  Future<void> _applyHealing(BuildContext context) async {
-    final l = context.l;
-    var target = '';
-    var applied = false;
-    final result = await settlementDialog(
-      context,
-      title: l('预设治疗 · 应用到目标', 'Preset healing · Apply to target'),
-      submit: l('登记治疗已应用', 'Mark healing applied'),
-      fields: (refresh) => [
-        settlementInput(l('受治疗的生物名称（选填）', 'Healed creature name (optional)'), (
-          value,
-        ) {
-          target = value.trim();
-          applied = false;
-          refresh();
-        }),
-        settlementCheck(
-          l(
-            '治疗结果已应用到该目标的角色卡',
-            'The healing was applied to this target’s sheet',
-          ),
-          applied,
-          (value) {
-            applied = value;
-            refresh();
-          },
-        ),
-      ],
-      selection: () => applied
-          ? {
-              'target': tableTargetName(target, context.language),
-              'appliedOnTarget': true,
-            }
-          : null,
-    );
-    if (context.mounted && result != null)
-      await command('spell-preset-healing-applied', {
-        ...reference,
-        'expectedHealingRevision': damage['healingRevision'],
-        ...result,
-      });
-  }
-
-  Future<void> _objectDamage(BuildContext context, List<Json> objects) async {
-    final language = context.language;
-    final l = language.text;
-    final bases = <String, int>{};
+  Map<String, int> _damageByType() {
+    final totals = <String, int>{};
     for (final part in records(damage['parts'])) {
       final type = '${part['type']}';
-      bases.update(
-        type,
-        (amount) => amount + integer(part['total']),
-        ifAbsent: () => integer(part['total']),
-      );
+      final amount = integer(part['total']);
+      totals.update(type, (total) => total + amount, ifAbsent: () => amount);
     }
-    final modifiers = <String, Set<String>>{
-      for (final type in bases.keys) type: {},
-    };
-    var target = '';
-    final taken = objects
-        .map((object) => '${object['target']}'.toLowerCase())
-        .toSet();
-    final result = await settlementDialog(
-      context,
-      title: l('攻城 · 结算物件伤害', 'Siege Monster · Resolve object damage'),
-      submit: l('记录物件伤害', 'Record object damage'),
-      fields: (refresh) => [
-        if (cast['spellId'] == 'shatter')
-          note(
-            l(
-              '粉碎音波影响范围内未被穿戴或携带的非魔法物件。',
-              'Shatter affects nonmagical objects in the area that are not worn or carried.',
-            ),
-          ),
-        settlementInput(l('物件或建筑名称', 'Object or structure'), (value) {
-          target = value.trim();
-          refresh();
-        }),
-        for (final entry in bases.entries) ...[
-          note(
-            l(
-              '${damageNames[entry.key] ?? entry.key} · ${entry.value} × 2 = ${entry.value * 2} 点减免前伤害',
-              '${damageName(entry.key, language)} · ${entry.value} × 2 = ${entry.value * 2} damage before reductions',
-            ),
-            color: arcane,
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final flag in {
-                'resistant': l('抗性', 'Resistant'),
-                'vulnerable': l('易伤', 'Vulnerable'),
-                'immune': l('免疫', 'Immune'),
-              }.entries)
-                FilterChip(
-                  label: Text(flag.value),
-                  selected: modifiers[entry.key]!.contains(flag.key),
-                  onSelected: (value) {
-                    if (value) {
-                      modifiers[entry.key]!.add(flag.key);
-                    } else {
-                      modifiers[entry.key]!.remove(flag.key);
-                    }
-                    refresh();
-                  },
-                ),
-            ],
-          ),
-        ],
-      ],
-      selection: () =>
-          target.isNotEmpty && !taken.contains(target.toLowerCase())
-          ? {
-              'target': target,
-              'eligibleObject': true,
-              'modifiers': [
-                for (final entry in modifiers.entries)
-                  if (entry.value.isNotEmpty)
-                    {
-                      'type': entry.key,
-                      for (final flag in entry.value) flag: true,
-                    },
-              ],
-            }
-          : null,
-    );
-    if (context.mounted && result != null)
-      await command('spell-object-damage', {
-        ...reference,
-        'expectedDamageRevision': damage['revision'],
-        ...result,
-      });
+    return totals;
   }
 }

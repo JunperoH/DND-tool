@@ -92,7 +92,6 @@ class _ShapeTraitRecordState extends State<_ShapeTraitRecord> {
 
   Json get record => widget.record;
   bool get busy => widget.busy || _sending;
-  bool get applied => record['applied'] == true;
   bool get selfReady => record['selfReady'] == true;
 
   @override
@@ -223,11 +222,7 @@ class _ShapeTraitRecordState extends State<_ShapeTraitRecord> {
                 }),
         ),
       ],
-      _apply(
-        l('同步区域记录', 'Confirm area record'),
-        l('区域记录已同步', 'Area record confirmed'),
-      ),
-      if (!active) _close(l('关闭墨云记录', 'Close Ink Cloud'), applied),
+      if (!active) _close(l('关闭墨云记录', 'Close Ink Cloud'), true),
     ];
   }
 
@@ -265,10 +260,10 @@ class _ShapeTraitRecordState extends State<_ShapeTraitRecord> {
       if (result.isNotEmpty)
         note(
           l(
-            '最近一次失血 · ${result['die']} + 3 = ${result['total']} 点 · ${result['applied'] == true ? '已落实' : '待落实'}',
-            'Latest blood loss · ${result['die']} + 3 = ${result['total']} HP · ${result['applied'] == true ? 'Applied' : 'Pending'}',
+            '最近一次失血 · ${result['die']} + 3 = ${result['total']} 点',
+            'Latest blood loss · ${result['die']} + 3 = ${result['total']} HP',
           ),
-          color: result['applied'] == true ? muted : arcane,
+          color: arcane,
         ),
       if (turns.isNotEmpty) ...[
         note(
@@ -279,7 +274,7 @@ class _ShapeTraitRecordState extends State<_ShapeTraitRecord> {
         ),
         actionButton(
           l('掷回合开始失血', 'Resolve turn-start blood loss'),
-          busy || !applied
+          busy
               ? null
               : () => _send('wild-shape-drain-tick', {
                   'id': record['id'],
@@ -288,14 +283,10 @@ class _ShapeTraitRecordState extends State<_ShapeTraitRecord> {
           primary: true,
         ),
       ],
-      _apply(
-        l('同步目标记录', 'Confirm target record'),
-        l('目标记录已同步', 'Target record confirmed'),
-      ),
       if (attached)
         ..._detach(context)
       else
-        _close(l('关闭吸血记录', 'Close Blood Drain'), applied && turns.isEmpty),
+        _close(l('关闭吸血记录', 'Close Blood Drain'), turns.isEmpty),
     ];
   }
 
@@ -355,16 +346,6 @@ class _ShapeTraitRecordState extends State<_ShapeTraitRecord> {
       ),
     ];
   }
-
-  Widget _apply(String available, String done) => actionButton(
-    applied ? done : available,
-    busy || applied
-        ? null
-        : () => _send('wild-shape-trait-apply', {
-            'id': record['id'],
-            'kind': widget.kind,
-          }),
-  );
 
   Widget _close(String label, bool eligible) => actionButton(
     label,

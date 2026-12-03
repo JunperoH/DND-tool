@@ -1,5 +1,5 @@
 import type { SkillProficiencyState } from '../engine/skill-proficiency';
-import type { FeatureChoice } from '../stores/character-creation';
+import type { FeatureChoice } from './wizard-snapshot';
 import { classToolIds, fixedBackgroundToolIds } from './fixed-proficiencies';
 import { RACE_CHOICE_OWNER_TYPES } from './race-choice-groups';
 import type { ClassProficiencyChoiceGroup } from './skill-choice-groups';

@@ -1,7 +1,6 @@
 // ============================================================
 // Racial Bonus Helpers — Shared across AbilityStep/SpellStep/ConfirmStep
 // ============================================================
-import { api } from './api';
 import type { RaceSummary } from './api';
 import {
   ABILITY_KEYS,
@@ -154,18 +153,4 @@ export function validateCustomRacialBonuses(
   }
 
   return { valid: true };
-}
-
-/**
- * Fetch the default racial ability bonuses for a race (and subrace if any).
- * Combines base race + subrace bonuses; same ability scores are summed.
- */
-export async function fetchDefaultRacialBonuses(
-  raceId: string,
-  subraceId?: string,
-  selections: ChoiceSelectionMap = {},
-): Promise<AbilityBonus[]> {
-  if (!raceId) return [];
-  const race = await api.getRace(raceId);
-  return getDefaultRacialBonuses(race, subraceId, selections);
 }

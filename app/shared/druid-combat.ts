@@ -39,6 +39,25 @@ export const druidFollowups = [...druidEquipmentSelections.map(s => s.shape.abil
 export const druidProfiles = { 'wild-shape': { classId: 'druid', level: 2, category: 'action' as const, name: '荒野形态', nameEn: 'Wild Shape' } };
 export const druidFeatureMatches = (key: string, id: string) => key === 'wild-shape' && [F.wildShape, F.swimmingShape, F.flyingShape, F.combatWildShape, F.elementalShape].some(feature => feature === id);
 export const isDruidSelection = (s: { ability: string }): s is Selection => druidSelectionSchemas.some(def => def.shape.ability.value === s.ability);
+
+/** Clear legacy acknowledgement gates for finished tabletop results. */
+export function completeTabletopFormResults(combat: CombatState) {
+  const {specials, targets, inkClouds, drains} = combat.classState.druid;
+  for (const target of targets) {
+    if (target.status !== 'pending' && target.status !== 'pending-hit') target.applied = true;
+  }
+  for (const effect of specials) {
+    if (effect.status === 'pending-save') continue;
+    effect.applied = true;
+    if (effect.result) effect.result.applied = true;
+    if (effect.impact?.result) effect.impact.result.applied = true;
+  }
+  for (const cloud of inkClouds) cloud.applied = true;
+  for (const drain of drains) {
+    drain.applied = true;
+    if (drain.result) drain.result.applied = true;
+  }
+}
 const fail = (message: string): never => { throw new CharacterRuntimeError(message); };
 
 export function resolveDruid(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, raw: Selection, requestId: string,

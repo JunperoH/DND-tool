@@ -99,15 +99,6 @@ class NativeArmorer extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: Text('${effect['target']} · 雷霆战拳'),
               subtitle: const Text('攻击你以外的目标时具备劣势。'),
-              trailing: actionButton(
-                '效果已应用',
-                busy || effect['applied'] == true
-                    ? null
-                    : () => command('armor-thunder-applied', {
-                        'effectId': effect['id'],
-                        'appliedInScene': true,
-                      }),
-              ),
             ),
         ],
         if (ability == 'defensive-field')

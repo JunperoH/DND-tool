@@ -1,4 +1,4 @@
-import type { FeatureChoice } from '@/stores/character-creation'
+import type { FeatureChoice } from './wizard-snapshot'
 
 export type ChoiceSelectionMap = Record<string, FeatureChoice[]>
 

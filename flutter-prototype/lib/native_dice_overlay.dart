@@ -227,7 +227,7 @@ class _NativeDiceOverlayState extends State<NativeDiceOverlay>
       'save-failure' => l('豁免大失败', 'Critical save failure'),
       'death-success' => l('死亡豁免 · 恢复 1 HP', 'Death save · Regain 1 HP'),
       'death-failure' => l('死亡豁免 · 计两次失败', 'Death save · Two failures'),
-      'natural' => l('天然 ${highlight!.face}', 'Natural ${highlight!.face}'),
+      'natural' => l('天然 ${highlight!.face}', 'Natural ${highlight.face}'),
       _ => l('掷骰结果', 'Dice results'),
     };
     final name = highlight == null

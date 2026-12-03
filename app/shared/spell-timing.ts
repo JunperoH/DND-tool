@@ -2,9 +2,17 @@ import {selfConfusionActive,selfConfusionTurnIssue} from './self-confusion.js';
 import type { CombatState } from './combat.js';
 import { CharacterRuntimeError } from './character-runtime.js';
 
+export function reactionSpellIssue(combat: CombatState, castingTime: string) {
+  if (!/^1 reaction\b/i.test(castingTime)) return null;
+  if (selfConfusionActive(combat)) return 'confusion';
+  if (combat.turnMode === 'tracked' && combat.classState.reactionUsed) return 'spent';
+  return null;
+}
+
 /** The 2014 bonus-action spell restriction includes spells without slot costs. */
 export function spellTimingError(combat: CombatState, level: number, castingTime: string) {
-  if (/^1 reaction\b/i.test(castingTime) && selfConfusionActive(combat)) return 'Confusion prevents reactions';
+  const reactionIssue = reactionSpellIssue(combat, castingTime);
+  if (reactionIssue === 'confusion') return 'Confusion prevents reactions';
   const confusionIssue=selfConfusionTurnIssue(combat,/bonus action/i.test(castingTime)?'bonus':'action');if(confusionIssue)return confusionIssue;
   if (combat.turnMode === 'manual') return null;
   const bonus = /bonus action/i.test(castingTime);
@@ -15,7 +23,7 @@ export function spellTimingError(combat: CombatState, level: number, castingTime
   if ((bonus && (timing.bonus || timing.other)) || (timing.bonus && !actionCantrip)) {
     return 'A bonus action spell only allows other spells that are one-action cantrips on this turn';
   }
-  if (/^1 reaction\b/i.test(castingTime) && combat.classState.reactionUsed) return 'Your reaction was already used';
+  if (reactionIssue === 'spent') return 'Your reaction was already used';
   return null;
 }
 export function recordSpellTiming(combat: CombatState, level: number, castingTime: string) {

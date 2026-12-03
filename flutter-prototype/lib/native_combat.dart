@@ -80,7 +80,7 @@ enum _WorkspaceMode { rules, use, cast, effects, rest, saves, health, tactics }
 
 class _SpellDraft {
   String? source, metamagic;
-  bool editTargets = false;
+  bool editSight = false;
   final options = SpellCastOptionsDraft();
 }
 
@@ -843,11 +843,6 @@ class NativeCombatState extends State<NativeCombat> {
     final pending =
         jsonMap(surge['window']).isNotEmpty ||
         records(surge['records']).any((record) => record['applied'] != true) ||
-        records(surge['lightning']).any(
-          (row) => records(
-            row['targets'],
-          ).any((target) => target['applied'] != true),
-        ) ||
         records(surge['necrotic']).any((row) => row['healing'] == null) ||
         jsonMap(surge['polymorphSave']).isNotEmpty;
     if (!pending) return const SizedBox.shrink();
@@ -993,16 +988,21 @@ class NativeCombatState extends State<NativeCombat> {
                   children: [
                     V4Icon(Icons.favorite_border, color: healthColor, size: 13),
                     const SizedBox(width: 4),
-                    V4Text(
-                      l('生命', 'HP'),
-                      color: muted,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: FittedBox(
+                        alignment: Alignment.centerLeft,
+                        fit: BoxFit.scaleDown,
+                        child: V4Text(
+                          l('生命', 'HP'),
+                          color: muted,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     Text(
                       '$hp',
                       style: v4NumericStyle(17, weight: FontWeight.w700),
@@ -2704,17 +2704,6 @@ class NativeCombatState extends State<NativeCombat> {
                       });
                     },
             ),
-        if (current != null && damage.isNotEmpty && damage['applied'] != true)
-          actionButton(
-            l('应用预设伤害', 'Apply preset damage'),
-            widget.busy
-                ? null
-                : () => widget.command('custom-preset-applied', {
-                    'attackId': current['attackId'],
-                    'damageId': damage['id'],
-                    'appliedOnTargetSheet': true,
-                  }),
-          ),
       ],
     );
   }
@@ -3169,9 +3158,18 @@ class NativeCombatState extends State<NativeCombat> {
         : null;
     final lv = integer(spell['level']);
     final busy = widget.busy || updating;
+    final reactionIssue = switch (entry['reactionIssue']) {
+      'spent' => l(
+        '反应已用，将在自己的回合开始时恢复。',
+        'Your reaction is spent until the start of your turn.',
+      ),
+      'confusion' => l('困惑术使你无法使用反应。', 'Confusion prevents reactions.'),
+      _ => null,
+    };
     final allowed =
         !busy &&
         entry['unavailable'] != true &&
+        reactionIssue == null &&
         !sourceNeeded &&
         (lv == 0 || integer(slot?['remaining']) > 0);
     final defaultTargets = jsonMap(
@@ -3181,21 +3179,18 @@ class NativeCombatState extends State<NativeCombat> {
     final save = jsonMap(entry['save']);
     final casting = jsonMap(view['spellCasting']);
     final visionRule = jsonMap(entry['targetVisibility']);
-    final canEditTargets =
+    final canEditSight =
         !const [
           'symbol',
           'glyph-of-warding',
           'hex',
           'hunters-mark',
         ].contains(entry['spellId']) &&
-        save['selfOnly'] != true &&
+        save.isEmpty &&
         visionRule['fogRequired'] != true &&
         visionRule['surgeSave'] != true &&
-        (defaultTargets.isNotEmpty ||
-            save.isNotEmpty ||
-            visionRule['visibleTarget'] == true &&
-                jsonMap(casting['targetVisibility'])['sightSourceId'] !=
-                    null) &&
+        visionRule['visibleTarget'] == true &&
+        jsonMap(casting['targetVisibility'])['sightSourceId'] != null &&
         !const ['twinned', 'careful', 'heightened'].contains(currentMeta);
     final data = _spellInfo(entry);
     final marks = records(view['casts']).where(
@@ -3211,15 +3206,16 @@ class NativeCombatState extends State<NativeCombat> {
       defaultTargets,
     );
     Future<void> cast(Json selection) async {
-      final revision = widget.character['revision'];
       if (selectedSlot != null) slots[rowId] = selectedSlot;
       final id = requestId();
-      if (await widget.action({
-            'type': 'resolveClassAction',
-            'requestId': id,
-            'expectedRevision': revision,
-            'selection': {'ability': 'cast-spell', ...selection},
-          }) &&
+      if (await widget.action(
+            classActionBody(
+              widget.character,
+              'cast-spell',
+              selection,
+              requestId: id,
+            ),
+          ) &&
           mounted) {
         spellDrafts.remove(rowId);
         _openCastRecord(id, compact: true);
@@ -3234,6 +3230,7 @@ class NativeCombatState extends State<NativeCombat> {
             l('当前施法来源不可用。', 'This casting source is currently unavailable.'),
             color: danger,
           ),
+        if (reactionIssue != null) note(reactionIssue, color: danger),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -3330,21 +3327,17 @@ class NativeCombatState extends State<NativeCombat> {
                           if (value != null) _pickSlot(rowId, value);
                         },
                 ),
-          editTargets: draft.editTargets && canEditTargets,
+          editSight: draft.editSight && canEditSight,
           submit: cast,
           actions: [
-            if (canEditTargets)
+            if (canEditSight)
               actionButton(
-                draft.editTargets
-                    ? l('使用默认目标', 'Use default targets')
-                    : save.isEmpty
-                    ? l('设置施法目标', 'Set cast targets')
-                    : l('设置豁免目标', 'Set saving throw targets'),
+                draft.editSight
+                    ? l('收起额外视线选项', 'Hide additional sight options')
+                    : l('使用浪涌视力', 'Use surge sight'),
                 busy
                     ? null
-                    : () => setState(
-                        () => draft.editTargets = !draft.editTargets,
-                      ),
+                    : () => setState(() => draft.editSight = !draft.editSight),
               ),
             actionButton(
               jsonList(view['favorites']).contains(entry['id'])

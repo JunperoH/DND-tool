@@ -16,6 +16,7 @@ import type { CharacterRecord } from './character-document.js';
 import type { SpellData } from '../src/engine/types.js';
 import { isSpellAreaActive, type SpellCastRecord } from './spell-cast-state.js';
 import { spellDamageMatchesSave } from './spell-roll-state.js';
+import { spellDamageStages } from './spell-damage-stages.js';
 import { rollPrismaticRays } from './prismatic-spray.js';
 import { symbolEffects, symbolEventSchema } from './spell-symbol.js';
 import { glyphCaster, glyphSaveTarget } from './spell-glyph-state.js';
@@ -39,6 +40,8 @@ export const spellSaveSelectionSchemas = [
     mode: z.enum(['normal', 'advantage', 'disadvantage']).default('normal'), bonus: z.number().int().min(-100).max(100).default(0) }),
   z.object({ ability: z.literal('spell-target-save'), ...reference, number: z.number().int().min(1),
     saveAbility: z.enum(SAVE_ABILITIES), result: z.enum(['roll', 'passed', 'failed', 'immune']),
+    tableTarget: z.string().trim().min(1).max(100).optional(),
+    targetNotCharmer: z.boolean().default(false),
     symbolEvent: symbolEventSchema.optional(),
     areaPulse: z.number().int().positive().optional(),
     trigger: z.string().trim().min(1).max(40).optional(), triggerConfirmed: z.boolean().default(false),
@@ -62,6 +65,57 @@ function emptySave(session: SpellSaveSession, index: number, id: string, turn: n
     ability: session.profile.ability, result: 'passed', metamagic: null, mode: 'normal', dice: [], bonus: 0, total: null,
     manual: false, damage: null, applied: false, note: '' };
 }
+
+/** Complete tabletop results after their rolls, without applying damage or closing rerolls. */
+export function completeTabletopSpellResults(combat: CombatState, castId?: string) {
+  for (const session of combat.classState.spellSaves) {
+    if (castId !== undefined && session.cast.id !== castId) continue;
+    if (session.ward) {
+      const {ward} = session;
+      if (ward.kind === 'cordon-of-arrows' && ward.pending) {
+        const {index, saveId, dealt} = ward.pending;
+        const save = session.targets[index]?.saves.find(row => row.id === saveId);
+        if (save) {
+          save.applied = true;
+          if (ward.latest) ward.latest.damage = dealt;
+          ward.pending = undefined;
+        }
+      }
+      continue;
+    }
+    const rolls = combat.classState.spellRolls.find(entry => entry.cast.id === session.cast.id);
+    const damage = rolls?.instances.flatMap(instance => instance.damage ? [instance.damage] : []) ?? [];
+    const stages = spellDamageStages(session.cast, 1, 0, session);
+    for (const target of session.targets) {
+      const turn = target.realityBreak;
+      if (turn?.damageId && damage.some(roll => roll.id === turn.damageId && roll.stage?.save?.trigger !== 'break-rift'))
+        turn.damageApplied = true;
+      for (const save of target.saves) {
+        if (save.applied) continue;
+        const rift = save.trigger === 'break-rift' && turn?.riftSaveId === save.id ? turn : undefined;
+        const rule = recordedSpellSaveDamageRule(session, save);
+        const matchingStage = save.trigger && stages.some(stage =>
+          stage.save && stage.save.trigger === save.trigger && stage.save.ability === save.ability &&
+          (!stage.save.outcome || stage.save.outcome === save.result));
+        const requiresRoll = !!rule && save.result !== 'immune' &&
+          (save.result !== 'passed' || rule.success !== 'none') &&
+          (rift || !!save.prismatic || !!save.symbolEvent || !!session.cast.glyphRuneType || matchingStage);
+        if (requiresRoll && !save.damage && !damage.some(roll =>
+          !!roll.stage && spellDamageMatchesSave(roll, save, target.name) &&
+          (!rift || roll.id === rift.damageId && roll.stage.save?.id === save.id) &&
+          (!save.prismatic || roll.stage.prismatic) &&
+          (!save.symbolEvent || roll.stage.symbolEvent === save.symbolEvent) &&
+          (!session.cast.glyphRuneType || roll.stage.group === 'runes'))) continue;
+        save.applied = true;
+        if (rift) rift.damageApplied = true;
+      }
+    }
+    if (session.cast.spellId === 'reality-break' && combat.concentrationCastId === session.cast.id &&
+      session.targets.every(target => target.saves.length && target.saves.every(save => save.applied) && !realityBreakAffects(target)))
+      setConcentration(combat, '');
+  }
+}
+
 export function openSpellSaves(character: CharacterRecord, combat: CombatState, spell: SpellData, cast: SpellCastRecord, choice?: SpellTargetsChoice, allowEmptyArea = false, ward?: SpellWard) {
   const error = cast.glyphRelease || cast.glyphRuneType || allowEmptyArea && choice?.targets.length === 0 ? null : spellTargetsError(character, spell, cast.metamagic ?? undefined, choice);
   if (error) fail(saveMetamagicErrors[error][1]);

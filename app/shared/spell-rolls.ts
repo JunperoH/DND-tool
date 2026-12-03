@@ -102,28 +102,29 @@ function closeSpellRollRecord(combat: CombatState, session: SpellRollSession) {
   spellRolls.splice(spellRolls.indexOf(session), 1);
 }
 
-function retireOldSpellRoll(combat: CombatState) {
+export function retireOldSpellRoll(combat: CombatState, tabletop = false) {
   const { spellCasts, spellRolls, spellSaves, sorcerer } = combat.classState;
   if (spellRolls.length < 40) return;
   const recent = new Set(spellCasts.map(cast => cast.id));
   const linked = new Set([...spellSaves, ...sorcerer.healing].map(({cast}) => cast.id));
   const simple = spellRolls.filter(session => {
     const { cast, profile } = session;
-    return profile.kind !== 'manual' && !session.weapon && !session.surgeMissiles &&
+    return profile.kind !== 'manual' && !session.weapon && (tabletop || !session.surgeMissiles) &&
       /^instantaneous$/i.test(cast.effective.duration.trim()) && !cast.effective.concentration &&
       !cast.glyphRelease && !cast.glyphRuneType && !cast.twinTargets && !linked.has(cast.id);
   });
   const applied = simple.find(({instances}) => instances.every(({damage}) =>
     damage?.applied && !damage.stage && (!damage.healing?.length || damage.healingApplied) &&
     !damage.objects?.some(object => !object.applied)));
-  // Leave rolled results and active effects available. Only an untouched,
-  // instantaneous cast already outside the recent cast history can be dropped.
+  // Keep recent rolls and active effects available.
   const unused = applied ? undefined : simple.find(session => {
     const { cast, profile, instances } = session;
     return (profile.kind === 'attack' || profile.kind === 'save') && !recent.has(cast.id) &&
       instances.every(instance => !instance.attack && !instance.damage && instance.outcome === 'pending');
   });
-  const retired = applied ?? unused;
+  const finishedTabletop = tabletop ? simple.find(({cast, instances, surgeMissiles}) =>
+    !recent.has(cast.id) && (surgeMissiles || instances.every(row => row.outcome === 'miss' || row.damage && !row.damage.stage))) : undefined;
+  const retired = applied ?? unused ?? finishedTabletop;
   if (retired) closeSpellRollRecord(combat, retired);
 }
 
@@ -181,14 +182,19 @@ function recordPresetDamage(session: SpellRollSession, selection: Extract<SpellR
   return runtime;
 }
 function append(combat: CombatState, record: RollRecord) { combat.history = [record, ...combat.history].slice(0, 20); }
-function previousSymbolDamageIndex(session: SpellRollSession) {
-  return session.cast.symbol ? session.instances.findIndex(row => row.damage?.stage?.symbolEvent !== 'activation' && row.damage?.applied) : -1;
+function previousSymbolDamageIndex(session: SpellRollSession, saves?: SpellSaveSession) {
+  if (!session.cast.symbol) return -1;
+  return session.instances.findIndex(({damage}) => {
+    const stage = damage?.stage;
+    return !!damage && !!stage?.symbolEvent && stage.symbolEvent !== 'activation' &&
+      (damage.applied || saves?.targets.some(target => target.saves.some(save => save.id === stage.save?.id && save.applied)));
+  });
 }
 
 function pendingSpellDamageIssue(session: SpellRollSession, stages: SpellDamageStage[], target: string, combat: CombatState, saves?: SpellSaveSession) {
   if (session.instances.some(instance => instance.damage?.stage?.chaos && !instance.damage.stage.typeChosen)) return 'Choose the current Chaos Bolt damage type first';
   const realityBreak = session.cast.spellId === 'reality-break';
-  if (session.instances.length >= (session.cast.spellId === 'prismatic-spray' || session.cast.symbol || realityBreak ? 40 : 20) && previousSymbolDamageIndex(session) < 0) return 'This casting has reached its damage record limit';
+  if (session.instances.length >= (session.cast.spellId === 'prismatic-spray' || session.cast.symbol || realityBreak ? 40 : 20) && previousSymbolDamageIndex(session, saves) < 0) return 'This casting has reached its damage record limit';
   const targets = target ? [target] : ['', ...stages.map(boundSpellDamageStageTarget).filter((name): name is string => !!name)];
   const available = (name: string) => availableSpellDamageStages(session, stages, session.instances.length, name)
     .some(stage => canTriggerSpellDamage(session, combat, stage) &&
@@ -213,7 +219,8 @@ export function nextSpellDamageTargets(session: SpellRollSession, stages: SpellD
     pendingSpellDamageIssue(session, stages, name, combat, saves) ? [] : [{ name, twinTarget: session.cast.twinTargets ? index : undefined }]);
 }
 
-export function resolveSpellRolls(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: SpellRollSelection, requestId: string, die: (sides: number) => number, rules?: { spell: (id: string) => SpellData | null }) {
+export function resolveSpellRolls(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: SpellRollSelection, requestId: string,
+  die: (sides: number) => number, rules?: { spell: (id: string) => SpellData | null }, tabletop = false) {
   const selection = schema.parse(input);
   if (selection.ability === 'spell-temp-hp-choice' || selection.ability === 'spell-temp-hp-turn' || selection.ability === 'spell-temp-hp-time') {
     let runtime = resolveSpellTempHp(combat, current, selection);
@@ -263,7 +270,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
   }
   if (selection.ability === 'spell-weapon-place' || selection.ability === 'spell-weapon-initial' ||
       selection.ability === 'spell-weapon-bonus' || selection.ability === 'spell-weapon-end') {
-    const result = resolveSpellWeapon(character, combat, session, selection);
+    const result = resolveSpellWeapon(character, combat, session, selection, tabletop);
     if (selection.ability === 'spell-weapon-end' && combat.concentrationCastId === session.cast.id) setConcentration(combat, '');
     return {runtime:current,name:session.cast.name,nameEn:session.cast.nameEn,...result};
   }
@@ -282,7 +289,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
   let runtime = current, summary: string, summaryEn: string;
   if (selection.ability === 'close-spell-rolls') {
     if (keepRealityBreakOpen(saveSession, combat)) return fail('Keep this damage record until the Reality Break effect and pending results are settled');
-    if (session.weapon && !spellWeaponControls(session, combat)?.canClose)
+    if (session.weapon && !spellWeaponControls(session, combat, tabletop)?.canClose)
       return fail('End the floating weapon and settle any pending attacks before closing its record');
     if (saveSession?.symbolArea && (saveSession.symbolArea.phase !== 'ended' || saveSession.targets.some(row => row.saves.some(save => save.symbolEvent && save.result !== 'immune' && !save.applied))))
       return fail('End Symbol and settle its pending target saves before closing its damage record');
@@ -296,7 +303,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
     const stages = damageStagesForSession(character, session, saveSession);
     const issue = pendingSpellDamageIssue(session, stages, target, combat, saveSession);
     if (issue) return fail(issue);
-    if (session.cast.symbol && session.instances.length >= 40) session.instances.splice(previousSymbolDamageIndex(session), 1);
+    if (session.cast.symbol && session.instances.length >= 40) session.instances.splice(previousSymbolDamageIndex(session, saveSession), 1);
     session.instances.push({ target, outcome: 'pending', attack: null, damage: null });
     summary = '已添加下一次伤害记录，不重复扣法术位'; summaryEn = 'Added another damage record without spending a spell slot';
   } else if (selection.ability === 'spell-roll-targets') {
@@ -432,7 +439,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
       summary = `${selection.effect}：已记录 ${instance.damage.total} 点减免前伤害`; summaryEn = `${selection.effect}: ${instance.damage.total} damage recorded before reductions`;
     } else if (selection.ability === 'spell-roll-attack' && session.cast.glyphRelease) {
       if (session.profile.kind !== 'attack' || instance.attack || !selection.target) return fail('Choose an open spell attack for the triggered glyph');
-      const weaponAttack = spellWeaponAttackStatus(session, combat, selection.index);
+      const weaponAttack = spellWeaponAttackStatus(session, combat, selection.index, tabletop);
       if (session.weapon && (!weaponAttack?.ready || selection.target !== weaponAttack.target.name))
         return fail('Choose the next confirmed weapon target on the current turn');
       if (selection.restoreBalance || selection.foeSlayer || selection.eligibleObject && !weaponAttack)
@@ -455,7 +462,7 @@ export function resolveSpellRolls(character: CharacterRecord, current: Character
     } else if (selection.ability === 'spell-roll-attack') {
       if (session.cast.twinTargets && selection.target !== session.cast.twinTargets[selection.index]) return fail('Use the original twin target for this attack');
       if (session.profile.kind !== 'attack' || instance.attack) return fail('This spell attack was already rolled or is not available');
-      const weaponAttack = spellWeaponAttackStatus(session, combat, selection.index);
+      const weaponAttack = spellWeaponAttackStatus(session, combat, selection.index, tabletop);
       if (session.weapon && (!weaponAttack?.ready || selection.target !== weaponAttack.target.name))
         return fail('Choose the next confirmed weapon target on the current turn');
       if (cannotAct(character, combat)) return fail('A conscious character is required to make this spell attack');

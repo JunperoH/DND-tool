@@ -92,7 +92,7 @@ class _NativeCavalcadeState extends State<NativeCavalcade> {
           note(
             '已解除自身法术 · ${records(row['selfEnded']).map((spell) => '${spell['name'] == 'Mirror Image' ? '镜影术' : spell['name']}（${circle(spell['level'])}）').join('、')}',
           ),
-        for (final (index, target) in records(row['targets']).indexed) ...[
+        for (final target in records(row['targets'])) ...[
           const Divider(),
           Text(
             '${target['name']} · ${target['kind'] == 'object' ? '物件' : '生物'}',
@@ -104,35 +104,12 @@ class _NativeCavalcadeState extends State<NativeCavalcade> {
               note(
                 '${integer(spell['level']) <= 6 ? '解除' : '保留'} · ${spell['name']}（${circle(spell['level'])}）',
               ),
-          _apply(row, target, index, 'target'),
         ],
-        for (final (index, item) in records(row['objects']).indexed)
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              note('${item['name']} · 修复'),
-              _apply(row, item, index, 'object'),
-            ],
-          ),
+        for (final item in records(row['objects']))
+          note('${item['name']} · 可修复'),
       ],
     ),
   );
-
-  Widget _apply(Json record, Json row, int index, String kind) {
-    if (row['applied'] == true) return note('已应用', color: success);
-    return actionButton(
-      kind == 'target' ? '目标卡已处理' : '物件已修复',
-      widget.busy
-          ? null
-          : () => widget.command('cavalcade-applied', {
-              'id': record['id'],
-              'kind': kind,
-              'index': index,
-              'appliedInScene': true,
-            }),
-    );
-  }
 
   Future<void> _start(
     BuildContext context,

@@ -30,6 +30,7 @@ import {
   characterPayloadSchema,
 } from '../../shared/character-schema.js';
 import type { CharacterPatchDocument, CharacterRecord } from '../../shared/character-document.js';
+import { copiedCharacterName, restoredCharacterName, withCharacterName } from '../../shared/character-name.js';
 import { combatSlots } from '../../src/lib/combat-costs.js';
 import { characterLifeStatus } from '../../shared/character-runtime.js';
 import { pendingConcentrationCheck } from '../../shared/concentration-checks.js';
@@ -49,6 +50,7 @@ import { infusionReviewSelectionSchema, infusionRepairSchema } from '../../share
 import { repairInfusionLearningRecord } from '../character-store.js';
 import { equipmentRule } from '../equipment-rules.js';
 import { equipmentSlot } from '../../shared/equipment-slot.js';
+import { CHARACTER_DOCUMENT_TOO_LARGE, MAX_CHARACTER_DOCUMENT_BYTES } from '../request-json.js';
 
 const router = Router();
 
@@ -289,7 +291,15 @@ router.get('/:id/export', (req, res) => {
     res.status(404).json({ error: 'Character not found' });
     return;
   }
-  res.json(makeExportDocument(character));
+  const document = makeExportDocument(character);
+  const name = restoredCharacterName(character.name);
+  if (name !== character.name) document.character = withCharacterName(document.character, name);
+  const contents = JSON.stringify(document);
+  if (Buffer.byteLength(contents) > MAX_CHARACTER_DOCUMENT_BYTES) {
+    res.status(413).json({error: CHARACTER_DOCUMENT_TOO_LARGE});
+    return;
+  }
+  res.type('application/json').send(contents);
 });
 
 // POST /api/characters/:id/copy — duplicate the complete character document
@@ -303,18 +313,7 @@ router.post('/:id/copy', async (req, res) => {
     return;
   }
 
-  const payload = toPortablePayload(source);
-  const name = `${String(source.name)}（副本）`;
-  payload.name = name;
-  if (typeof payload.input_json === 'string') {
-    try {
-      const input = JSON.parse(payload.input_json) as Record<string, unknown>;
-      input.characterName = name;
-      payload.input_json = JSON.stringify(input);
-    } catch {
-      // Preserve legacy malformed input as-is; the main payload remains valid.
-    }
-  }
+  const payload = withCharacterName(toPortablePayload(source), copiedCharacterName(source.name));
   try {
     const newId = createCharacterRecord(getCharactersDb(), payload);
     res.status(201).json(await saveAndLoad(newId));

@@ -9,7 +9,7 @@ const read=async(id:number)=>(await req(`/characters/${id}`)).json();
 async function action(id:number,selection:unknown,status=200){const before=await read(id);const command={type:'resolveClassAction',selection,expectedRevision:before.revision,requestId:crypto.randomUUID()};const r=await req(`/characters/${id}/actions`,'POST',command);await assertHttpStatus(r, status);const after=await read(id);if(status!==200){assert.equal(after.revision,before.revision);assert.equal(after.combat_state_json,before.combat_state_json);assert.equal(after.feature_resources_json,before.feature_resources_json);}return {after,command};}
 try{
  const created=await req('/characters','POST',{name:'Favored saving throw acceptance',race_id:'human',class_id:'sorcerer',subclass_id:'divine-soul',level:3,max_hp:10,current_hp:10,_classes:[{class_id:'sorcerer',subclass_id:'divine-soul',level:3}],_spells:[{spell_id:'fire-bolt',spellcasting_source:'sorcerer'}],_rule_choices:[{choice_id:'choice--core--metamagic--3',option_type:'class_feature',option_id:'tcoe2020--sorcerer-metamagic-seeking-spell',owner_type:'class_feature',owner_id:'metamagic-1',class_id:'sorcerer',level:3}],_features:[feature,'spellcasting-sorcerer','font-of-magic','metamagic-1','tcoe2020--sorcerer-metamagic-seeking-spell'].map(feature_id=>({feature_id,name:feature_id}))});assert.equal(created.status,201);const {id}=await created.json();ids.push(id);
- const save=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[1],dc:5});
+ const save=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[2],dc:5});
  const original=readCombatState(save.after.combat_state_json).history[0];
  const selection={ability:'favored-by-gods-save',rollId:original.id,stillResolving:true,failedSave:true,rolls:[4,4]};
  const used=await action(id,selection);
@@ -19,10 +19,12 @@ try{
  assert.equal(JSON.parse(used.after.feature_resources_json)[resource].used,1);
  const replay=await req(`/characters/${id}/actions`,'POST',used.command);assert.equal(replay.status,200);assert.equal((await replay.json()).revision,used.after.revision);
  await action(id,selection,400);
- const exhausted=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[1],dc:50});
+ const exhausted=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[2],dc:50});
  await action(id,{...selection,rollId:readCombatState(exhausted.after.combat_state_json).history[0].id},400);
  const rest=await req(`/characters/${id}/actions`,'POST',{type:'shortRest'});assert.equal(rest.status,200);assert.equal(JSON.parse((await read(id)).feature_resources_json)[resource].used,0);
- const fresh=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[1],dc:50});
+ const naturalSave=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[1],dc:5});
+ await action(id,{...selection,rollId:readCombatState(naturalSave.after.combat_state_json).history[0].id},400);
+ const fresh=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[2],dc:50});
  const failed=await action(id,{...selection,rollId:readCombatState(fresh.after.combat_state_json).history[0].id,rolls:[1,1]});assert.equal(readCombatState(failed.after.combat_state_json).history[0].favoredByGods?.outcome,'failed');
  await req(`/characters/${id}/actions`,'POST',{type:'longRest'});
  const passed=await action(id,{ability:'roll-saving-throw',save:'str',rolls:[20],dc:1});await action(id,{...selection,rollId:readCombatState(passed.after.combat_state_json).history[0].id},400);

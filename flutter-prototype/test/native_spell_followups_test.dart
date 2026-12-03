@@ -59,6 +59,27 @@ void main() {
     );
   }
 
+  testWidgets('Twinned Spell shows its targets and preserves existing notes', (
+    tester,
+  ) async {
+    final commands = Commands();
+    await open(tester, commands, {
+      'id': 'twinned-haste',
+      'name': '加速术',
+      'twin': {
+        'targets': [
+          {'name': '一号目标', 'applied': true, 'note': '此前记录的效果'},
+          {'name': '二号目标', 'applied': false, 'note': ''},
+        ],
+      },
+    });
+    expect(find.text('一号目标'), findsOneWidget);
+    expect(find.text('二号目标'), findsOneWidget);
+    expect(find.text('此前记录的效果'), findsOneWidget);
+    expect(find.text('记录目标效果'), findsNothing);
+    expect(find.text('关闭孪生目标记录'), findsOneWidget);
+  });
+
   testWidgets(
     'Ravenous Void rolls an escape check independently of its pull save',
     (tester) async {
@@ -395,241 +416,54 @@ void main() {
     });
   });
 
-  testWidgets(
-    'save damage groups types and requires a fresh confirmation after a reroll',
-    (tester) async {
-      final commands = Commands();
-      Future<void> show(int revision, {Json? result, bool applied = false}) =>
-          open(tester, commands, {
-            'id': 'fireball',
-            'name': '火球术',
-            'rolls': {
-              'profile': {'kind': 'save'},
-              'instances': [
-                {
-                  'damage': {
-                    'id': 'roll',
-                    'revision': revision,
-                    'total': revision == 1 ? 20 : 22,
-                    'parts': [
-                      {'type': 'fire', 'total': revision == 1 ? 7 : 9},
-                      {'type': 'fire', 'total': 4},
-                      {'type': 'cold', 'total': 9},
-                    ],
-                  },
-                },
-              ],
-            },
-            'saves': {
-              'profile': {'ability': 'dex', 'dc': 15},
-              'targets': [
-                {
-                  'name': '守卫',
-                  'issue': 'previous-pending',
-                  'saves': [
-                    {
-                      'id': 'save',
-                      'number': 1,
-                      'ability': 'dex',
-                      'result': 'passed',
-                      'damageRule': {'success': 'half'},
-                      'damageSources': ['roll'],
-                      if (result != null) 'damage': result,
-                      if (applied) ...{'applied': true, 'note': '掩体后一侧'},
-                    },
-                  ],
-                },
-              ],
-            },
-          });
-      await show(1);
-      await press(tester, '记录对应伤害');
-      expect(find.text('火焰 · 11 → 5'), findsOneWidget);
-      final resistance = find.widgetWithText(FilterChip, '抗性').first;
-      await tester.ensureVisible(resistance);
-      await tester.tap(resistance);
-      await tester.pumpAndSettle();
-      expect(find.text('火焰 · 11 → 2'), findsOneWidget);
-      await show(2);
-      expect(find.text('伤害来源已更新，请重新选择当前结果。'), findsOneWidget);
-      expect(find.text('保存目标伤害'), findsNothing);
-      expect(commands.calls, isEmpty);
-      await press(tester, '载入最新伤害');
-      final record = find.widgetWithText(FilledButton, '保存目标伤害');
-      expect(tester.widget<FilledButton>(record).onPressed, isNotNull);
-      expect(find.text('火焰 · 13 → 6'), findsOneWidget);
-      await tester.ensureVisible(resistance);
-      await tester.tap(resistance);
-      await tester.pumpAndSettle();
-      await press(tester, '保存目标伤害');
-      expect(find.byType(AlertDialog), findsNothing);
-      commands.check('spell-save-damage', {
-        'castId': 'fireball',
-        'index': 0,
-        'saveId': 'save',
-        'mode': 'base',
-        'sourceRoll': {'id': 'roll', 'revision': 2},
-        'groups': [
-          {'type': 'fire', 'amount': 13, 'resistant': true},
-          {'type': 'cold', 'amount': 9},
-        ],
-        'damageUsesThisSave': true,
-      });
-      const result = {
-        'total': 7,
-        'groups': [
-          {'type': 'fire', 'amount': 13, 'total': 3},
-          {'type': 'cold', 'amount': 9, 'total': 4},
-        ],
-      };
-      await show(2, result: result);
-      expect(find.text('火焰 · 13 → 3'), findsOneWidget);
-      await press(tester, '目标效果与备注');
-      await enter(tester, '目标效果备注', '掩体后一侧');
-      await press(tester, '效果已应用');
-      commands.check('spell-save-applied', {
-        'castId': 'fireball',
-        'index': 0,
-        'saveId': 'save',
-        'note': '掩体后一侧',
-      });
-      await show(2, result: result, applied: true);
-      expect(find.text('掩体后一侧'), findsOneWidget);
-      expect(find.text('已在目标卡处理。'), findsOneWidget);
-    },
-  );
-
-  testWidgets('save damage records final damage for a special adjudication', (
+  testWidgets('Saves show their result and preserve old damage receipts', (
     tester,
   ) async {
     final commands = Commands();
     await open(tester, commands, const {
-      'id': 'special',
-      'name': '特殊豁免',
-      'damageConversion': {'from': 'cold', 'to': 'fire'},
+      'id': 'fireball',
+      'name': '火球术',
       'saves': {
         'profile': {'ability': 'dex', 'dc': 15},
         'targets': [
           {
             'name': '守卫',
-            'issue': 'previous-pending',
             'saves': [
               {
-                'id': 'save',
+                'id': 'old',
                 'number': 1,
                 'ability': 'dex',
                 'result': 'passed',
-                'damageRule': {'success': 'other'},
+                'applied': true,
+                'note': '掩体后一侧',
+                'damage': {
+                  'total': 3,
+                  'groups': [
+                    {'type': 'fire', 'amount': 13, 'total': 3},
+                  ],
+                },
+              },
+              {
+                'id': 'latest',
+                'number': 2,
+                'ability': 'dex',
+                'result': 'passed',
+                'total': 18,
+                'damageRule': {'success': 'half'},
               },
             ],
           },
         ],
       },
     });
-    await press(tester, '记录对应伤害');
-    final mode = find.widgetWithText(DropdownButtonFormField<String>, '伤害输入方式');
-    expect(
-      tester.widget<DropdownButtonFormField<String>>(mode).initialValue,
-      'final',
-    );
-    expect(find.byType(FilterChip), findsNothing);
-    await pick<String>(tester, '伤害类型 1', '火焰');
-    await enter(tester, '伤害数值 1', '2');
-    await press(tester, '添加伤害类型');
-    await pick<String>(tester, '伤害类型 2', '火焰');
-    await enter(tester, '伤害数值 2', '1');
-    final submit = find.widgetWithText(FilledButton, '保存目标伤害');
-    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-    await tester.ensureVisible(find.byTooltip('移除伤害 2'));
-    await tester.tap(find.byTooltip('移除伤害 2'));
-    await tester.pumpAndSettle();
-    await press(tester, '保存目标伤害');
-    commands.check('spell-save-damage', {
-      'castId': 'special',
-      'index': 0,
-      'saveId': 'save',
-      'mode': 'final',
-      'groups': [
-        {'type': 'fire', 'amount': 2},
-      ],
-      'damageUsesThisSave': true,
-    });
+    expect(find.text('本次豁免成功，伤害减半。'), findsOneWidget);
+    expect(find.text('记录对应伤害'), findsNothing);
+    expect(find.text('效果已应用'), findsNothing);
+    await press(tester, '先前豁免记录');
+    expect(find.text('火焰 · 13 → 3'), findsOneWidget);
+    expect(find.text('掩体后一侧'), findsOneWidget);
+    expect(commands.calls, isEmpty);
   });
-
-  testWidgets(
-    'prismatic damage reduces same-type rays individually before adding them',
-    (tester) async {
-      final commands = Commands();
-      await open(tester, commands, const {
-        'id': 'prismatic',
-        'name': '虹光喷射',
-        'prismaticSpray': true,
-        'rolls': {
-          'profile': {'kind': 'save'},
-          'instances': [
-            {
-              'damage': {
-                'id': 'rays',
-                'revision': 1,
-                'total': 6,
-                'stage': {
-                  'name': '红光',
-                  'prismatic': true,
-                  'save': {'success': 'half'},
-                },
-                'parts': [
-                  {'type': 'fire', 'total': 3},
-                  {'type': 'fire', 'total': 3},
-                ],
-              },
-            },
-          ],
-        },
-        'saves': {
-          'profile': {'ability': 'dex', 'dc': 16},
-          'targets': [
-            {
-              'name': '守卫',
-              'issue': 'previous-pending',
-              'saves': [
-                {
-                  'id': 'save',
-                  'number': 1,
-                  'ability': 'dex',
-                  'result': 'passed',
-                  'damageRule': {'success': 'half'},
-                  'damageSources': ['rays'],
-                  'damageSourceRequired': true,
-                  'triggerReceipt': {
-                    'rays': {'hasDamage': true},
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
-      final applied = find.widgetWithText(OutlinedButton, '效果已应用');
-      expect(tester.widget<OutlinedButton>(applied).onPressed, isNull);
-      await press(tester, '记录对应伤害');
-      expect(find.text('火焰 · 6 → 2'), findsOneWidget);
-      await press(tester, '抗性');
-      expect(find.text('火焰 · 6 → 0'), findsOneWidget);
-      expect(find.text('添加伤害类型'), findsNothing);
-      await press(tester, '保存目标伤害');
-      commands.check('spell-save-damage', {
-        'castId': 'prismatic',
-        'index': 0,
-        'saveId': 'save',
-        'mode': 'base',
-        'sourceRoll': {'id': 'rays', 'revision': 1},
-        'groups': [
-          {'type': 'fire', 'amount': 6, 'resistant': true},
-        ],
-        'damageUsesThisSave': true,
-      });
-    },
-  );
 
   testWidgets(
     'Foe Slayer selects a humanoid enemy or adjusts a bound spell result',
@@ -867,11 +701,8 @@ void main() {
           },
         ],
       });
-      await press(tester, '同步所有目标的治疗');
-      commands.check('apply-allied-healing', {
-        'id': 'receipt',
-        'appliedOnTargets': true,
-      });
+      expect(find.textContaining('治疗 11 点'), findsOneWidget);
+      expect(find.text('同步所有目标的治疗'), findsNothing);
     },
   );
 
@@ -1414,90 +1245,106 @@ void main() {
     },
   );
 
-  testWidgets('late saves use the original cast and reject duplicate targets', (
+  testWidgets('a late save rolls directly against the original cast DC', (
     tester,
   ) async {
     final commands = Commands();
+    const profile = {'ability': 'str', 'dc': 18};
     await open(tester, commands, const {
       'id': 'paid',
       'name': '哈达之臂',
       'charmed': true,
-      'lateSaveProfile': {'ability': 'str', 'dc': 18},
+      'lateSaveProfile': profile,
+      'nextTableSave': {'index': 0, 'profile': profile},
     });
-    expect(find.text('按目标记录豁免与伤害'), findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
+
     expect(find.textContaining('DC 18'), findsOneWidget);
-    await enter(tester, '目标 1 名称（选填）', 'Guard');
-    await press(tester, '再加一个豁免目标');
-    await enter(tester, '目标 2 名称（选填）', 'guard');
-    final submit = find.widgetWithText(FilledButton, '记录目标豁免');
-    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-    await enter(tester, '目标 2 名称（选填）', '');
-    await press(tester, '记录目标豁免');
-    commands.check('spell-roll-targets', {
-      'castId': 'paid',
-      'targets': ['Guard', '桌上目标 2'],
-      'eligibleTargets': true,
-      'targetNotCharmer': true,
-    });
-  });
-
-  testWidgets('compact casts keep additional targets within the cast record', (
-    tester,
-  ) async {
-    final commands = Commands();
-    await open(tester, commands, const {
-      'id': 'paid',
-      'name': '火球术',
-      'lateSaveProfile': {'ability': 'dex', 'dc': 18},
-    }, compact: true);
-    expect(find.text('按目标记录豁免与伤害'), findsNothing);
-    await press(tester, '记录目标豁免');
-    expect(find.text('按目标记录豁免与伤害'), findsOneWidget);
+    expect(find.text('记录目标豁免'), findsNothing);
+    await press(tester, '代掷或结算豁免');
     expect(find.byType(AlertDialog), findsNothing);
-    await enter(tester, '目标 1 名称（选填）', 'Guard');
-    final submit = find.widgetWithText(FilledButton, '记录目标豁免');
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
-    commands.check('spell-roll-targets', {
+    expect(find.text('目标 1 名称（选填）'), findsNothing);
+    await press(tester, '结算目标豁免');
+    commands.check('spell-target-save', {
       'castId': 'paid',
-      'targets': ['Guard'],
-      'eligibleTargets': true,
-      'targetNotCharmer': false,
+      'index': 0,
+      'tableTarget': '桌上目标',
+      'targetNotCharmer': true,
+      'number': 1,
+      'saveAbility': 'str',
+      'result': 'roll',
+      'bonus': 0,
+      'advantage': false,
+      'disadvantage': false,
     });
   });
 
-  testWidgets('additional affected targets expand inline and reject repeats', (
+  testWidgets('an ordinary save shows its DC without a target list', (
     tester,
   ) async {
     final commands = Commands();
     await open(tester, commands, const {
       'id': 'paid',
-      'name': '火球术',
+      'spellId': 'mind-sliver',
+      'name': '心灵之楔',
       'saves': {
-        'profile': {'ability': 'dex', 'dc': 18},
+        'profile': {'ability': 'int', 'dc': 18},
         'canAddTarget': true,
         'targets': [
-          {'name': 'Guard'},
+          {'name': '桌上目标'},
         ],
       },
-    });
-    await press(tester, '添加其他受影响目标');
-    expect(find.byType(AlertDialog), findsNothing);
-    await enter(tester, '新目标姓名（选填）', 'guard');
-    final submit = find.widgetWithText(OutlinedButton, '添加目标记录');
-    expect(tester.widget<OutlinedButton>(submit).onPressed, isNull);
-    expect(find.text('这个目标已在本次法术中。'), findsOneWidget);
-    await enter(tester, '新目标姓名（选填）', 'Scout');
-    expect(tester.widget<OutlinedButton>(submit).onPressed, isNotNull);
-    await press(tester, '添加目标记录');
-    commands.check('spell-save-add-target', {
+    }, compact: true);
+    expect(find.textContaining('DC 18'), findsOneWidget);
+    expect(find.textContaining('减去 1d4'), findsOneWidget);
+    expect(find.text('添加其他受影响目标'), findsNothing);
+    expect(find.text('结算另一生物的豁免'), findsNothing);
+  });
+
+  testWidgets('a separate staged save uses a fresh numbered slot', (
+    tester,
+  ) async {
+    final commands = Commands();
+    const profile = {'ability': 'dex', 'dc': 18};
+    await open(tester, commands, const {
+      'id': 'paid',
+      'name': '虹光喷射',
+      'saves': {
+        'profile': profile,
+        'targets': [
+          {'name': '桌上目标 1'},
+        ],
+      },
+      'nextTableSave': {
+        'index': 1,
+        'profile': profile,
+        'triggers': [
+          {
+            'id': 'rays',
+            'ability': 'dex',
+            'label': ['初次射线', 'Initial rays'],
+          },
+        ],
+      },
+    }, compact: true);
+    await press(tester, '结算另一生物的豁免');
+    expect(find.text('新目标姓名（选填）'), findsNothing);
+    await pick<String>(tester, '豁免触发条件', '初次射线 · 敏捷');
+    await press(tester, '确认该触发已发生');
+    await press(tester, '结算目标豁免');
+    commands.check('spell-target-save', {
       'castId': 'paid',
-      'name': 'Scout',
-      'eligibleTarget': true,
+      'index': 1,
+      'tableTarget': '桌上目标 2',
+      'targetNotCharmer': false,
+      'number': 1,
+      'saveAbility': 'dex',
+      'trigger': 'rays',
+      'triggerConfirmed': true,
+      'result': 'roll',
+      'bonus': 0,
+      'advantage': false,
+      'disadvantage': false,
     });
-    expect(tester.widget<OutlinedButton>(submit).onPressed, isNotNull);
-    expect(find.text('Scout'), findsNothing);
   });
 
   testWidgets(
@@ -1552,6 +1399,41 @@ void main() {
         'mode': 'normal',
         'restoreBalance': {'visible': true},
       });
+    },
+  );
+
+  testWidgets(
+    'Seeking Spell explains why an unaffordable reroll is unavailable',
+    (tester) async {
+      final commands = Commands();
+      await open(tester, commands, const {
+        'id': 'low-points',
+        'name': '火焰箭',
+        'seekingNeedsPoints': true,
+        'rolls': {
+          'profile': {'kind': 'attack'},
+          'instances': [
+            {
+              'target': '守卫',
+              'outcome': 'miss',
+              'attack': {
+                'id': 'missed',
+                'dice': [4, 7],
+                'total': 13,
+              },
+            },
+          ],
+        },
+      });
+      final rerolls = [
+        for (final die in [4, 7])
+          find.widgetWithText(OutlinedButton, '追踪法术 · 重掷 $die'),
+      ];
+      for (final reroll in rerolls) {
+        expect(tester.widget<OutlinedButton>(reroll).onPressed, isNull);
+      }
+      expect(find.textContaining('术法点不足'), findsOneWidget);
+      expect(commands.calls, isEmpty);
     },
   );
 
@@ -1748,151 +1630,121 @@ void main() {
     },
   );
 
-  testWidgets(
-    'siege keeps damage type modifiers and independent target receipts',
-    (tester) async {
-      final commands = Commands();
-      final damage = <String, dynamic>{
-        'id': 'roll',
-        'revision': 3,
-        'total': 15,
-        'siegeSource': false,
-        'parts': [
-          {'type': 'thunder', 'total': 5},
-          {'type': 'thunder', 'total': 4},
-          {'type': 'cold', 'total': 6},
+  testWidgets('Siege displays doubled damage and retains old object receipts', (
+    tester,
+  ) async {
+    final commands = Commands();
+    final damage = <String, dynamic>{
+      'id': 'roll',
+      'revision': 3,
+      'total': 15,
+      'siegeSource': false,
+      'parts': [
+        {'type': 'thunder', 'total': 5},
+        {'type': 'thunder', 'total': 4},
+        {'type': 'cold', 'total': 6},
+      ],
+    };
+    final cast = {
+      'id': 'shatter',
+      'spellId': 'shatter',
+      'name': '粉碎音波',
+      'rolls': {
+        'profile': {'kind': 'save'},
+        'instances': [
+          {'damage': damage},
         ],
-      };
-      final cast = {
-        'id': 'shatter',
-        'spellId': 'shatter',
-        'name': '粉碎音波',
-        'rolls': {
-          'profile': {'kind': 'save'},
-          'instances': [
-            {'damage': damage},
-          ],
-        },
-      };
-      await open(tester, commands, cast);
-      expect(find.text('结算物件伤害'), findsNothing);
-      damage['siegeSource'] = true;
-      await showPanel(
-        tester,
-        NativeCastSettlement(cast: cast, command: commands.run, busy: false),
-      );
-      await press(tester, '结算物件伤害');
-      expect(find.text('雷鸣 · 9 × 2 = 18 点减免前伤害'), findsOneWidget);
-      await enter(tester, '物件或建筑名称', '铁门');
-      await tester.tap(find.text('抗性').first);
-      await tester.pumpAndSettle();
-      await press(tester, '记录物件伤害');
-      commands.check('spell-object-damage', {
-        'castId': 'shatter',
-        'index': 0,
-        'damageId': 'roll',
-        'expectedDamageRevision': 3,
+      },
+    };
+    await open(tester, commands, cast);
+    expect(find.text('结算物件伤害'), findsNothing);
+    damage['siegeSource'] = true;
+    await showPanel(
+      tester,
+      NativeCastSettlement(cast: cast, command: commands.run, busy: false),
+    );
+    expect(find.text('雷鸣 · 9 × 2 = 18 点减免前伤害'), findsOneWidget);
+    expect(find.text('结算物件伤害'), findsNothing);
+    damage['objects'] = [
+      {
+        'id': 'gate',
         'target': '铁门',
-        'eligibleObject': true,
-        'modifiers': [
-          {'type': 'thunder', 'resistant': true},
+        'total': 21,
+        'groups': [
+          {'type': 'thunder', 'base': 18, 'total': 9},
         ],
-      });
-      damage['objects'] = [
-        {
-          'id': 'gate',
-          'target': '铁门',
-          'total': 21,
-          'groups': [
-            {'type': 'thunder', 'base': 18, 'total': 9},
-          ],
-        },
-      ];
-      await showPanel(
-        tester,
-        NativeCastSettlement(cast: cast, command: commands.run, busy: false),
-      );
-      await press(tester, '确认已扣除 铁门 的生命');
-      commands.check('spell-object-applied', {
-        'castId': 'shatter',
-        'index': 0,
-        'objectId': 'gate',
-      });
-    },
-  );
+      },
+    ];
+    await showPanel(
+      tester,
+      NativeCastSettlement(cast: cast, command: commands.run, busy: false),
+    );
+    expect(find.text('铁门 · 最终 21 点伤害'), findsOneWidget);
+    expect(find.text('确认已扣除 铁门 的生命'), findsNothing);
+    expect(commands.calls, isEmpty);
+  });
 
-  testWidgets(
-    'preset healing rerolls only healing dice and confirms the latest receipt',
-    (tester) async {
-      final commands = Commands();
-      final damage = <String, dynamic>{
-        'id': 'roll',
-        'revision': 4,
-        'total': 12,
-        'healingRevision': 1,
-        'parts': [
-          {'type': 'force', 'total': 12},
-        ],
-        'healing': [
-          {
-            'name': '辅助治疗',
-            'total': 3,
-            'sides': 4,
-            'dice': [
-              {'original': 3, 'value': 3},
-            ],
-          },
-        ],
-      };
-      final cast = <String, dynamic>{
-        'id': 'spell',
-        'name': '预设法术',
-        'presetHealingEmpower': [true],
-        'rolls': {
-          'profile': {'kind': 'save'},
-          'instances': [
-            {'damage': damage},
+  testWidgets('Preset healing keeps its reroll and displays the result', (
+    tester,
+  ) async {
+    final commands = Commands();
+    final damage = <String, dynamic>{
+      'id': 'roll',
+      'revision': 4,
+      'total': 12,
+      'healingRevision': 1,
+      'parts': [
+        {'type': 'force', 'total': 12},
+      ],
+      'healing': [
+        {
+          'name': '辅助治疗',
+          'total': 3,
+          'sides': 4,
+          'dice': [
+            {'original': 3, 'value': 3},
           ],
         },
-      };
-      await open(tester, commands, cast);
-      final reroll = find.widgetWithText(FilledButton, '花费 1 点术法点并重掷');
-      expect(tester.widget<FilledButton>(reroll).onPressed, isNull);
-      await press(tester, '辅助治疗 · 第 1 颗 · 3');
-      expect(tester.widget<FilledButton>(reroll).onPressed, isNull);
-      await press(tester, '所选是这次法术的原始治疗骰，治疗尚未应用');
-      await press(tester, '花费 1 点术法点并重掷');
-      commands.check('empower-preset-healing', {
-        'castId': 'spell',
-        'index': 0,
-        'damageId': 'roll',
-        'expectedHealingRevision': 1,
-        'spellHealingDice': true,
-        'stillResolving': true,
-        'dice': [
-          {'part': 0, 'die': 0},
+      ],
+    };
+    final cast = <String, dynamic>{
+      'id': 'spell',
+      'name': '预设法术',
+      'presetHealingEmpower': [true],
+      'rolls': {
+        'profile': {'kind': 'save'},
+        'instances': [
+          {'damage': damage},
         ],
-      });
-      cast['presetHealingEmpower'] = [false];
-      damage['healingRevision'] = 2;
-      await showPanel(
-        tester,
-        NativeCastSettlement(cast: cast, command: commands.run, busy: false),
-      );
-      await press(tester, '确认预设治疗已落实');
-      await enter(tester, '受治疗的生物名称（选填）', '斥候');
-      await press(tester, '治疗结果已应用到该目标的角色卡');
-      await press(tester, '登记治疗已应用');
-      commands.check('spell-preset-healing-applied', {
-        'castId': 'spell',
-        'index': 0,
-        'damageId': 'roll',
-        'expectedHealingRevision': 2,
-        'target': '斥候',
-        'appliedOnTarget': true,
-      });
-    },
-  );
+      },
+    };
+    await open(tester, commands, cast);
+    final reroll = find.widgetWithText(FilledButton, '花费 1 点术法点并重掷');
+    expect(tester.widget<FilledButton>(reroll).onPressed, isNull);
+    await press(tester, '辅助治疗 · 第 1 颗 · 3');
+    expect(tester.widget<FilledButton>(reroll).onPressed, isNull);
+    await press(tester, '所选是这次法术的原始治疗骰，治疗尚未应用');
+    await press(tester, '花费 1 点术法点并重掷');
+    commands.check('empower-preset-healing', {
+      'castId': 'spell',
+      'index': 0,
+      'damageId': 'roll',
+      'expectedHealingRevision': 1,
+      'spellHealingDice': true,
+      'stillResolving': true,
+      'dice': [
+        {'part': 0, 'die': 0},
+      ],
+    });
+    cast['presetHealingEmpower'] = [false];
+    damage['healingRevision'] = 2;
+    await showPanel(
+      tester,
+      NativeCastSettlement(cast: cast, command: commands.run, busy: false),
+    );
+    expect(find.text('预设治疗 · 3 点'), findsOneWidget);
+    expect(find.text('确认预设治疗已落实'), findsNothing);
+  });
 
   testWidgets(
     'Confusion splits the forced direction route and spends the existing movement budget',

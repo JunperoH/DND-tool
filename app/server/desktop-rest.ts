@@ -23,12 +23,15 @@ export function desktopRest(source: CharacterRecord) {
   } : source;
   const recoveryBody = staysShaped ? projectDruidCharacter(base) : base;
   const classes = new Map(source.classes.map(row => [row.class_id, row]));
-  const poolName = (id: string) => id.startsWith('wild-shape:') && shape ? shape.form.name
-    : id.startsWith('polymorph:') && polymorph ? polymorph.form.name
-    : classes.get(id)?.class_name_zh ?? classes.get(id)?.class_name_en ?? id;
+  const poolNames = (id: string) => {
+    const form = id.startsWith('wild-shape:') ? shape?.form : id.startsWith('polymorph:') ? polymorph?.form : undefined;
+    if (form) return {name: form.name, nameEn: form.nameEn};
+    const cls = classes.get(id);
+    return {name: cls?.class_name_zh ?? cls?.class_name_en ?? id, nameEn: cls?.class_name_en ?? cls?.class_name_zh ?? id};
+  };
   const dice = (character: CharacterRecord) => {
     const pools = Object.entries(parseCombatJson<HitDicePools>(character.hit_dice_pools_json, {}))
-      .map(([id, pool]) => ({id, name: poolName(id), ...pool}));
+      .map(([id, pool]) => ({id, ...poolNames(id), ...pool}));
     const used = character.hit_dice_used;
     const accounted = pools.reduce((total, pool) => total + pool.used, 0);
     return {pools, used, unallocated: pools.length > 0 && accounted !== used,
@@ -56,6 +59,7 @@ export function desktopRest(source: CharacterRecord) {
       eligible: combat.classState.bard.hitDiceHealed && !cannotAct(body, combat) && !activeConditions(body, combat).has('deafened'),
     } : undefined,
     arcane: ownsArcaneRecovery(source) ? {
+      day:wizard.day,
       budget:Math.ceil(classLevel(source, 'wizard') / 2),
       available: !cannotAct(source, combat) && wizard.arcaneUsedDay !== wizard.day,
     } : undefined,

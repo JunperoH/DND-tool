@@ -408,16 +408,6 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
               entry['turn'] == widget.turn &&
               '${entry['target']}'.trim().toLowerCase() == key,
         );
-    final pending =
-        entering &&
-        records(druid['specials']).any(
-          (row) =>
-              row['kind'] == 'burn' &&
-              row['status'] == 'active' &&
-              row['result'] != null &&
-              row['applied'] != true &&
-              '${row['target']}'.trim().toLowerCase() == key,
-        );
     return _panel(
       'druid-fire-form',
       Icons.local_fire_department_outlined,
@@ -480,7 +470,7 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
         ),
         actionButton(
           l('记录火焰触发', 'Record Fire Form trigger'),
-          disabled || !fireConfirmed || target.length > 100 || used || pending
+          disabled || !fireConfirmed || target.length > 100 || used
               ? null
               : () => _send('wild-shape-fire-contact', {
                   'shapeId': shape['id'],
@@ -499,19 +489,8 @@ class _NativeShapeSpecialActionsState extends State<NativeShapeSpecialActions> {
             ),
             color: danger,
           ),
-        if (pending)
-          note(
-            l(
-              '请先确认该目标上一条未落实的燃烧伤害。',
-              'Confirm the previous burn damage for this target first.',
-            ),
-            color: danger,
-          ),
       ],
-      l(
-        '结算未保存。请检查本回合的触发记录与上一条伤害结果。',
-        'Not saved. Check this turn’s triggers and the previous damage result.',
-      ),
+      l('结算未保存。请检查本回合的触发记录。', 'Not saved. Check this turn’s triggers.'),
     );
   }
 

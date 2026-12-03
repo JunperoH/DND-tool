@@ -1655,7 +1655,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('工具熟练'), findsOneWidget);
-      expect(find.text('0 gp'), findsOneWidget);
+      expect(find.text('15 gp'), findsOneWidget);
       final save = find.widgetWithText(FilledButton, '保存角色');
       expect(tester.widget<FilledButton>(save).onPressed, isNull);
       await tester.enterText(find.byType(TextFormField).first, '霜刃');

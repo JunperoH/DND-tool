@@ -36,6 +36,15 @@ class CombatCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unverified acceptance"):
             validate_decision("feature:example", self.source, self.decision)
 
+    def test_archived_web_evidence_does_not_accept_the_flutter_ui(self):
+        self.decision["historical_evidence"] = {"browser": {
+            "path": "app/tests/ui_old.py", "anchor": "assert", "kind": "test", "commit": "1" * 40,
+        }}
+        validate_decision("feature:example", self.source, self.decision)
+        self.decision["acceptance"]["mobile"] = {"refs": ["browser"], "claim": "Mobile UI is verified"}
+        with self.assertRaisesRegex(ValueError, "specific test evidence"):
+            validate_decision("feature:example", self.source, self.decision)
+
     def test_nonapplicable_requires_all_stages(self):
         self.decision["status"] = "not_applicable"
         with self.assertRaisesRegex(ValueError, "account for every stage"):

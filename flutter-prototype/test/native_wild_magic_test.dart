@@ -167,46 +167,71 @@ void main() {
     expect(calls.single.$2, {'id': 'surge', 'pool': 'pact'});
   });
 
-  testWidgets(
-    'lightning divides the shared result once per creature and requires application',
-    (tester) async {
-      final calls = <(String, Json)>[];
-      await showSurge(
-        tester,
-        calls,
-        effects: {
-          'lightning': [
-            {
-              'id': 'lightning',
-              'base': 27,
-              'rolls': [6, 7, 8, 6],
-              'targets': [
-                {'name': '狼', 'applied': false},
-                {'name': '地精', 'applied': false},
-              ],
-            },
-          ],
-        },
-      );
-      await press(tester, '结算闪电 · 地精');
-      final submit = find.widgetWithText(FilledButton, '登记目标伤害');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await press(tester, '闪电抗性');
-      expect(find.text('目标应受 13 点闪电伤害。'), findsOneWidget);
-      await press(tester, '已在目标卡落实上述伤害');
-      await press(tester, '登记目标伤害');
-      expect(calls.single.$1, 'wild-surge-lightning-applied');
-      expect(calls.single.$2, {
-        'id': 'lightning',
-        'index': 1,
-        'mode': 'calculated',
-        'appliedOnTarget': true,
-        'resistant': true,
-        'vulnerable': false,
-        'immune': false,
-      });
-    },
-  );
+  testWidgets('lightning shows the shared damage for each creature', (
+    tester,
+  ) async {
+    final calls = <(String, Json)>[];
+    await showSurge(
+      tester,
+      calls,
+      effects: {
+        'lightning': [
+          {
+            'id': 'lightning',
+            'base': 27,
+            'rolls': [6, 7, 8, 6],
+            'targets': [
+              {'name': '狼', 'applied': false},
+              {'name': '地精', 'applied': false},
+            ],
+          },
+          {
+            'id': 'earlier-lightning',
+            'base': 27,
+            'rolls': [6, 7, 8, 6],
+            'targets': [
+              {'name': '守卫', 'applied': true, 'finalDamage': 13},
+            ],
+          },
+        ],
+      },
+    );
+    expect(find.text('狼 · 27 点闪电伤害'), findsOneWidget);
+    expect(find.text('地精 · 27 点闪电伤害'), findsOneWidget);
+    expect(find.text('守卫 · 13 点闪电伤害'), findsOneWidget);
+    expect(find.text('结算闪电 · 地精'), findsNothing);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('piercing vulnerability is shown while its duration remains', (
+    tester,
+  ) async {
+    await showSurge(
+      tester,
+      [],
+      effects: {
+        'piercing': [
+          {
+            'id': 'active',
+            'seconds': 6,
+            'others': [
+              {'name': '狼', 'applied': false},
+            ],
+          },
+          {
+            'id': 'expired',
+            'seconds': 0,
+            'others': [
+              {'name': '地精', 'applied': false},
+            ],
+          },
+        ],
+      },
+    );
+    expect(find.text('浪涌穿刺易伤'), findsOneWidget);
+    expect(find.text('狼'), findsOneWidget);
+    expect(find.text('地精'), findsNothing);
+  });
 
   testWidgets('necrotic healing only opens after self and target settle', (
     tester,
@@ -228,7 +253,6 @@ void main() {
     final heal = find.widgetWithText(FilledButton, '按实际伤害总和治疗本卡');
     expect(tester.widget<FilledButton>(heal).onPressed, isNull);
     await press(tester, '结算黯蚀 · 狼');
-    await press(tester, '已在目标卡落实上述伤害');
     await press(tester, '登记实际伤害');
     expect(calls.single.$1, 'wild-surge-necrotic-target');
     expect(calls.single.$2['finalDamage'], 7);

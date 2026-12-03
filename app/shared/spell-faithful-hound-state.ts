@@ -45,9 +45,9 @@ export const spellFaithfulHoundsSchema = z.array(z.object({
 })).default([]);
 export type SpellFaithfulHound = z.infer<typeof spellFaithfulHoundsSchema>[number];
 
-export function faithfulHoundPending(record: SpellFaithfulHound) {
+export function faithfulHoundPending(record: SpellFaithfulHound, tabletop = false) {
   const bite = record.lastBite;
-  return !!bite && bite.outcome !== 'miss' && !bite.damage?.applied;
+  return !!bite && bite.outcome !== 'miss' && (tabletop ? !bite.damage : !bite.damage?.applied);
 }
 
 export function endSpellFaithfulHound(combat: CombatState, record: SpellFaithfulHound, reason: z.infer<typeof faithfulHoundEnd>) {

@@ -176,63 +176,59 @@ void main() {
     expect(selection, {'spellId': 'fire-bolt', 'wildActionId': 'wild-receipt'});
   });
 
-  testWidgets(
-    'Restore Balance rolls a single d20 before applying its receipt',
-    (tester) async {
-      final calls = <(String, Json)>[];
-      Future<void> view(int? face) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: NativeSorcererUtility(
-                ability: 'restore-balance',
-                view: {
-                  'classActions': {
-                    'sorcerer': {
-                      'features': {
-                        'balance': {
-                          'records': [
-                            {
-                              'id': 'reaction',
-                              'target': '守卫',
-                              'context': '长剑攻击',
-                              'roll': face,
-                              'applied': false,
-                            },
-                          ],
-                        },
+  testWidgets('Restore Balance shows the single d20 after rolling', (
+    tester,
+  ) async {
+    final calls = <(String, Json)>[];
+    Future<void> view(int? face) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NativeSorcererUtility(
+              ability: 'restore-balance',
+              view: {
+                'classActions': {
+                  'sorcerer': {
+                    'features': {
+                      'balance': {
+                        'records': [
+                          {
+                            'id': 'reaction',
+                            'target': '守卫',
+                            'context': '长剑攻击',
+                            'roll': face,
+                            'applied': false,
+                          },
+                        ],
                       },
                     },
                   },
                 },
-                busy: false,
-                command: (ability, payload) async {
-                  calls.add((ability, payload));
-                  return true;
-                },
-              ),
+              },
+              busy: false,
+              command: (ability, payload) async {
+                calls.add((ability, payload));
+                return true;
+              },
             ),
           ),
-        );
-        await tester.pumpAndSettle();
-      }
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
-      await view(null);
-      expect(find.text('确认原检定已使用这颗骰'), findsNothing);
-      await tester.tap(find.text('为该检定掷一颗 d20'));
-      await tester.pumpAndSettle();
-      expect(calls.single.$1, 'balance-roll');
-      expect(calls.single.$2, {'id': 'reaction'});
-      await view(13);
-      expect(find.text('为该检定掷一颗 d20'), findsNothing);
-      await tester.tap(find.text('确认原检定已使用这颗骰'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确认'));
-      await tester.pumpAndSettle();
-      expect(calls.last.$1, 'balance-applied');
-      expect(calls.last.$2, {'id': 'reaction', 'appliedToRoll': true});
-    },
-  );
+    await view(null);
+    expect(find.text('确认原检定已使用这颗骰'), findsNothing);
+    await tester.tap(find.text('为该检定掷一颗 d20'));
+    await tester.pumpAndSettle();
+    expect(calls.single.$1, 'balance-roll');
+    expect(calls.single.$2, {'id': 'reaction'});
+    await view(13);
+    expect(find.text('为该检定掷一颗 d20'), findsNothing);
+    expect(find.textContaining('1d20 = 13'), findsOneWidget);
+    expect(find.text('确认原检定已使用这颗骰'), findsNothing);
+    expect(calls, hasLength(1));
+  });
 
   testWidgets('Lay on Hands consumes the chosen amount on submission', (
     tester,
@@ -320,7 +316,7 @@ void main() {
   });
 
   testWidgets(
-    'Twinned Spell requires different named targets and charges their actual cast level',
+    'Twinned saving throw spells use two slots and charge their actual cast level',
     (tester) async {
       Json? command;
       await tester.pumpWidget(
@@ -332,7 +328,11 @@ void main() {
                 onPressed: () async {
                   command = await castSpellOptions(
                     context,
-                    {'spellId': 'hold-person', 'name': '人类定身术'},
+                    {
+                      'spellId': 'hold-person',
+                      'name': '人类定身术',
+                      'save': {'ability': 'wis'},
+                    },
                     {'sorceryPoints': 3},
                     {
                       'spellId': 'hold-person',
@@ -351,26 +351,12 @@ void main() {
       await tester.tap(find.text('开始'));
       await tester.pumpAndSettle();
       expect(find.text('超魔消耗 2 术法点，当前剩余 3。'), findsOneWidget);
-      await tester.enterText(
-        find.widgetWithText(TextField, '目标 1 名称（选填）'),
-        '目标甲',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, '目标 2 名称（选填）'),
-        '目标甲',
-      );
-      await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsNothing);
       final submit = find.widgetWithText(FilledButton, '确认施放');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await tester.enterText(
-        find.widgetWithText(TextField, '目标 2 名称（选填）'),
-        '目标乙',
-      );
-      await tester.pumpAndSettle();
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(command?['slotLevel'], 2);
-      expect(jsonMap(command?['twin'])['targets'], ['目标甲', '目标乙']);
+      expect(jsonMap(command?['twin'])['targets'], ['桌上目标 1', '桌上目标 2']);
     },
   );
 

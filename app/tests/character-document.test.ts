@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { ComputedCharacter } from '../src/engine/types.ts';
-import type { WizardSnapshot } from '../src/stores/character-creation.ts';
+import type { WizardSnapshot } from '../src/lib/wizard-snapshot.ts';
 import {
   buildCharacterDocument,
   restoreCharacterDocument,

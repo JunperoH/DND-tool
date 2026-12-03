@@ -12,6 +12,56 @@ import 'native_wallet.dart';
 import 'rules_client.dart';
 import 'theme.dart';
 
+class InventoryRemoval extends ChangeNotifier {
+  InventoryRemoval(this.remove);
+
+  final Future<bool> Function(int) remove;
+  int? itemId;
+  String? label;
+  bool committing = false;
+  Timer? _timer;
+  bool _disposed = false;
+
+  void stage(int id, String name) {
+    if (itemId != null) return;
+    itemId = id;
+    label = name;
+    _timer = Timer(const Duration(seconds: 5), commit);
+    notifyListeners();
+  }
+
+  void undo() {
+    if (committing) return;
+    _timer?.cancel();
+    itemId = null;
+    label = null;
+    notifyListeners();
+  }
+
+  Future<void> commit() async {
+    final id = itemId;
+    if (id == null || committing) return;
+    _timer?.cancel();
+    committing = true;
+    notifyListeners();
+    try {
+      await remove(id);
+    } finally {
+      committing = false;
+      itemId = null;
+      label = null;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
 class NativeInventory extends StatefulWidget {
   const NativeInventory({
     super.key,
@@ -20,6 +70,7 @@ class NativeInventory extends StatefulWidget {
     required this.action,
     required this.command,
     required this.busy,
+    this.removal,
   });
 
   final Json character;
@@ -27,6 +78,7 @@ class NativeInventory extends StatefulWidget {
   final Future<bool> Function(Json) action;
   final SettleSpell command;
   final bool busy;
+  final InventoryRemoval? removal;
 
   @override
   State<NativeInventory> createState() => _NativeInventoryState();
@@ -43,10 +95,21 @@ class _NativeInventoryState extends State<NativeInventory> {
   Future<List<Json>>? adding;
   bool showAddEditor = false;
   ({int afterId, String? equipmentId, String? name})? itemAdded;
-  int? removing;
-  String? removalLabel;
-  Timer? removalTimer;
-  bool committingRemoval = false;
+  InventoryRemoval? _localRemoval;
+  InventoryRemoval get _removal =>
+      widget.removal ??
+      (_localRemoval ??= InventoryRemoval(
+        (id) => widget.action({'type': 'removeInventory', 'itemId': id}),
+      ));
+  int? get removing => _removal.itemId;
+
+  @override
+  void initState() {
+    super.initState();
+    _removal.addListener(_onRemoval);
+  }
+
+  void _onRemoval() => setState(() {});
 
   Future<Json> _projection() async => jsonMap(
     await widget.engine.call('/desktop/inventory/${widget.character['id']}'),
@@ -55,21 +118,26 @@ class _NativeInventoryState extends State<NativeInventory> {
   @override
   void didUpdateWidget(NativeInventory oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.removal != widget.removal) {
+      (oldWidget.removal ?? _localRemoval)?.removeListener(_onRemoval);
+      _removal.addListener(_onRemoval);
+    }
     if (oldWidget.character['id'] != widget.character['id'] ||
         oldWidget.character['revision'] != widget.character['revision']) {
       projection = _projection();
-    }
-    if (oldWidget.busy &&
-        !widget.busy &&
-        removing != null &&
-        removalTimer == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _commitRemoval());
+      final owned = records(
+        widget.character['inventory'],
+      ).map((row) => row['id']).toSet();
+      edits.removeWhere((id, _) => !owned.contains(id));
+      savedEdits.retainWhere(owned.contains);
+      expandedDetails.retainWhere(owned.contains);
     }
   }
 
   @override
   void dispose() {
-    removalTimer?.cancel();
+    _removal.removeListener(_onRemoval);
+    _localRemoval?.dispose();
     search.dispose();
     super.dispose();
   }
@@ -264,48 +332,8 @@ class _NativeInventoryState extends State<NativeInventory> {
 
   void _remove(Json item) {
     if (removing != null || widget.busy) return;
-    setState(() {
-      removing = integer(item['id']);
-      removalLabel = _name(item);
-      itemAdded = null;
-      removalTimer = Timer(const Duration(seconds: 5), () {
-        removalTimer = null;
-        unawaited(_commitRemoval());
-      });
-    });
-  }
-
-  void _undoRemoval() {
-    if (committingRemoval) return;
-    removalTimer?.cancel();
-    setState(() {
-      removing = null;
-      removalLabel = null;
-      removalTimer = null;
-    });
-  }
-
-  Future<void> _commitRemoval() async {
-    final itemId = removing;
-    if (!mounted || widget.busy || committingRemoval || itemId == null) return;
-    removalTimer?.cancel();
-    removalTimer = null;
-    setState(() => committingRemoval = true);
-    final removed = await widget.action({
-      'type': 'removeInventory',
-      'itemId': itemId,
-    });
-    if (!mounted) return;
-    setState(() {
-      if (removed) {
-        edits.remove(itemId);
-        savedEdits.remove(itemId);
-        expandedDetails.remove(itemId);
-      }
-      committingRemoval = false;
-      removing = null;
-      removalLabel = null;
-    });
+    itemAdded = null;
+    _removal.stage(integer(item['id']), _name(item));
   }
 
   @override
@@ -410,7 +438,7 @@ class _NativeInventoryState extends State<NativeInventory> {
                     ),
                   ],
                 ),
-                if (removalLabel != null)
+                if (_removal.label case final removalLabel?)
                   Wrap(
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -424,11 +452,11 @@ class _NativeInventoryState extends State<NativeInventory> {
                       ),
                       actionButton(
                         l('撤销', 'Undo'),
-                        committingRemoval ? null : _undoRemoval,
+                        _removal.committing ? null : _removal.undo,
                       ),
                       actionButton(
                         l('立即移除', 'Remove now'),
-                        locked || committingRemoval ? null : _commitRemoval,
+                        locked || _removal.committing ? null : _removal.commit,
                       ),
                     ],
                   ),

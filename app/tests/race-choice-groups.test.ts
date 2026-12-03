@@ -17,7 +17,7 @@ import {
 import {
   selectedOptionIdsByType,
 } from '../src/lib/rule-choice-selections.js'
-import type { FeatureChoice } from '../src/stores/character-creation.js'
+import type { FeatureChoice } from '../src/lib/wizard-snapshot.js'
 
 let passed = 0
 let failed = 0

@@ -93,6 +93,49 @@ Widget settlementCheck(String label, bool value, ValueChanged<bool>? change) =>
       onChanged: change == null ? null : (value) => change(value == true),
     );
 
+class PhysicalD20Draft {
+  bool _enabled = false;
+  final _faces = ['', ''];
+
+  List<int>? rolls({required int count}) {
+    if (!_enabled) return const [];
+    final dice = _faces.take(count).map(int.tryParse).toList();
+    return dice.any((face) => face == null || face < 1 || face > 20)
+        ? null
+        : dice.cast<int>();
+  }
+
+  List<Widget> fields(
+    BuildContext context,
+    String title,
+    VoidCallback refresh, {
+    required int count,
+  }) => [
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      value: _enabled,
+      onChanged: (value) {
+        _enabled = value;
+        refresh();
+      },
+    ),
+    if (_enabled)
+      for (var index = 0; index < count; index++)
+        settlementInput(
+          index == 0
+              ? context.l('第 1 个 d20', 'First d20')
+              : context.l('第 2 个 d20', 'Second d20'),
+          (value) {
+            _faces[index] = value;
+            refresh();
+          },
+          initial: _faces[index],
+          numeric: true,
+          limit: 2,
+        ),
+  ];
+}
 const settlementModes = {
   'normal': '正常',
   'advantage': '优势',
@@ -156,6 +199,7 @@ Future<Json?> spellAttackChoice(
   Json row,
   Json profile, {
   bool fixedTarget = false,
+  bool allowPhysicalDice = false,
   bool? confirmedCreature,
   String? title,
   Json? castOptions,
@@ -164,6 +208,7 @@ Future<Json?> spellAttackChoice(
   final language = context.language;
   final l = language.text;
   var target = '${row['target'] ?? ''}', mode = 'normal';
+  final physicalDice = PhysicalD20Draft();
   var creature = confirmedCreature ?? true,
       packTactics = false,
       bloodFrenzy = false,
@@ -191,6 +236,8 @@ Future<Json?> spellAttackChoice(
     final otherAdvantage = packTactics || bloodFrenzy || glimmer();
     return '${modes['$mode/$fear/$ignoreInvisibility/$otherAdvantage'] ?? mode}';
   }
+
+  int dieCount() => restoreBalance || actualMode() == 'normal' ? 1 : 2;
 
   String attackTarget() => tableTargetName(
     target,
@@ -230,6 +277,13 @@ Future<Json?> spellAttackChoice(
             'Spell attack bonus ${profile['attackBonus']}',
           ),
           color: arcane,
+        ),
+      if (allowPhysicalDice)
+        ...physicalDice.fields(
+          context,
+          l('录入实体命中骰', 'Enter physical attack dice'),
+          refresh,
+          count: dieCount(),
         ),
       if (castOptions != null) ...[
         if (!fixedTarget && castOptions['siege'] == true)
@@ -353,6 +407,8 @@ Future<Json?> spellAttackChoice(
       ],
     ],
     selection: () {
+      final dice = physicalDice.rolls(count: dieCount());
+      if (dice == null) return null;
       if (restoreBalance && actualMode() == 'normal' ||
           !slayer.ready(attackTarget(), false))
         return null;
@@ -360,6 +416,7 @@ Future<Json?> spellAttackChoice(
       return {
         'target': attackTarget(),
         'mode': mode,
+        if (dice.isNotEmpty) 'rolls': dice,
         if (!creature || packTactics || bloodFrenzy)
           'formTarget': {
             'creature': creature,
@@ -973,7 +1030,7 @@ Future<Json?> spellDamageAmounts(
   ];
   return settlementDialog(
     context,
-    title: l('登记桌上伤害', 'Record tabletop damage'),
+    title: l('结算预设骰组', 'Resolve preset dice'),
     submit: l('保存伤害', 'Save damage'),
     fields: (refresh) => [
       settlementInput(l('实际触发的效果', 'Effect that triggered'), (value) {
@@ -1204,7 +1261,7 @@ class _MissileSettlementState extends State<MissileSettlement> {
                       'expectedDamageRevision': receipt['revision'],
                     }),
             ),
-          for (final (index, target) in records(receipt['targets']).indexed)
+          for (final target in records(receipt['targets']))
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(
@@ -1224,77 +1281,10 @@ class _MissileSettlementState extends State<MissileSettlement> {
                         '${target['base']} force damage before reductions',
                       ),
               ),
-              trailing: target['applied'] == true
-                  ? const V4Icon(Icons.check, color: success)
-                  : actionButton(
-                      l('结算目标伤害', 'Resolve target damage'),
-                      widget.busy ? null : () => _apply(receipt, target, index),
-                    ),
             ),
+          note(l('护盾术可免除魔法飞弹伤害。', 'Shield prevents Magic Missile damage.')),
         ],
       ],
     );
   }
-
-  Future<void> _apply(Json result, Json target, int index) async {
-    var amount = '${target['base']}';
-    final choice = await settlementDialog(
-      context,
-      title: l(
-        '${target['name']} · 飞弹伤害',
-        '${target['name']} · Missile damage',
-      ),
-      submit: l('应用伤害', 'Apply damage'),
-      fields: (refresh) => [
-        note(
-          l(
-            '减免前 ${target['base']} 力场伤害。护盾术使目标免受魔法飞弹伤害。',
-            '${target['base']} force damage before reductions. Shield prevents Magic Missile damage.',
-          ),
-        ),
-        settlementInput(
-          l('减免后实际伤害', 'Actual damage after reductions'),
-          (value) {
-            amount = value;
-            refresh();
-          },
-          initial: amount,
-          numeric: true,
-          limit: 6,
-        ),
-      ],
-      selection: () {
-        final damage = int.tryParse(amount);
-        return damage != null && damage >= 0 && damage <= 100000
-            ? {'finalDamage': damage, 'targetRulesConfirmed': true}
-            : null;
-      },
-    );
-    if (!mounted || choice == null) return;
-    await widget.command('surge-missile-applied', {
-      ...choice,
-      'castId': widget.cast['id'],
-      'damageId': result['id'],
-      'expectedDamageRevision': result['revision'],
-      'index': index,
-    });
-  }
-}
-
-Future<Json?> twinEffect(BuildContext context, Json target) {
-  final l = context.l;
-  var outcome = '';
-  return settlementDialog(
-    context,
-    title: l('${target['name']} · 孪生法术', '${target['name']} · Twinned Spell'),
-    submit: l('登记效果', 'Record effect'),
-    fields: (refresh) => [
-      settlementInput(l('目标实际受到的法术效果', 'Spell effect on target'), (value) {
-        outcome = value.trim();
-        refresh();
-      }, limit: 500),
-    ],
-    selection: () =>
-        outcome.isNotEmpty ? {'note': outcome, 'appliedOnTarget': true} : null,
-  );
 }

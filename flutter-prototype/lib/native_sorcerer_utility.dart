@@ -174,8 +174,8 @@ class NativeSorcererUtility extends StatelessWidget {
     final remaining = integer(sorcerer['balanceUses']);
     final receipts = records(state['records']);
     final visible = [
-      ...receipts.where((row) => row['applied'] != true),
-      ...receipts.where((row) => row['applied'] == true).take(2),
+      ...receipts.where((row) => row['roll'] == null),
+      ...receipts.where((row) => row['roll'] != null).take(2),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,17 +193,11 @@ class NativeSorcererUtility extends StatelessWidget {
           note(
             '${row['target']} · ${row['context']}${row['roll'] == null ? '' : ' · 1d20 = ${row['roll']}'}',
           ),
-          if (row['applied'] != true)
-            if (row['roll'] == null)
-              actionButton(
-                '为该检定掷一颗 d20',
-                busy ? null : () => command('balance-roll', {'id': row['id']}),
-              )
-            else
-              actionButton(
-                '确认原检定已使用这颗骰',
-                busy ? null : () => _applyBalance(context, row),
-              ),
+          if (row['roll'] == null)
+            actionButton(
+              '为该检定掷一颗 d20',
+              busy ? null : () => command('balance-roll', {'id': row['id']}),
+            ),
         ],
       ],
     );
@@ -297,20 +291,5 @@ class NativeSorcererUtility extends StatelessWidget {
     );
     if (choice != null && context.mounted)
       await command('restore-balance', choice);
-  }
-
-  Future<void> _applyBalance(BuildContext context, Json receipt) async {
-    if (await confirm(
-          context,
-          '登记恢复平衡结果',
-          '确认 ${receipt['target']} 的原检定采用原始骰面 ${receipt['roll']}，并照常计算加值。',
-          action: '确认',
-        ) &&
-        context.mounted) {
-      await command('balance-applied', {
-        'id': receipt['id'],
-        'appliedToRoll': true,
-      });
-    }
   }
 }

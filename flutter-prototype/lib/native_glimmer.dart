@@ -30,7 +30,7 @@ class NativeGlimmer extends StatelessWidget {
       return row['closed'] != true ||
           claim.isNotEmpty &&
               claim['outcome'] != 'miss' &&
-              (claim['damageId'] == null || claim['applied'] != true);
+              claim['damageId'] == null;
     }).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -62,10 +62,6 @@ class NativeGlimmer extends StatelessWidget {
         claim.isNotEmpty &&
         claim['damageId'] == null &&
         claim['outcome'] != 'miss';
-    final pendingApplication =
-        claim['damageId'] != null &&
-        claim['outcome'] != 'miss' &&
-        claim['declined'] != true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -124,28 +120,6 @@ class NativeGlimmer extends StatelessWidget {
                           });
                       },
               ),
-            if (pendingApplication)
-              claim['applied'] == true
-                  ? note('附伤已在目标卡应用。', color: success)
-                  : actionButton(
-                      '伤害已应用到目标卡',
-                      busy
-                          ? null
-                          : () async {
-                              if (await confirm(
-                                    context,
-                                    '应用微光附伤',
-                                    '确认已合并攻击伤害，并在目标卡处理减免。',
-                                    action: '登记',
-                                  ) &&
-                                  context.mounted)
-                                await command('glimmer-bonus-applied', {
-                                  'effectId': row['id'],
-                                  'damageId': claim['damageId'],
-                                  'appliedOnTargetSheet': true,
-                                });
-                            },
-                    ),
           ],
         ),
       ],
@@ -310,7 +284,6 @@ class GlimmerDamageReceipt extends StatelessWidget {
 
   Future<void> _record(BuildContext context) async {
     int? amount;
-    var confirmed = false;
     final data = await settlementDialog(
       context,
       title: '${row['target']} · 闪电伤害回执',
@@ -321,26 +294,16 @@ class GlimmerDamageReceipt extends StatelessWidget {
           '减免后的实际闪电伤害',
           (value) {
             amount = int.tryParse(value);
-            confirmed = false;
             refresh();
           },
           numeric: true,
           limit: 6,
         ),
-        settlementCheck('已在目标卡应用上述伤害', confirmed, (value) {
-          confirmed = value;
-          refresh();
-        }),
       ],
       selection: () {
         final damage = amount;
-        if (!confirmed || damage == null || damage < 0 || damage > 100000)
-          return null;
-        return {
-          'effectId': row['id'],
-          'actualLightning': damage,
-          'appliedInScene': true,
-        };
+        if (damage == null || damage < 0 || damage > 100000) return null;
+        return {'effectId': row['id'], 'actualLightning': damage};
       },
     );
     if (context.mounted && data != null)

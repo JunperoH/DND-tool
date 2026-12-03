@@ -2743,6 +2743,7 @@ class NativeWizardState extends State<NativeWizard> {
     }
     final byClass = <(String, bool), int>{};
     final retained = jsonMap(options['retainedSpellSources']);
+    final assigned = jsonMap(options['assignedSpellSources']);
     final spellGroups = _groups(options, 8).toList();
     final grants = spellGroups
         .expand(_picksFor)
@@ -2752,7 +2753,9 @@ class NativeWizardState extends State<NativeWizard> {
     List<Json> sourcesFor(String id) {
       final legal = eligible[id] ?? [];
       final saved = legal
-          .where((source) => source['classId'] == retained[id])
+          .where(
+            (source) => source['classId'] == (assigned[id] ?? retained[id]),
+          )
           .firstOrNull;
       return saved == null ? legal : [saved];
     }

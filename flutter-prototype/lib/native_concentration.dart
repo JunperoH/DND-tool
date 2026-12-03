@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'character.dart';
+import 'desktop_language.dart';
 import 'native_mind_sharpener.dart';
 import 'native_spell_settlement.dart';
 import 'native_ui.dart';
@@ -130,6 +131,9 @@ class NativeConcentration extends StatelessWidget {
   Future<void> _roll(BuildContext context) async {
     String mode = 'normal', reaction = 'none';
     final modes = jsonMap(check['modes']);
+    final physicalDice = PhysicalD20Draft();
+    int dieCount() =>
+        reaction == 'balance' || (modes[mode] ?? mode) == 'normal' ? 1 : 2;
     final choices = {
       'none': '保留反应',
       if (check['genius'] == true) 'genius': '灵光一闪',
@@ -156,18 +160,27 @@ class NativeConcentration extends StatelessWidget {
                 ? '本次没有可消除的优势或劣势。'
                 : '确认可以看见自身，消耗反应和一次恢复平衡。',
           ),
-        note(
-          '使用 ${reaction == 'balance' || modes[mode] == 'normal' ? '1d20' : '2d20'}。已计入角色本身的专注豁免能力。',
+        note('使用 ${dieCount()}d20。已计入角色本身的专注豁免能力。'),
+        ...physicalDice.fields(
+          context,
+          context.l('录入实体专注豁免骰', 'Enter physical concentration dice'),
+          refresh,
+          count: dieCount(),
         ),
       ],
-      selection: () => reaction == 'balance' && modes[mode] == 'normal'
-          ? null
-          : {
-              'checkId': check['id'],
-              'mode': mode,
-              if (reaction == 'genius') 'genius': true,
-              if (reaction == 'balance') 'restoreBalance': {'visible': true},
-            },
+      selection: () {
+        final dice = physicalDice.rolls(count: dieCount());
+        if (dice == null || reaction == 'balance' && modes[mode] == 'normal') {
+          return null;
+        }
+        return {
+          'checkId': check['id'],
+          'mode': mode,
+          if (dice.isNotEmpty) 'rolls': dice,
+          if (reaction == 'genius') 'genius': true,
+          if (reaction == 'balance') 'restoreBalance': {'visible': true},
+        };
+      },
     );
     if (choice != null && context.mounted)
       await command('roll-concentration-save', choice);

@@ -12,6 +12,7 @@ let charactersDb: Database;
 let SQL: Awaited<ReturnType<typeof initSqlJs>>;
 let releaseCharacterFile: (() => void) | undefined;
 let saveFailure: Error | undefined;
+let lastCommittedBytes: Uint8Array | undefined;
 
 const CHARACTER_COLUMNS: Array<[string, string]> = [
   ['revision', 'INTEGER NOT NULL DEFAULT 1'],
@@ -81,46 +82,72 @@ const DND5E_DB_PATH = process.env.DND5E_DB_PATH
   ? resolve(process.env.DND5E_DB_PATH)
   : resolve(APP_DIR, '..', 'data', 'generated', 'dnd5e.db');
 
+function inspectCharacterDatabase(path: string) {
+  let bytes: Buffer;
+  try { bytes = readFileSync(path); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  let db: Database | undefined;
+  try {
+    if (bytes.length < 100 || bytes.subarray(0, 16).toString() !== 'SQLite format 3\0') {
+      throw new Error('Missing SQLite database header');
+    }
+    db = new SQL.Database(bytes);
+    if (queryOne(db, 'PRAGMA quick_check(1)')?.quick_check !== 'ok') throw new Error('SQLite integrity check failed');
+    const columns = queryAll(db, 'PRAGMA table_info(characters)');
+    if (!['id', 'name'].every(name => columns.some(column => column.name === name))) {
+      throw new Error('Invalid character database schema');
+    }
+    return {db, bytes};
+  } catch (cause) {
+    db?.close();
+    return {error: new Error(`Invalid character database: ${path}`, {cause})};
+  }
+}
+
+function openCharacterDatabase(path: string) {
+  const primary = inspectCharacterDatabase(path);
+  if (primary?.db) return {db: primary.db, currentBytes: primary.bytes};
+  const backup = inspectCharacterDatabase(`${path}.bak`);
+  if (backup?.db) {
+    console.warn('[DB] Restoring the verified character backup');
+    return {db: backup.db};
+  }
+  if (primary || backup) {
+    throw new Error('Character database recovery failed. No valid primary file or backup was found. Both files were preserved.', {
+      cause: new AggregateError([primary?.error, backup?.error].filter(Boolean)),
+    });
+  }
+  return {db: new SQL.Database()};
+}
+
 export async function initDatabases() {
   if (releaseCharacterFile) throw new Error('Character database is already open');
-  SQL = await initSqlJs();
   releaseCharacterFile = acquireCharacterFile(CHARACTERS_DB_PATH);
   saveFailure = undefined;
+  let rules: Database | undefined;
+  let characters: Database | undefined;
   try {
-
-  // Load dnd5e.db (read-only rule data)
-  if (!existsSync(DND5E_DB_PATH)) {
-    throw new Error(
-      `dnd5e.db not found at ${DND5E_DB_PATH}\n` +
-      `Run "python scripts/json_to_schema.py && python scripts/apply_translations.py" first.`
-    );
-  }
-  const dnd5eBuffer = readFileSync(DND5E_DB_PATH);
-  dnd5eDb = new SQL.Database(new Uint8Array(dnd5eBuffer));
-  console.log(`[DB] Loaded dnd5e.db from ${DND5E_DB_PATH}`);
-
-  // Load or create characters.db (read-write character data)
-  if (existsSync(CHARACTERS_DB_PATH)) {
-    const charBuffer = readFileSync(CHARACTERS_DB_PATH);
-    charactersDb = new SQL.Database(new Uint8Array(charBuffer));
-    console.log(`[DB] Loaded existing characters.db`);
-  } else {
-    charactersDb = new SQL.Database();
-    console.log(`[DB] Created new characters.db`);
-  }
-
-  // Initialize characters schema
-  const schemaPath = resolve(APP_DIR, 'schema', 'characters_schema.sql');
-  const schema = readFileSync(schemaPath, 'utf-8');
-  charactersDb.run(schema);
-  migrateCharactersSchema();
-  saveCharactersDb();
-  console.log(`[DB] Characters schema initialized`);
-
-  return { dnd5eDb, charactersDb };
+    SQL = await initSqlJs();
+    if (!existsSync(DND5E_DB_PATH)) {
+      throw new Error(`dnd5e.db not found at ${DND5E_DB_PATH}\nRun "python scripts/json_to_schema.py && python scripts/apply_translations.py" first.`);
+    }
+    dnd5eDb = rules = new SQL.Database(readFileSync(DND5E_DB_PATH));
+    console.log(`[DB] Loaded dnd5e.db from ${DND5E_DB_PATH}`);
+    const {db, currentBytes} = openCharacterDatabase(CHARACTERS_DB_PATH);
+    charactersDb = characters = db;
+    const schemaPath = resolve(APP_DIR, 'schema', 'characters_schema.sql');
+    charactersDb.run(readFileSync(schemaPath, 'utf-8'));
+    migrateCharactersSchema();
+    lastCommittedBytes = currentBytes;
+    persistCharactersDb(currentBytes);
+    console.log('[DB] Characters schema initialized');
+    return { dnd5eDb, charactersDb };
   } catch (error) {
-    releaseCharacterFile?.();
-    releaseCharacterFile = undefined;
+    try { characters?.close(); rules?.close(); }
+    finally { releaseCharacterFile?.(); releaseCharacterFile = undefined; lastCommittedBytes = undefined; }
     throw error;
   }
 }
@@ -135,6 +162,10 @@ export function getCharactersDb(): Database {
 }
 
 export function saveCharactersDb() {
+  persistCharactersDb();
+}
+
+function persistCharactersDb(unchangedBytes?: Buffer) {
   if (saveFailure) throw saveFailure;
   try {
     let data: Uint8Array;
@@ -144,7 +175,8 @@ export function saveCharactersDb() {
       charactersDb.run('PRAGMA foreign_keys = ON');
     }
     if (queryOne(charactersDb, 'PRAGMA foreign_keys')?.foreign_keys !== 1) throw new Error('Foreign key protection could not be restored');
-    writeCharacterFile(CHARACTERS_DB_PATH, data);
+    if (!unchangedBytes?.equals(data)) writeCharacterFile(CHARACTERS_DB_PATH, data, lastCommittedBytes);
+    lastCommittedBytes = data;
   } catch (cause) {
     console.error('[DB] Character file persistence failed:', cause);
     saveFailure = new Error('Character save failed. The last saved file is preserved. Restart the service before retrying.', { cause });
@@ -157,7 +189,7 @@ export function closeDatabases() {
   try {
     if (dnd5eDb) dnd5eDb.close();
     if (charactersDb) charactersDb.close(); // Successful writes are already durable; never retry a failed save here.
-  } finally { releaseCharacterFile(); releaseCharacterFile = undefined; }
+  } finally { releaseCharacterFile(); releaseCharacterFile = undefined; lastCommittedBytes = undefined; }
 }
 
 /**

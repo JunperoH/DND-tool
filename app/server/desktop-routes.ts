@@ -50,9 +50,10 @@ import { desktopFeatureRules, desktopSpellbook } from './desktop-feature-rules.j
 import { desktopRest } from './desktop-rest.js';
 import { desktopAbilityChecks, desktopCheckContext, desktopToolChecks } from './desktop-tool-checks.js';
 import { desktopSavingThrows } from './desktop-saving-throws.js';
-import type { WizardSnapshot } from '../src/stores/character-creation.js';
+import type { WizardSnapshot } from '../src/lib/wizard-snapshot.js';
 
 import { desktopAttackTargets, desktopSpellSettlement } from './desktop-spell-settlement.js';
+import { completeTabletopFormResults } from '../shared/druid-combat.js';
 import { desktopWeaponRanger } from './desktop-spell-ranger.js';
 import { desktopSorcererLearning } from './desktop-sorcerer-learning.js';
 import { desktopDruid } from './desktop-druid.js';
@@ -83,6 +84,7 @@ import { HEART_STORM } from '../shared/heart-storm.js';
 import { hasShadowDarkness, shadowVisions } from '../shared/shadow-magic.js';
 import { psionicMaterialRequirement } from '../shared/psionic-sorcery.js';
 import { RESTORE_BALANCE } from '../shared/restore-balance.js';
+import { completeTabletopSpellResults } from '../shared/spell-saves.js';
 import { dragonFlightSpeed, divineFlightSpeed } from '../shared/sorcerer-movement.js';
 import { surgeFlightSpeed } from '../shared/surge-flight.js';
 import { windSoulFlight } from '../shared/wind-soul.js';
@@ -108,10 +110,10 @@ import { attackProfile, hasTrackedAttackAction, isAttackFeature } from '../share
 import { UNARMED_STRIKE, unarmedStrike } from '../shared/martial-arts.js';
 import { bardDie } from '../shared/bard-combat.js';
 import { bardSaveDC, bardSocialCheckBonus, speechTargetLimit } from '../shared/bard-social.js';
-import { glamourTempHp } from '../shared/bard-glamour.js';
+import { glamourSaveDisadvantage, glamourTempHp } from '../shared/bard-glamour.js';
 import { MAJESTY_FOCUS } from '../shared/glamour-state.js';
 import { FAVORED_FOE } from '../shared/ranger-feature-choice.js';
-import { spellTimingError } from '../shared/spell-timing.js';
+import { reactionSpellIssue, spellTimingError } from '../shared/spell-timing.js';
 import { BLADE_FLOURISH, MASTER_FLOURISH, PSYCHIC_BLADES, bardCombatStats, psychicDice } from '../shared/bard-weapons.js';
 import { creationLimits, dancingAttackBonus, MOTE } from '../shared/bard-creation.js';
 import { dancingCannotMove, dancingIncapacitated } from '../shared/creation-state.js';
@@ -132,7 +134,7 @@ import { fleshActive, fleshSpeed } from '../shared/revelation-flesh.js';
 import { cavalcadeSelfSpells } from '../shared/cavalcade-spells.js';
 import { CLOCKWORK_CAVALCADE } from '../shared/clockwork-cavalcade.js';
 import { hasHound } from '../shared/hounds.js';
-import { houndConditions } from '../shared/hound-state.js';
+import { houndConditions, houndsAffectingTarget } from '../shared/hound-state.js';
 
 export const desktopRouter = Router();
 
@@ -230,10 +232,14 @@ desktopRouter.get('/profile/:id/ability-history', async (req, res) => {
   res.json({initial:build.initial, ...history});
 });
 
-export function desktopCombatView(original: CharacterRecord) {
+export function desktopCombatView(original: CharacterRecord, tabletop = false) {
   const projected = projectDruidCharacter(original);
   const character = manualActionCharacter(projected);
   const combat = readCombatState(character.combat_state_json);
+  if (tabletop) {
+    completeTabletopSpellResults(combat);
+    completeTabletopFormResults(combat);
+  }
   const form = polymorphFormFor(projected) ? 'polymorph' : projected !== original && combat.classState.druid.shape ? 'wild-shape' : undefined;
   const activeSnapshot = projected.derived?.snapshot ?? parseCombatJson<Partial<ComputedCharacterSnapshot>>(projected.computed_snapshot_json, {});
   const traits = parseCombatJson<Partial<ComputedCharacterSnapshot>>(original.custom_traits_json, {});
@@ -400,6 +406,7 @@ export function desktopCombatView(original: CharacterRecord) {
       ...action, spellId: spell.spell_id, sources,
       summary: summarize(action), defaultSlotId: quick?.defaultSlot?.id,
       quickSlotIds: quick?.slots.map(slot => slot.id) ?? null,
+      reactionIssue: reactionSpellIssue(combat, spell.casting_time ?? '') ?? undefined,
       slots: spell.level ? combatSpellMethods(character, spell.spell_id, spell.level, combat).map(slot => ({
         ...describeSlot(slot), twinIssue: twinEligibility(spell, slot.level, character.level),
       })) : [],
@@ -501,6 +508,10 @@ export function desktopCombatView(original: CharacterRecord) {
     },
     metamagic: knownCastMetamagic(character).map(id => ({ id, ...castMetamagicProfiles[id] })),
     spellCasting: {
+      saveDisadvantageTargets: [...new Set([
+        ...(sorcerer.hounds ?? []).map(hound => hound.target).filter(target => houndsAffectingTarget(combat, target).length > 0),
+        ...combat.classState.bard.glamour.vulnerable.map(effect => effect.target).filter(target => glamourSaveDisadvantage(combat, target)),
+      ])],
       doorDefense,
       targetVisibility: {
         observerId: character.id, revision: character.revision, fog, sightSourceId,
@@ -828,14 +839,14 @@ export function desktopCombatView(original: CharacterRecord) {
         maxLevel: artificerSpellLevel(character), last: artificer.last,
       } : undefined,
     },
-    casts: casts.map(cast => desktopSpellSettlement(character, combat, cast)),
+    casts: casts.map(cast => desktopSpellSettlement(character, combat, cast, tabletop)),
   };
 }
 
 desktopRouter.get('/combat/:id', async (req, res) => {
   const original = await withCharacterDerivation(loadCharacterRecord(getCharactersDb(), Number(req.params.id)));
   if (!original) { res.status(404).json({ error: '找不到角色' }); return; }
-  res.json(desktopCombatView(original));
+  res.json(desktopCombatView(original, req.app.locals.tabletopResults === true));
 });
 
 desktopRouter.post('/combat/:id/ability-check-plan', async (req, res) => {

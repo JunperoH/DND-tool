@@ -70,10 +70,10 @@ export function faithfulHoundDismissActions(character: CharacterRecord, combat: 
   ];
 }
 
-export function faithfulHoundControls(character: CharacterRecord, combat: CombatState, castId: string) {
+export function faithfulHoundControls(character: CharacterRecord, combat: CombatState, castId: string, tabletop = false) {
   const record = combat.classState.spellFaithfulHounds.find(entry => entry.cast.id === castId);
   if (!record) return;
-  const pending = faithfulHoundPending(record);
+  const pending = faithfulHoundPending(record, tabletop);
   const window = record.biteTurn;
   const manual = combat.turnMode === 'manual';
   const casterTurn = manual || combat.classState.ownTurn && record.trackedWindowTurn === combat.classState.turn;
@@ -95,10 +95,10 @@ function appendRoll(combat: CombatState, record: SpellFaithfulHound, line: Pick<
 const normalizedSpeech = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 
 export function resolveSpellFaithfulHound(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: Selection,
-  requestId: string, die: (sides: number) => number) {
+  requestId: string, die: (sides: number) => number, tabletop = false) {
   const selection = schema.parse(input), record = combat.classState.spellFaithfulHounds.find(row => row.cast.id === selection.castId);
   if (!record) return fail('Choose a recorded Faithful Hound');
-  const {cast} = record, status = faithfulHoundControls(character,combat,cast.id)!;
+  const {cast} = record, status = faithfulHoundControls(character, combat, cast.id, tabletop)!;
   const result = (summary: string, summaryEn: string, runtime = current) => ({runtime,name:cast.name,nameEn:cast.nameEn,summary,summaryEn});
   if (selection.ability === 'spell-faithful-hound-close') {
     if (!status.canClose) return fail('End the hound and settle its pending bite before closing the record');

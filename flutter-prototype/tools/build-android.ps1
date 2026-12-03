@@ -1,6 +1,7 @@
 param(
     [string]$FlutterSdk = 'E:\Claudework\.shared-tools\flutter\3.41.9-source',
     [string]$AndroidSdk = $env:ANDROID_HOME,
+    [string]$AndroidKeystore = $env:DND_ANDROID_KEYSTORE,
     [string]$NodeArchive,
     [string]$OutputFile,
     [switch]$Offline
@@ -10,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $prototype = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $prototype -Parent
 . (Join-Path $PSScriptRoot 'app-version.ps1')
+. (Join-Path $PSScriptRoot 'android-signing.ps1')
 $appVersion = Get-DndAppVersion $prototype
 $flutter = Join-Path $FlutterSdk 'bin\flutter.bat'
 if (!(Test-Path -LiteralPath $flutter)) { throw "Flutter SDK not found at $FlutterSdk" }
@@ -27,14 +29,7 @@ function Invoke-Checked($Tool, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Tool exited with code $LASTEXITCODE" }
 }
 
-$signing = (New-Item -ItemType Directory -Force (Join-Path $prototype '.android-signing')).FullName
-$keystore = Join-Path $signing 'debug.keystore'
-if (!(Test-Path -LiteralPath $keystore)) {
-    $keytool = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\keytool.exe' } else { 'keytool.exe' }
-    Invoke-Checked $keytool @('-genkeypair', '-keystore', $keystore, '-storepass', 'android',
-        '-alias', 'androiddebugkey', '-keypass', 'android', '-keyalg', 'RSA', '-keysize', '2048',
-        '-validity', '10000', '-dname', 'CN=Android Debug,O=Android,C=US', '-noprompt')
-}
+$keystore = Resolve-DndAndroidKeystore $AndroidKeystore $prototype
 
 $stage = (New-Item -ItemType Directory -Force (Join-Path $prototype '.dart_tool\android-rules')).FullName
 $nodeVersion = '24.22.1-0'
@@ -75,6 +70,8 @@ $assets = (New-Item -ItemType Directory -Force (Join-Path $stage 'assets')).Full
 $drawable = (New-Item -ItemType Directory -Force (Join-Path $stage 'res\drawable-nodpi')).FullName
 $archive = Join-Path $assets 'dnd-rules.zip'
 
+$previousKeystore = $env:DND_ANDROID_KEYSTORE
+$env:DND_ANDROID_KEYSTORE = $keystore
 Push-Location -LiteralPath $prototype
 try {
     Invoke-Checked python @('tools/prepare_assets.py')
@@ -113,6 +110,7 @@ try {
     Invoke-Checked $flutter $buildArguments
 } finally {
     Pop-Location
+    $env:DND_ANDROID_KEYSTORE = $previousKeystore
 }
 
 if (!$OutputFile) {
@@ -120,5 +118,7 @@ if (!$OutputFile) {
 }
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFile)
 New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
-Copy-Item -LiteralPath (Join-Path $prototype 'build\app\outputs\flutter-apk\app-release.apk') -Destination $destination -Force
+$builtApk = Join-Path $prototype 'build\app\outputs\flutter-apk\app-release.apk'
+Assert-DndApkCertificate $builtApk $AndroidSdk
+Copy-Item -LiteralPath $builtApk -Destination $destination -Force
 Get-Item -LiteralPath $destination

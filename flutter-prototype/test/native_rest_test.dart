@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/character.dart';
+import '../lib/desktop_language.dart';
 import '../lib/native_rest.dart';
 import '../lib/native_ui.dart' show circle, records;
+import '../lib/theme.dart';
 import 'native_cleric_bard_test.dart' show press, showPanel;
 
 void main() {
@@ -140,6 +142,86 @@ void main() {
       expect(find.text('短休已完成'), findsOneWidget);
       expect(find.textContaining('休憩曲额外治疗'), findsOneWidget);
       expect(find.textContaining('生命 ·'), findsOneWidget);
+    },
+    skip: file == null,
+  );
+
+  testWidgets(
+    'Arcane Recovery submits and displays its receipt on a narrow English screen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final inputs = <Json>[];
+      Future<void> show(Json plan) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: v4Theme(),
+            locale: const Locale('en'),
+            localizationsDelegates: const [DesktopLanguage.delegate],
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: NativeRest(
+                  plan: plan,
+                  tracked: true,
+                  busy: false,
+                  action: (input) async {
+                    inputs.add(input);
+                    return true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final ready = scenario('shortReady');
+      await show(ready);
+      await press(tester, 'Short rest');
+      const useRecovery = 'Use Arcane Recovery during this short rest';
+      const study = 'I studied my spellbook during the short rest';
+      await press(tester, useRecovery);
+      const submit = 'Complete rest and apply recovery';
+      expect(enabled(tester, submit), isFalse);
+      final slot = records(
+        ready['slots'],
+      ).singleWhere((row) => row['pact'] != true && row['level'] == 2);
+      final label =
+          '${slot['labelEn'] ?? slot['label']} · ${circle(slot['level'], language: DesktopLanguage.english)}';
+      final row = find
+          .ancestor(of: find.text(label), matching: find.byType(Row))
+          .first;
+      final recoverSlot = find.descendant(
+        of: row,
+        matching: find.byTooltip('Recover one more'),
+      );
+      await icon(tester, recoverSlot);
+      await press(tester, study);
+      expect(enabled(tester, submit), isTrue);
+
+      final arcane = jsonMap(ready['arcane']);
+      await show({
+        ...ready,
+        'revision': (ready['revision'] as int) + 1,
+        'arcane': {...arcane, 'day': (arcane['day'] as int) + 1},
+      });
+      expect(find.text(study), findsNothing);
+      await press(tester, useRecovery);
+      expect(enabled(tester, submit), isFalse);
+      await icon(tester, recoverSlot);
+      expect(enabled(tester, submit), isFalse);
+      await press(tester, study);
+      await press(tester, submit);
+      expect(inputs.single['expectedRevision'], (ready['revision'] as int) + 1);
+      expect(inputs.single['arcaneRecovery'], {
+        'studiedSpellbook': true,
+        'slots': [
+          {'pool': 'regular', 'level': 2, 'count': 1},
+        ],
+      });
+      await show(scenario('shortDone'));
+      expect(find.text('Short rest completed'), findsOneWidget);
     },
     skip: file == null,
   );

@@ -28,6 +28,7 @@ import 'rules_client.dart';
 import 'save_files.dart';
 import 'theme.dart';
 
+const _appName = 'DND面团助手';
 const _desktopVersion = String.fromEnvironment('DND_DESKTOP_VERSION');
 
 class NativeV4App extends StatefulWidget {
@@ -38,22 +39,54 @@ class NativeV4App extends StatefulWidget {
     this.diceSurface,
     this.preferences,
     this.mobile = false,
+    this.windowsClose = false,
   });
   final Future<RulesClient> engine;
   final ValueListenable<DiceBatch>? dice;
   final DiceSurface? diceSurface;
   final DesktopPreferences? preferences;
   final bool mobile;
+  final bool windowsClose;
   @override
   State<NativeV4App> createState() => _NativeV4AppState();
 }
 
 class _NativeV4AppState extends State<NativeV4App> {
+  static const _closeChannel = BasicMessageChannel<String>(
+    'dnd.prototype.lifecycle',
+    StringCodec(),
+  );
+  final _workbench = GlobalKey<_WorkbenchState>();
   late Future<(RulesClient, RulesCatalog)> ready = _load();
   late ThemeMode themeMode = widget.preferences?.loadTheme() ?? ThemeMode.dark;
   late DesktopLanguage language =
       widget.preferences?.loadLanguage() ?? DesktopLanguage.chinese;
   late bool diceAnimation = widget.preferences?.loadDiceAnimation() ?? true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.windowsClose) {
+      _closeChannel.setMessageHandler((message) async {
+        if (message != 'close') return 'unsupported';
+        await _workbench.currentState?.finishBeforeExit();
+        try {
+          await widget.engine
+              .then((client) => client.close())
+              .timeout(const Duration(seconds: 5));
+        } catch (error) {
+          debugPrint('Rules engine shutdown did not finish: $error');
+        }
+        return 'ready';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.windowsClose) _closeChannel.setMessageHandler(null);
+    super.dispose();
+  }
 
   void _toggleTheme() {
     setState(() {
@@ -85,9 +118,7 @@ class _NativeV4AppState extends State<NativeV4App> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title:
-        '${language.text('D&D 5e 角色管理器', 'D&D 5e Character Manager')}'
-        '${_desktopVersion.isEmpty ? '' : ' $_desktopVersion'}',
+    title: _desktopVersion.isEmpty ? _appName : '$_appName $_desktopVersion',
     locale: language.locale,
     supportedLocales: DesktopLanguage.supportedLocales,
     localizationsDelegates: const [
@@ -130,6 +161,7 @@ class _NativeV4AppState extends State<NativeV4App> {
           );
         final (engine, catalog) = snapshot.data!;
         return _Workbench(
+          key: _workbench,
           engine: engine,
           catalog: catalog,
           preferences: widget.preferences,
@@ -148,6 +180,7 @@ enum _Page { home, roster, sheet, wizard, reference }
 
 class _Workbench extends StatefulWidget {
   const _Workbench({
+    super.key,
     required this.engine,
     required this.catalog,
     required this.preferences,
@@ -175,6 +208,9 @@ class _WorkbenchState extends State<_Workbench> {
   Json? character;
   late int? recentCharacter = widget.preferences?.loadRecentCharacter();
   bool busy = false;
+  Completer<void>? _operationDone;
+  bool _closing = false;
+  final _inventoryRemovals = <int, InventoryRemoval>{};
   bool advancing = false;
   int? wizardStep;
   var wizardKey = GlobalKey<NativeWizardState>();
@@ -195,6 +231,9 @@ class _WorkbenchState extends State<_Workbench> {
 
   @override
   void dispose() {
+    for (final removal in _inventoryRemovals.values) {
+      removal.dispose();
+    }
     scroll.dispose();
     super.dispose();
   }
@@ -232,8 +271,14 @@ class _WorkbenchState extends State<_Workbench> {
     });
   }
 
+  Future<void> finishBeforeExit() async {
+    _closing = true;
+    await _operationDone?.future;
+  }
+
   Future<bool> _run(Future<void> Function() body) async {
-    if (busy) return false;
+    if (busy || _closing) return false;
+    final operation = _operationDone = Completer<void>();
     setState(() {
       busy = true;
       error = null;
@@ -252,7 +297,33 @@ class _WorkbenchState extends State<_Workbench> {
       return false;
     } finally {
       if (mounted) setState(() => busy = false);
+      _operationDone = null;
+      operation.complete();
     }
+  }
+
+  InventoryRemoval _inventoryRemoval(int characterId) =>
+      _inventoryRemovals.putIfAbsent(
+        characterId,
+        () => InventoryRemoval(
+          (itemId) => _removeInventoryFor(characterId, itemId),
+        ),
+      );
+
+  Future<bool> _removeInventoryFor(int characterId, int itemId) async {
+    while (_operationDone != null) {
+      await _operationDone!.future;
+    }
+    if (!mounted || !_inventoryRemovals.containsKey(characterId)) return false;
+    return _run(() async {
+      final result = await widget.engine.action(
+        {'id': characterId},
+        {'type': 'removeInventory', 'itemId': itemId},
+      );
+      if (mounted && character?['id'] == characterId) {
+        setState(() => character = result);
+      }
+    });
   }
 
   void _open(Json value, {int initialTab = 0}) {
@@ -891,7 +962,7 @@ class _WorkbenchState extends State<_Workbench> {
           const SizedBox(width: 9),
           Flexible(
             child: Text(
-              l('D&D 5e 角色卡', 'D&D 5e Character Sheets'),
+              _appName,
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
               style: v4HeadingStyle(16),
@@ -1273,6 +1344,7 @@ class _WorkbenchState extends State<_Workbench> {
     await _run(() async {
       await widget.engine.call('/characters/${row['id']}', method: 'DELETE');
       if (!mounted) return;
+      _inventoryRemovals.remove(row['id'])?.dispose();
       if (page == _Page.sheet && character?['id'] == row['id']) {
         setState(() => character = null);
         _goto(_Page.roster);
@@ -1580,6 +1652,7 @@ class _WorkbenchState extends State<_Workbench> {
         engine: widget.engine,
         action: _action,
         busy: busy,
+        removal: _inventoryRemoval(integer(row['id'])),
       ),
       4 => NativeFeatures(
         key: ValueKey(row['id']),

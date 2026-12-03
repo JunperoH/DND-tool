@@ -164,34 +164,31 @@ void main() {
     });
   });
 
-  testWidgets(
-    'Guardian requires a new damage confirmation after reductions change',
-    (tester) async {
-      final commands = Commands();
-      final current = cast('guardian-of-faith', 'ward-apply-guardian');
-      final pending = jsonMap(jsonMap(current['ward'])['pending']);
-      final dealt = integer(pending['dealt']);
-      await show(tester, current, commands);
-      const record = 'Record damage dealt';
-      await press(tester, record);
-      await press(tester, 'Applied on the target sheet · $dealt');
-      expect(canSubmit(tester, record), isTrue);
-      await press(tester, 'Resistance');
-      expect(canSubmit(tester, record), isFalse);
-      await enter(tester, 'Other reduction', '2');
-      await press(tester, 'Applied on the target sheet · ${dealt ~/ 2 - 2}');
-      await submit(tester, record);
-      commands.check('spell-ward-apply', {
-        'castId': current['id'],
-        'saveId': pending['saveId'],
-        'resistant': true,
-        'vulnerable': false,
-        'immune': false,
-        'otherReduction': 2,
-        'appliedOnTarget': true,
-      });
-    },
-  );
+  testWidgets('Guardian previews the damage that counts toward its limit', (
+    tester,
+  ) async {
+    final commands = Commands();
+    final current = cast('guardian-of-faith', 'ward-apply-guardian');
+    final pending = jsonMap(jsonMap(current['ward'])['pending']);
+    final dealt = integer(pending['dealt']);
+    await show(tester, current, commands);
+    const record = 'Record damage dealt';
+    await press(tester, record);
+    expect(find.text('Damage dealt · $dealt'), findsOneWidget);
+    expect(canSubmit(tester, record), isTrue);
+    await press(tester, 'Resistance');
+    await enter(tester, 'Other reduction', '2');
+    expect(find.text('Damage dealt · ${dealt ~/ 2 - 2}'), findsOneWidget);
+    await submit(tester, record);
+    commands.check('spell-ward-apply', {
+      'castId': current['id'],
+      'saveId': pending['saveId'],
+      'resistant': true,
+      'vulnerable': false,
+      'immune': false,
+      'otherReduction': 2,
+    });
+  });
 
   testWidgets(
     'Blade of Disaster numbers targets and still validates the move distance',

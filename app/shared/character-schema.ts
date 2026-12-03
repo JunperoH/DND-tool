@@ -8,8 +8,7 @@ import {
 } from './character-document.js';
 import { CHARACTER_OVERRIDE_KEYS } from './character-action.js';
 import { MAX_SPELL_SAVE_DC_BONUS } from './magic-equipment.js';
-
-export const MAX_CHARACTER_NAME_LENGTH = 200;
+import { restoredCharacterName, validCharacterNameLength, withCharacterName } from './character-name.js';
 
 const jsonString = z.string().refine((value) => {
   try {
@@ -166,9 +165,9 @@ export const characterInventoryDocumentSchema = z.object({
 });
 
 const characterPayloadShape = {
-  name: z.string().trim().min(1).max(MAX_CHARACTER_NAME_LENGTH).optional(),
+  name: z.string().trim().min(1).refine(validCharacterNameLength, 'character name is too long').optional(),
   portrait_data_url: portraitDataUrl.nullable().optional(),
-  player_name: z.string().max(MAX_CHARACTER_NAME_LENGTH).nullable().optional(),
+  player_name: z.string().refine(validCharacterNameLength, 'player name is too long').nullable().optional(),
   rule_version: z.string().min(1).optional(),
   race_id: z.string().min(1).nullable().optional(),
   subrace_id: z.string().min(1).nullable().optional(),
@@ -242,11 +241,17 @@ export const characterPayloadSchema = z.object(characterPayloadShape)
     }
   });
 
+function normalizeLegacyCopy(input: unknown) {
+  if (input === null || typeof input !== 'object' || !('name' in input) || typeof input.name !== 'string') return input;
+  const name = restoredCharacterName(input.name);
+  return name === input.name ? input : withCharacterName(input, name);
+}
+
 export const characterExportDocumentSchema = z.object({
   format: z.literal(CHARACTER_EXPORT_FORMAT),
   version: z.union([z.literal(1), z.literal(CHARACTER_DATA_VERSION)]),
   exportedAt: z.string().optional(),
-  character: characterPayloadSchema,
+  character: z.preprocess(normalizeLegacyCopy, characterPayloadSchema),
 });
 
 const positiveInteger = z.number().int().positive();

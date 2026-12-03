@@ -1,0 +1,48 @@
+// The fixed coin amounts in the project's pinned 2014 background sources.
+// Coins contained in a pouch count toward the wallet. Valuables remain items.
+const startingGold: Readonly<Record<string, number>> = {
+  acolyte: 15,
+  charlatan: 15,
+  criminal: 15,
+  entertainer: 15,
+  'folk-hero': 10,
+  gladiator: 15,
+  'guild-artisan': 15,
+  'guild-merchant': 15,
+  hermit: 5,
+  knight: 25,
+  noble: 25,
+  outlander: 10,
+  pirate: 10,
+  sage: 10,
+  sailor: 10,
+  soldier: 10,
+  spy: 15,
+  urchin: 10,
+  'egw2020-grinner': 15,
+  'egw2020-volstrucker-agent': 10,
+  'gotg2023-giant-foundling': 10,
+  'gotg2023-rune-carver': 10,
+  'scag2015-city-watch': 10,
+  'scag2015-clan-crafter': 15,
+  'scag2015-cloistered-scholar': 10,
+  'scag2015-courtier': 5,
+  'scag2015-faction-agent': 15,
+  'scag2015-far-traveler': 5,
+  'scag2015-inheritor': 15,
+  'scag2015-knight-of-the-order': 10,
+  'scag2015-mercenary-veteran': 10,
+  'scag2015-urban-bounty-hunter': 20,
+  'scag2015-uthgardt-tribe-member': 10,
+  'scag2015-variant-city-watch-investigator': 10,
+  'scag2015-waterdhavian-noble': 20,
+  'scc2021-lorehold-student': 15,
+  'scc2021-prismari-student': 10,
+  'scc2021-quandrix-student': 15,
+  'scc2021-silverquill-student': 15,
+  'scc2021-witherbloom-student': 15,
+};
+
+export function startingBackgroundCopper(id?: string) {
+  return id && Object.hasOwn(startingGold, id) ? startingGold[id] * 100 : 0;
+}

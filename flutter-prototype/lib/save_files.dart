@@ -26,9 +26,7 @@ class SaveFiles {
   }
 
   Future<String?> export(Character character) async {
-    final name = character.name
-        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
-        .trim();
+    final name = _exportName(character.name);
     if (Platform.isAndroid) {
       return _saveAndroid(
         '$name.dnd5e.json',
@@ -76,14 +74,23 @@ class SaveFiles {
     String name, {
     DesktopLanguage language = DesktopLanguage.chinese,
   }) async {
-    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
-    final contents = const JsonEncoder.withIndent('  ').convert(document);
+    final safe = _exportName(name);
+    final contents = jsonEncode(document);
     if (Platform.isAndroid) return _saveAndroid('$safe.dnd5e.json', contents);
     final path = await _pick('save\n$safe.dnd5e.json', language: language);
     if (path == null) return null;
     await File(path).writeAsString(contents, flush: true);
     return path;
   }
+
+  // Leave room for the suffix on Windows even when the name uses surrogate pairs.
+  static String _exportName(String name) => String.fromCharCodes(
+    name
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+        .trim()
+        .runes
+        .take(100),
+  );
 
   static Future<String?> _saveAndroid(String name, String contents) =>
       androidPlatform.invokeMethod<String>('save', {

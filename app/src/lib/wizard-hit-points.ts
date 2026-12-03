@@ -1,4 +1,4 @@
-import type { WizardClass } from '../stores/character-creation';
+import type { WizardClass } from './wizard-snapshot';
 
 export type HitPointMethod = 'fixed' | 'roll' | 'manual';
 

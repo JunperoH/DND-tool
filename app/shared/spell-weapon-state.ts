@@ -58,21 +58,25 @@ export function advanceSpellWeaponTime(combat: CombatState, seconds: number) {
   return lostConcentration;
 }
 
-export function spellWeaponAttackStatus(session: SpellRollSession, combat: CombatState, index: number) {
+function weaponAttackResolved(attack: SpellRollSession['instances'][number], tabletop: boolean) {
+  return attack.outcome === 'miss' || !!attack.damage && (tabletop || attack.damage.applied);
+}
+
+export function spellWeaponAttackStatus(session: SpellRollSession, combat: CombatState, index: number, tabletop = false) {
   const weapon = session.weapon, batch = weapon?.batch;
   if (!weapon || !batch || index < batch.start || index >= batch.start + batch.targets.length) return null;
   const target = batch.targets[index - batch.start];
   const earlier = session.instances.slice(batch.start, index);
   const ready = !!weapon.seconds && !session.glyphEffectEnded && batch.turn === combat.classState.turn &&
-    (batch.kind === 'initial' || combat.classState.ownTurn) && earlier.every(row => row.outcome === 'miss' || !!row.damage?.applied);
+    (batch.kind === 'initial' || combat.classState.ownTurn) && earlier.every(row => weaponAttackResolved(row, tabletop));
   return {target,ready};
 }
 
-export function spellWeaponControls(session: SpellRollSession, combat: CombatState) {
+export function spellWeaponControls(session: SpellRollSession, combat: CombatState, tabletop = false) {
   const weapon = session.weapon, rule = spellWeaponRule(session.cast.spellId);
   if (!weapon || !rule) return undefined;
   const inCastTurn = combat.classState.turn === session.cast.turn;
-  const pending = session.instances.some(row => row.attack && row.outcome !== 'miss' && !row.damage?.applied);
+  const pending = session.instances.some(row => row.attack && !weaponAttackResolved(row, tabletop));
   const unrolled = weapon.batch?.turn === combat.classState.turn &&
     session.instances.slice(weapon.batch.start).some(row => !row.attack);
   const canPlace = !!weapon.seconds && !weapon.position;

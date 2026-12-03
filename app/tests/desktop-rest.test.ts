@@ -103,7 +103,9 @@ try {
   const newDay = await send(id, await versioned(id, {type:'resolveClassAction', selection:{
     ability:'wizard-new-day', expectedDay:reviewed.classActions.wizardDay.day, newDayStarted:true,
   }}));
-  assert.equal((await rest(id)).arcane.available,true);
+  const nextDay = await rest(id);
+  assert.equal(nextDay.arcane.available,true);
+  assert.equal(nextDay.arcane.day,shortReady.arcane.day + 1);
   assert.equal(newDay.current_hp,saved.current_hp);
   assert.equal(newDay.spell_slots_used_json,saved.spell_slots_used_json);
 

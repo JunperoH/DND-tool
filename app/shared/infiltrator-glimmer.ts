@@ -21,7 +21,7 @@ export function rememberLauncherDamage(combat: CombatState, record: RollRecord) 
   const rolledLightning = record.rows.filter(row => row.damageType === 'lightning').reduce((sum, row) => sum + row.total, 0);
   if (rolledLightning <= 0) return;
   const state = combat.classState.artificer.arcaneArmor;
-  const retained = glimmerRecords(combat).filter(r => !r.closed || r.claim && (!r.claim.damageId || !r.claim.applied) && r.claim.outcome !== 'miss');
+  const retained = glimmerRecords(combat).filter(r => !r.closed || r.claim && !r.claim.damageId && r.claim.outcome !== 'miss');
   if (retained.length >= 40) throw new CharacterRuntimeError('Finish pending glimmer results before another Lightning Launcher hit');
   const archived = glimmerRecords(combat).filter(r => !retained.includes(r));
   state.glimmer = [glimmerRecordSchema.parse({ id: record.id, armorId: armor.armorId, target: snapshot.target, at: record.at,

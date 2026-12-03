@@ -5,3 +5,5 @@
 /assets/catalog.json
 /assets/*.png
 /assets/*.webp
+!/assets/charcoal-leather.webp
+!/assets/river-ruins.webp

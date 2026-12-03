@@ -714,13 +714,14 @@ void main() {
       commands.check('storm-save', {'id': 'storm', 'save': 'passed'});
       await open('passed');
       expect(find.text('目标承受 5 点伤害'), findsOneWidget);
-      await press(tester, '已经在目标卡落实');
-      await tester.tap(find.widgetWithText(FilledButton, '确认已落实'));
+      expect(find.text('已经在目标卡落实'), findsNothing);
+      await press(tester, '关闭这条记录');
+      await tester.tap(find.widgetWithText(FilledButton, '关闭记录'));
       await tester.pumpAndSettle();
       commands.check('cleric-battle-receipt', {
         'id': 'storm',
         'kind': 'storm',
-        'mode': 'applied',
+        'mode': 'dismiss',
       });
     },
   );

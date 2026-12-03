@@ -15,6 +15,8 @@ import { spellGlyphPlacementKind } from '../shared/spell-glyph-placement.js';
 import { desktopSpellSummon } from '../shared/spell-summons.js';
 import { recordedSpellSaveDamageRule, repeatedSpellSaveIssue, spellTargetEffectIssue } from '../shared/spell-save-state.js';
 import { availableSaveTriggers, spellSaveAbilities, spellSaveTriggerReceipt } from '../shared/spell-save-triggers.js';
+import { tableSaveTargetLimit } from '../shared/spell-save-repeat.js';
+import { spellSavingThrow } from '../shared/spell-save-rules.js';
 import { hasMissileAllocation, magicMissileDarts } from '../shared/surge-missiles.js';
 import { activeConditions, attackConditionMode, cannotAct } from '../shared/conditions.js';
 import { SORCERY_POINTS, sorceryBonusUsed } from '../shared/sorcerer-combat.js';
@@ -78,7 +80,7 @@ function spellAttackModes(character: CharacterRecord, combat: CombatState) {
   return projected;
 }
 
-export function desktopSpellSettlement(character: CharacterRecord, combat: CombatState, cast: SpellCastRecord) {
+export function desktopSpellSettlement(character: CharacterRecord, combat: CombatState, cast: SpellCastRecord, tabletop = false) {
   const rolls = combat.classState.spellRolls.find(session => session.cast.id === cast.id);
   const ranger = desktopSpellRanger(character, combat, rolls);
   const saves = combat.classState.spellSaves.find(session => session.cast.id === cast.id);
@@ -92,12 +94,33 @@ export function desktopSpellSettlement(character: CharacterRecord, combat: Comba
   const ownsCurrentTempHp = combat.tempHpSource?.kind === 'spell' && combat.tempHpSource.id === cast.id && character.temp_hp > 0;
   const points = availableMetamagicPoints(character);
   const canUseMetamagic = !cast.surgeCasting && !cannotAct(character, combat);
+  const seekingEligible = canUseMetamagic && !rolls?.seeking && knowsSeekingSpell(character);
   const empower = canUseMetamagic && (rolls?.empowered || points > 0) && knowsEmpoweredSpell(character)
     ? rolls?.empowered ? rolls.empowered.limit - rolls.empowered.used : Math.max(1, combatAbilityModifier(character, 'cha')) : 0;
   const turn = combat.classState.turn;
   const conditions = activeConditions(character, combat);
   const lateSaveProfile = !saves && combat.classState.spellSaves.length < 40 && rolls &&
     (!['ravenous-void', 'reality-break'].includes(cast.spellId) || isSpellAreaActive(rolls, combat)) ? spellRollTargetProfile(rolls, stages) : undefined;
+  const canAddTarget = saves && !saves.ward && !cast.twinTargets && !glyphSaveTarget(cast) && !cast.glyphRuneType &&
+    !saves.glyphEffectEnded && !['reality-break', nathairMischiefId].includes(cast.spellId) &&
+    (cast.spellId !== 'ravenous-void' || isSpellAreaActive(saves, combat)) &&
+    (!saves.symbolArea || saves.symbolArea.phase === 'active') && !saves.profile.selfOnly && saves.targets.length < 40;
+  const nextProfile = saves?.profile ?? lateSaveProfile;
+  const nextIndex = saves?.targets.length ?? 0;
+  const followupTargets = nextIndex < tableSaveTargetLimit(cast);
+  const nextTableSave = tabletop && nextProfile &&
+    (saves ? canAddTarget && followupTargets : !cast.symbol && !cast.glyphRelease && !cast.glyphRuneType) ? (() => {
+    const draft = {
+      ...saves, cast, profile: nextProfile,
+      targets: [...(saves?.targets ?? []), {name: '', metamagic: null, savesMade: 0, saves: []}],
+    };
+    return {
+      index: nextIndex,
+      profile: {...nextProfile, abilities: cast.symbol ? nextProfile.abilities : spellSaveAbilities(cast.spellId, nextProfile.abilities)},
+      triggers: availableSaveTriggers(draft, nextIndex),
+      symbolEvents: saves?.symbolArea?.phase === 'active' ? Object.entries(symbolEvents) : undefined,
+    };
+  })() : undefined;
   const resources = parseCombatJson<Record<string, {used: number; max: number}>>(character.feature_resources_json, {});
   const sorceryPool = resources[SORCERY_POINTS];
   const presetEmpower = canUseMetamagic && ownsEmpoweredHealing(character) && !!sorceryPool && sorceryPool.used < sorceryPool.max && combat.classState.sorcerer.healingUsedTurn !== turn;
@@ -132,20 +155,25 @@ export function desktopSpellSettlement(character: CharacterRecord, combat: Comba
       ...affinitySource, canResist: !!sorceryPool && sorceryPool.used < sorceryPool.max,
     } : undefined;
   const glyph = combat.classState.spellGlyphs.find(record => record.cast.id === cast.id);
+  const storedAreaSpell = glyph?.savedSpell?.targeting === 'area' &&
+    character.spells.find(spell => spell.spell_id === glyph.savedSpell?.spellId);
+  const storedAreaSave = storedAreaSpell && storedAreaSpell.dc_json !== undefined
+    ? !!spellSavingThrow(storedAreaSpell) : undefined;
   const glyphAttackTarget = glyphCreature(cast);
   return {
     ...cast, cost: spellCastCost(cast, true), costEn: spellCastCost(cast, false), rolls, missileCount,
-    glyph: glyph && {...glyph, placementKind: spellGlyphPlacementKind(glyph.savedSpell?.spellId)},
+    glyph: glyph && {...glyph, placementKind: spellGlyphPlacementKind(glyph.savedSpell?.spellId), storedAreaSave},
     summon: desktopSpellSummon(character, combat, cast.id),
     ward: saves?.ward && {...saves.ward, dc: saves.profile.dc},
-    faithfulHound: faithfulHoundControls(character,combat,cast.id),
-    weapon: rolls && spellWeaponControls(rolls, combat),
-    weaponAttacks: rolls?.weapon && rolls.instances.map((_, index) => spellWeaponAttackStatus(rolls, combat, index)),
+    faithfulHound: faithfulHoundControls(character, combat, cast.id, tabletop),
+    weapon: rolls && spellWeaponControls(rolls, combat, tabletop),
+    weaponAttacks: rolls?.weapon && rolls.instances.map((_, index) => spellWeaponAttackStatus(rolls, combat, index, tabletop)),
     glyphAttackTarget,
     canTempestuousAfterCast: !cast.tempestuous && tempestuousWindow?.castId === cast.id && tempestuousWindow.turn === turn &&
       !tempestuousIssue(character, combat, cast.baseLevel, cast.effective.castingTime),
     affinity,
     lateSaveProfile,
+    nextTableSave,
     presetHealingEmpower: presetEmpower ? rolls?.instances.map(({damage}) => !!damage?.healing?.length && !!damage.healingId &&
       !damage.healingApplied && !damage.healingEmpowered && !!damage.healingWindow?.open && damage.healingWindow.turn === turn) : undefined,
     confusionMovement: confusion && selfConfusionActive(combat, cast.id) && combat.classState.ownTurn ? {
@@ -166,7 +194,8 @@ export function desktopSpellSettlement(character: CharacterRecord, combat: Comba
     confusionManualBoundary: confusion && selfConfusionActive(combat, cast.id) ? manualConfusionTurnBoundary(combat) : undefined,
     canResumeDamage: !rolls && !cast.rollsOpened && (!cast.symbol || cast.symbol.effect === 'death') && !!knownSpell && hasSpellRollProfile(knownSpell),
     symbolEffect: cast.symbol && symbolEffects[cast.symbol.effect],
-    canSeek: canUseMetamagic && !rolls?.seeking && points >= 2 && knowsSeekingSpell(character),
+    canSeek: seekingEligible && points >= 2,
+    seekingNeedsPoints: seekingEligible && points < 2,
     destructiveWrathUses: !cannotAct(character, combat) && hasCombatFeature(character, 'cleric', 2, DOMAIN_FEATURES['destructive-wrath']) ? channelLeft(character) : 0,
     attackAdjustments: rolls?.instances.map(({ attack }) => attack ? domains.war.filter(row => row.sourceId === attack.id).length * 10 : 0),
     guidedStrikeReceipts: rolls?.profile.kind === 'attack'
@@ -183,7 +212,7 @@ export function desktopSpellSettlement(character: CharacterRecord, combat: Comba
       glimmerTargets: glimmerRecords(combat).filter(row => row.active && !row.claim).map(row => row.target),
       markedTargets: desktopAttackTargets(combat),
       cannotAct: cannotAct(character, combat), minimum: tranceMinimum(character, combat),
-      balanceAvailable, balanceModes: balanceAvailable ? spellAttackModes(character, combat) : undefined,
+      balanceAvailable, balanceModes: cast.glyphRelease ? undefined : spellAttackModes(character, combat),
       favoredRemaining,
     } : undefined,
     ranger: ranger?.instances,
@@ -233,11 +262,7 @@ export function desktopSpellSettlement(character: CharacterRecord, combat: Comba
     }),
     saves: saves && !saves.ward ? {
       ...saves, profile: {...saves.profile, abilities: cast.symbol ? saves.profile.abilities : spellSaveAbilities(cast.spellId, saves.profile.abilities)},
-      nathair,
-    canAddTarget: !cast.twinTargets && !glyphSaveTarget(cast) && !cast.glyphRuneType && !saves.glyphEffectEnded &&
-      !['reality-break', nathairMischiefId].includes(cast.spellId) &&
-      (cast.spellId !== 'ravenous-void' || isSpellAreaActive(saves, combat)) &&
-      (!saves.symbolArea || saves.symbolArea.phase === 'active') && !saves.profile.selfOnly && saves.targets.length < 40,
+      nathair, canAddTarget,
       canClose: nathair?.canClose !== false && !keepRealityBreakOpen(saves, combat) && !selfConfusionActive(combat, cast.id) && !combat.classState.sorcerer.surge?.areas?.some(area =>
         area.cast.id === cast.id && area.cast.spellId === 'grease' &&
         typeof area.selfTargetIndex === 'number' && area.seconds > 0 && !area.ending) &&

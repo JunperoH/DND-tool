@@ -22,7 +22,7 @@ export const alliedHealingSelections=[
 ] as const;
 const schema=z.discriminatedUnion('ability',alliedHealingSelections);
 export const isAlliedHealing=(s:{ability:string}):s is z.input<typeof schema>=>alliedHealingSelections.some(v=>v.shape.ability.value===s.ability);
-export function resolveAlliedHealing(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:z.input<typeof schema>,id:string,die:(sides:number)=>number){
+export function resolveAlliedHealing(c:CharacterRecord,current:CharacterRuntimeState,combat:CombatState,input:z.input<typeof schema>,id:string,die:(sides:number)=>number,tabletop=false){
  const s=schema.parse(input),state=combat.classState.sorcerer;
  if(s.ability==='apply-allied-healing'){
   const saved=state.alliedHealing.find(r=>r.id===s.id);if(!saved||saved.applied)throw new CharacterRuntimeError('Choose an unresolved allied healing receipt');
@@ -36,10 +36,10 @@ export function resolveAlliedHealing(c:CharacterRecord,current:CharacterRuntimeS
  if(['aura-of-vitality','healing-spirit'].includes(s.spellId)&&s.bonus!==0)throw new CharacterRuntimeError('This healing spell does not add an ability modifier');
  if(new Set(s.selected).size!==s.selected.length||s.selected.some(n=>n>=count))throw new CharacterRuntimeError('Choose each healing die once');
  const replacements=s.rolls??s.selected.map(()=>die(rule.sides));if(replacements.length!==s.selected.length||replacements.some(n=>!Number.isInteger(n)||n<1||n>rule.sides))throw new CharacterRuntimeError('Enter one replacement per selected healing die');
- const retained=state.alliedHealing.filter(r=>!r.applied);if(retained.length>=40)throw new CharacterRuntimeError('Confirm earlier allied healing on target sheets first');
+ const retained=tabletop?[]:state.alliedHealing.filter(r=>!r.applied);if(retained.length>=40)throw new CharacterRuntimeError('Confirm earlier allied healing on target sheets first');
  const runtime=applyCharacterRuntimeAction(current,{type:'useFeatureResource',resourceId:SORCERY_POINTS,amount:1}),values=[...s.original];s.selected.forEach((index,i)=>{values[index]=replacements[i];});
- const result={id,sourceRollId:s.sourceRollId,turn:combat.classState.turn,caster:s.caster,spellId:s.spellId,name:rule.name,nameEn:rule.nameEn,level:s.level,targets:s.targets,withinFiveFeet:true as const,sides:rule.sides,bonus:s.bonus,original:s.original,values,selected:s.selected,total:Math.max(0,values.reduce((a,b)=>a+b,s.bonus)),applied:false};
- state.alliedHealing=[result,...retained,...state.alliedHealing.filter(r=>r.applied)].slice(0,40);state.healingUsedTurn=combat.classState.turn;
+ const result={id,sourceRollId:s.sourceRollId,turn:combat.classState.turn,caster:s.caster,spellId:s.spellId,name:rule.name,nameEn:rule.nameEn,level:s.level,targets:s.targets,withinFiveFeet:true as const,sides:rule.sides,bonus:s.bonus,original:s.original,values,selected:s.selected,total:Math.max(0,values.reduce((a,b)=>a+b,s.bonus)),applied:tabletop};
+ state.alliedHealing=[result,...retained,...state.alliedHealing.filter(r=>tabletop||r.applied)].slice(0,40);state.healingUsedTurn=combat.classState.turn;
  const history:RollRecord={id,at:new Date().toISOString(),sourceActionId:`spell:${s.spellId}`,name:`${s.caster} · ${rule.name} · 强效治疗`,nameEn:`${s.caster} · ${rule.nameEn} · Empowered Healing`,target:s.targets.join(', ').slice(0,100),kind:'damage',purpose:'healing',mode:'normal',critical:false,manual:true,formula:`${count}d${rule.sides}+${s.bonus}`,total:result.total,rows:[{name:rule.name,nameEn:rule.nameEn,damageType:'healing',dice:values,bonus:s.bonus,total:result.total}]};
  const original={...structuredClone(history),id:crypto.randomUUID(),name:`${s.caster} · ${rule.name} · 原始治疗骰`,nameEn:`${s.caster} · ${rule.nameEn} · Original healing dice`,total:Math.max(0,s.original.reduce((a,b)=>a+b,s.bonus)),rows:[{...history.rows[0],dice:s.original,total:Math.max(0,s.original.reduce((a,b)=>a+b,s.bonus))}]};history.adjustmentOf=original.id;
  combat.history=[history,original,...combat.history].slice(0,20);

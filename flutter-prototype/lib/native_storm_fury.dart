@@ -29,7 +29,7 @@ class _NativeStormFuryState extends State<NativeStormFury> {
     final log = records(jsonMap(combat['sorcerer'])['stormFury']);
     final record =
         log.where((row) => row['id'] == selected).firstOrNull ??
-        log.where((row) => row['applied'] != true).firstOrNull ??
+        log.where((row) => row['save'] == null).firstOrNull ??
         log.firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,7 +59,7 @@ class _NativeStormFuryState extends State<NativeStormFury> {
             '${record['attacker']} · ${record['damage']} 点闪电 · 力量豁免 DC ${record['dc']}',
             color: arcane,
           ),
-          if (record['save'] == null && record['applied'] != true)
+          if (record['save'] == null)
             actionButton(
               '掷攻击者的力量豁免',
               widget.busy ? null : () => _save(context, record),
@@ -70,27 +70,6 @@ class _NativeStormFuryState extends State<NativeStormFury> {
             note(
               'd20 [${jsonList(save['dice']).join(', ')}] ${signed(integer(save['bonus']))} = ${save['total']} · ${save['passed'] == true ? '成功，未推离' : '失败，推离 ${save['feet']} 尺'}',
             ),
-            if (record['applied'] == true)
-              note('伤害与推离已应用。', color: success)
-            else
-              actionButton(
-                '应用伤害与推离',
-                widget.busy
-                    ? null
-                    : () async {
-                        if (await confirm(
-                              context,
-                              '暴风狂怒回执',
-                              '确认已在场景和目标卡应用本次闪电伤害及对应位移。',
-                              action: '登记',
-                            ) &&
-                            context.mounted)
-                          await widget.command('storm-fury-applied', {
-                            'id': record['id'],
-                            'appliedToTarget': true,
-                          });
-                      },
-              ),
           ],
         ],
       ],

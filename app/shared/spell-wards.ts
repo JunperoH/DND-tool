@@ -28,7 +28,7 @@ export const spellWardSelections = [
   z.object({ability: z.literal('spell-ward-trigger'), ...reference, event: triggerEvent, ...roll}),
   z.object({ability: z.literal('spell-ward-apply'), ...reference, saveId: z.string().uuid(), resistant: z.boolean().default(false),
     vulnerable: z.boolean().default(false), immune: z.boolean().default(false), otherReduction: z.number().int().min(0).max(100).default(0),
-    appliedOnTarget: z.literal(true)}),
+    appliedOnTarget: z.literal(true).optional()}),
   z.object({ability: z.literal('spell-ward-check'), ...reference, actor: name, ...roll,
     check: z.discriminatedUnion('kind', [
       z.object({kind: z.literal('investigation'), inspectedCircle: z.literal(true)}),

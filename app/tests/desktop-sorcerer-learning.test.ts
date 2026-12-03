@@ -6,7 +6,7 @@ import express from 'express';
 import type { desktopCombatView } from '../server/desktop-routes.js';
 import type { desktopWizardOptions } from '../server/desktop-wizard.js';
 import type { CharacterRecord, CharacterSaveDocument } from '../shared/character-document.js';
-import type { WizardSnapshot } from '../src/stores/character-creation.js';
+import type { WizardSnapshot } from '../src/lib/wizard-snapshot.js';
 import { CLOCKWORK_MAGIC } from '../shared/clockwork-spells.js';
 import { PSIONIC_SPELLS } from '../shared/psionic-spells.js';
 import { FAVORED_BY_GODS } from '../shared/sorcerer-favored.js';

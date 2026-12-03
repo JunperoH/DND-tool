@@ -29,7 +29,7 @@ void main() {
     () => expect(spells.length, 504),
   );
   testWidgets(
-    'English attack and save damage controls emit the original commands',
+    'English attack commands and the damage summary leave target tracking at the table',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 1800);
       tester.view.devicePixelRatio = 1;
@@ -96,21 +96,9 @@ void main() {
 
       final arms = await showCast('arms-of-hadar', 'save-damage', 0);
       expect(find.text('Arms of Hadar'), findsOneWidget);
-      final roll = jsonMap(
-        records(jsonMap(arms['rolls'])['instances']).first['damage'],
-      );
-      final target = find.byKey(const ValueKey('save-target-0'));
-      await click('Record damage for this save', target);
-      await click('Save target damage', target);
-      expect(dialog, findsNothing);
-      expect(commands.single.$1, 'spell-save-damage');
-      expect(
-        commands.single.$2,
-        containsPair('sourceRoll', {
-          'id': roll['id'],
-          'revision': roll['revision'],
-        }),
-      );
+      expect(find.text('Record damage for this save'), findsNothing);
+      expect(find.text('Mark applied on target sheet'), findsNothing);
+      expect(commands, isEmpty);
     },
   );
   testWidgets(
@@ -324,11 +312,13 @@ Future<void> _check(
     case 'glyph-trigger':
       expect(find.text('等待触发'), findsOneWidget, reason: why);
       await tap(getButton('触发刻纹'));
-      await enter(field('触发生物名称（选填）'), 'Intruder');
+      expect(field('触发生物名称（选填）'), findsNothing);
+      expect(find.text('添加受影响生物'), findsNothing);
+      await enter(field('受影响生物数量'), '2');
       await tap(getButton('触发刻纹', dialog));
       emitted('spell-glyph-trigger', {
-        'target': 'Intruder',
-        'affected': ['Intruder'],
+        'target': '触发生物',
+        'affected': ['桌上目标 1', '桌上目标 2'],
         'triggerOccurred': true,
       });
     case 'glyph-open':
@@ -423,22 +413,8 @@ Future<void> _check(
       await tap(getButton('掷穿刺伤害 · 8d8'));
       emitted('spell-faithful-hound-damage', {'attackId': bite['id']});
     case 'faithful-hound-apply':
-      final bite = jsonMap(jsonMap(cast['faithfulHound'])['lastBite']);
-      await tap(getButton('登记实际穿刺伤害'));
-      await tap(find.text('抗性'));
-      await enter(field('抗性前额外减伤'), '3');
-      expect(find.text('实际穿刺伤害 · 10'), findsOneWidget);
-      await tap(find.text('已在目标卡落实实际伤害'));
-      await tap(getButton('确认落实伤害', dialog));
-      emitted('spell-faithful-hound-applied', {
-        'attackId': bite['id'],
-        'damageId': jsonMap(bite['damage'])['id'],
-        'appliedOnTarget': true,
-        'resistant': true,
-        'vulnerable': false,
-        'immune': false,
-        'reduction': 3,
-      });
+      expect(find.textContaining(' = 24'), findsWidgets);
+      expect(getButton('登记实际穿刺伤害'), findsNothing);
     case 'faithful-hound-outcome':
       final bite = jsonMap(jsonMap(cast['faithfulHound'])['lastBite']);
       expect(getButton('掷穿刺伤害 · 4d8'), findsNothing);
@@ -736,13 +712,13 @@ Future<void> _check(
         'mode': 'normal',
         'check': {'kind': 'arcana', 'canReach': true, 'spentAction': true},
       });
-    case 'ward-apply-guardian':
     case 'ward-apply-cordon':
-      final cordon = phase == 'ward-apply-cordon';
+      expect(find.textContaining('伤害 5'), findsOneWidget);
+      expect(getButton('登记实际伤害'), findsNothing);
+    case 'ward-apply-guardian':
       final pending = jsonMap(jsonMap(cast['ward'])['pending']);
       await tap(getButton('登记实际伤害'));
       await tap(find.text('抗性'));
-      await tap(find.text(cordon ? '已在目标卡落实 · 2' : '已在目标卡落实 · 5'));
       await tap(getButton('登记实际伤害', dialog));
       emitted('spell-ward-apply', {
         'saveId': pending['saveId'],
@@ -750,7 +726,6 @@ Future<void> _check(
         'vulnerable': false,
         'immune': false,
         'otherReduction': 0,
-        'appliedOnTarget': true,
       });
     case 'symbol-activate':
       expect(find.text('等待触发'), findsOneWidget, reason: why);
@@ -782,14 +757,9 @@ Future<void> _check(
         findsOneWidget,
         reason: why,
       );
-      await tap(getButton('记录对应伤害', saveRow));
+      expect(getButton('记录对应伤害', saveRow), findsNothing, reason: why);
       expect(getButton('保存目标伤害', saveRow), findsNothing, reason: why);
-      expect(getButton('添加伤害类型', saveRow), findsNothing, reason: why);
-      expect(
-        tester.widget<OutlinedButton>(getButton('效果已应用', saveRow)).onPressed,
-        isNull,
-        reason: why,
-      );
+      expect(getButton('效果已应用', saveRow), findsNothing, reason: why);
       expect(commands, isEmpty);
     case 'receipt':
       expect(find.text('该法术的施放结果已记录。'), findsOneWidget, reason: why);
@@ -915,7 +885,6 @@ Future<void> _check(
       expect(commands, isEmpty);
     case 'healing':
       if (records(jsonMap(cast['healing'])['targets']).isEmpty) {
-        final maximum = integer(jsonMap(cast['healing'])['maxTargets']);
         await enter(field('治疗目标名称（选填）', inline: true), 'Ally');
         await tap(getButton('确认治疗目标'));
         emitted('choose-healing-targets', {
@@ -941,14 +910,9 @@ Future<void> _check(
     case 'missile-apply':
       final receipt = jsonMap(jsonMap(cast['rolls'])['surgeMissiles']);
       final first = records(receipt['targets']).first;
-      await tap(getButton('结算目标伤害').first);
-      await tap(getButton('应用伤害', dialog));
-      emitted('surge-missile-applied', {
-        'index': 0,
-        'finalDamage': first['base'],
-        'damageId': receipt['id'],
-        'targetRulesConfirmed': true,
-      });
+      expect(find.text('减免前 ${first['base']} 力场伤害'), findsWidgets, reason: why);
+      expect(getButton('结算目标伤害'), findsNothing, reason: why);
+      expect(commands, isEmpty);
     case 'temp-hp':
       final record = jsonMap(cast['temporaryHp']);
       expect(find.text('临时生命效果'), findsOneWidget, reason: why);
@@ -1011,50 +975,18 @@ Future<void> _check(
         'index': index,
         if (entry['type'] != null) 'damageType': entry['type'],
       });
-    case 'save-damage':
-      final target = records(jsonMap(cast['saves'])['targets'])[index];
-      final sources = jsonList(records(target['saves']).last['damageSources']);
-      final roll = records(jsonMap(cast['rolls'])['instances'])
-          .map((instance) => jsonMap(instance['damage']))
-          .firstWhere((roll) => sources.contains(roll['id']));
-      await tap(getButton('记录对应伤害', saveRow));
-      if (getButton('保存目标伤害', saveRow).evaluate().isEmpty) {
-        await tap(
-          within(
-            saveRow,
-            find.widgetWithText(DropdownButtonFormField<String>, '伤害来源'),
-          ),
-        );
-        await tap(find.textContaining(' · ${roll['total']}').last);
-      }
-      await tap(getButton('保存目标伤害', saveRow));
-      emitted('spell-save-damage', {
-        'index': index,
-        'mode': 'base',
-        'sourceRoll': {'id': roll['id'], 'revision': roll['revision']},
-      });
     case 'save-prevented':
-      final target = records(jsonMap(cast['saves'])['targets'])[index];
-      final save = records(target['saves']).last;
       expect(find.text('本次豁免成功，目标免受伤害。'), findsOneWidget, reason: why);
-      expect(find.text('请先掷出与这次豁免对应的伤害。'), findsNothing, reason: why);
-      await tap(getButton('效果已应用', saveRow));
-      emitted('spell-save-applied', {'index': index, 'saveId': save['id']});
-    case 'damage-apply':
-      final damage = jsonMap(
-        records(jsonMap(cast['rolls'])['instances'])[index]['damage'],
-      );
-      await tap(getButton('已应用伤害', damageRow));
-      emitted('spell-roll-applied', {
-        'index': index,
-        'damageId': damage['id'],
-        'expectedDamageRevision': damage['revision'],
-      });
+      expect(getButton('效果已应用', saveRow), findsNothing, reason: why);
+      expect(commands, isEmpty);
+    case 'save-damage':
     case 'save-apply':
-      final target = records(jsonMap(cast['saves'])['targets'])[index];
-      final save = records(target['saves']).last;
-      await tap(getButton('效果已应用', saveRow));
-      emitted('spell-save-applied', {'index': index, 'saveId': save['id']});
+      expect(getButton('记录对应伤害', saveRow), findsNothing, reason: why);
+      expect(getButton('效果已应用', saveRow), findsNothing, reason: why);
+      expect(commands, isEmpty);
+    case 'damage-apply':
+      expect(getButton('已应用伤害', damageRow), findsNothing, reason: why);
+      expect(commands, isEmpty);
     case 'next':
       await tap(getButton('下一次触发'));
       emitted('spell-manual-next');

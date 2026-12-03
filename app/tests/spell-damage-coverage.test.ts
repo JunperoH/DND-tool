@@ -56,8 +56,8 @@ function fixture(classes: Array<{ class_id: string; level: number }>, features: 
   return {
     get character() { return character; }, get runtime() { return runtime; }, get combat() { return readCombatState(character.combat_state_json); },
     setHp(hp: number) { runtime.currentHp = hp; character.current_hp = hp; },
-    resolve(selection: ClassCombatSelection, die: (sides: number) => number = () => 2) {
-      const command = classCombatCommandSchema.parse({ type: 'resolveClassAction', selection, expectedRevision: character.revision, requestId: crypto.randomUUID() });
+    resolve(selection: ClassCombatSelection, die: (sides: number) => number = () => 2, tabletopResults?: true) {
+      const command = classCombatCommandSchema.parse({ type: 'resolveClassAction', selection, tabletopResults, expectedRevision: character.revision, requestId: crypto.randomUUID() });
       const before = JSON.stringify({ character, runtime });
       let result;
       try { result = resolveClassCombat(character, runtime, command, die, rules); }
@@ -83,6 +83,51 @@ const cast = (f: ReturnType<typeof c>, spellId: string, level: number, extra = {
   return f.resolve({ ability: 'cast-spell', spellId, ...(level ? { pool: 'regular' as const, slotLevel: level } : {}), ...extra });
 };
 const damage = (f: ReturnType<typeof c>, rolls: number[][], index = 0) => f.resolve({ ability: 'spell-roll-damage', castId: session(f).cast.id, index, rolls });
+
+{
+  const f = c();
+  cast(f, 'arms-of-hadar', 1);
+  const receipt = session(f).cast;
+  const view = () => desktopSpellSettlement(f.character, f.combat, receipt, true);
+  const preview = view().nextTableSave!;
+  assert.equal(preview.index, 0);
+  assert.equal(preview.profile.dc, session(f).profile.savingThrow!.dc);
+  const save = { ability: 'spell-target-save', castId: receipt.id, index: preview.index, number: 1,
+    tableTarget: '桌上目标', saveAbility: 'str', result: 'failed' } as const;
+  assert.throws(() => f.resolve({...save, saveAbility: 'dex'}, undefined, true), /saving throw required by this spell/);
+  assert.equal(f.combat.classState.spellSaves.length, 0);
+  f.resolve(save, undefined, true);
+  const saved = view().saves!.targets[0].saves[0];
+  assert.equal(saved.result, 'failed');
+  assert.equal(saved.applied, true);
+  assert.equal(view().nextTableSave, undefined);
+  assert.throws(() => f.resolve(save, undefined, true), /Refresh the current saving throw/);
+  damage(f, [[3,4]]);
+  assert.equal(session(f).instances[0].damage!.total, 7);
+  assert.equal(f.runtime.spellSlotsUsed[0], 1);
+  assert.equal(f.runtime.currentHp, 100);
+}
+
+{
+  const defaultTarget = {targets: {targets: [{name: '桌上目标', metamagic: false}], eligibleTargets: true}};
+  const base = c('wizard', 5, ['hold-person']);
+  cast(base, 'hold-person', 2, defaultTarget);
+  assert.equal(desktopSpellSettlement(base.character, base.combat, base.combat.classState.spellCasts[0], true).nextTableSave, undefined);
+
+  const f = c('wizard', 5, ['hold-person']);
+  cast(f, 'hold-person', 3, defaultTarget);
+  const receipt = f.combat.classState.spellCasts[0];
+  const view = () => desktopSpellSettlement(f.character, f.combat, receipt, true);
+  assert.equal(view().nextTableSave?.index, 1);
+  f.resolve({ability: 'spell-target-save', castId: receipt.id, index: 1, number: 1,
+    tableTarget: '桌上目标 1', saveAbility: 'wis', result: 'failed'}, undefined, true);
+  const [first, second] = view().saves!.targets;
+  assert.equal(first.saves.length, 0);
+  assert.equal(second.saves[0].result, 'failed');
+  assert.equal(second.saves[0].applied, true);
+  assert.equal(view().nextTableSave, undefined);
+  assert.equal(f.runtime.spellSlotsUsed[2], 1);
+}
 
 {
   const spellId = 'ravenous-void';
@@ -538,6 +583,29 @@ const recordNative = (entry: typeof nativeCases[number]) => nativeCases.push(str
   snapshot('target-save-finished');
   assert.throws(() => f.resolve({...start, number: 11}), /Finish the previous Reality Break/);
   assert.equal(f.runtime.spellSlotsUsed[7], 1);
+
+  const tabletop = caster();
+  cast(tabletop, spellId, 8, {castingClass: 'wizard', targets});
+  const tabletopCast = session(tabletop).cast.id;
+  const tabletopTarget = () => tabletop.combat.classState.spellSaves[0].targets[0];
+  const rollTabletop = (action: ClassCombatSelection, face = 3) => tabletop.resolve(action, () => face, true);
+  const tabletopSave = (number: number, trigger: string, saveAbility: 'wis' | 'dex', result: 'failed' | 'passed'): ClassCombatSelection =>
+    ({ability:'spell-target-save', castId:tabletopCast, index:0, number, trigger, saveAbility, result, triggerConfirmed:true});
+
+  rollTabletop(tabletopSave(1, 'break-initial', 'wis', 'failed'));
+  assert.equal(tabletopTarget().saves[0].applied, true);
+  rollTabletop({...start, castId:tabletopCast, number:1});
+  rollTabletop(tabletopSave(2, 'break-rift', 'dex', 'passed'));
+  assert.equal(tabletopTarget().saves[1].applied, false, 'a rift save remains pending until its phase is rolled');
+  rollTabletop({ability:'spell-stage-damage', castId:tabletopCast, index:0, stageId:'break-1-1', target:'Target', damageTriggered:true});
+  assert.equal(tabletopTarget().saves[1].applied, true);
+  assert.equal(tabletopTarget().realityBreak?.damageApplied, true);
+  const rift = session(tabletop).instances[0].damage!;
+  assert.equal(rift.total, 24);
+  assert.equal(rift.applied, false, 'reporting a roll does not lock it for Metamagic');
+  rollTabletop(tabletopSave(3, 'break-repeat', 'wis', 'passed'));
+  assert.equal(tabletop.combat.concentrationCastId, null);
+  assert.equal(tabletop.runtime.currentHp, 100);
   assert.ok(combatStateSchema.safeParse(f.combat).success);
 
   const success = caster();
@@ -611,6 +679,8 @@ const recordNative = (entry: typeof nativeCases[number]) => nativeCases.push(str
   assert.equal(native().canResumeDamage, false);
   assert.equal(f.combat.classState.spellRolls.length, 0);
   assert.equal(f.combat.classState.spellSaves.length, 0);
+  f.character.spells.find(row => row.spell_id === 'fireball')!.dc_json = rules.spell('fireball')!.dc_json;
+  assert.equal(native().glyph?.storedAreaSave, true);
   if (fixturePath) recordNative({spellId, phase: 'glyph-trigger', cast: native()});
   const paid = [...f.runtime.spellSlotsUsed], originalDC = ward().savedSpell!.caster.dc;
   f.character.custom_ability_scores_json = '{"int":6}';
@@ -1435,6 +1505,7 @@ for (const effect of Object.keys(symbolEffects) as (keyof typeof symbolEffects)[
   assert.equal(state().lastBite?.damage?.dice.length,8);
   assert.throws(() => f.resolve(requestDamage(state())),/already rolled/);
   snapshot('faithful-hound-apply');
+  assert.equal(desktopSpellSettlement(f.character, f.combat, state().cast, true).faithfulHound?.pending, false);
   const criticalBite = state().lastBite!;
   f.resolve({ability:'spell-faithful-hound-applied',castId,attackId:criticalBite.id,damageId:criticalBite.damage!.id,
     resistant:true,reduction:3,appliedOnTarget:true});
@@ -1456,11 +1527,9 @@ for (const effect of Object.keys(symbolEffects) as (keyof typeof symbolEffects)[
   assert.throws(() => f.resolve({ability:'spell-faithful-hound-close',castId}),/settle its pending bite/);
   f.resolve(requestDamage(state()), () => 7);
   assert.deepEqual(state().lastBite?.damage?.dice,[7,7,7,7]);
-  f.resolve({ability:'spell-faithful-hound-applied',castId,attackId,damageId:state().lastBite!.damage!.id,
-    immune:true,appliedOnTarget:true});
-  assert.equal(state().lastBite?.damage?.applied?.total,0);
+  assert.equal(desktopSpellSettlement(f.character, f.combat, state().cast, true).faithfulHound?.canClose, true);
   assert.equal(f.runtime.spellSlotsUsed[3],1);
-  f.resolve({ability:'spell-faithful-hound-close',castId});
+  f.resolve({ability:'spell-faithful-hound-close',castId}, undefined, true);
   assert.deepEqual(f.combat.classState.spellFaithfulHounds,[]);
 
   nextOwnTurn();
@@ -1604,6 +1673,52 @@ for (const [source, spellId, level, dice, sides, bonus, limit] of [
   assert.throws(() => f.resolve({ability:'close-spell-rolls',castId,resolvedOrCancelled:true}), /settle any pending attacks/);
   f.resolve({ability:'spell-roll-applied',castId,index,damageId:result.id,expectedDamageRevision:result.revision});
   f.resolve({ability:'close-spell-rolls',castId,resolvedOrCancelled:true});
+  assert.equal(f.combat.classState.spellRolls.some(row => row.cast.id === castId),false);
+}
+
+{
+  const spellId = 'blade-of-disaster', option = 'metamagic-empowered-spell';
+  const f = fixture([{class_id:'wizard',level:17},{class_id:'sorcerer',level:3}], ['font-of-magic','metamagic-1',option], {
+    _spells: [{spell_id:spellId,spellcasting_source:'wizard',is_prepared:1}],
+    _rule_choices: [{choice_id:'choice--core--metamagic--3',owner_type:'class_feature',owner_id:'metamagic-1',class_id:'sorcerer',option_type:'class_feature',option_id:option,level:3}],
+  });
+  f.character.combat_state_json = JSON.stringify({...f.combat,turnMode:'tracked'});
+  cast(f,spellId,9,{castingClass:'wizard'});
+  const {cast:receipt} = session(f), castId = receipt.id;
+  const project = (tabletop = true) => desktopSpellSettlement(f.character,f.combat,receipt,tabletop);
+  const resolve = (selection: ClassCombatSelection, result = 2) => f.resolve(selection, () => result, true);
+  const target = {name:'Target',kind:'creature',withinFiveFeet:true} as const;
+  const secondTarget = {...target,name:'Other'};
+  const attack = {ability:'spell-roll-attack',castId,index:0,target:target.name} as const;
+  const nextAttack = {...attack,index:1,target:secondTarget.name};
+  const close = {ability:'close-spell-rolls',castId,resolvedOrCancelled:true} as const;
+
+  resolve({ability:'spell-weapon-place',castId,position:{location:'East stair',eligible:true}});
+  resolve({ability:'spell-weapon-initial',castId,targets:[target,secondTarget]});
+  resolve(attack,18);
+  assert.equal(project().weaponAttacks?.[1]?.ready,false);
+  assert.throws(() => resolve(nextAttack), /next confirmed weapon target/);
+  resolve({ability:'spell-roll-damage',castId,index:0});
+  assert.equal(project().weaponAttacks?.[1]?.ready,true);
+  assert.equal(project(false).weaponAttacks?.[1]?.ready,false);
+  resolve(nextAttack,1);
+  const first = session(f).instances[0].damage!;
+  assert.equal(first.applied,false);
+  assert.equal(first.locked,false);
+  resolve({ability:'spell-empower',castId,index:0,damageId:first.id,expectedDamageRevision:first.revision,dice:[{part:0,die:0}]},5);
+  assert.equal(session(f).instances[0].damage?.total,first.total + 3);
+
+  resolve({ability:'next-turn'});
+  resolve({ability:'start-own-turn'});
+  assert.equal(project().weapon?.canRepeat,true);
+  resolve({ability:'spell-weapon-bonus',castId,targets:[target]});
+  resolve({...attack,index:2},18);
+  resolve({ability:'spell-weapon-end',castId,confirmed:true});
+  assert.equal(project().weapon?.canClose,false);
+  assert.throws(() => resolve(close), /settle any pending attacks/);
+  resolve({ability:'spell-roll-damage',castId,index:2});
+  assert.equal(project().weapon?.canClose,true);
+  resolve(close);
   assert.equal(f.combat.classState.spellRolls.some(row => row.cast.id === castId),false);
 }
 

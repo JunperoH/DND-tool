@@ -1,6 +1,6 @@
 import { applyFeatBonuses, applyLevelChoiceBonuses, applyRacialBonuses } from '../engine/ability-scores.js'
 import { ABILITY_KEYS, parseJson, type AbilityKey, type AbilityScores, type LevelChoice } from '../engine/types.js'
-import { api, type CharacterRecord, type FeatSummary, type RaceSummary } from './api.js'
+import type { CharacterRecord, FeatSummary, RaceSummary } from './api.js'
 import { restoreCharacterDocument } from './character-document.js'
 import { featAbilityIncreases } from './feat-prerequisites.js'
 import { getDefaultRacialBonuses } from './racial.js'
@@ -25,12 +25,7 @@ interface AbilityHistoryRules {
   feat(id: string): Promise<FeatSummary | null>
 }
 
-const webHistoryRules: AbilityHistoryRules = {
-  race: (id) => api.getRace(id, { allSources: true }),
-  feat: (id) => api.getFeat(id, { allSources: true }),
-}
-
-export async function loadAbilityScoreHistory(character: CharacterRecord, build: ReturnType<typeof readAbilityScoreHistory>, rules = webHistoryRules) {
+export async function loadAbilityScoreHistory(character: CharacterRecord, build: ReturnType<typeof readAbilityScoreHistory>, rules: AbilityHistoryRules) {
   const { draft, initial } = build
   const choices: LevelChoice[] = character.levelChoices.map(row => ({
     classId: row.class_id,

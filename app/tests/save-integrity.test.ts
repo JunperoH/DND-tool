@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import initSqlJs from 'sql.js';
@@ -83,5 +85,63 @@ try {
   rmSync(`${path}.bak`, { recursive: true });
   await initDatabases();
   assert.equal(queryOne(getCharactersDb(), 'SELECT COUNT(*) AS n FROM characters')?.n, 0, 'restart recovers last durable state');
+  getCharactersDb().run("INSERT INTO characters(name) VALUES ('Recover this character')");
+  saveCharactersDb();
+  closeDatabases();
+  const good = readFileSync(path);
+  writeFileSync(`${path}.bak`, good);
+  await initDatabases();
+  writeFileSync(path, '');
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => {
+    if (String(to) === path) throw Object.assign(new Error('Primary replacement failed'), {code: 'EIO'});
+    return rename(from, to);
+  };
+  syncBuiltinESMExports();
+  try {
+    getCharactersDb().run("UPDATE characters SET name = 'Uncommitted name'");
+    assert.throws(saveCharactersDb, /save failed/);
+    assert.deepEqual(readFileSync(`${path}.bak`), good, 'a damaged primary must not replace a valid backup');
+  } finally {
+    fs.renameSync = rename;
+    syncBuiltinESMExports();
+    closeDatabases();
+  }
+  for (const damaged of [Buffer.alloc(0), good.subarray(0, 512), null]) {
+    if (damaged === null) rmSync(path); else writeFileSync(path, damaged);
+    await initDatabases();
+    assert.equal(queryOne(getCharactersDb(), 'SELECT name FROM characters')?.name, 'Recover this character');
+    closeDatabases();
+    assert.deepEqual(readFileSync(`${path}.bak`), good, 'recovery preserves the verified backup');
+  }
+  const invalid = Buffer.from('unrecoverable');
+  writeFileSync(path, invalid);
+  writeFileSync(`${path}.bak`, invalid);
+  await assert.rejects(initDatabases, /recover|backup/i);
+  assert.deepEqual(readFileSync(path), invalid);
+  assert.deepEqual(readFileSync(`${path}.bak`), invalid);
+
+  const legacyOwner = JSON.stringify({pid: process.pid, token:'older-version', startedAt:new Date().toISOString()});
+  writeFileSync(`${path}.lock`, legacyOwner);
+  assert.throws(() => acquireCharacterFile(path), /locked/, 'an active older version holds the same lock');
+  assert.equal(readFileSync(`${path}.lock`, 'utf8'), legacyOwner);
+  rmSync(`${path}.lock`);
+
+  const lockModule = new URL('../server/character-file.ts', import.meta.url).href;
+  const worker = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e',
+    'const {acquireCharacterFile}=await import(process.argv[1]); acquireCharacterFile(process.argv[2]); console.log("locked"); setInterval(()=>{}, 1000);',
+    lockModule, path], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = once(worker, 'exit');
+  let pid: number | undefined;
+  try {
+    const ready = await Promise.race([once(worker.stdout, 'data'), exited.then(() => { throw new Error('Lock fixture exited early'); })]);
+    assert.equal(String(ready[0]).trim(), 'locked');
+    assert.throws(() => acquireCharacterFile(path), /locked/);
+    assert.throws(() => fs.openSync(`${path}.lock`, 'wx'), {code: 'EEXIST'}, 'the new lock excludes older writers');
+    pid = worker.pid;
+  } finally { worker.kill('SIGKILL'); await exited; }
+  acquireCharacterFile(path)();
+  writeFileSync(`${path}.lock`, JSON.stringify({pid, token:'older-version', startedAt:new Date().toISOString()}));
+  acquireCharacterFile(path)();
   console.log('PASS save integrity: real export, cascade, FK enforcement, backup restore, failed replacement, fail-closed state, writer lock and restart');
 } finally { closeDatabases(); rmSync(scratch, { recursive: true, force: true }); }

@@ -410,7 +410,7 @@ class NativeClericBattle extends StatelessWidget {
           )
         else
           note('目标承受 ${row['damage']} 点伤害'),
-        _receiptActions(context, 'storm', row, canApply: !waiting),
+        _receiptActions(context, 'storm', row),
       ],
     );
   }
@@ -576,47 +576,21 @@ class NativeClericBattle extends StatelessWidget {
       }),
   ];
 
-  Widget _receiptActions(
-    BuildContext context,
-    String kind,
-    Json row, {
-    bool canApply = true,
-  }) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      if (row['applied'] != true && canApply)
-        actionButton(
-          '已经在目标卡落实',
-          busy ? null : () => _receipt(context, row, kind, applied: true),
-        ),
-      actionButton(
-        '关闭这条记录',
-        busy ? null : () => _receipt(context, row, kind, applied: false),
-      ),
-    ],
-  );
+  Widget _receiptActions(BuildContext context, String kind, Json row) =>
+      actionButton('关闭这条记录', busy ? null : () => _receipt(context, row, kind));
 
-  Future<void> _receipt(
-    BuildContext context,
-    Json row,
-    String kind, {
-    required bool applied,
-  }) async {
-    final label = applied ? '确认已落实' : '关闭记录';
+  Future<void> _receipt(BuildContext context, Json row, String kind) async {
     if (await confirm(
           context,
-          label,
-          applied
-              ? '确认 ${row['target']} 的角色卡已经处理本次效果。'
-              : '关闭 ${row['target']} 的这条记录，已经消耗的次数保留。',
-          action: label,
+          '关闭记录',
+          '关闭 ${row['target']} 的这条记录，已经消耗的次数保留。',
+          action: '关闭记录',
         ) &&
         context.mounted) {
       await command('cleric-battle-receipt', {
         'kind': kind,
         'id': row['id'],
-        'mode': applied ? 'applied' : 'dismiss',
+        'mode': 'dismiss',
       });
     }
   }

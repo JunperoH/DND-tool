@@ -34,5 +34,5 @@ try {
   }
   assert.equal((await fetch(url, { method: 'POST' })).status, 200, 'local scripts remain supported');
   assert.equal(writes, 3);
-  console.log('PASS local access: loopback binding, rejected cross-origin writes/preflight, Host validation and both local UIs');
+  console.log('PASS local access: loopback binding, rejected cross-origin writes and preflights, Host validation and allowed loopback origins');
 } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }

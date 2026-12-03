@@ -3,7 +3,7 @@ import type { RuleChoiceOptionSummary, RaceSummary } from '../src/lib/api.js';
 import { parseJson } from '../src/engine/types.js';
 import { calculateProficiencyBonus, calculateTotalLevel } from '../src/engine/proficiency.js';
 import { calculateSkillBonus } from '../src/engine/skill-proficiency.js';
-import type { FeatureChoice, WizardSnapshot } from '../src/stores/character-creation.js';
+import type { FeatureChoice, WizardSnapshot } from '../src/lib/wizard-snapshot.js';
 import { TOOL_PROFICIENCY_GEAR_IDS, VEHICLE_PROFICIENCIES } from '../src/lib/fixed-proficiencies.js';
 import { buildClassExpertiseGroups, buildExpertiseCandidates, buildProficiencyReplacementPlan, isToolProficiencyChoice,
   proficiencyReplacementChoiceIds, replacementFeatureChoice, wizardProficiencySources, wizardSkillProficiencyState } from '../src/lib/proficiency-selection.js';

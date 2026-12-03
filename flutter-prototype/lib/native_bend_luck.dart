@@ -85,19 +85,7 @@ class _NativeBendLuckState extends State<NativeBendLuck> {
             color: arcane,
           ),
           if (recent['targetSave'] != null)
-            note('已更新目标角色卡上的待结算豁免。', color: success)
-          else if (recent['applied'] == true)
-            note('调整已应用到原掷骰。', color: success)
-          else
-            actionButton(
-              '调整已应用到原掷骰',
-              widget.busy
-                  ? null
-                  : () => widget.command('bend-luck-applied', {
-                      'id': recent['id'],
-                      'appliedToRoll': true,
-                    }),
-            ),
+            note('已更新目标角色卡上的待结算豁免。', color: success),
         ],
       ],
     );

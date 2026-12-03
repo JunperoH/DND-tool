@@ -204,7 +204,7 @@ class NativeCombatLayoutState extends State<NativeCombatLayout>
       return OverlayPortal(
         controller: portal,
         overlayChildBuilder: (context) {
-          if (!floating || workspace == null) return const SizedBox.shrink();
+          if (!floating) return const SizedBox.shrink();
           final bottom = widget.mobile
               ? screen.width < 600
               : screen.width < 768;

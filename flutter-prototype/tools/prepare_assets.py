@@ -41,9 +41,6 @@ def catalog(edition):
 
 
 def main():
-    for path in ('src/assets/river-ruins.webp', 'src/assets/charcoal-leather.webp'):
-        source = REPO / 'app' / path
-        shutil.copyfile(source, ASSETS / source.name)
     shutil.copyfile(PROTOTYPE / 'windows' / 'app-icon.png', ASSETS / 'ledger-icon.png')
     spells, labels = catalog('dnd5e')
     spells_2024, new_labels = catalog('dnd5r')

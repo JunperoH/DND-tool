@@ -7,6 +7,7 @@ import { initDatabases, closeDatabases } from './db.js';
 import { dispatchDesktopCall } from './desktop-transport.js';
 import { desktopRouter } from './desktop-routes.js';
 import { actionDice, actionHighlight } from './action-dice.js';
+import { isRequestTooLarge, useJsonRequestBodies } from './request-json.js';
 
 const requestSchema = z.object({
   id: z.number().int().nonnegative(),
@@ -24,14 +25,15 @@ async function write(value: unknown) {
 async function main() {
   console.log = console.error;
   const app = express();
+  app.locals.tabletopResults = true;
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '2mb' }));
+  useJsonRequestBodies(app);
   app.use('/api/desktop', desktopRouter);
   app.use('/api', apiRouter());
   app.use((_req, res) => { res.status(404).json({ error: 'Route not found' }); });
   app.use((err: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (res.headersSent) { next(err); return; }
-    res.status(500).json({ error: err.message });
+    res.status(isRequestTooLarge(err) ? 413 : 500).json({ error: err.message });
   });
 
   await initDatabases();

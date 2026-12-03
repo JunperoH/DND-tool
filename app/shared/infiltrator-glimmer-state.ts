@@ -25,7 +25,7 @@ const externalRoll = {
   rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2).optional(),
 };
 export const glimmerSelectionSchemas = [
-  z.object({ ability: z.literal('glimmer-actual-damage'), effectId, actualLightning: z.number().int().min(0).max(100000), appliedInScene: z.literal(true) }),
+  z.object({ ability: z.literal('glimmer-actual-damage'), effectId, actualLightning: z.number().int().min(0).max(100000), appliedInScene: z.literal(true).optional() }),
   z.object({ ability: z.literal('glimmer-external-attack'), ...externalRoll, attacker: z.string().trim().min(1).max(100), nextAttackInScene: z.literal(true) }),
   z.object({ ability: z.literal('glimmer-external-result'), effectId, attackId: z.string().uuid(), outcome: z.enum(['hit', 'miss', 'critical']), rolls: z.array(z.number().int().min(1).max(6)).max(2).optional() }),
   z.object({ ability: z.literal('glimmer-incoming'), ...externalRoll, attackingArmorOwner: z.literal(true) }),

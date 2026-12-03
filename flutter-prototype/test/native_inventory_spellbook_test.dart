@@ -429,6 +429,43 @@ void main() {
   });
 
   testWidgets(
+    'pending backpack removal finishes after leaving the character sheet',
+    (tester) async {
+      final worker = _InventoryWorker({
+        ...fixture,
+        'character': jsonMap(fixture['initial'])['character'],
+      });
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1420, 1040);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.runAsync(() async {
+        await tester.pumpWidget(NativeV4App(engine: Future.value(worker)));
+        await rootBundle.loadString('assets/catalog.json');
+        await tester.pump();
+      });
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('角色档案'));
+      await _tap(tester, find.widgetWithText(ChoiceChip, '背包'));
+      final shield = records(
+        worker.character['inventory'],
+      ).firstWhere((row) => row['equipment_id'] == 'shield');
+      final card = find.byKey(ValueKey('inventory-card-${shield['id']}'));
+      await _tap(tester, find.descendant(of: card, matching: find.text('移除')));
+      expect(find.text('撤销'), findsOneWidget);
+      expect(worker.actions, isEmpty);
+      await _tap(tester, find.byTooltip('返回角色列表'));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(worker.removalActor, worker.character['id']);
+      expect(worker.actions.single, {
+        'type': 'removeInventory',
+        'itemId': shield['id'],
+      });
+    },
+  );
+
+  testWidgets(
     'coins convert to change, shield preview opens, and staged removal can be undone',
     (tester) async {
       final worker = _InventoryWorker(fixture);
@@ -812,7 +849,22 @@ class _InventoryWorker implements RulesClient {
   String? lastPreview;
   int catalogFailures = 0;
   bool stalePreview = false;
+  Object? removalActor;
   Json get character => jsonMap(jsonMap(data[stage])['character']);
+
+  @override
+  Future<Json> action(Json character, Json input) async {
+    if (input['type'] != 'removeInventory')
+      throw StateError('${input['type']}');
+    removalActor = character['id'];
+    actions.add(input);
+    return {
+      ...this.character,
+      'inventory': records(
+        this.character['inventory'],
+      ).where((item) => item['id'] != input['itemId']).toList(),
+    };
+  }
 
   @override
   Future<dynamic> call(

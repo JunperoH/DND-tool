@@ -20,8 +20,8 @@ type WeaponSelection = z.output<(typeof spellWeaponSelections)[number]>;
 const fail = (reason: string): never => { throw new CharacterRuntimeError(reason); };
 
 export function resolveSpellWeapon(character: CharacterRecord, combat: CombatState, session: SpellRollSession,
-  selection: Exclude<WeaponSelection, {ability:'spell-weapon-time'}>) {
-  const {weapon, cast} = session, options = spellWeaponControls(session, combat);
+  selection: Exclude<WeaponSelection, {ability:'spell-weapon-time'}>, tabletop = false) {
+  const {weapon, cast} = session, options = spellWeaponControls(session, combat, tabletop);
   if (!weapon?.seconds || !options) return fail('The floating weapon is no longer active');
   if (selection.ability === 'spell-weapon-end') {
     endSpellWeapon(combat, session, 'ended');

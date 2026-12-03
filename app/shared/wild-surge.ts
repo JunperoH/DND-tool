@@ -65,7 +65,7 @@ export function closeSurgeWindow(combat:CombatState,selection:{ability:string;ca
  state.window=undefined;
 }
 const isSurgeCommand=(key:string)=>['wild-surge-flumph-count','wild-magic-surge','wild-surge-roll','wild-surge-choose','wild-surge-effect','wild-surge-applied'].includes(key);
-export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:Pick<CombatRules,'spell'|'form'>&Partial<Pick<CombatRules,'equipment'>>){
+export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSelection,id:string,die:(n:number)=>number,runtime:CharacterRuntimeState,rules?:Pick<CombatRules,'spell'|'form'>&Partial<Pick<CombatRules,'equipment'>>,tabletop=false){
  const s=surgeSchema.parse(input),state=combat.classState.sorcerer.surge??={records:[]};let summary:string,summaryEn:string;
  if(s.ability==='wild-surge-polymorph-save-spell')return {...resolvePolymorphSaveSpell(combat,s,id,die),runtime};
  if(s.ability==='wild-surge-polymorph-resolve')return resolvePolymorphSave(combat,s,runtime,rules?.form);
@@ -230,11 +230,11 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    }else if(result===95||result===96){
     if(s.rolls)throw new CharacterRuntimeError('This surge does not roll healing dice');
     if(!s.piercing)throw new CharacterRuntimeError('List all other creatures within 30 feet');
-    const result=createSurgePiercing(combat,s.piercing,r.id,id);summary=result.summary;summaryEn=result.summaryEn;
+    const result=createSurgePiercing(combat,s.piercing,r.id,id,tabletop);summary=result.summary;summaryEn=result.summaryEn;
    }else if(result===73||result===74){
     if(s.rolls)throw new CharacterRuntimeError('This surge does not roll healing dice');
     if(!s.poison)throw new CharacterRuntimeError('List all creatures within 60 feet, including yourself');
-    const result=createSurgePoison(combat,s.poison,r.id,id,die);summary=result.summary;summaryEn=result.summaryEn;
+    const result=createSurgePoison(combat,s.poison,r.id,id,die,tabletop);summary=result.summary;summaryEn=result.summaryEn;
    }else if(result===67||result===68){
     if(s.rolls)throw new CharacterRuntimeError('This surge does not roll healing dice');
     if(!s.fear)throw new CharacterRuntimeError('Identify the nearest creature causing fear');
@@ -245,7 +245,7 @@ export function resolveSurge(c:CharacterRecord,combat:CombatState,input:SurgeSel
    }else if(result===65||result===66){
     if(s.rolls)throw new CharacterRuntimeError('This surge does not roll healing dice');
     if(!s.lightning)throw new CharacterRuntimeError('Choose up to three creatures within 30 ft');
-    const result=createSurgeLightning(state,s.lightning,r.id,id,die);summary=result.summary;summaryEn=result.summaryEn;
+    const result=createSurgeLightning(state,s.lightning,r.id,id,die,tabletop);summary=result.summary;summaryEn=result.summaryEn;
    }else if(surgeAreaSpell(result)){
     if(s.rolls)throw new CharacterRuntimeError('This surge does not roll healing dice');
     if(!s.area)throw new CharacterRuntimeError('Record the area at your current location');

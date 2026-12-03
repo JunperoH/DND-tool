@@ -94,22 +94,8 @@ class NativeClericCombat extends StatelessWidget {
             cleric['healing'],
           ).reversed.where((row) => row['ability'] == ability)) ...[
             const Divider(),
-            for (final (index, target) in records(effect['targets']).indexed)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('${target['name']} · ${target['amount']} 治疗'),
-                trailing: target['applied'] == true
-                    ? const V4Icon(Icons.check, color: success)
-                    : actionButton(
-                        '应用治疗',
-                        busy
-                            ? null
-                            : () => command('channel-healing-applied', {
-                                'effectId': effect['id'],
-                                'index': index,
-                              }),
-                      ),
-              ),
+            for (final target in records(effect['targets']))
+              note('${target['name']} · ${target['amount']} 点治疗'),
             actionButton(
               '关闭治疗记录',
               busy ? null : () => _close(context, effect, healing: true),
@@ -335,19 +321,6 @@ class NativeClericCombat extends StatelessWidget {
                           _recordCr(context, effect, target, fields),
                         ),
                 ),
-              if (outcome == 'turned' ||
-                  outcome == 'charmed' ||
-                  outcome == 'destroyed' ||
-                  outcome == 'damage')
-                actionButton(
-                  target['applied'] == true ? '已应用效果' : '确认效果已应用',
-                  busy || target['applied'] == true
-                      ? null
-                      : () => command('channel-target-end', {
-                          ...fields,
-                          'reason': 'applied',
-                        }),
-                ),
               if (outcome == 'turned' || outcome == 'charmed') ...[
                 actionButton(
                   '目标受伤，效果结束',
@@ -405,7 +378,7 @@ class NativeClericCombat extends StatelessWidget {
     final close = await confirm(
       context,
       healing ? '关闭治疗记录' : '关闭目标记录',
-      healing ? '确认已处理这次引导神力的治疗。' : '确认已处理这次引导神力的目标结果。',
+      healing ? '关闭后将移除这次治疗结果。' : '关闭后将移除这次引导神力的目标结果。',
       action: '关闭记录',
     );
     if (context.mounted && close)

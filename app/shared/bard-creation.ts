@@ -186,7 +186,7 @@ export function resolveCreation(character: CharacterRecord, current: CharacterRu
     }
     case 'end-mote-thunder':
       if (!state.bursts.some((burst) => burst.id === selection.burstId)) throw new CharacterRuntimeError('Mote result is no longer active');
-      state.bursts = state.bursts.filter((burst) => burst.id !== selection.burstId); summary = '潜能微尘结果已在目标卡落实'; summaryEn = 'Mote results applied on target sheets'; break;
+      state.bursts = state.bursts.filter((burst) => burst.id !== selection.burstId); summary = '已关闭潜能微尘结果'; summaryEn = 'Closed Mote results'; break;
   }
   return { runtime, name: title, nameEn: titleEn, summary, summaryEn };
 }

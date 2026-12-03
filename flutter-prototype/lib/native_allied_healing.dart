@@ -120,15 +120,6 @@ class _NativeAlliedHealingState extends State<NativeAlliedHealing> {
             '${jsonList(record['original']).join('、')} → ${jsonList(record['values']).join('、')} · 治疗 ${record['total']} 点',
             color: success,
           ),
-          actionButton(
-            record['applied'] == true ? '盟友治疗已落实' : '同步所有目标的治疗',
-            widget.busy || record['applied'] == true
-                ? null
-                : () => widget.command('apply-allied-healing', {
-                    'id': record['id'],
-                    'appliedOnTargets': true,
-                  }),
-          ),
         ],
       ),
     ),

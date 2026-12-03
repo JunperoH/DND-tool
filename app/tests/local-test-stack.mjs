@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -70,15 +70,10 @@ export async function run(command, args, env = {}) {
   }
 }
 
-export async function withLocalStack({ ui = false, seed, uiRoot, alternateUiRoot,
-  apiPort = Number(process.env.TEST_API_PORT ?? 3101), uiPort = Number(process.env.TEST_UI_PORT ?? 5174) } = {}, callback) {
+export async function withLocalStack({ seed, apiPort = Number(process.env.TEST_API_PORT ?? 3101) } = {}, callback) {
   const scratch = await mkdtemp(join(tmpdir(), 'dnd5e-test-'));
   const apiBase = `http://127.0.0.1:${apiPort}/api`;
-  const uiBase = `http://127.0.0.1:${uiPort}`;
   let api;
-  let vite;
-  let alternateVite;
-  const alternateUiBase = alternateUiRoot ? `http://127.0.0.1:${uiPort + 1}` : undefined;
 
   try {
     if (seed) await seed(join(scratch, 'characters.db'));
@@ -94,35 +89,8 @@ export async function withLocalStack({ ui = false, seed, uiRoot, alternateUiRoot
     });
     await waitForUrl(`${apiBase}/health`, api);
 
-    if (ui) {
-      const configFile = join(scratch, 'vite.config.mjs');
-      const sourceConfig = pathToFileURL(resolve(APP_DIR, uiRoot ?? '.', 'vite.config.ts')).href;
-      await writeFile(configFile, 'import config from ' + JSON.stringify(sourceConfig) + ';\nexport default { ...config, server: { ...config.server, hmr: false, watch: null }, cacheDir: ' + JSON.stringify(join(tmpdir(), 'dnd5e-vite-cache-' + uiPort)) + ' };\n');
-      vite = start(process.execPath, [
-        '--import', NODE_SHIM,
-        'node_modules/vite/bin/vite.js',
-        ...(uiRoot ? [uiRoot] : []),
-        '--config', configFile,
-        '--host', '127.0.0.1',
-        '--port', String(uiPort),
-        '--strictPort',
-      ], {
-        env: { VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
-      });
-      await waitForUrl(uiBase, vite);
-    }
-
-    if (alternateUiRoot) {
-      alternateVite = start(process.execPath, ['--import', NODE_SHIM, 'node_modules/vite/bin/vite.js', alternateUiRoot,
-        '--host', '127.0.0.1', '--port', String(uiPort + 1), '--strictPort'], {
-        env: { VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
-      });
-      await waitForUrl(alternateUiBase, alternateVite);
-    }
-    await callback({ apiBase, uiBase, alternateUiBase, nodeShim: NODE_SHIM });
+    await callback({ apiBase, nodeShim: NODE_SHIM });
   } finally {
-    await stop(alternateVite);
-    await stop(vite);
     await stop(api);
     await rm(scratch, { recursive: true, force: true });
   }

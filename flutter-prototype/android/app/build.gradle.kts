@@ -32,9 +32,13 @@ android {
     // The native rule worker is a PIE executable packaged beside libnode.so.
     packaging.jniLibs.keepDebugSymbols.add("**/libdnd_rules.so")
 
-    val localSigning = signingConfigs.getByName("debug")
-    localSigning.storeFile = file("../../.android-signing/debug.keystore")
-    buildTypes["release"].signingConfig = localSigning
+    val releaseSigning = signingConfigs.create("release") {
+        storeFile = file(System.getenv("DND_ANDROID_KEYSTORE") ?: "../../.android-signing/debug.keystore")
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+    }
+    buildTypes["release"].signingConfig = releaseSigning
 }
 
 flutter {

@@ -6,7 +6,7 @@ import express from 'express';
 import type { desktopSpellSettlement } from '../server/desktop-spell-settlement.js';
 import type { DesktopCall } from '../server/desktop-transport.js';
 import type { CharacterRecord, CharacterSaveDocument } from '../shared/character-document.js';
-import type { WizardSnapshot } from '../src/stores/character-creation.js';
+import type { WizardSnapshot } from '../src/lib/wizard-snapshot.js';
 import { EYES_OF_THE_DARK } from '../shared/shadow-magic.js';
 import { HEART_STORM } from '../shared/heart-storm.js';
 import { PSIONIC_SPELLS } from '../shared/psionic-spells.js';

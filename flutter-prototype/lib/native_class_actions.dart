@@ -14,9 +14,9 @@ import 'native_ui.dart';
 import 'theme.dart';
 
 const _directActions = {
-  'second-wind': '回气并治疗',
-  'action-surge': '获得额外动作',
-  'patient-defense': '使用坚韧防御',
+  'second-wind': ('回气并治疗', 'Use Second Wind'),
+  'action-surge': ('获得额外动作', 'Gain an extra action'),
+  'patient-defense': ('使用坚韧防御', 'Use Patient Defense'),
 };
 
 class NativeClassAction extends StatelessWidget {
@@ -59,8 +59,9 @@ class NativeClassAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resource = this.resource();
-    final usable =
-        !busy && canAct && (resource.isEmpty || remaining(resource) > 0);
+    final available = remaining(resource);
+    final direct = _directActions[ability];
+    final usable = !busy && canAct && (resource.isEmpty || available > 0);
     final actionPanel = switch (ability) {
       'rage' => _rage(),
       'reckless-attack' => actionButton(
@@ -142,8 +143,8 @@ class NativeClassAction extends StatelessWidget {
             : null,
         primary: true,
       ),
-      final id when _directActions.containsKey(id) => actionButton(
-        _directActions[id]!,
+      final id when direct != null => actionButton(
+        context.l(direct.$1, direct.$2),
         usable &&
                 ownTurn &&
                 !used &&
@@ -161,7 +162,12 @@ class NativeClassAction extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (resource.isNotEmpty)
-          Tag('剩余 ${remaining(resource)} / ${resource['max']}'),
+          Tag(
+            context.l(
+              '剩余 $available / ${resource['max']}',
+              'Remaining $available / ${resource['max']}',
+            ),
+          ),
         if (!ownTurn &&
             const [
               'rage',
@@ -171,14 +177,24 @@ class NativeClassAction extends StatelessWidget {
               'cunning-action',
               'step-of-the-wind',
             ].contains(ability))
-          note('轮到你时，请先开始自己的回合。'),
+          note(
+            context.l(
+              '轮到你时，请先开始自己的回合。',
+              'Start your own turn before using this action.',
+            ),
+          ),
         if (!reaction &&
             const [
               'uncanny-dodge',
               'slow-fall',
               'deflect-missiles',
             ].contains(ability))
-          note('反应已用，将在自己的回合开始时恢复。'),
+          note(
+            context.l(
+              '反应已用，将在自己的回合开始时恢复。',
+              'Your reaction is spent until the start of your turn.',
+            ),
+          ),
         const SizedBox(height: 7),
         actionPanel,
         if (ability == 'deflect-missiles' && missile.isNotEmpty)
@@ -194,7 +210,10 @@ class NativeClassAction extends StatelessWidget {
         for (final event in records(
           combat['events'],
         ).where((row) => row['ability'] == ability).take(1))
-          note('${event['summary']}', color: success),
+          note(
+            '${(context.language.isEnglish ? event['summaryEn'] : null) ?? event['summary']}',
+            color: success,
+          ),
       ],
     );
   }
@@ -639,7 +658,9 @@ class NativeClassAction extends StatelessWidget {
   }
 
   Widget _fontOfMagic(BuildContext context) {
+    final l = context.language.text;
     final points = resource('rule:sorcerer:font-of-magic');
+    final status = "${remaining(points)} / ${points['max'] ?? 0}";
     final canChoose =
         !busy &&
         canAct &&
@@ -651,17 +672,17 @@ class NativeClassAction extends StatelessWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Tag('术法点 ${remaining(points)} / ${points['max'] ?? 0}', color: arcane),
+        Tag(l('术法点 $status', 'Sorcery points $status'), color: arcane),
         if (ability != 'convert-spell-slot')
           actionButton(
-            '创造法术位',
+            l('创造法术位', 'Create spell slot'),
             canChoose && remaining(points) >= 2
                 ? () => _tradeSlot(context, points, creating: true)
                 : null,
           ),
         if (ability != 'create-spell-slot')
           actionButton(
-            '转换法术位',
+            l('转换法术位', 'Convert spell slot'),
             canChoose && integer(points['used']) > 0
                 ? () => _tradeSlot(context, points, creating: false)
                 : null,
@@ -675,6 +696,8 @@ class NativeClassAction extends StatelessWidget {
     Json points, {
     required bool creating,
   }) async {
+    final language = context.language;
+    final l = language.text;
     const costs = [2, 3, 5, 6, 7];
     final missing = integer(points['used']);
     final slots = records(
@@ -686,40 +709,56 @@ class NativeClassAction extends StatelessWidget {
         overflow = false;
     final choice = await settlementDialog(
       context,
-      title: creating ? '灵活施法 · 创造法术位' : '灵活施法 · 转换法术位',
-      submit: creating ? '创造法术位' : '转换为术法点',
+      title: creating
+          ? l('灵活施法 · 创造法术位', 'Flexible Casting · Create spell slot')
+          : l('灵活施法 · 转换法术位', 'Flexible Casting · Convert spell slot'),
+      submit: creating
+          ? l('创造法术位', 'Create spell slot')
+          : l('转换为术法点', 'Convert to sorcery points'),
       fields: (refresh) {
         final selected = slots.where((row) => row['id'] == slot).firstOrNull;
+        final excess = integer(selected?['level']) - missing;
         return [
           if (creating) ...[
             selector(
-              '创造的环位',
+              l('创造的环位', 'Created slot level'),
               level,
               {
                 for (final (index, cost) in costs.indexed)
                   if (cost <= remaining(points))
-                    index + 1: '${index + 1} 环 · $cost 术法点',
+                    index + 1: l(
+                      '${index + 1} 环 · $cost 术法点',
+                      'Level ${index + 1} · $cost sorcery points',
+                    ),
               },
               (value) {
                 level = value ?? 1;
                 refresh();
               },
             ),
-            note('创造的法术位在长休时消失。'),
+            note(
+              l('创造的法术位在长休时消失。', 'Created spell slots expire on a long rest.'),
+            ),
           ] else ...[
             selector(
-              '用于转换的法术位',
+              l('用于转换的法术位', 'Spell slot to convert'),
               slot,
-              {for (final row in slots) '${row['id']}': _slotLabel(row)},
+              {
+                for (final row in slots)
+                  '${row['id']}': spellSlotLabel(row, language),
+              },
               (value) {
                 slot = value;
                 overflow = false;
                 refresh();
               },
             ),
-            if (integer(selected?['level']) > missing)
+            if (excess > 0)
               settlementCheck(
-                '允许舍弃溢出的 ${integer(selected?['level']) - missing} 个术法点',
+                l(
+                  '允许舍弃溢出的 $excess 个术法点',
+                  'Allow discarding $excess excess sorcery points',
+                ),
                 overflow,
                 (value) {
                   overflow = value;
@@ -727,10 +766,14 @@ class NativeClassAction extends StatelessWidget {
                 },
               ),
           ],
-          settlementCheck('本回合仍能使用附赠动作', ready, (value) {
-            ready = value;
-            refresh();
-          }),
+          settlementCheck(
+            l('本回合仍能使用附赠动作', 'My bonus action is available'),
+            ready,
+            (value) {
+              ready = value;
+              refresh();
+            },
+          ),
         ];
       },
       selection: () {

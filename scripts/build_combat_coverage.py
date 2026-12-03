@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -54,6 +55,10 @@ def validate_decision(key: str, source: dict, decision: dict, root: Path = ROOT)
     if set(decision["acceptance"]) != set(AXES):
         raise ValueError(f"{key}: all acceptance dimensions must remain visible")
     evidence = decision.get("evidence", {})
+    for ref, item in decision.get("historical_evidence", {}).items():
+        path = Path(item["path"])
+        if path.is_absolute() or ".." in path.parts or not re.fullmatch(r"[0-9a-f]{40}", item.get("commit", "")):
+            raise ValueError(f"{key}/{ref}: invalid historical evidence location")
     for ref, item in evidence.items():
         path = (root / item["path"]).resolve()
         if not path.is_relative_to(root.resolve()) or not path.is_file():
@@ -115,7 +120,7 @@ def render(classes: list[dict], subclasses: list[dict], rows: list[dict]) -> dic
              f"规则库：{len(classes)} 职业、{len(subclasses)} 子职业、{sum(r['source'].get('kind') != 'spell' for r in rows)} 条职业特性，另列 2 个优先交付的目标标记法术。法术完整覆盖另见[法术伤害核查](../法术伤害接入核查.md)。", "",
              "状态顺序：**已完成 / 部分完成 / 未实现 / 不适用 / 待核对**。待核对是审核过程状态，不能计入实现率或据此宣布目标完成。被动能力仍需审核其数值与效果；不能一律排除。", "",
              "记录数不是独立能力数：同名升级、选择容器和子职业条目均保留原始 ID，尚未去重。不得以记录数量计算整体功能完成百分比。", "",
-             "验收维度：等级变化、兼职、资源耗尽、失败回滚、重复操作、重载、休息、中英文和移动端。证据链接说明测试的覆盖位置，不自动表示本次已运行或整职业验收通过。完整记录、原文和逐维度证据在 matrix.json。", "",
+             "验收维度：等级变化、兼职、资源耗尽、失败回滚、重复操作、重载、休息、中英文和移动端。历史链接指向退役前的 Web 验收记录。当前验收只采纳仍可运行的证据。完整记录、原文和逐维度证据在 matrix.json。", "",
              "## 职业汇总", "", "| 职业 | 本职业及子职业特性 | 核心关联法术 | 完整职业验收 |", "| --- | --- | --- | --- |"]
     for cls in classes:
         selected = [r for r in rows if r["source"]["class_id"] == cls["id"]]
@@ -133,6 +138,8 @@ def render(classes: list[dict], subclasses: list[dict], rows: list[dict]) -> dic
             if review:
                 for ref, proof in review["evidence"].items():
                     links.append(f"[{escape(ref)}](../../{proof['path']})")
+                for ref, proof in review.get("historical_evidence", {}).items():
+                    links.append(f"[历史 {escape(ref)}](https://github.com/JunperoH/DND-tool/blob/{proof['commit']}/{proof['path']})")
             cells = [f"`{row['key']}`<br>{escape(source.get('name_zh') or source['name_en'])}", str(source.get("level", "")), source.get("subclass_id") or "基础／共享", LABELS[row["status"]], *stages,
                      escape(review["reason"]) if review else "尚未逐条审核，不推定实现状态", "、".join(links) or "—"]
             lines.append("| " + " | ".join(cells) + " |")

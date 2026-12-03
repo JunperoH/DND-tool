@@ -10,7 +10,7 @@ import { characterLifeStatus } from '../../shared/character-runtime';
 import { readCombatState } from '../../shared/combat';
 import { isManagedSorcererSpellOwner, sorcererBonusSpells, withoutManagedSorcererSpellChoices } from './sorcerer-bonus-spells';
 import { STRIXHAVEN_INITIATE, STRIXHAVEN_MASCOT } from '../engine/strixhaven.js';
-import type { FeatureChoice, WizardSnapshot } from '@/stores/character-creation';
+import type { FeatureChoice, WizardSnapshot } from './wizard-snapshot';
 import {
   CHARACTER_DATA_VERSION,
   type CharacterSaveDocument,

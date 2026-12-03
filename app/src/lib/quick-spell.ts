@@ -51,17 +51,3 @@ export function tableSpellTargets(character: CharacterRecord, spell: NonNullable
   }
   if (!spellTargetsError(character, spell, undefined, choice)) return choice
 }
-
-function slotStorageKey(characterId: number, spellId: string) {
-  return `dnd-sheets:cast-slot:${characterId}:${spellId}`
-}
-
-export function rememberedSpellSlot(characterId: number, spellId: string) {
-  try { return localStorage.getItem(slotStorageKey(characterId, spellId)) || '' }
-  catch { return '' }
-}
-
-export function rememberSpellSlot(characterId: number, spellId: string, slotId: string) {
-  try { localStorage.setItem(slotStorageKey(characterId, spellId), slotId) }
-  catch { /* Keep the current choice for this visit. */ }
-}

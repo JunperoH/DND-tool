@@ -8,16 +8,17 @@ import {activeConditions} from './conditions.js';
 import {spellCastingSaveDC} from './spell-save-rules.js';
 import {ownsSorcererOriginFeature} from './sorcerer-origin.js';
 import {furySchema,type FurySelection} from './storm-fury-state.js';
-export function resolveStormFury(character:CharacterRecord,runtime:CharacterRuntimeState,combat:CombatState,input:FurySelection,id:string,die:(n:number)=>number){
+export function resolveStormFury(character:CharacterRecord,runtime:CharacterRuntimeState,combat:CombatState,input:FurySelection,id:string,die:(n:number)=>number,tabletop=false){
  const s=furySchema.parse(input),records=combat.classState.sorcerer.stormFury??=[];
  let summary:string,summaryEn:string;
  if(s.ability==='storm-fury'){
   if(!ownsSorcererOriginFeature(character,'storm-sorcery',14,'storm-sorcery--storm-fury--lvl14'))throw new CharacterRuntimeError('Storm Fury requires Storm Sorcery level 14');
   if(activeConditions(character,combat).has('charmed')&&!s.targetNotCharmer)throw new CharacterRuntimeError('Confirm the attacker is not charming you');
-  if(records.filter(r=>!r.applied).length>=40)throw new CharacterRuntimeError('Apply pending Storm Fury records first');
+  const pending=records.filter(r=>tabletop?!r.save:!r.applied);
+  if(pending.length>=40)throw new CharacterRuntimeError('Resolve pending Storm Fury saves first');
   spendReaction(character,runtime,combat);
   const base=classLevel(character,'sorcerer'),damage=s.immune?0:(s.resistant?Math.floor(base/2):base)*(s.vulnerable?2:1),dc=spellCastingSaveDC(character,'sorcerer')!.dc;
-  combat.classState.sorcerer.stormFury=[{id,at:new Date().toISOString(),attacker:s.attacker,base,damage,dc,resistant:s.resistant,immune:s.immune,vulnerable:s.vulnerable,save:null,applied:false},...records.filter(r=>!r.applied),...records.filter(r=>r.applied)].slice(0,40);
+  combat.classState.sorcerer.stormFury=[{id,at:new Date().toISOString(),attacker:s.attacker,base,damage,dc,resistant:s.resistant,immune:s.immune,vulnerable:s.vulnerable,save:null,applied:false},...pending,...records.filter(r=>!pending.includes(r))].slice(0,40);
   summary=`反应：对近战命中你的${s.attacker}造成${damage}闪电伤害；力量豁免DC ${dc}`;summaryEn=`Reaction: ${s.attacker}, who hit you in melee, takes ${damage} lightning damage; Strength save DC ${dc}`;
  }else{
   const r=records.find(r=>r.id===s.id);if(!r||r.applied)throw new CharacterRuntimeError('This Storm Fury record is unavailable');

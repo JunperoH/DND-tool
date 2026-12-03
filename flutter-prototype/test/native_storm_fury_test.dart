@@ -70,12 +70,7 @@ void main() {
         },
       });
       expect(find.textContaining('失败，推离 15 尺'), findsOneWidget);
-      await press(tester, '应用伤害与推离');
-      await press(tester, '登记');
-      commands.check('storm-fury-applied', {
-        'id': 'fury',
-        'appliedToTarget': true,
-      });
+      expect(find.text('应用伤害与推离'), findsNothing);
     },
   );
 }

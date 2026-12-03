@@ -52,6 +52,8 @@ bool needsCastOptions(Json entry, Json base, Json casting) {
   final id = entry['spellId'];
   final action = _castingActions(entry, base, casting);
   final tempestuous = jsonMap(entry['tempestuous']);
+  final visibility = jsonMap(entry['targetVisibility']);
+  final save = jsonMap(entry['save']);
   return base['metamagic'] != null ||
       base['psionicSorcery'] == true ||
       base['shadowDarkness'] == true ||
@@ -71,6 +73,14 @@ bool needsCastOptions(Json entry, Json base, Json casting) {
         'faithful-hound',
       ].contains(id) ||
       const ['form', 'enhancement', 'turn'].contains(entry['tempHpKind']) ||
+      visibility['fogRequired'] == true ||
+      visibility['surgeSave'] == true ||
+      save.isNotEmpty &&
+          (save['selfOnly'] != true &&
+                  jsonList(casting['saveDisadvantageTargets']).isNotEmpty ||
+              visibility['visibleTarget'] == true &&
+                  jsonMap(casting['targetVisibility'])['sightSourceId'] !=
+                      null) ||
       casting['charmed'] == true;
 }
 
@@ -97,7 +107,7 @@ Future<Json?> castSpellOptions(
         slot,
         caster,
         language,
-        editTargets: true,
+        editSight: jsonMap(entry['save']).isEmpty,
         showSlotSummary: true,
       );
       select = form.selection;
@@ -117,7 +127,7 @@ class NativeSpellCastOptions extends StatefulWidget {
     required this.slot,
     required this.caster,
     required this.enabled,
-    required this.editTargets,
+    required this.editSight,
     required this.busy,
     required this.submit,
     this.slotPicker,
@@ -129,7 +139,7 @@ class NativeSpellCastOptions extends StatefulWidget {
   final Json entry, casting, base;
   final Json? slot;
   final String caster;
-  final bool enabled, editTargets, busy;
+  final bool enabled, editSight, busy;
   final Future<void> Function(Json) submit;
   final Widget? slotPicker, followup;
   final List<Widget> actions;
@@ -160,7 +170,7 @@ class _NativeSpellCastOptionsState extends State<NativeSpellCastOptions> {
       widget.slot,
       widget.caster,
       context.language,
-      editTargets: widget.editTargets,
+      editSight: widget.editSight,
       showSlotSummary: false,
     );
     final fields = form.fields(() => setState(() {}));
@@ -214,8 +224,9 @@ class SpellCastOptionsDraft {
   var symbolMedium = 'surface', symbolLocation = '', symbolTrigger = '';
   final _targets = <SpellCastTargetDraft>[];
   final _twins = [SpellCastTargetDraft(), SpellCastTargetDraft()];
-  final carefullyProtected = <int>{};
   final _mark = MarkTargetDraft();
+  String? _saveDisadvantageTarget;
+  int _carefulCount = 1;
   var teleport = true,
       to = '',
       feet = '',
@@ -229,7 +240,7 @@ class SpellCastOptionsDraft {
       companionFeet = '',
       gear = '0',
       capacity = '';
-  var lasting = false, marked = 0;
+  var lasting = false;
   var tempTarget = 'other', form = 'tree', enhancement = 'bear';
   String? convertFrom, convertTo, focus, _action;
   final materials = <String, int>{};
@@ -246,12 +257,10 @@ class SpellCastOptionsDraft {
     Json? slot,
     String caster,
     DesktopLanguage language, {
-    required bool editTargets,
+    required bool editSight,
     required bool showSlotSummary,
   }) {
     final l = language.text;
-    String targetName(SpellCastTargetDraft target, int index) =>
-        tableTargetName(target.name, language, number: index + 1);
     final spell = '${entry['spellId']}', metamagic = base['metamagic'];
     final inscribesSymbol = spell == 'symbol';
     final conjuresHound = spell == 'faithful-hound';
@@ -270,28 +279,68 @@ class SpellCastOptionsDraft {
     final visibleTarget = visionRule['visibleTarget'] == true;
     final fogRequired = visionRule['fogRequired'] == true;
     final surgeSave = visionRule['surgeSave'] == true;
-    final saveApplies =
-        (editTargets || heightened || careful || fogRequired || surgeSave) &&
-        glyph == null &&
-        !inscribesSymbol &&
-        !twinned &&
-        !hasMark &&
-        (save.isNotEmpty || targets.isNotEmpty || visibleTarget);
     final selfOnly = save['selfOnly'] == true;
     final hasCharm = casting['charmed'] == true;
-    if (saveApplies && _targets.isEmpty) {
-      if (selfOnly) {
-        _targets.add(SpellCastTargetDraft(caster));
-      } else {
-        _targets.addAll(
-          records(
-            targets['targets'],
-          ).map((row) => SpellCastTargetDraft('${row['name']}')),
-        );
-        if (_targets.isEmpty) _targets.add(SpellCastTargetDraft());
+    final standardTargets =
+        glyph == null && !inscribesSymbol && !twinned && !hasMark;
+    final links = (standardTargets || twinned) && !selfOnly && save.isNotEmpty
+        ? jsonList(
+            casting['saveDisadvantageTargets'],
+          ).whereType<String>().toList()
+        : const <String>[];
+    final linkedTarget = links.contains(_saveDisadvantageTarget)
+        ? _saveDisadvantageTarget
+        : null;
+    final optionalSight =
+        visibleTarget && scene['sightSourceId'] != null && save.isNotEmpty;
+    final linkOptions = {
+      '': l('无', 'None'),
+      for (final name in links) name: name,
+    };
+    if (twinned && save.isNotEmpty) {
+      for (final target in _twins) {
+        if (target.name.isNotEmpty && !links.contains(target.name)) {
+          target.rename('');
+        }
       }
     }
-    final carefulLimit = integer(casting['carefulLimit'], 1);
+    String targetName(SpellCastTargetDraft target, int index) =>
+        tableTargetName(
+          identical(target, _targets.firstOrNull) && linkedTarget != null
+              ? linkedTarget
+              : target.name,
+          language,
+          number: index + 1,
+        );
+    final saveApplies =
+        (editSight ||
+            heightened ||
+            careful ||
+            fogRequired ||
+            surgeSave ||
+            optionalSight ||
+            linkedTarget != null ||
+            hasCharm && save.isNotEmpty) &&
+        standardTargets &&
+        (save.isNotEmpty || targets.isNotEmpty || visibleTarget);
+    final carefulLimit = spell == 'reality-break'
+        ? 1
+        : integer(casting['carefulLimit'], 1).clamp(1, 40);
+    final targetCount = careful
+        ? _carefulCount.clamp(1, carefulLimit).toInt()
+        : 1;
+    if (saveApplies) {
+      if (save.isEmpty) {
+        if (_targets.isEmpty) _targets.add(SpellCastTargetDraft());
+      } else {
+        if (_targets.length > targetCount) {
+          _targets.removeRange(targetCount, _targets.length);
+        }
+        while (_targets.length < targetCount) {
+          _targets.add(SpellCastTargetDraft(selfOnly ? caster : ''));
+        }
+      }
+    }
     final points = integer(casting['sorceryPoints']);
     final basePoints = integer(casting['baseSorceryPoints'], points);
     final psionic = base['psionicSorcery'] == true;
@@ -529,16 +578,32 @@ class SpellCastOptionsDraft {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 7,
               children: [
-                settlementInput(
-                  index == 0
-                      ? l('目标 1 名称（选填）', 'Target 1 name (optional)')
-                      : l('目标 2 名称（选填）', 'Target 2 name (optional)'),
-                  (value) {
-                    target.rename(value);
-                    refresh();
-                  },
-                  initial: target.name,
-                ),
+                if (save.isEmpty)
+                  settlementInput(
+                    index == 0
+                        ? l('目标 1 名称（选填）', 'Target 1 name (optional)')
+                        : l('目标 2 名称（选填）', 'Target 2 name (optional)'),
+                    (value) {
+                      target.rename(value);
+                      refresh();
+                    },
+                    initial: target.name,
+                  )
+                else if (links.isNotEmpty)
+                  selector<String>(
+                    l(
+                      '目标 ${index + 1} 的现有豁免劣势',
+                      'Existing save disadvantage for target ${index + 1}',
+                    ),
+                    target.name,
+                    linkOptions,
+                    (value) {
+                      target.rename(value ?? '');
+                      refresh();
+                    },
+                  )
+                else if (fogRequired || optionalSight)
+                  note(targetName(target, index)),
                 ...target.sightFields(
                   scene,
                   language,
@@ -549,13 +614,17 @@ class SpellCastOptionsDraft {
               ],
             ),
         ],
-        if (saveApplies) ...[
-          PanelTitle(
-            Icons.shield_outlined,
-            save.isEmpty
-                ? l('本次施法目标', 'Targets for this cast')
-                : l('选择豁免目标', 'Choose saving throw targets'),
+        if (standardTargets && links.isNotEmpty)
+          selector<String>(
+            l('关联现有豁免劣势', 'Use an existing save disadvantage'),
+            linkedTarget ?? '',
+            linkOptions,
+            (value) {
+              _saveDisadvantageTarget = value;
+              refresh();
+            },
           ),
+        if (saveApplies) ...[
           if (surgeSave && !careful && !heightened)
             note(
               l(
@@ -564,43 +633,63 @@ class SpellCastOptionsDraft {
               ),
             ),
           if (selfOnly)
-            note(l('$caster 进行此次豁免。', '$caster makes this saving throw.'))
-          else ...[
+            note(l('$caster 进行此次豁免。', '$caster makes this saving throw.')),
+          if (heightened && !selfOnly)
+            note(
+              l(
+                '升阶法术使一个生物的首次豁免具有劣势。',
+                'Heightened Spell imposes disadvantage on one creature’s first save.',
+              ),
+            ),
+          if (careful && !selfOnly)
+            selector<int>(
+              l('谨慎法术保护人数', 'Creatures protected by Careful Spell'),
+              targetCount,
+              {
+                for (var count = 1; count <= carefulLimit; count++)
+                  count: '$count',
+              },
+              (value) {
+                _carefulCount = value ?? 1;
+                refresh();
+              },
+            ),
+          if (!selfOnly && (fogRequired || optionalSight || editSight))
             for (final (index, target) in _targets.indexed)
               Column(
                 key: ObjectKey(target),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 7,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: settlementInput(
-                          l(
-                            '目标 ${index + 1} 名称（选填）',
-                            'Target ${index + 1} name (optional)',
+                  if (save.isEmpty)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: settlementInput(
+                            l(
+                              '目标 ${index + 1} 名称（选填）',
+                              'Target ${index + 1} name (optional)',
+                            ),
+                            (value) {
+                              target.rename(value);
+                              refresh();
+                            },
+                            initial: target.name,
                           ),
-                          (value) {
-                            target.rename(value);
-                            carefullyProtected.remove(index);
-                            refresh();
-                          },
-                          initial: target.name,
                         ),
-                      ),
-                      if (_targets.length > 1)
-                        IconButton(
-                          tooltip: l('移除目标', 'Remove target'),
-                          onPressed: () {
-                            _targets.removeAt(index);
-                            marked = 0;
-                            carefullyProtected.clear();
-                            refresh();
-                          },
-                          icon: const Icon(Icons.close),
-                        ),
-                    ],
-                  ),
+                        if (_targets.length > 1)
+                          IconButton(
+                            tooltip: l('移除目标', 'Remove target'),
+                            onPressed: () {
+                              _targets.removeAt(index);
+                              refresh();
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                      ],
+                    )
+                  else if (_targets.length > 1)
+                    note(targetName(target, index)),
                   ...target.sightFields(
                     scene,
                     language,
@@ -610,52 +699,14 @@ class SpellCastOptionsDraft {
                   ),
                 ],
               ),
-            if (_targets.length < 40 && spell != 'reality-break')
-              Align(
-                alignment: Alignment.centerLeft,
-                child: actionButton(l('添加目标', 'Add target'), () {
-                  _targets.add(SpellCastTargetDraft());
-                  refresh();
-                }),
-              ),
-          ],
-          if (heightened && !selfOnly)
-            selector(
-              l('升阶法术影响的目标', 'Target affected by Heightened Spell'),
-              marked,
-              {
-                for (final (i, target) in _targets.indexed)
-                  i: targetName(target, i),
-              },
-              (value) {
-                marked = value ?? 0;
+          if (save.isEmpty && _targets.length < 40)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: actionButton(l('添加目标', 'Add target'), () {
+                _targets.add(SpellCastTargetDraft());
                 refresh();
-              },
+              }),
             ),
-          if (careful) ...[
-            note(
-              l(
-                '选择 ${carefullyProtected.length} / $carefulLimit 个目标在首次豁免中自动成功。',
-                'Choose up to $carefulLimit targets to automatically succeed on their first save (${carefullyProtected.length} selected).',
-              ),
-            ),
-            for (final (index, target) in _targets.indexed)
-              if (targetName(target, index).toLowerCase() !=
-                  caster.toLowerCase())
-                settlementCheck(
-                  targetName(target, index),
-                  carefullyProtected.contains(index),
-                  (value) {
-                    if (value && carefullyProtected.length < carefulLimit) {
-                      carefullyProtected.add(index);
-                    }
-                    if (!value) {
-                      carefullyProtected.remove(index);
-                    }
-                    refresh();
-                  },
-                ),
-          ],
         ],
         if (hasMark) ..._mark.fields(language, refresh, hex: spell == 'hex'),
         if (metamagic == 'transmuted') ...[
@@ -974,10 +1025,7 @@ class SpellCastOptionsDraft {
             twinned && (twinIssue != null || invalidTargets(_twins)) ||
             saveApplies &&
                 (!selfOnly && invalidTargets(_targets) ||
-                    careful &&
-                        (selfOnly ||
-                            carefullyProtected.isEmpty ||
-                            carefullyProtected.length > carefulLimit)) ||
+                    careful && selfOnly) ||
             metamagic == 'transmuted' &&
                 (convertFrom == null || convertTo == null))
           return null;
@@ -1079,9 +1127,7 @@ class SpellCastOptionsDraft {
                       'surgeSight': sight,
                     if (target.visual(scene) case final visual?)
                       'visual': visual,
-                    'metamagic':
-                        (heightened && marked == index) ||
-                        (careful && carefullyProtected.contains(index)),
+                    'metamagic': heightened || careful,
                   },
               ],
               'eligibleTargets': true,

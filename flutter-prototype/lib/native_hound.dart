@@ -206,7 +206,6 @@ class _NativeHoundState extends State<NativeHound> {
 
   Widget _receipt(BuildContext context, Json hound, Json attack) {
     final hit = attack['outcome'] != 'miss';
-    final applied = attack['applied'] == true;
     final save = jsonMap(attack['save']);
     return V4Panel(
       child: Column(
@@ -231,25 +230,12 @@ class _NativeHoundState extends State<NativeHound> {
             note(
               '力量豁免 ${save['total']} / DC 13 · ${save['passed'] == true ? '成功' : '失败，目标倒地'}',
             ),
-          if (hit && applied) note('已在目标卡应用', color: success),
-          if (hit && !applied)
-            if (save.isEmpty)
-              actionButton(
-                '掷目标力量豁免 · DC 13',
-                widget.busy ? null : () => _save(context, hound, attack),
-                primary: true,
-              )
-            else
-              actionButton(
-                '伤害和倒地结果已应用',
-                widget.busy
-                    ? null
-                    : () => widget.command('hound-applied', {
-                        'id': hound['id'],
-                        'attackId': attack['id'],
-                        'appliedOnTarget': true,
-                      }),
-              ),
+          if (hit && save.isEmpty)
+            actionButton(
+              '掷目标力量豁免 · DC 13',
+              widget.busy ? null : () => _save(context, hound, attack),
+              primary: true,
+            ),
         ],
       ),
     );

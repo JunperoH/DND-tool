@@ -2,6 +2,7 @@ param(
     [string]$OutputDirectory,
     [string]$FlutterSdk,
     [string]$AndroidSdk,
+    [string]$AndroidKeystore,
     [string]$NodeArchive,
     [string]$Zig,
     [string]$WebView2Package,
@@ -23,7 +24,7 @@ if (Test-Path -LiteralPath $destination) {
 
 $androidOptions = @{ Offline = $Offline }
 $windowsOptions = @{ Offline = $Offline }
-foreach ($name in @('FlutterSdk', 'AndroidSdk', 'NodeArchive')) {
+foreach ($name in @('FlutterSdk', 'AndroidSdk', 'AndroidKeystore', 'NodeArchive')) {
     if ($PSBoundParameters.ContainsKey($name)) { $androidOptions[$name] = $PSBoundParameters[$name] }
 }
 foreach ($name in @('FlutterSdk', 'Zig', 'WebView2Package', 'VcRedistDirectory')) {

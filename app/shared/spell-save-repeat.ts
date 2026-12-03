@@ -57,3 +57,17 @@ export function spellSaveRepeatRule(spellId: string) {
   if (eachTrigger.has(spellId)) return 'triggered';
   return undefined;
 }
+
+// Only offer another save when the effect can keep separate results for multiple creatures.
+export function tableSaveTargetLimit({spellId, baseLevel, castLevel}: {
+  spellId: string; baseLevel: number; castLevel: number;
+}) {
+  if (['blindness-deafness', 'cause-fear', 'hold-monster', 'hold-person'].includes(spellId))
+    return 1 + Math.max(0, castLevel - baseLevel);
+  if (spellId === 'slow') return 6;
+  if (spellId === 'psychic-scream') return 10;
+  if ((spellId !== 'power-word-pain' && eachTrigger.has(spellId)) ||
+      ['compulsion', 'confusion', 'fear', 'holy-weapon', 'sunburst', 'synaptic-static', 'wall-of-light', 'weird'].includes(spellId))
+    return 40;
+  return 1;
+}

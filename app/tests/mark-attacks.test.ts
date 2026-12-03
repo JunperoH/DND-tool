@@ -107,7 +107,7 @@ const frozen = actor(); cast(frozen); frozen.resolve(weapon('attack'), () => 20)
 const frozenId = frozen.combat.history[0].id, originalMark = mark(frozen).cast.id;
 frozen.resolve({ ability: 'end-target-mark', castId: originalMark, reason: 'voluntary' });
 assert.throws(() => frozen.resolve(weapon('damage', { attackId: frozenId, options: { critical: true }, context: target('Other') })), /actual target/);
-assert.throws(() => frozen.resolve(weapon('damage', { attackId: frozenId })), /natural 20/);
+assert.throws(() => frozen.resolve(weapon('damage', { attackId: frozenId })), /recorded miss or critical hit/);
 frozen.resolve(weapon('damage', { attackId: frozenId, options: { critical: true } }));
 assert.equal(frozen.combat.history[0].markAttack?.mark?.castId, originalMark);
 assert.equal(frozen.combat.history[0].rows[1].dice.length, 2);

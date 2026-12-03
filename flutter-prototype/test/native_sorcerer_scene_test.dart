@@ -265,12 +265,7 @@ void main() {
         'resistant': false,
         'vulnerable': false,
       });
-      await press(tester, '伤害与拉拽已应用');
-      commands.check('implosion-applied', {
-        'id': 'cast',
-        'index': 0,
-        'appliedToTarget': true,
-      });
+      expect(find.text('伤害与拉拽已应用'), findsNothing);
     },
   );
 

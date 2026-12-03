@@ -363,7 +363,7 @@ class NativeBardCreation extends StatelessWidget {
               ),
           ],
           actionButton(
-            '确认雷鸣伤害已落实',
+            '关闭雷鸣伤害结果',
             busy
                 ? null
                 : () async {
@@ -374,7 +374,7 @@ class NativeBardCreation extends StatelessWidget {
                         !await confirm(
                           context,
                           '结束潜能微尘',
-                          '还有待登记的豁免。确认剩余豁免和伤害已经在桌上处理。',
+                          '这条结果仍有待登记的豁免。关闭后将无法再录入。',
                         ))
                       return;
                     if (context.mounted)

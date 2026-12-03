@@ -83,7 +83,7 @@ function targetOutcome(area: ChannelArea, index: number): ChannelArea['targets']
   return target.outcome;
 }
 export function resolveCleric(character: CharacterRecord, current: CharacterRuntimeState, combat: CombatState, input: ClericSelection,
-  requestId: string, die: (sides: number) => number) {
+  requestId: string, die: (sides: number) => number, tabletop = false) {
   const selection: Selection = clericSelectionSchema.parse(input), key = selection.ability;
   const state = combat.classState.cleric, level = classLevel(character, 'cleric');
   let runtime = current, name = '牧师能力', nameEn = 'Cleric ability', summary = '', summaryEn = '';
@@ -178,7 +178,7 @@ export function resolveCleric(character: CharacterRecord, current: CharacterRunt
       if(allocations.filter((target)=>target.self).length>1)fail('Heal yourself only once');
       const total=allocations.reduce((sum,target)=>sum+target.amount,0);
       if(total>5*level)fail('Preserve Life exceeds five times your cleric level');
-      state.healing=state.healing.filter((record)=>record.targets.some((target)=>!target.applied));
+      state.healing=tabletop?state.healing.slice(-19):state.healing.filter((record)=>record.targets.some((target)=>!target.applied));
       if(state.healing.length>=20)fail('Close older healing records first');
       spend();for(const target of allocations)if(target.self)runtime=applyCharacterRuntimeAction(runtime,{type:'heal',amount:target.amount});
       state.healing.push({id:requestId,ability:'preserve-life',targets:allocations});
@@ -188,7 +188,7 @@ export function resolveCleric(character: CharacterRecord, current: CharacterRunt
     case 'balm-peace': {
       uniqueTargets(selection.targets);
       if(selection.targets.some((target)=>target.name.toLocaleLowerCase()===character.name.trim().toLocaleLowerCase()))fail('Balm of Peace only heals other creatures');
-      state.healing=state.healing.filter((record)=>record.targets.some((target)=>!target.applied));
+      state.healing=tabletop?state.healing.slice(-19):state.healing.filter((record)=>record.targets.some((target)=>!target.applied));
       if(state.healing.length>=20)fail('Close older healing records first');
       const modifier=combatAbilityModifier(character,'wis');
       const rows=selection.targets.map((target)=>{const dice=rolled(2,6,target.rolls,die);return{name:target.name,nameEn:target.name,damageType:'' as const,dice,bonus:modifier,total:Math.max(1,dice.reduce((s,n)=>s+n,modifier))};});

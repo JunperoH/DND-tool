@@ -213,12 +213,10 @@ class RulesClient {
     Json character,
     String ability, [
     Json selection = const {},
-  ]) => action(character, {
-    'type': 'resolveClassAction',
-    'expectedRevision': character['revision'],
-    'requestId': requestId(),
-    'selection': {'ability': ability, ...selection},
-  });
+  ]) => action(
+    character,
+    classActionBody(character, ability, selection, requestId: requestId()),
+  );
 
   Future<void> close() => _closing ??= _close();
 
@@ -230,6 +228,19 @@ class RulesClient {
     }
   }
 }
+
+Json classActionBody(
+  Json character,
+  String ability,
+  Json selection, {
+  required String requestId,
+}) => {
+  'type': 'resolveClassAction',
+  'tabletopResults': true,
+  'expectedRevision': character['revision'],
+  'requestId': requestId,
+  'selection': {'ability': ability, ...selection},
+};
 
 String requestId() {
   final random = Random.secure();

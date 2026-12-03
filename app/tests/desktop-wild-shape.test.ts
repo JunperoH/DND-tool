@@ -37,10 +37,10 @@ function create() {
     _inventory: [{equipment_id: 'quarterstaff', quantity: 1, is_equipped: 1}, {equipment_id: 'rations-1-day', quantity: 3}],
   }, 201);
 }
-async function action(id: number, selection: Record<string, unknown>, status = 200) {
+async function action(id: number, selection: Record<string, unknown>, status = 200, tabletopResults?: true) {
   const {revision} = await call('GET', `/characters/${id}`);
   return call('POST', `/characters/${id}/actions`, {
-    type: 'resolveClassAction', expectedRevision: revision, requestId: crypto.randomUUID(), selection,
+    type: 'resolveClassAction', expectedRevision: revision, requestId: crypto.randomUUID(), selection, tabletopResults,
   }, status);
 }
 async function turn(id: number) {
@@ -206,14 +206,12 @@ try {
   assert.equal(guard.initial.raw, scout.initial.raw);
   assert.equal(guard.initial.raw, 12);
   for (const effect of [guard, scout]) {
-    await action(water.id, {ability: 'wild-shape-special-save', id: effect.id, outcome: 'failed'});
-    await action(water.id, {ability: 'wild-shape-special-apply', id: effect.id});
+    await action(water.id, {ability: 'wild-shape-special-save', id: effect.id, outcome: 'failed'}, 200, true);
   }
   assert.equal((await waterView()).druidControls.specials[0].canContain, true);
-  await action(water.id, {ability: 'wild-shape-whelm-capture', id: guard.id, capture: true});
+  await action(water.id, {ability: 'wild-shape-whelm-capture', id: guard.id, capture: true}, 200, true);
   assert.equal((await waterView()).druidControls.specials[1].capacity, false);
-  await action(water.id, {ability: 'wild-shape-whelm-capture', id: scout.id, capture: false});
-  await action(water.id, {ability: 'wild-shape-special-apply', id: guard.id});
+  await action(water.id, {ability: 'wild-shape-whelm-capture', id: scout.id, capture: false}, 200, true);
   await turn(water.id);
   const beforeRevert = await waterView();
   assert.equal(beforeRevert.druidControls.specials[0].tickTurn, beforeRevert.turn);
@@ -221,8 +219,7 @@ try {
   const owed = (await waterView()).druidControls.specials[0];
   assert.equal(owed.status, 'ended');
   assert.equal(owed.tickTurn, beforeRevert.turn);
-  await action(water.id, {ability: 'wild-shape-special-apply', id: guard.id});
-  await action(water.id, {ability: 'wild-shape-special-tick', id: guard.id, triggerTurn: owed.tickTurn});
+  await action(water.id, {ability: 'wild-shape-special-tick', id: guard.id, triggerTurn: owed.tickTurn}, 200, true);
   assert.equal((await waterView()).druidControls.specials[0].result.stage, 'ongoing');
 
   const spider = await create();

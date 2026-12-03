@@ -5,8 +5,8 @@ import 'character.dart';
 import 'native_ui.dart';
 import 'rules_client.dart';
 
-Future<void> smokeNativeRules(String output) async {
-  final engine = await RulesClient.start();
+Future<void> smokeNativeRules(String output, {String? dataDirectory}) async {
+  final engine = await RulesClient.start(dataDirectory: dataDirectory);
   try {
     final initial = jsonMap(await engine.call('/desktop/wizard'));
     final draft = jsonMap(initial['draft'])

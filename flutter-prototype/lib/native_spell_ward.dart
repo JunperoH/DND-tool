@@ -363,7 +363,7 @@ class NativeSpellWard extends StatelessWidget {
   Future<void> _apply(BuildContext context, Json pending) async {
     final language = context.language;
     final l = language.text;
-    var resistant = false, vulnerable = false, immune = false, applied = false;
+    var resistant = false, vulnerable = false, immune = false;
     var reduction = '0';
     final dealt = integer(pending['dealt']);
     int preview() {
@@ -387,49 +387,40 @@ class NativeSpellWard extends StatelessWidget {
         ),
         settlementCheck(l('抗性', 'Resistance'), resistant, (value) {
           resistant = value;
-          applied = false;
+
           refresh();
         }),
         settlementCheck(l('易伤', 'Vulnerability'), vulnerable, (value) {
           vulnerable = value;
-          applied = false;
+
           refresh();
         }),
         settlementCheck(l('伤害免疫', 'Damage immunity'), immune, (value) {
           immune = value;
-          applied = false;
+
           refresh();
         }),
         settlementInput(
           l('其他减伤', 'Other reduction'),
           (value) {
             reduction = value.trim();
-            applied = false;
+
             refresh();
           },
           initial: '0',
           numeric: true,
         ),
-        settlementCheck(
-          '${l('已在目标卡落实', 'Applied on the target sheet')} · ${preview()}',
-          applied,
-          (value) {
-            applied = value;
-            refresh();
-          },
-        ),
+        note(l('实际伤害 · ${preview()}', 'Damage dealt · ${preview()}')),
       ],
       selection: () {
         final amount = int.tryParse(reduction);
-        if (!applied || amount == null || amount < 0 || amount > 100)
-          return null;
+        if (amount == null || amount < 0 || amount > 100) return null;
         return {
           'saveId': pending['saveId'],
           'resistant': resistant,
           'vulnerable': vulnerable,
           'immune': immune,
           'otherReduction': amount,
-          'appliedOnTarget': true,
         };
       },
     );
@@ -444,6 +435,7 @@ class NativeSpellWard extends StatelessWidget {
     final place = jsonMap(ward['placement']),
         pending = jsonMap(ward['pending']),
         latest = jsonMap(ward['latest']);
+    final damage = latest['damage'] ?? (_cordon ? pending['dealt'] : null);
     final caught = ward['caught'] as String?;
     final seconds = integer(ward['remainingSeconds']),
         dealt = integer(ward['damageDealt']);
@@ -488,7 +480,7 @@ class NativeSpellWard extends StatelessWidget {
           note(
             '${latest['target']} · ${_eventName(latest['event'], language)} · ${latest['total'] ?? '—'}'
             ' · ${latest['result'] == 'passed' ? l('成功', 'Passed') : l('失败', 'Failed')}'
-            '${latest['damage'] == null ? '' : ' · ${l('实际伤害 ${latest['damage']}', '${latest['damage']} damage dealt')}'}',
+            '${damage == null ? '' : ' · ${l('伤害 $damage', '$damage damage')}'}',
           ),
         if (ended) Tag(l('法术效果已结束', 'Ward has ended'), color: brass),
         if (ward['endedReason'] case final String reason when ended)
@@ -515,7 +507,7 @@ class NativeSpellWard extends StatelessWidget {
                 busy ? null : () => _place(context),
                 primary: true,
               ),
-            if (active && pending.isEmpty) ...[
+            if (active && (_cordon || pending.isEmpty)) ...[
               if (_snare) ...[
                 actionButton(
                   caught == null
@@ -558,7 +550,7 @@ class NativeSpellWard extends StatelessWidget {
                   primary: true,
                 ),
             ],
-            if (pending.isNotEmpty)
+            if (!_cordon && pending.isNotEmpty)
               actionButton(
                 l('登记实际伤害', 'Record damage dealt'),
                 busy ? null : () => _apply(context, pending),
@@ -607,7 +599,7 @@ class NativeSpellWard extends StatelessWidget {
                       },
               ),
             ],
-            if (ended && pending.isEmpty)
+            if (ended && (_cordon || pending.isEmpty))
               actionButton(
                 l('关闭结算记录', 'Close ward record'),
                 busy ? null : () => _send('spell-ward-close'),

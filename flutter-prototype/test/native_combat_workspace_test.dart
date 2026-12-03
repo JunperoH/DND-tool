@@ -37,6 +37,8 @@ Future<_WorkspaceWorker> show(
   bool legacyArmor = false,
   bool markingSpell = false,
   bool fog = false,
+  bool spellbook = false,
+  Json? surge,
   Json? shapeFixture,
   double height = 1100,
   ValueNotifier<bool>? battleTab,
@@ -51,6 +53,7 @@ Future<_WorkspaceWorker> show(
     legacyArmor: legacyArmor,
     markingSpell: markingSpell,
     fog: fog,
+    surge: surge,
     shapeFixture: shapeFixture,
   );
   Json character = {
@@ -113,6 +116,7 @@ Future<_WorkspaceWorker> show(
                 repairSorcererLearning: (_) async => true,
                 editCharacter: () {},
                 busy: false,
+                spellbook: spellbook,
                 battleVisible: battleVisible,
                 sheetLayout: battleTab == null
                     ? null
@@ -137,6 +141,30 @@ Future<_WorkspaceWorker> show(
 }
 
 void main() {
+  testWidgets('spellbook shows no pending surge for recorded lightning', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      1000,
+      spellbook: true,
+      surge: {
+        'lightning': [
+          {
+            'id': 'earlier-lightning',
+            'base': 20,
+            'rolls': [5, 5, 5, 5],
+            'targets': [
+              {'name': '狼', 'applied': false},
+            ],
+          },
+        ],
+      },
+    );
+    expect(find.text('魔法飞弹'), findsWidgets);
+    expect(find.text('狂野魔法浪涌'), findsNothing);
+  });
+
   testWidgets('wrapped spell cards move only the slot picker to the left', (
     tester,
   ) async {
@@ -520,6 +548,7 @@ void main() {
       await tap(tester, cast);
       final command = worker.cast!;
       expect(command['type'], 'resolveClassAction');
+      expect(command['tabletopResults'], isTrue);
       expect(command['expectedRevision'], 1);
       expect(jsonMap(command['selection']), containsPair('pool', 'pact'));
       expect(
@@ -619,6 +648,28 @@ void main() {
     await tap(tester, pinned);
     expect(inside(pane, find.text('源自哈达的卷须。')), findsOneWidget);
   });
+
+  testWidgets(
+    'an ordinary saving throw spell casts without entering target names',
+    (tester) async {
+      final worker = await show(tester, 1050);
+      final search = find.widgetWithText(TextField, '搜索武器、法术、特性或伤害类型');
+      await tester.enterText(search, '哈达之臂');
+      await tester.pumpAndSettle();
+      await tap(tester, key('inspect-spell:arms-of-hadar'));
+      await tap(tester, inside(pane, find.widgetWithText(ChoiceChip, '施放与配置')));
+      expect(inside(pane, find.text('设置豁免目标')), findsNothing);
+      expect(inside(pane, find.byType(TextField)), findsNothing);
+      worker.accept = false;
+      await tap(tester, inside(pane, find.widgetWithText(FilledButton, '施放')));
+      final selection = jsonMap(worker.cast?['selection']);
+      expect(selection['spellId'], 'arms-of-hadar');
+      expect(selection['slotLevel'], 1);
+      expect(jsonMap(selection['targets'])['targets'], [
+        {'name': '桌上目标', 'metamagic': false},
+      ]);
+    },
+  );
 
   testWidgets(
     'the cast workspace keeps mark options inline when choosing another slot',
@@ -761,11 +812,12 @@ class _WorkspaceWorker implements RulesClient {
     required this.legacyArmor,
     required this.markingSpell,
     required this.fog,
+    this.surge,
     this.shapeFixture,
   });
 
   final bool longList, retainedShape, legacyArmor, markingSpell, fog;
-  final Json? shapeFixture;
+  final Json? surge, shapeFixture;
   bool shapeEnded = false;
   Json? patch;
   Json? cast;
@@ -822,7 +874,11 @@ class _WorkspaceWorker implements RulesClient {
           ],
         },
       },
-      if (retainedShape)
+      if (surge != null)
+        'classActions': {
+          'sorcerer': {'surge': surge},
+        }
+      else if (retainedShape)
         'classActions': {
           'ownTurn': true,
           'druid': {
@@ -932,6 +988,23 @@ class _WorkspaceWorker implements RulesClient {
           'summary': {
             'zh': {'roll': '力量 DC 16'},
           },
+          'save': {'ability': 'str', 'dc': 16},
+          'defaultTargets': {
+            'targets': [
+              {'name': '桌上目标', 'metamagic': false},
+            ],
+            'eligibleTargets': true,
+          },
+          'defaultSlotId': 'regular:1',
+          'slots': [
+            {
+              'id': 'regular:1',
+              'label': '普通',
+              'level': 1,
+              'remaining': 1,
+              'availability': '1/2',
+            },
+          ],
         },
       ],
       'activity': [

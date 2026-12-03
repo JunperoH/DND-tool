@@ -150,9 +150,17 @@ assert.throws(()=>poison.resolve({ability:'spell-target-save',castId:poisonId,in
 poison.resolve({ability:'spell-roll-attack',castId:poisonId,index:0,target:'Alpha',rolls:[20]});
 poison.resolve({ability:'spell-target-save',castId:poisonId,index:0,number:1,saveAbility:'con',result:'failed',resolvedWithRequiredMode:true});
 const full=sorcerer(); twinCast(full,'haste',3); const packed=full.combat;
-packed.classState.spellTwins=Array.from({length:40},()=>structuredClone(packed.classState.spellTwins[0])); full.character.combat_state_json=JSON.stringify(packed);
+const priorTwin = packed.classState.spellTwins[0];
+packed.classState.spellTwins = Array.from({length:40}, () => ({
+  ...structuredClone(priorTwin), cast: {...priorTwin.cast, id: crypto.randomUUID()},
+}));
+full.character.combat_state_json=JSON.stringify(packed);
 const paidPoints=full.runtime.featureResources[font].used;
-advanceTestTurn(full);assert.throws(()=>twinCast(full,'haste',3),/Close older/); assert.equal(full.runtime.featureResources[font].used,paidPoints);
+advanceTestTurn(full);
+twinCast(full,'haste',3);
+assert.equal(full.combat.classState.spellTwins.length, 41);
+assert.deepEqual(full.combat.classState.spellTwins.slice(0, 40), packed.classState.spellTwins);
+assert.equal(full.runtime.featureResources[font].used, paidPoints + 3);
 
 console.log('Twinned Spell rules: actual-level costs, creature eligibility, upcast/beam exclusions, two bound attacks, shared type and reroll budget, separate saves, source removal and target effect receipts passed');
 

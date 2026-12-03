@@ -184,7 +184,6 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
 
   Json get effect => widget.effect;
   bool get busy => widget.busy || _sending;
-  bool get applied => effect['applied'] == true;
   bool get burn => effect['kind'] == 'burn';
   bool get whelm => effect['kind'] == 'whelm';
   bool get swallowing => effect['kind'] == 'swallow';
@@ -296,20 +295,7 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
             ),
           if (result.isNotEmpty) _damageResult(context, result),
           if (impact.isNotEmpty) ..._impactResult(context, impact),
-          if (status == 'pending-save')
-            _saveFields(context, damageType)
-          else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: actionButton(
-                applied
-                    ? l('伤害及状态已落实', 'Target record updated')
-                    : l('确认伤害及状态已落实', 'Confirm pending damage and state'),
-                busy || applied
-                    ? null
-                    : () => _send('wild-shape-special-apply'),
-              ),
-            ),
+          if (status == 'pending-save') _saveFields(context, damageType),
           if (status == 'choose-capture') _capture(context),
           if (status == 'awaiting-impact') _impactFields(context),
           if (tick != null || pending.isNotEmpty || burn && active)
@@ -322,7 +308,7 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
               alignment: Alignment.centerLeft,
               child: actionButton(
                 l('关闭$name记录', 'Close $name record'),
-                busy || !applied || pending.isNotEmpty
+                busy || pending.isNotEmpty
                     ? null
                     : () => _send('close-wild-shape-special'),
               ),
@@ -330,8 +316,8 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
           if (_failed)
             note(
               l(
-                '保存失败。请查看当前阶段、待落实结果和回合。',
-                'Could not save. Check the current stage, unapplied results and turn.',
+                '保存失败。请检查当前阶段和回合。',
+                'Could not save. Check the current stage and turn.',
               ),
               color: danger,
             ),
@@ -354,8 +340,6 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
 
   Widget _damageResult(BuildContext context, Json result) {
     final l = context.l;
-    final done = result['applied'] == true;
-    final half = result['half'] == true ? l(' · 豁免减半', ' · Half on save') : '';
     return V4Panel(
       padding: const EdgeInsets.all(8),
       child: Column(
@@ -363,11 +347,9 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
         children: [
           note(
             '${result['formula']} [${jsonList(result['dice']).join(', ')}] · ${result['raw']} → ${result['total']} ${damageName(result['damageType'], context.language)}',
-            color: done ? muted : arcane,
+            color: arcane,
           ),
-          note(
-            '${done ? l('此伤害已落实', 'Damage applied') : l('此伤害待落实', 'Damage pending')}$half',
-          ),
+          if (result['half'] == true) note(l('豁免减半', 'Half on save')),
         ],
       ),
     );
@@ -472,14 +454,14 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
         children: [
           actionButton(
             l('卷入此目标', 'Contain this target'),
-            busy || !applied || effect['canContain'] != true
+            busy || effect['canContain'] != true
                 ? null
                 : () => _send('wild-shape-whelm-capture', {'capture': true}),
             primary: true,
           ),
           actionButton(
             l('容量已满，留在外面', 'Capacity occupied. Leave this target out.'),
-            busy || !applied || capacity
+            busy || capacity
                 ? null
                 : () => _send('wild-shape-whelm-capture', {'capture': false}),
           ),
@@ -490,7 +472,7 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
 
   Widget _impactFields(BuildContext context) {
     final l = context.l;
-    final available = !busy && applied;
+    final available = !busy;
     final creature = _collision == 'creature', collision = _collision != 'none';
     final feet = int.tryParse(_distance);
     final direction = _direction.trim(), struck = _struck.trim();
@@ -512,13 +494,6 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
           'Record the actual distance and random direction, up to 20 ft. A collision adds 1d6 bludgeoning per 10 ft. thrown.',
         ),
       ),
-      if (!applied)
-        note(
-          l(
-            '先确认主目标的伤害及状态。',
-            'Confirm the primary target’s damage and state first.',
-          ),
-        ),
       settlementInput(
         l('实际抛飞距离（尺）', 'Actual fling distance (ft.)'),
         (value) => setState(() => _distance = value),
@@ -600,7 +575,7 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
     String damageType,
   ) {
     final l = context.l;
-    final available = !busy && applied && turn != null;
+    final available = !busy && turn != null;
     return _stage([
       if (burn)
         note(
@@ -623,8 +598,6 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
             'Advance to the start of the target’s next turn before confirming and rolling.',
           ),
         ),
-      if (!applied)
-        note(l('先落实上一次伤害及状态。', 'Confirm the previous damage and state first.')),
       if (burn)
         settlementCheck(
           l('目标已开始本回合', 'The target has started this turn'),
@@ -653,7 +626,7 @@ class _ShapeSpecialResultState extends State<_ShapeSpecialResult> {
 
   Widget _escapeFields(BuildContext context) {
     final l = context.l;
-    final available = !busy && applied;
+    final available = !busy;
     final choice = _escape.choice;
     final assisted = _method == 'pull-strength';
     return _stage([

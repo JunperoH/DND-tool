@@ -383,12 +383,8 @@ void main() {
           },
         },
       );
-      expect(find.text('最近一次失血 · 4 + 3 = 7 点 · 待落实'), findsOneWidget);
-      await press(tester, '同步目标记录');
-      commands.check('wild-shape-trait-apply', {
-        'id': 'drain',
-        'kind': 'drain',
-      });
+      expect(find.text('最近一次失血 · 4 + 3 = 7 点'), findsOneWidget);
+      expect(find.text('同步目标记录'), findsNothing);
     },
   );
 
@@ -1320,7 +1316,6 @@ void main() {
       'result': {'outcome': 'passed', 'rolled': 9, 'damage': 2},
     });
     await press(tester, '此次毒伤使目标降至 0 生命');
-    await press(tester, '确认已落实毒伤');
     expect(find.byType(AlertDialog), findsNothing);
     commands.check('wild-shape-venom-applied', {
       'id': 'poison-target',
@@ -1597,14 +1592,8 @@ void main() {
         'capacity': true,
         'canContain': true,
       });
-      expect(tester.widget<FilledButton>(contain).onPressed, isNull);
+      expect(tester.widget<FilledButton>(contain).onPressed, isNotNull);
       expect(tester.widget<OutlinedButton>(leaveOut).onPressed, isNull);
-      await result(const {
-        'status': 'choose-capture',
-        'capacity': true,
-        'canContain': true,
-        'applied': true,
-      });
       await press(tester, '卷入此目标');
       commands.check('wild-shape-whelm-capture', {
         'id': 'whelm-target',
@@ -1895,11 +1884,8 @@ void main() {
       final fling = find.widgetWithText(FilledButton, '结算抛飞');
       expect(tester.widget<FilledButton>(fling).onPressed, isNull);
       final direction = find.widgetWithText(TextFormField, '实际抛飞方向');
-      expect(tester.widget<TextFormField>(direction).enabled, isFalse);
-      await press(tester, '确认伤害及状态已落实');
-      commands.check('wild-shape-special-apply', {'id': 'wind-target'});
-      await result(const {'status': 'awaiting-impact', 'applied': true});
-      expect(tester.widget<FilledButton>(fling).onPressed, isNull);
+      expect(tester.widget<TextFormField>(direction).enabled, isTrue);
+      expect(find.text('确认伤害及状态已落实'), findsNothing);
       await enter(tester, '实际抛飞方向', '东北');
       await pick<String>(tester, '碰撞类型', '撞向另一个生物');
       await enter(tester, '被撞生物', '守卫');

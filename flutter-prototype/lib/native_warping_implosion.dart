@@ -49,7 +49,7 @@ class NativeWarpingImplosion extends StatelessWidget {
 
   Widget _receipt(BuildContext context, Json record) {
     final targets = records(record['targets']);
-    final total = targets.where((row) => row['applied'] == true).length;
+    final total = targets.where((row) => row['save'] != null).length;
     return V4Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,7 +59,7 @@ class NativeWarpingImplosion extends StatelessWidget {
             '3d10 [${jsonList(record['dice']).join(' / ')}] = ${record['base']} · 力量 DC ${record['dc']}',
             color: arcane,
           ),
-          if (targets.isNotEmpty) note('已处理 $total / ${targets.length} 个目标'),
+          if (targets.isNotEmpty) note('已结算 $total / ${targets.length} 个豁免'),
           for (final (index, target) in targets.indexed) ...[
             const Divider(),
             _target(context, record, target, index),
@@ -94,19 +94,6 @@ class NativeWarpingImplosion extends StatelessWidget {
               if ('${save['pullTo'] ?? ''}'.isNotEmpty) '拉至 ${save['pullTo']}',
             ].join(' · '),
           ),
-          if (target['applied'] == true)
-            note('效果已应用', color: success)
-          else
-            actionButton(
-              '伤害与拉拽已应用',
-              busy
-                  ? null
-                  : () => command('implosion-applied', {
-                      'id': record['id'],
-                      'index': index,
-                      'appliedToTarget': true,
-                    }),
-            ),
         ],
       ],
     );
